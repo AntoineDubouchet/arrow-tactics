@@ -121,6 +121,9 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G51 | Portes automatiques : un allié qui approche ouvre, sinon un hostile proche ferme | Active (2026-11-06, valeurs provisoires) |
 | G52 | Finalisation : Baliste portée 22,6 ; surplus manuel reporté aussitôt sur une source voisine du même type ; caméra de Survie à 28 ; Hôtel de ville de trois-quarts (27°) ; portes sans boutons | Active (2026-11-06, valeurs provisoires) |
 | G53 | Passe gameplay du 2026-11-08 : Hôtel de ville dépôt universel et producteur du Villageois (la Baliste n'est plus un dépôt, l'Auberge ne produit plus) ; réparation au clic droit par Héros et Villageois (`canRepair`) ; pulse jaune des ordres manuels ; défense locale des bâtiments (22 cases, jamais un ordre manuel) ; portes posées fermées, AUTO ou verrouillée fermée | Active (2026-11-08, valeurs provisoires) |
+| G54 | Version fenêtre Windows (Tauri 2) et confinement du curseur pendant une partie | Active (2026-11-14) ; version Windows **reportée** le même jour, développement dans le navigateur ; choix de la passe à valider à la reprise |
+| G55 | Grand monde : `?worldArea=20`, ~20 fois la surface de la carte procédurale, camp de départ inchangé, monde à découvrir sous le brouillard ; aperçu en lecture seule dans l'éditeur ; règles de génération « monde naturel » (relief en massifs, forêts à plusieurs densités, couloirs, gisements partout) | Active (2026-11-18), partiellement validée : **×20 format standard des nouveaux mondes de Survie depuis le 2026-11-19** (adresse normale du jeu, aperçu de l'éditeur ; `?worldArea=1` reste possible) ; taille ×20, ressenti des déplacements et aperçu de survie de l'éditeur validés par Antoine ; ressources réglées par les curseurs validés de G56 ; couloirs en bonne voie (travail à poursuivre) ; relief, passages et camps lointains PROVISOIRES, à affiner ; équilibrage des camps à examiner |
+| G56 | Richesse du monde : trois réglages indépendants (bois, pierre, or) à cinq paliers, dans l'aperçu de l'éditeur et le lien de partie ; pierre « Moyenne » nettement allégée | Active (2026-11-18) : paliers et coefficients validés par Antoine après essai dans l'aperçu, valeurs de référence ; équilibrage économique d'une partie complète à évaluer |
 | H1 | Atelier de personnage : outil interne, export vers `units.json` | Active |
 
 Les choix d'architecture (séparation simulation / rendu, pas de temps fixe,
@@ -3477,6 +3480,375 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   `tests/sim/{hotel-de-ville,reparation,defense-locale,porte-verrou}.mts`,
   `CURRENT_STATE.md` §6 sexies, §6 octies, §6 undecies, §6 duodecies ; `ARCHITECTURE.md` §13 sexies.
 
+### G54 — Version fenêtre Windows (Tauri 2) et confinement du curseur
+
+- **Statut** : Active (2026-11-14) ; **version Windows reportée** le même
+  jour (voir « Report » et « Note de reprise ») ; choix de la passe à
+  valider à la reprise.
+- **Contexte** : dans le navigateur, en fenêtre non maximisée, la souris
+  sortait facilement de la zone de jeu pendant le défilement par les bords.
+  Antoine veut développer et essayer le jeu dans sa propre fenêtre Windows,
+  puis lancer une version de test par double-clic sur un `.exe`.
+- **Décision d'Antoine** :
+  - Tauri 2 intégré au projet Vite existant ; même code et mêmes assets que
+    la version navigateur, qui reste `npm run dev` ;
+    `npm run desktop:dev` et `npm run desktop:build` (exécutable de test
+    local, sans installateur pour cette première passe) ;
+  - pendant une partie active, le curseur reste visible et ne sort pas de
+    la fenêtre : défilement contre chacun des quatre bords, sélection,
+    rectangle, clics dans le HUD ;
+  - Échap ouvre le menu et libère la souris ; dans la fenêtre Windows, **un
+    seul appui** suffit, même avec le Paladin sélectionné (précision
+    d'Antoine, même jour) ; Alt+Tab libère aussi la souris et arrête le
+    défilement ; la capture reprend quand Antoine revient volontairement au
+    jeu ;
+  - sensibilité de défilement inchangée, pour juger le confinement seul ;
+  - le **Contrôle intelligent des applications reste activé** sur le PC
+    d'Antoine (2026-11-14) : la compilation passe par un environnement
+    séparé, et l'essai de l'exécutable sur son matériel par une signature
+    reconnue par Windows ; la désactivation n'est pas une étape du projet.
+- **Report (décision d'Antoine, 2026-11-14)** : la version Windows est
+  reportée. Les passes suivantes se développent et s'essaient dans le
+  navigateur avec `npm run dev`. Le prototype Tauri reste en l'état.
+- **Note de reprise** (état au 2026-11-14) :
+  - **prototype** : `src-tauri/` (Tauri 2, fenêtre 1600 × 900, permission
+    `setCursorGrab`), `ui/desktopWindow.ts` (confinement), branchements
+    dans `main.ts` et `vite.config.ts` (port 1420 en mode `desktop`),
+    scripts `desktop:dev` et `desktop:build`. Vérifié dans le navigateur
+    seulement : le prototype n'y fait rien, sauf la garde du focus sur le
+    défilement par les bords, commune aux deux versions ;
+  - **blocage** : Rust, Visual Studio C++ et le SDK Windows sont installés
+    et l'édition de liens fonctionne. Le Contrôle intelligent des
+    applications refuse `build_script_build.exe`, le petit programme que
+    Cargo compile puis lance pour préparer une bibliothèque (`proc-macro2`,
+    `serde_core`, `thiserror`, `icu_properties_data`). Il refuserait aussi
+    `arrow-tactics.exe`, non signé. Aucun exécutable n'a été produit ;
+    `src-tauri/target/` ne contient qu'une compilation partielle (ignorée
+    par Git) ;
+  - **pour reprendre** : un environnement séparé pour compiler (sur ce PC,
+    une machine virtuelle Hyper-V, possible après activation de la
+    virtualisation Intel VMX dans le micrologiciel, désactivée au
+    2026-11-14), puis une signature d'une autorité reconnue par Microsoft
+    pour lancer l'exécutable sur le PC d'Antoine ;
+  - **essais restant à faire sous Windows** : Mode survie → Paladin → camp
+    jouable dans l'exécutable ; souris confinée contre les quatre bords, y
+    compris du côté du second écran ; sélection et rectangle ; Échap en un
+    seul appui avec le Paladin sélectionné ; Alt+Tab (souris libérée,
+    défilement arrêté) puis reprise au premier clic ; saccades sur le même
+    parcours que la mesure du build navigateur (médiane 8,3 ms, maximum
+    25 à 29 ms, aucune image au-delà de 34 ms) ; enfin, validation des
+    « Choix de la passe » ci-dessous.
+- **Choix de la passe (à valider)** :
+  - retour volontaire = **premier clic** dans la fenêtre, jamais le simple
+    retour du focus (le curseur peut alors être sur la barre des tâches) ;
+  - dans la fenêtre Windows, Échap ne vide plus la sélection : il ouvre
+    directement la pause et la sélection est conservée ; une annulation en
+    cours (sort, ralliement, inventaire, menu Construire, pose) passe
+    toujours avant le menu, mais libère déjà la souris ; dans le navigateur,
+    la chaîne d'Échap (annuler, vider la sélection, puis pause) est
+    inchangée ;
+  - partie active = temps de jeu en marche (`isBattleTimeRunning`), hors
+    éditeur et hors écran plein ; l'inventaire et le panneau de récompense
+    ne libèrent pas la souris ;
+  - le défilement par les bords exige aussi le focus de la fenêtre, dans
+    les deux versions ;
+  - exécutable sans installateur (`tauri build --no-bundle`), fenêtre
+    1600 × 900 redimensionnable (minimum 1024 × 640).
+- **Effets à surveiller** : curseur confiné, la barre de titre est hors
+  d'atteinte : Échap avant de déplacer ou redimensionner la fenêtre. L'
+  exécutable embarque tout `dist/` (environ 367 Mo, dont des assets
+  inutilisés, KI-16).
+- **À ne pas faire** : pas de verrouillage du pointeur (curseur caché) ;
+  pas de reprise automatique de la capture au retour du focus ; pas de
+  logique Tauri hors de `ui/desktopWindow.ts` et `src-tauri/`.
+- **Sources** : `arrow-tactics/src-tauri/`, `src/ui/desktopWindow.ts`,
+  `src/main.ts` (`desktopCursor`, `updateEdgeScroll`), `vite.config.ts`,
+  `arrow-tactics/README.md` ; `CURRENT_STATE.md` §6 quinquies ;
+  `ARCHITECTURE.md` §1, §12 ; `ROADMAP.md` §7.
+
+### G55 — Grand monde (essai) : ~20 fois la surface, densités de la référence
+
+- **Statut** : Active (2026-11-18), **partiellement validée**.
+  - **Validé par Antoine** (2026-11-18, après ses essais) :
+    - **taille du monde ×20** (`?worldArea=20`), devenue le **format standard** le 2026-11-19
+      (ci-dessous) ;
+    - **ressenti des déplacements** sur cette grande carte ;
+    - **aperçu de survie dans l'éditeur** ;
+    - **richesse en bois, pierre et or** : curseurs et coefficients validés dans **G56**, qui
+      remplacent les densités de ressources de cette fiche.
+  - **Couloirs** : retour favorable d'Antoine sur leur amélioration, le travail continue dans cette
+    direction ; leurs valeurs restent PROVISOIRES.
+  - **Restent PROVISOIRES, à affiner** :
+    - paramètres détaillés du **relief** (massifs, versants, accès des plateaux) ;
+    - **passages** : couloirs (grille, largeurs, traversées des bois, liens des camps) et goulets
+      des forêts ;
+    - **camps lointains** : nombre, répartition, niveau ; leur équilibrage (difficulté par distance,
+      `ROADMAP.md` §6 octies) reste à examiner ;
+    - **sans retour spécifique** : formes des régions boisées (classes, lisières, clairières ; leur
+      abondance suit le curseur de bois de G56), mares, tas lointains.
+- **Contexte** : Antoine veut préparer un monde beaucoup plus vaste à découvrir, parcourable avec le
+  Paladin dans le navigateur. Les nouveaux modèles d'Orcs et de Squelettes viendront dans une passe
+  ultérieure.
+- **Décision d'Antoine** :
+  - cible d'essai : environ **20 fois la surface jouable** actuelle, à taille de case identique
+    (environ 4,5 fois les dimensions) ; taille ×20 validée par Antoine (2026-11-18) ;
+  - taille accessible par un paramètre d'URL ; la taille actuelle reste la référence (sans
+    paramètre) ; même graine et mêmes paramètres = même monde ;
+  - terrain, relief et assets existants ; règles de survie actuelles ; brouillard validé
+    (0,5 s / 2 s / 1,5 s) sur toute la carte ; visibilité logique inchangée (affichage, sélection
+    et ciblage des ennemis).
+- **Choix de la passe** (taille ×20 validée ; le reste selon le statut ci-dessus) :
+  - paramètre explicite `?worldArea=N`, **multiplicateur de surface** (borné à [1 ; 32]) ;
+    `?worldArea=20` : disque de rayon **208** dans **420 × 420**, **135 877 cases** (×20,03 ;
+    référence : rayon 46,5, 96 × 96, 6 785 cases) ;
+  - **camp de départ et abords inchangés** : plaine de 11 cases, territoire, anneau des vagues à 22,
+    couloirs des portes, or proche, tas proches, deux camps de référence à 31–38 cases, zone
+    explorée au départ ; la carte de référence restait identique à celle d'avant pour toute graine
+    jusqu'à la passe « monde naturel » (ci-dessous), qui change la géographie de toutes les
+    graines, à toutes les tailles ;
+  - **même densité que la référence** pour le reste (extrapolation ; PROVISOIRE pour les mares,
+    les tas lointains et les petits décors ; arbres et gisements : remplacés par les règles « monde
+    naturel » ci-dessous, puis réglés par les curseurs validés de G56) : arbres, petits
+    décors et plaques de terre case par case (le monde lointain prend donc la densité du bord de la
+    référence, ~0,26 arbre par case contre 0,11–0,14 en moyenne sur la carte de référence) ;
+    collines, mares, gisements de pierre et d'or, tas lointains : nombres multipliés par le rapport
+    des surfaces de leur anneau de tirage (pierre ×25,5, or ×35 : l'anneau de l'or commence à
+    25 cases) ;
+  - **camps neutres** : en plus des deux camps de référence, des deux types existants en
+    alternance, au **niveau 1**, pour une densité de 2 camps par disque de référence (40 visés,
+    32 à 34 posés : un point sans clairière à 9 cases est abandonné), au-delà du rayon de
+    référence, répartis en spirale à angle d'or ; aucune difficulté par distance (parking,
+    `ROADMAP.md` §6 octies) ; paramètres des camps lointains PROVISOIRES, à affiner ;
+  - **régions** : au-delà du rayon de référence, le seuil des forêts variait lentement (bruit de
+    60 cases, ±0,15, fondu sur 30 cases) ; remplacé par le champ boisé des règles « monde
+    naturel » ;
+  - corrections ciblées de performance, sans changement de règle (même résultat, mesuré ou
+    vérifié en test) : index spatial des obstacles en simulation, brouillard par tuiles, matrices
+    du plateau figées, unités masquées non animées, memo du sol limité, génération accélérée ;
+    ombres portées qui suivent la vue (KI-43, rendu seul).
+- **Format standard** (2026-11-19, décision d'Antoine) : **×20 est le format standard des nouveaux
+  mondes de Survie**. Depuis l'adresse normale du jeu, sans paramètre, Mode survie → Paladin →
+  Lancer la partie joue un monde ×20 ; l'aperçu de survie de l'éditeur propose **Surface × 20** par
+  défaut. Valeur unique : `SURVIVAL_STANDARD_AREA` (`config/maps/proceduralSurvival.ts`), lue par
+  `main.ts` (`?worldArea` absent) et par le champ de l'éditeur. Un paramètre explicite reste
+  prioritaire (`?worldArea=1` : carte de référence 96 × 96, pour les comparaisons et les tests).
+  Paliers de richesse : ceux de G56, **Moyenne** par défaut. Le générateur garde 1 quand `area` est
+  absent : une carte enregistrée sans `generator.area` reste décrite comme carte de référence, et
+  toute carte enregistrée garde ses dimensions et son contenu. Le lien de partie écrit désormais
+  toujours la surface (`&worldArea=N`, aussi à ×1). Chargement visible (même jour) : écran de
+  chargement à l'ouverture du jeu, au lancement d'une partie et dans l'aperçu (`CURRENT_STATE.md`,
+  KI-78). **Préparation à la demande** (même jour, demande d'Antoine) : l'ouverture ne prépare aucun
+  monde, même avec des paramètres d'URL ; le monde ×20 est généré au clic sur « Lancer la partie »
+  (ou sur « Aperçu survie » dans l'éditeur) ; menu sur fond opaque tant qu'aucune partie n'a été
+  lancée. Le temps de préparation est déplacé vers le lancement, pas réduit (`CURRENT_STATE.md`).
+- **Aperçu dans l'éditeur** (2026-11-18, demande d'Antoine pour examiner la géographie,
+  `EDITOR.md` §1 ter) : graine et multiplicateur de surface, génération sur action explicite,
+  monde exact de la partie (même carte, même plateau), entièrement révélé, lecture seule,
+  simulation suspendue ; vue entière et centrage sur le camp. **Validé par Antoine** (2026-11-18).
+  Choix de la passe : lecture seule (l'éditeur ordinaire dessine un maillage par décor, inutilisable à ~38 000 décors) ;
+  petits tas en disques ; vue entière à 70° ; inclinaison qui suit le zoom ; disques des camps en
+  vue haute.
+- **Règles de génération « monde naturel »** (2026-11-18, demande d'Antoine : monde plus naturel et
+  agréable à parcourir avec de nombreuses unités ; même générateur pour la partie et l'aperçu ; une
+  graine change de géographie, à toutes les tailles). Statut par règle :
+  - **relief** (`config/maps/proceduralRelief.ts` ; paramètres PROVISOIRES, à affiner) : massifs
+    d'un bruit à grande échelle (longueur d'onde 36 cases, domaine déformé de ±14 cases, variation régionale de 110 cases), **14 à 24 %**
+    des cases en relief selon la graine (hors fondu), dont **30 %** au niveau 2 ; rien à moins de
+    **27 cases** du camp (fondu sur 14 cases) ni à moins de **6 cases** du bord ; ouverture
+    morphologique (disque de rayon 2) des hauteurs puis des basses terres : ni lanière, ni
+    prolongement, ni vallée de moins de **5 cases** ; plateaux de moins de **70 cases**, sommets de
+    niveau 2 de moins de **40**, cuvettes de moins de **70** et creux de niveau 1 de moins de **150**
+    supprimés ; niveau 2 au moins **3 cases** à l'intérieur du niveau 1 ;
+  - **versants** (paramètres du relief et accès des plateaux, PROVISOIRES, à affiner) : chaque
+    sommet de grille est doux ou falaise selon un bruit de **22 cases** (~**55 %** doux) : une case basse dont un sommet doux touche une case plus haute devient une
+    pente (cardinale, de coin, de coin intérieure), sinon falaise ; une selle devient falaise d'un
+    côté. Chaque plateau a au moins **un accès large d'au moins 4 cases** (chaîne d'arêtes
+    praticables mesurée d'un bout à l'autre), **un de plus par 110 arêtes** de pourtour ; à défaut,
+    sommets forcés doux sur ~6 cases du côté du camp (puis loin des accès existants) ; toute région
+    isolée par des falaises reçoit un accès ; dernier recours : massif aplani (jamais atteint sur
+    les graines mesurées) ;
+  - **forêts** (formes PROVISOIRES, sans retour spécifique ; goulets : passages à affiner ;
+    abondance : curseur de bois de G56, validé) : part boisée par graine dans **[15 % ; 75 %]** de la surface hors camp (arbres
+    espacés à forêt dense), dont **64 %** au moins en bois moyen et **34 %** en forêt dense ; champ
+    boisé = bois locaux (**30 cases**) + régions (**80 cases**) + lisières (**6 cases**) ;
+    probabilité d'arbre par classe : prairie **0,006**, arbres espacés **0,08**, bois moyen
+    **0,26**, forêt dense **0,48**, cœur **0,62**, interpolée entre les classes (lisières en
+    dégradé, sur **0,04** de champ côté prairie) ; clairières (bruit de 9 cases, seuil 0,75,
+    ×0,08) ; abords du camp ×0,3 à 1 sur 22 cases, anneau des vagues ×0,35, versants ×0,5 ; goulet
+    d'une case comblé seulement au **cœur** de la forêt dense (**75 %** de la classe), élargi
+    ailleurs ;
+  - **couloirs** (`config/maps/proceduralPaths.ts` ; retour favorable d'Antoine sur leur
+    amélioration, travail à poursuivre ; valeurs PROVISOIRES) : sorties des 4 portes, points de région
+    (grille de **44 cases** décalée par la graine, entre 36 cases et le bord moins 8), graphe de
+    Gabriel jusqu'à **72 cases** plus arbre couvrant ; du haut de l'accès de chaque plateau au
+    réseau ; une traversée de chaque bois d'au moins **160 cases** selon son grand axe (deux
+    au-delà de **900**) ; chaque camp neutre relié au réseau (demi-largeur **1,6**) ; demi-largeur
+    variable **1,4 à 2,6** (couloirs de 3 à 5 cases) ; coût : bois, versants, abords de falaise,
+    d'eau et du bord, bruit de 16 cases ;
+  - **gisements** : tirés uniformément sur la **surface** de leur anneau (avant : uniformément en
+    distance, plus serrés près du camp) ; plaines, clairières, bois (arbres retirés) et plateaux
+    accessibles ; emprise et anneau d'une case plats au même niveau, deux cases autour sans eau,
+    gisement ni falaise ; nombres inchangés à cette passe (26 pierre et 6 or par disque de
+    référence), **réglés depuis par les curseurs de G56** (validés : 10 pierre et 6 or au palier
+    moyen) ;
+  - **mares** (PROVISOIRE, sans retour spécifique) : uniformément sur la surface, en basses terres
+    plates ; **camps neutres** (PROVISOIRE ; camps lointains à affiner) :
+    clairière plate au même niveau, plaine ou plateau ; abords (2,5 cases) sans eau, vide ni
+    falaise, une pente praticable admise (règle de KI-65 étendue au relief) ; repli intermédiaire
+    avant le repli libre : au moins ni eau, ni vide, ni falaise (graine 2024 ×1 : barils d'un camp
+    de repli contre une mare, passage d'une case où le Héros restait coincé, trouvé par
+    `tests/sim/depart-camp.mts`) ;
+  - mesuré à ×20 (graines 12345 / 1 / 42 / 117) : plateaux 48 / 26 / 34 / 38, taille médiane
+    273 à 406 cases (avant : 273 collines de 21 à 25 cases) ; arbres sur 8,9 à 13 % des terres
+    (graine 26 : 2,5 % ; avant : 26 à 29 %) ; un groupe de 3 × 3 cases atteint 54 à 62 % du monde
+    relié (avant : 2,6 à 2,8 %) ; 110 à 160 gisements sur un plateau (avant : aucun) ; 37 à 38
+    camps (avant : 32 à 34) ; 20 unités font 5 trajets longs par graine sans blocage (avant :
+    deux trajets sur 15 en échec, KI-81).
+- **Effets à surveiller** : chargement long (KI-78) ; abondance d'or loin du camp (209 gisements),
+  gisements désormais aussi denses au loin qu'au près ; camps nombreux au même niveau ; marche
+  longue (environ 33 s pour 180 cases à vol d'oiseau) ; à ×1, le relief se réduit à 1 ou 2
+  plateaux (anneau étroit entre la plaine du camp et la marge du bord ; avant : 10 petites
+  collines) ; relief peu lisible en vue haute (niveaux de 0,5 case, observé sur captures) ;
+  attente aux portes du camp pour un grand groupe (KI-81).
+- **À ne pas faire** : ne pas revenir à la carte de référence par défaut sans décision d'Antoine ; ne
+  pas faire dépendre le sens d'une carte enregistrée ou d'un lien du format standard du moment
+  (`generator.area` absent = 1, lien avec `worldArea` explicite) ; ne pas changer le camp de départ ;
+  ne pas lire le brouillard dans la simulation.
+- **Sources** : `config/maps/proceduralSurvival.ts` (`survivalWorldDims`, `ringScale`,
+  `outerCampCount`, forêts, couloirs, gisements), `config/maps/proceduralRelief.ts`,
+  `config/maps/proceduralPaths.ts`, `config/maps/proceduralNoise.ts`, `main.ts` (`survivalWorldArea`),
+  `sim/geometry.ts` (`boundsInBox`), `render/fogOfWar.ts`, `render/meshHelpers.ts`,
+  `render/renderer.ts` (`followShadow`), `render/terrainChunks.ts`,
+  `tests/sim/grande-carte.mts`, `tests/sim/brouillard-tuiles.mts`, `tests/sim/monde-naturel.mts` ;
+  `CURRENT_STATE.md` (Carte procédurale, Brouillard de guerre) ; `KNOWN_ISSUES.md` KI-34, KI-39,
+  KI-43, KI-76, KI-78, KI-79, KI-81.
+
+### G56 — Richesse du monde : bois, pierre et or réglables séparément
+
+- **Statut** : Active (2026-11-18). **Validée par Antoine après essai dans l'aperçu** (2026-11-18) :
+  les trois curseurs et les cinq paliers sont bien ajustés, notamment la nouvelle densité moyenne de
+  pierre. Les coefficients ci-dessous sont les **valeurs de référence**. La validation porte sur les
+  réglages de génération et leur ressenti visuel ; l'**équilibrage économique d'une partie
+  complète reste à évaluer**.
+- **Contexte** : après la passe « monde naturel » (G55), Antoine juge les couloirs et la génération
+  en bonne voie, mais trouve qu'il y a **beaucoup trop de pierre**. Il veut régler séparément la
+  richesse du monde en bois, pierre et or, et comparer les réglages sans que tout le monde change.
+- **Décision d'Antoine** :
+  - **trois réglages indépendants**, à **cinq paliers** : Très faible, Faible, Moyenne, Forte, Très
+    forte ; plus le palier monte, plus le monde contient de cette ressource ;
+  - bois = population d'**arbres récoltables** ; pierre et or = **gisements** ; la quantité par
+    source et la vitesse de récolte ne changent pas (`data/resources.ts` : arbre 75 bois, gisement
+    250 pierre ou 250 or) ;
+  - densité **moyenne de pierre nettement sous l'abondance d'avant** ;
+  - pierre et or dans toutes les régions (plaines, bois, plateaux accessibles) ;
+  - à graine et surface identiques, un réglage **ne déplace pas** le relief, l'eau, les grandes
+    régions boisées, le village ni les principaux passages ;
+  - les **ressources garanties du départ** et l'**espace constructible du village** sont le
+    **minimum jouable**, y compris aux paliers faibles ;
+  - mêmes réglages dans l'aperçu et dans la partie ; lien de partie reproductible ; réglages gardés
+    dans les métadonnées de génération.
+- **Paliers et coefficients (valeurs de référence, validées le 2026-11-18)**,
+  `config/maps/proceduralSurvival.ts` :
+
+  | Palier | Valeur | Bois (× probabilité d'arbre) | Pierre (× 10 gisements de référence) | Or (× 6 gisements de référence) |
+  |---|---|---|---|---|
+  | Très faible | 1 | 0,35 | 0,4 (4) | 0,35 (2) |
+  | Faible | 2 | 0,65 | 0,7 (7) | 0,65 (4) |
+  | Moyenne (défaut) | 3 | 1 | 1 (10) | 1 (6) |
+  | Forte | 4 | 1,5 | 1,6 (16) | 1,5 (9) |
+  | Très forte | 5 | 2,2 | 2,6 (26) | 2,2 (13) |
+
+  - entre parenthèses : gisements tirés pour la carte de référence (×1) ; un grand monde garde la
+    même densité (`ringScale`). La **pierre « Très forte » est l'abondance d'avant** (26) ; la
+    pierre « Moyenne » en est à **38 %** ; l'**or « Moyenne » est inchangé** (6) ;
+  - bois : la probabilité d'arbre de chaque case est multipliée (plafond 0,9). Les classes de forêt,
+    les lisières et les clairières restent les mêmes, plus ou moins fournies.
+- **Valeurs absentes** : un palier absent, non entier ou hors de 1–5 vaut **3 (Moyenne)**. Les
+  paliers moyens ne sont pas écrits (lien de partie, métadonnées).
+- **Hors réglage (minimum jouable)** : sources de l'enceinte du camp de départ (pierre, or,
+  bosquet), **or proche** garanti, **petits tas** (dont les tas proches du camp), zone du camp,
+  couloirs des portes, plaine du village. Mesuré aux paliers extrêmes (graines 12345, 42, 117, 26) :
+  tas proches inchangés, 89 à 98 % de l'anneau 18–30 cases en plaine dégagée et reliée
+  (82 % au plus bas pour la graine 117, « Très forte » partout).
+- **Comparer sans déplacer le monde** (réorganisation du générateur) :
+  - **camps neutres**, **or proche** et **rotation du camp de départ** sont décidés **avant** les
+    arbres et les gisements, sur la densité de forêt de référence (palier moyen), sans lire les
+    arbres tirés ; les camps reçoivent leur lien au réseau de couloirs à ce moment ;
+  - **gisements avant les arbres** : or, puis pierre ; ils ne lisent plus les arbres ;
+  - **une suite aléatoire par usage** (or, pierre, remplacements, chaque tas) : un palier ne décale
+    aucun autre tirage ; les mares gardent la suite principale ;
+  - arbres : tirage par case sur un hachage fixe ; un palier plus haut garde les arbres du palier
+    plus bas ;
+  - conséquence : la géographie des ressources de **toutes les graines a changé une fois** (camps,
+    gisements, tas), à toutes les tailles.
+- **Ajustements locaux qui restent** (mesurés, graine 12345 ×20, un curseur à la fois) :
+  - relief, eau, sol, camps neutres, camp de départ et or proche : **identiques** aux cinq paliers ;
+  - gisements de la ressource réglée : **emboîtés** (100 % des gisements d'un palier présents au
+    palier suivant) ;
+  - arbres : 90 à 93 % des arbres d'un palier restent au palier suivant (mise en forme des forêts :
+    goulets élargis ou comblés, poches reliées) ;
+  - pierre selon l'or : 87 % des gisements de pierre gardent leur place (un gisement de pierre qui
+    tombe sur un nouvel or est décalé de 4 cases au plus, ou abandonné) ; l'or ne lit pas la pierre ;
+  - arbres selon la pierre ou l'or : 85 à 91 % (aucun arbre sur l'emprise ni l'anneau d'un gisement) ;
+  - petits tas : 91 à 98 % gardent leur place ; un tas dont la case est prise est retiré ailleurs
+    (lui seul).
+- **Quantités mesurées** (graine 12345, ×20) :
+
+  | Palier | Arbres (bois récoltable) | Gisements de pierre (pierre) | Gisements d'or (or) |
+  |---|---|---|---|
+  | Très faible | 8 988 (674 100) | 102 (25 500) | 74 (18 500) |
+  | Faible | 13 263 (994 725) | 179 (44 750) | 136 (34 000) |
+  | Moyenne | 15 965 (1 197 375) | 255 (63 750) | 209 (52 250) |
+  | Forte | 20 516 (1 538 700) | 408 (102 000) | 313 (78 250) |
+  | Très forte | 27 408 (2 055 600) | 664 (166 000) | 459 (114 750) |
+
+  - avant cette passe : 13 860 arbres, **664** gisements de pierre, 209 d'or ; pierre « Moyenne » :
+    **255, soit −62 %** ;
+  - l'or compte le gisement proche garanti ;
+  - les arbres « Moyenne » passent de 13 860 à 15 965 : moins de gisements de pierre, donc moins
+    d'arbres retirés autour d'eux ;
+  - aucun palier n'est limité par le placement : chaque nombre visé est atteint.
+- **Autres graines et taille de référence** (tout à Très faible / Moyenne / Très forte) :
+  - 117 ×20 (boisée) : 12 440 / 19 825 / 26 946 arbres ; 26 ×20 (ouverte) : 2 454 / 4 050 / 5 818 ;
+    pierre 102 / 255 / 664 et or 74 / 209 / 459 pour les deux ;
+  - 12345 ×1 : 326 / 551 / 768 arbres, pierre 4 / 10 / 26, or 3 / 7 / 14 ; 42 ×1 : 367 / 712 / 921.
+- **Passages** : les couloirs, les abords des accès de plateau, les sorties du camp et les clairières
+  des camps restent sans arbre ni gisement à tous les paliers. Un groupe de 3 × 3 cases atteint
+  69 / 60 / 54 % du monde relié (bois Très faible / Moyenne / Très forte, 12345 ×20) et 45 % au
+  plus bas mesuré (117 ×20, tout à Très forte). Les 8 postes de récolte de chaque gisement restent
+  joignables à tous les paliers mesurés. Groupe de 20 unités sur le monde le plus riche (12345 ×20,
+  tout à Très forte) : village → bois → plateau → village, tous arrivés, aucune unité immobile.
+- **Interface** : bouton **« Richesse B3 P3 O3 »** de la barre de l'éditeur ; il ouvre un panneau
+  compact à trois curseurs à crans avec leur valeur. Rien ne se génère au déplacement d'un
+  curseur : « Aperçu survie » (ou « Générer ») reste l'action explicite. Pendant l'aperçu, le
+  panneau dit si le monde affiché correspond aux curseurs. Le bandeau de l'aperçu affiche les
+  paliers du monde présenté et le **lien de partie**.
+- **Lien de partie** : `?seed=N&worldArea=N&wood=N&stone=N&gold=N` (paliers 1 à 5, moyens omis).
+- **Métadonnées** : `MapDef.generator` garde `wood`, `stone`, `gold` (absents au palier moyen) ;
+  une carte d'avant se lit sans eux, donc « Moyenne » partout. Ces métadonnées décrivent l'origine :
+  une carte enregistrée contient son état concret, elle n'est jamais régénérée. Une ancienne carte
+  enregistrée garde donc ses gisements d'origine, même si son étiquette implicite est « Moyenne ».
+- **Effets sur l'économie (à surveiller ; équilibrage d'une partie complète non évalué, hors de la
+  validation du 2026-11-18)** :
+  - pierre « Moyenne » : 2,6 fois moins de pierre en gisements qu'avant dans le monde ; le camp de
+    départ garde son gisement d'enceinte et ses tas ; premier gisement de pierre hors enceinte à
+    26 cases sur la graine 12345 (27,5 au palier Très faible) ;
+  - aux paliers faibles, pierre et or deviennent des raisons d'explorer ; aux paliers forts, le
+    monde est plus encombré de rochers et la récolte moins contrainte ;
+  - le bois reste très abondant à tous les paliers (674 000 bois au plus bas à ×20).
+- **Performance** : génération seule 1,8 à 2,3 s à ×20 quel que soit le palier (Node). Le coût de
+  rendu suit le nombre d'arbres : « Très forte » (27 400 arbres) reste sous les 34 000 à 38 000
+  arbres d'avant G55, déjà mesurés (KI-78).
+- **À ne pas faire** : ne pas brancher ces paliers sur la capacité ou la vitesse de récolte ; ne pas
+  lire les arbres tirés pour choisir un camp, l'or proche ou la rotation du camp (un palier les
+  déplacerait) ; ne pas tirer deux ressources sur la même suite aléatoire.
+- **Sources** : `config/maps/proceduralSurvival.ts` (`RICHNESS_LABELS`, `WOOD_FACTORS`,
+  `STONE_FACTORS`, `GOLD_FACTORS`, `STONE_DEPOSITS_REF`, `GOLD_DEPOSITS_REF`, `survivalRichness`,
+  `richnessQuery`, `placeCampSites`), `config/mapDef.ts` (`generator`), `editor/mapSerializer.ts`,
+  `editor/editorUI.ts` (panneau), `main.ts` (`survivalWorldRichness`, `survivalGameLink`),
+  `ui/style.css` ; `tests/sim/richesse-monde.mts`, `tests/sim/monde-naturel.mts`,
+  `tests/game/apercu-survie-jeu.cjs` ; `EDITOR.md` §1 ter.
+
 ## H. Outils internes
 
 ### H1 — Atelier de personnage : outil interne, export vers `units.json`
@@ -3556,7 +3928,10 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
     (au moins trois fois plus rares), et une case d'arbre refuse aussi toute
     pose (bâtiment, chantier, mur, Baliste, unité) ;
   - forêt : goulet d'une case comblé dans une forêt, élargi ailleurs ;
-    poche isolée de moins de 8 cases comblée, sinon couloir de 2 cases.
+    poche isolée de moins de 8 cases comblée, sinon couloir de 2 cases ;
+  - **2026-11-18 (G55, règles « monde naturel »)** : sentiers et rampes de 3 cases remplacés par
+    des couloirs de 3 à 5 cases, des versants doux et des accès de plateau d'au moins 4 cases ;
+    goulet comblé seulement au cœur des forêts denses.
 - **Effets d'équilibrage à surveiller** : la Mine rapporte bien moins
   qu'avant (3 à 7 or par minute contre jusqu'à 35 or par vague) ; une vision
   de 36 cases découvre l'essentiel de la carte dès le lancement, ce qui

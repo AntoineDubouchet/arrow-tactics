@@ -313,6 +313,16 @@ img {
   pointer-events: auto;
 }
 
+/* Aucun monde avant la premiere partie (2026-11-19, main.ts, classe `no-world` du body) : le monde de la
+   Survie n'est prepare qu'au lancement ; les ecrans du menu (menu, talents, parametres...) et le choix du
+   Heros recouvrent alors la scene vide d'un fond opaque, dans les teintes de l'ecran de chargement, au
+   lieu du monde flou d'avant. Apres une partie, le monde reste visible derriere, comme avant. */
+body.no-world .screen-overlay,
+body.no-world .hero-select {
+  background: radial-gradient(ellipse at 50% 35%, #1f242c 0%, #12151a 55%, #0a0c10 100%);
+  backdrop-filter: none;
+}
+
 .screen-panel {
   display: flex;
   flex-direction: column;
@@ -1433,6 +1443,68 @@ img {
 .editor-ui--testing .editor-panel-toggle,
 .editor-ui--testing .editor-generation-info {
   display: none !important;
+}
+
+/* Apercu de la survie (2026-11-18) : lecture seule, panneaux d'edition masques ; bandeau sous la
+   barre du haut (titre, actions) ; ecran de chargement au centre. */
+.editor-ui--preview .editor-asset-browser,
+.editor-ui--preview .editor-properties,
+.editor-ui--preview .editor-panel-toggle,
+.editor-ui--preview .editor-edit-only {
+  display: none !important;
+}
+
+.editor-area-input {
+  width: 46px;
+  margin-left: 4px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+
+.editor-preview-bar {
+  position: fixed;
+  top: calc(var(--editor-topbar-height) + 6px);
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  pointer-events: auto;
+  z-index: 5;
+}
+
+.editor-preview-bar[hidden] {
+  display: none;
+}
+
+.editor-preview-title {
+  white-space: pre-line;
+}
+
+.editor-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.editor-preview-actions > .editor-button {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  padding: 5px 9px;
+  font-size: 11px;
 }
 
 /* Panneaux repliables (E6) : le panneau replie est masque (il reste dans le
@@ -3530,4 +3602,113 @@ canvas.canvas--spell-target { cursor: default; }
 }
 .wave-reward-foot--full {
   color: #e39a6c;
+}
+
+/* Richesse du monde genere (2026-11-18, G56) : panneau compact a trois curseurs a crans, sous la
+   barre du haut, ouvert par le bouton « Richesse » ; reste ouvert pendant l'apercu. */
+.editor-richness {
+  position: fixed;
+  top: calc(var(--editor-topbar-height) + 6px);
+  left: 430px;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--ink);
+  /* Fond opaque : le panneau passe par-dessus le panneau d'informations de la carte. */
+  background: #14161c;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  pointer-events: auto;
+  z-index: 7;
+}
+
+.editor-richness[hidden] {
+  display: none;
+}
+
+.editor-ui--testing .editor-richness {
+  display: none !important;
+}
+
+.editor-richness-title {
+  color: var(--ink-dim);
+  letter-spacing: 0.02em;
+}
+
+.editor-richness-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 72px;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-richness-input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent-gold);
+}
+
+.editor-richness-value {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.editor-richness-note {
+  color: var(--ink-dim);
+}
+
+.editor-richness-note--stale {
+  color: #f1c27a;
+}
+
+.editor-richness > .editor-button {
+  display: inline-block;
+  align-self: flex-start;
+  width: auto;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.editor-preview-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.editor-preview-link > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+
+/* Fenetre etroite (1280 px) : la barre de l'editeur reste sur une ligne, entierement visible. */
+@media (max-width: 1440px) {
+  .editor-toolbar {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .editor-toolbar > .editor-button {
+    padding: 6px 5px;
+  }
+
+  .editor-seed-input {
+    width: 62px;
+  }
+
+  .editor-area-input {
+    width: 38px;
+  }
 }

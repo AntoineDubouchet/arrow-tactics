@@ -97,7 +97,25 @@ const spawnHouse = (p, x, z, site) => p.evaluate(async ({ x, z, site }) => {
   const flat = await p.evaluate(async () => { const mc = await import('/src/render/mistClouds.ts'); const u = mc.mistCloudUniforms; const saved = [u.uCloudLow.value, u.uCloudHigh.value]; u.uCloudLow.value = -1; u.uCloudHigh.value = -0.5; return saved; });
   await L.wait(p, 400);
   const WALL_N = [-2.04, -13.99];
-  const FAR = [12, -31.5];
+  // Point lointain, sans batiment. Recale le 2026-11-18 (DESIGN_DECISIONS.md G55, regles de generation « monde naturel ») :
+  // l'ancien point fixe (12 ; -31,5) tombe desormais dans un bois (cimes devant les nappes, couverture ~0,02). Regle : sol
+  // degage (aucun arbre ni relief a 3 cases), a 9-14 cases de la Maison, dans le disque explore, le plus proche de l'ancien
+  // point.
+  const FAR = await p.evaluate(([hx, hz]) => {
+    const m = window.__maps.at(-1);
+    const trees = new Set(m.obstacles.filter((o) => o.kind === 'tree').map((o) => `${Math.floor(o.x)},${Math.floor(o.z)}`));
+    const elev = new Set((m.elevationCells ?? []).map((e) => `${e.x},${e.z}`));
+    const cand = [];
+    for (let z = Math.floor(hz) - 14; z <= Math.floor(hz) + 14; z++) for (let x = Math.floor(hx) - 14; x <= Math.floor(hx) + 14; x++) {
+      const dh = Math.hypot(x + 0.5 - hx, z + 0.5 - hz);
+      if (dh < 9 || dh > 14 || Math.hypot(x + 0.5, z + 0.5) > 38) continue;
+      let ok = true;
+      for (let dz = -3; dz <= 3 && ok; dz++) for (let dx = -3; dx <= 3 && ok; dx++) { const k = `${x + dx},${z + dz}`; if (trees.has(k) || elev.has(k)) ok = false; }
+      if (ok) cand.push([x + 0.5, z + 0.5]);
+    }
+    cand.sort((a, b) => Math.hypot(a[0] - 12, a[1] + 31.5) - Math.hypot(b[0] - 12, b[1] + 31.5));
+    return cand[0] ?? [12, -31.5];
+  }, HOUSE);
   const PTS = [HOUSE, WALL_N, FAR];
   const st = await states(p, PTS);
   const cov = await coverage(p, PTS);
@@ -117,7 +135,7 @@ const spawnHouse = (p, x, z, site) => p.evaluate(async ({ x, z, site }) => {
   // Zone VISIBLE : le Heros (vision 9) est place entre la Maison et le point lointain ; les deux
   // deviennent visibles, seul le pied de la Maison est dans la clairiere.
   // Heros fige : un camp neutre voisin tire sur la Maison de test, la defense locale l'attirerait hors de portee du point lointain.
-  await p.evaluate(() => { const h = window.__world.entities.find((e) => e.hero && e.alive); h.x = h.prevX = 6; h.z = h.prevZ = -31.5; h.path = null; h.order = { type: 'guard' }; h.stats.moveSpeed = 0; });
+  await p.evaluate(([mx, mz]) => { const h = window.__world.entities.find((e) => e.hero && e.alive); h.x = h.prevX = mx; h.z = h.prevZ = mz; h.path = null; h.order = { type: 'guard' }; h.stats.moveSpeed = 0; }, [(HOUSE[0] + FAR[0]) / 2, (HOUSE[1] + FAR[1]) / 2]);
   await L.wait(p, 800);
   const stV = await states(p, [HOUSE, FAR]);
   const covV = await coverage(p, [HOUSE, FAR]);

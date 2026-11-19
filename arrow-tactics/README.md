@@ -30,6 +30,49 @@ npm install       # installe les dépendances (à faire une première fois)
 npm run dev       # lance le serveur de développement ; l'adresse s'affiche dans le terminal
 ```
 
+## Version fenêtre Windows (Tauri 2)
+
+Le même jeu, avec le même code et les mêmes assets, tourne aussi dans sa propre
+fenêtre Windows. Le dossier `src-tauri/` contient la partie Windows.
+
+Prérequis, en plus de Node.js :
+
+- **Rust** avec la cible `x86_64-pc-windows-msvc`, installé par rustup
+  (<https://rustup.rs>) ;
+- **Visual Studio 2022** (ou Build Tools) avec la charge « Développement
+  Desktop en C++ » **et** un **SDK Windows 10 ou 11** coché dans les
+  composants ;
+- **WebView2**, déjà présent sur Windows 10 et 11 à jour.
+
+Depuis l'invite de commandes Windows (`cmd.exe`), dans ce dossier
+`arrow-tactics\` :
+
+```bat
+npm run desktop:dev
+npm run desktop:build
+```
+
+- `npm run desktop:dev` ouvre la fenêtre du jeu branchée sur le serveur Vite :
+  une modification du code TypeScript s'y recharge comme dans le navigateur.
+- `npm run desktop:build` construit le jeu puis l'exécutable de test, qui
+  embarque tous les fichiers de `dist/` et se lance sans serveur :
+  `src-tauri\target\release\arrow-tactics.exe` (double-clic).
+- La première compilation Rust est longue, plusieurs minutes ; les suivantes
+  sont beaucoup plus rapides.
+- Si la compilation s'arrête sur « Une stratégie de contrôle d'application a
+  bloqué ce fichier » (os error 4551), c'est le **Contrôle intelligent des
+  applications** de Windows 11. Il refuse `build_script_build.exe`, les petits
+  programmes que Rust compile puis exécute pour préparer certaines
+  bibliothèques avant de les compiler, et il refuserait de même
+  `arrow-tactics.exe`, qui n'a pas de signature reconnue. Désactiver cette
+  protection est un choix du propriétaire du PC, pas un prérequis du jeu.
+  Avec la protection active, on compile dans un environnement séparé, par
+  exemple une machine virtuelle Windows ; pour lancer l'exécutable sur un PC
+  protégé, il doit être signé par un certificat d'une autorité du programme
+  de racines de confiance de Microsoft (un certificat auto-signé ne suffit
+  pas).
+- `npm run dev` reste la version navigateur.
+
 ## Vérification
 
 ```bash
@@ -47,6 +90,7 @@ arrow-tactics/
   index.html      page d'entrée
   src/            code du jeu (simulation, rendu, interface, éditeur de maps)
   public/         modèles 3D et textures, copiés tels quels dans le build
+  src-tauri/      fenêtre Windows (Tauri 2) ; target/ (compilation Rust) est ignoré par Git
 ```
 
 ## Documentation

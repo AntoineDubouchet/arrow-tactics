@@ -945,7 +945,8 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
   if (memo) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) around.push(ctx.surfaceAt(x, z) ?? '-');
   for (const c of cells) {
     setCell(c.x, c.z);
-    if (!memo) {
+    // Case non gardee (grand monde, ctx.memoizeCell) : jamais en memo, calculee directement.
+    if (!memo || (ctx.memoizeCell && !ctx.memoizeCell(c.x, c.z))) {
       emit(c);
       continue;
     }

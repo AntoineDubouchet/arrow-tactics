@@ -3,7 +3,7 @@ import { BUILD_REACH } from '../data/hero';
 import { distanceToOrientedBox, makeOrientedBox, type OrientedBox } from '../core/orientedBox';
 import { distanceToSegment } from '../core/wallLine';
 import type { Entity } from './entity';
-import { findBlockingObstacle, getObstacleBoundsList } from './geometry';
+import { boundsInBox, findBlockingObstacle, getObstacleBoundsList } from './geometry';
 import { isTileBlockedAt, nearestFreeTileAt, tileAt, tileToWorldX, tileToWorldZ, walkDistances, type PathGrid } from './pathfinding';
 
 /**
@@ -87,7 +87,12 @@ function bodyPathClear(ax: number, az: number, bx: number, bz: number, r: number
 export function bodyFitsAt(x: number, z: number, r: number, obstacles: ObstacleDef[]): boolean {
   const reach = r - BODY_FIT_SLACK;
   const bounds = getObstacleBoundsList(obstacles);
-  for (let i = 0; i < bounds.length; i++) {
+  // Grand monde : obstacles proches seulement (sim/geometry.ts boundsInBox, meme resultat).
+  const q = Math.max(0, reach);
+  const near = boundsInBox(bounds, x - q, z - q, x + q, z + q);
+  const count = near ? near.length : bounds.length;
+  for (let k = 0; k < count; k++) {
+    const i = near ? near[k]! : k;
     const b = bounds[i]!;
     if (x < b.minX - reach || x > b.maxX + reach || z < b.minZ - reach || z > b.maxZ + reach) continue;
     const o = obstacles[i]!;

@@ -83,6 +83,102 @@ export function getObstacleBoundsList(obstacles: ObstacleDef[]): ObstacleBounds[
   return cached;
 }
 
+/**
+ * Index spatial d'une liste de bornes (2026-11-18, essai « grand monde ») : sur la carte de 420 x 420
+ * (~35 000 obstacles), collision, ligne de vue, contournement et place d'un corps parcouraient TOUS
+ * les obstacles par entite et par sous-passe (~25 s de simulation pour 3 s de jeu). Seaux carres de
+ * BOUNDS_INDEX_CELL cases, chaque borne inscrite dans tous les seaux qu'elle touche ; une requete
+ * rend les indices des bornes qui coupent un rectangle (bords inclus), en ordre CROISSANT : les
+ * appelants parcourent ces seuls candidats dans l'ordre de la liste, un obstacle hors du rectangle
+ * etant sans effet par construction (meme resultat qu'un parcours complet). Utilise seulement au-dela
+ * de BOUNDS_INDEX_MIN bornes : la carte de reference (quelques centaines) garde le parcours complet.
+ * En cache par reference de tableau, comme les bornes.
+ */
+const BOUNDS_INDEX_CELL = 4;
+const BOUNDS_INDEX_MIN = 1024;
+interface BoundsIndex {
+  minX: number;
+  minZ: number;
+  cols: number;
+  rows: number;
+  /** Seau s : items[starts[s] .. starts[s + 1]). */
+  starts: Int32Array;
+  items: Int32Array;
+  /** Dedoublonnage des requetes (une borne peut etre dans plusieurs seaux). */
+  stamp: Uint32Array;
+  gen: number;
+}
+const boundsIndexCache = new WeakMap<ObstacleBounds[], BoundsIndex | null>();
+
+function boundsIndexOf(bounds: ObstacleBounds[]): BoundsIndex | null {
+  let index = boundsIndexCache.get(bounds);
+  if (index !== undefined) return index;
+  index = null;
+  if (bounds.length >= BOUNDS_INDEX_MIN) {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const b of bounds) {
+      minX = Math.min(minX, b.minX, b.maxX);
+      minZ = Math.min(minZ, b.minZ, b.maxZ);
+      maxX = Math.max(maxX, b.minX, b.maxX);
+      maxZ = Math.max(maxZ, b.minZ, b.maxZ);
+    }
+    if (Number.isFinite(minX + minZ + maxX + maxZ)) {
+      const C = BOUNDS_INDEX_CELL;
+      const cols = Math.max(1, Math.floor((maxX - minX) / C) + 1);
+      const rows = Math.max(1, Math.floor((maxZ - minZ) / C) + 1);
+      // Intervalles remis dans l'ordre : une borne retrecie d'un obstacle d'epaisseur nulle (falaise,
+      // getShrunkObstacleBoundsList) est inversee, et le test par tranches peut quand meme la toucher.
+      const span = (b: ObstacleBounds) => [Math.floor((Math.min(b.minX, b.maxX) - minX) / C), Math.min(cols - 1, Math.floor((Math.max(b.minX, b.maxX) - minX) / C)), Math.floor((Math.min(b.minZ, b.maxZ) - minZ) / C), Math.min(rows - 1, Math.floor((Math.max(b.minZ, b.maxZ) - minZ) / C))] as const;
+      const counts = new Int32Array(cols * rows + 1);
+      for (const b of bounds) {
+        const [x0, x1, z0, z1] = span(b);
+        for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) counts[z * cols + x + 1]!++;
+      }
+      for (let s = 1; s < counts.length; s++) counts[s]! += counts[s - 1]!;
+      const starts = Int32Array.from(counts);
+      const items = new Int32Array(counts[counts.length - 1]!);
+      const fill = Int32Array.from(counts);
+      for (let i = 0; i < bounds.length; i++) {
+        const [x0, x1, z0, z1] = span(bounds[i]!);
+        for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) items[fill[z * cols + x]!++] = i;
+      }
+      index = { minX, minZ, cols, rows, starts, items, stamp: new Uint32Array(bounds.length), gen: 0 };
+    }
+  }
+  boundsIndexCache.set(bounds, index);
+  return index;
+}
+
+/** Indices croissants des bornes de `bounds` qui coupent [minX ; maxX] x [minZ ; maxZ] (bords
+ *  inclus ; une borne inversee compte pour son intervalle remis dans l'ordre), ou null si la liste
+ *  n'est pas indexee (parcours complet attendu de l'appelant). */
+export function boundsInBox(bounds: ObstacleBounds[], minX: number, minZ: number, maxX: number, maxZ: number): number[] | null {
+  const index = boundsIndexOf(bounds);
+  if (!index) return null;
+  const C = BOUNDS_INDEX_CELL;
+  const x0 = Math.max(0, Math.floor((minX - index.minX) / C)), x1 = Math.min(index.cols - 1, Math.floor((maxX - index.minX) / C));
+  const z0 = Math.max(0, Math.floor((minZ - index.minZ) / C)), z1 = Math.min(index.rows - 1, Math.floor((maxZ - index.minZ) / C));
+  const out: number[] = [];
+  if (x0 > x1 || z0 > z1) return out;
+  index.gen = (index.gen + 1) >>> 0;
+  if (index.gen === 0) { index.stamp.fill(0); index.gen = 1; }
+  const { starts, items, stamp, gen } = index;
+  for (let z = z0; z <= z1; z++) {
+    for (let x = x0; x <= x1; x++) {
+      const s: number = z * index.cols + x;
+      for (let k: number = starts[s]!; k < starts[s + 1]!; k++) {
+        const i = items[k]!;
+        if (stamp[i] === gen) continue;
+        stamp[i] = gen;
+        const b = bounds[i]!;
+        if (Math.max(b.minX, b.maxX) < minX || Math.min(b.minX, b.maxX) > maxX || Math.max(b.minZ, b.maxZ) < minZ || Math.min(b.minZ, b.maxZ) > maxZ) continue;
+        out.push(i);
+      }
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+
 /** Marge de tolerance (cases) pour un test de visibilite degagee — retrecit
  *  legerement chaque obstacle pour qu'un rayon qui l'effleure a peine ne soit
  *  pas compte comme bloque. Deplacee ici (2026-08-13, chantier optimisation)
@@ -132,7 +228,8 @@ export function crossesTerrainCliff(ax: number, az: number, bx: number, bz: numb
     cliffs = obstacles.filter((o) => o.terrainCliff === true).map(obstacleBounds);
     cliffBoundsCache.set(obstacles, cliffs);
   }
-  for (const b of cliffs) if (segmentIntersectsBox(ax, az, bx - ax, bz - az, b) !== null) return true;
+  const near = boundsInBox(cliffs, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+  for (const b of near ? near.map((i) => cliffs![i]!) : cliffs) if (segmentIntersectsBox(ax, az, bx - ax, bz - az, b) !== null) return true;
   return false;
 }
 
@@ -155,7 +252,9 @@ export function bodyPathNearTerrainCliff(ax: number, az: number, bx: number, bz:
     cliffBoundsCache.set(obstacles, cliffs);
   }
   const m = Math.max(0, radius - CLIFF_BODY_CLEARANCE_SLACK);
-  for (const b of cliffs) {
+  // Grand monde : falaises proches du rectangle du segment (elargi de la marge) seulement.
+  const near = boundsInBox(cliffs, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m);
+  for (const b of near ? near.map((i) => cliffs![i]!) : cliffs) {
     const grown = { minX: b.minX - m, maxX: b.maxX + m, minZ: b.minZ - m, maxZ: b.maxZ + m };
     if (segmentIntersectsBox(ax, az, bx - ax, bz - az, grown) !== null) return true;
   }
@@ -280,7 +379,12 @@ export function findBlockingObstacle(
   const dz = bz - az;
 
   const boundsList = getObstacleBoundsList(obstacles);
-  for (let i = 0; i < obstacles.length; i++) {
+  // Grand monde : seuls les obstacles qui coupent le rectangle du segment peuvent le couper ; parcourus
+  // dans l'ordre de la liste, le premier touche est le meme (boundsInBox).
+  const near = boundsInBox(boundsList, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+  const count = near ? near.length : obstacles.length;
+  for (let k = 0; k < count; k++) {
+    const i = near ? near[k]! : k;
     if (ignore && obstacles[i] === ignore) continue;
     if (forShot && obstacles[i]!.blocksShots === false) continue;
     const bounds = boundsList[i]!;

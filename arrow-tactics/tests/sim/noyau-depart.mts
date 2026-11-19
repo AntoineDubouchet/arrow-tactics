@@ -219,12 +219,17 @@ function camp(seed: number) {
 }
 
 // ---- 8. Tas : divises par deux, sans rien changer d'autre. Reference : avant G50.
+// Recale le 2026-11-18 (G55, regles de generation « monde naturel » : relief, forets, couloirs, gisements) : les
+// arbres et les camps de reference sont ceux de la nouvelle generation (ceux d'avant G50 n'existent plus) ; les
+// comptes de tas d'avant G50 restent la reference du ratio (budgets de tas inchanges).
+// Recale de nouveau le 2026-11-18 (G56, richesse du monde) : camps choisis avant les arbres, gisements de pierre moins
+// nombreux au palier moyen, une suite aleatoire par ressource : arbres et camps de reference de cette generation.
 {
   const before: Record<number, { bois: number; pierre: number; arbres: number; or: number; gisements: number; camps: string }> = {
-    1: { bois: 18, pierre: 17, arbres: 929, or: 7, gisements: 14, camps: 'raiders_large@-34.5,-12.5 raiders_small@25.5,20.5' },
-    42: { bois: 20, pierre: 17, arbres: 975, or: 0, gisements: 0, camps: '' },
-    12345: { bois: 21, pierre: 17, arbres: 760, or: 0, gisements: 0, camps: 'raiders_large@-4.5,-35.5 raiders_small@-25.5,-21.5' },
-    99999: { bois: 21, pierre: 16, arbres: 831, or: 0, gisements: 0, camps: 'raiders_large@32.5,8.5 raiders_small@9.5,31.5' },
+    1: { bois: 18, pierre: 17, arbres: 724, or: 7, gisements: 14, camps: 'raiders_large@31.5,-9.5 raiders_small@7.5,-34.5' },
+    42: { bois: 20, pierre: 17, arbres: 712, or: 0, gisements: 0, camps: 'raiders_large@-22.5,27.5 raiders_small@25.5,-22.5' },
+    12345: { bois: 21, pierre: 17, arbres: 551, or: 0, gisements: 0, camps: 'raiders_large@-29.5,-21.5 raiders_small@33.5,8.5' },
+    99999: { bois: 21, pierre: 16, arbres: 256, or: 0, gisements: 0, camps: 'raiders_large@14.5,-32.5 raiders_small@-8.5,-32.5' },
   };
   const rows: any[] = [];
   for (const seed of Object.keys(before).map(Number)) {

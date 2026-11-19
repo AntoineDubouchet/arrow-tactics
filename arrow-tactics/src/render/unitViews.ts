@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skipMatrixUpdatesWhileHidden } from './meshHelpers';
 import {
   ATTACK_ANIM_DURATION,
   ATTACK_LUNGE_DISTANCE,
@@ -266,6 +267,9 @@ export class UnitViews {
       // Provocation.
       const proceduralTaunt = view.userData['proceduralTaunt'] as ProceduralAttackAnimator | undefined;
 
+      // Brouillard (2026-11-18, grand monde : ~200 gardes de camps caches animes a chaque image) : une
+      // unite masquee n'est pas animee ; elle reprend sa pose a l'image ou elle redevient visible.
+      const fogHidden = this.hiddenFilter?.(entity) ?? false;
       if (entity.alive) {
         const isMoving = !simulationFrozen && dist(entity.x, entity.z, entity.prevX, entity.prevZ) > WALK_MOVE_THRESHOLD;
         // Ordre joueur > attaque (2026-11-01) : sous un ordre de deplacement
@@ -273,13 +277,22 @@ export class UnitViews {
         // lue sur l'etat de simulation. Sorts et Provocation non concernes.
         const orderedToMove = entity.order?.type === 'move' && (entity.tauntSourceId ?? null) === null;
         if (orderedToMove) this.interruptAttack(entity.id, view);
-        this.tickWalkAnim(entity.id, realDt, view, isMoving);
-        this.tickRiggedAnimation(entity, realDt, view, isMoving, orderedToMove);
-        // APRES le mixer (voir proceduralAttackAnimator.ts) : l'attaque
-        // procedurale (Fantassin, 2026-08-12) s'applique par-dessus la pose
-        // ecrite par AnimationMixer.update ci-dessus, jamais avant.
-        proceduralAttack?.update(realDt);
-        proceduralTaunt?.update(realDt);
+        if (fogHidden && (this.riggedActionState.has(entity.id) || this.attackAnim.has(entity.id) || (this.activeProceduralAttack.get(entity.id)?.isPlaying() ?? false))) {
+          // Geste en cours a l'entree dans le brouillard : arrete net (jamais d'ancrage d'attaque
+          // perime a la sortie du brouillard) ; l'animation repart du repos une fois visible.
+          (view.userData['riggedMixer'] as THREE.AnimationMixer | undefined)?.stopAllAction();
+          this.riggedActionState.delete(entity.id);
+          this.interruptAttack(entity.id, view);
+        }
+        if (!fogHidden) {
+          this.tickWalkAnim(entity.id, realDt, view, isMoving);
+          this.tickRiggedAnimation(entity, realDt, view, isMoving, orderedToMove);
+          // APRES le mixer (voir proceduralAttackAnimator.ts) : l'attaque
+          // procedurale (Fantassin, 2026-08-12) s'applique par-dessus la pose
+          // ecrite par AnimationMixer.update ci-dessus, jamais avant.
+          proceduralAttack?.update(realDt);
+          proceduralTaunt?.update(realDt);
+        }
       } else {
         this.walkPhase.delete(entity.id);
         this.riggedActionState.delete(entity.id);
@@ -302,7 +315,7 @@ export class UnitViews {
       // Relief : l'unite (modele, anneau enfant) suit la surface, pente
       // comprise, a sa position RENDUE.
       view.position.y = surfaceY(view.position.x, view.position.z);
-      if (this.hiddenFilter?.(entity)) view.visible = false;
+      if (fogHidden) view.visible = false;
     }
   }
 
@@ -870,6 +883,9 @@ export class UnitViews {
       for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.push(mat);
     });
     view.userData['materials'] = materials;
+    // Vue masquee (brouillard, fin du fondu de mort) : ni ses matrices ni celles de son squelette ne
+    // sont recalculees (2026-11-18, grand monde, render/meshHelpers.ts).
+    skipMatrixUpdatesWhileHidden(view);
 
     return view;
   }

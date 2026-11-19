@@ -65,7 +65,10 @@ const measure = (p) => p.evaluate(() => {
 (async () => {
   const { browser, ctx } = await L.launch();
   const rows = [];
-  for (const [seed, name] of [[12345, 'townhall-face-camera.png'], [99999, 'townhall-face-camera-r1.png'], [1, 'townhall-face-camera-r2.png'], [42, 'townhall-face-camera-r3.png']]) {
+  // Une graine par rotation du camp (cote le plus degage). Recale le 2026-11-18 (DESIGN_DECISIONS.md G55, regles de
+  // generation « monde naturel »), puis de nouveau avec G56 (richesse du monde : la rotation du camp se lit sur le
+  // tirage d'arbres de reference, independant du palier de bois) : 12345, 99999, 42 et 25 donnent les rotations 0, 1, 2, 3.
+  for (const [seed, name] of [[12345, 'townhall-face-camera.png'], [99999, 'townhall-face-camera-r1.png'], [42, 'townhall-face-camera-r2.png'], [25, 'townhall-face-camera-r3.png']]) {
     const errors = [];
     const p = await L.openSurvival(ctx, `?seed=${seed}`, errors);
     const m = await measure(p);

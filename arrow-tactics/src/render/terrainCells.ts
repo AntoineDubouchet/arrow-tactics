@@ -156,6 +156,9 @@ export interface TerrainContext {
   /** Morceaux de l'editeur (render/terrainChunks.ts) : les transitions d'une case inchangee sont rejouees d'une
    *  reconstruction a l'autre (render/surfaceBlend.ts) ; le plateau du jeu, construit une fois, n'en a pas besoin. */
   readonly reuseCells?: boolean;
+  /** Cases dont les transitions sont gardees pour etre rejouees (absent : toutes). Grand monde
+   *  (2026-11-18, render/terrainChunks.ts) : seulement celles des morceaux deja reconstruits une fois. */
+  readonly memoizeCell?: (x: number, z: number) => boolean;
 }
 
 /** `painted` est lu a chaque appel de surfaceAt (jamais copie) : une carte

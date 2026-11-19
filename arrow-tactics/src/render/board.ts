@@ -6,7 +6,7 @@ import { buildSurfaceIndex } from '../config/groundSurfaces';
 import { FLAT_TERRAIN, resolveMapHeightField, type TerrainHeightField } from '../config/terrainElevation';
 import { resolveMapTerritory, type TerritoryCell, type TerritoryTeam } from '../config/territory';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys } from './assetLibrary';
-import { box } from './meshHelpers';
+import { box, freezeStaticTransforms } from './meshHelpers';
 import { currentGroundLook } from './groundLook';
 import { GrassTufts } from './grassTufts';
 import { GroundMist, groundMistMode, setActiveGroundMist } from './groundMist';
@@ -66,7 +66,27 @@ export interface Board {
  * (voir config/mapDef.ts) — le jeu doit pouvoir charger n'importe quelle
  * MapDef, pas seulement celle codee en dur a l'origine.
  */
-export async function createBoard(map: MapDef, spawnDepth?: number): Promise<Board> {
+/** Options du plateau (2026-11-18, apercu de la survie dans l'editeur) : `revealAll` rend tous les decors
+ *  visibles sans exploration ; `groundMist: false` ne cree pas de voile de brume (et ne remplace pas celui
+ *  du plateau du jeu, actif ailleurs). Absent : plateau du jeu, comme avant. */
+export interface BoardOptions {
+  revealAll?: boolean;
+  groundMist?: boolean;
+  /** Cote (cases) des paquets de decors instancies et des morceaux de sol : plus grands pour une carte
+   *  vue en entier (moins d'appels de dessin, meme rendu). Absent : reglages du jeu (32 et 16). */
+  decorChunk?: number;
+  terrainChunk?: number;
+  /** Chargement visible (2026-11-18) : progression de la construction, partie par partie (sol : morceaux
+   *  faits / total ; decors : decors poses / total ; modeles, finitions : 0 puis 1). Peut renvoyer une
+   *  promesse : la construction attend (pause pour afficher la progression). Absent : construction d'un
+   *  seul tenant, comme avant. Meme plateau dans les deux cas. */
+  onProgress?: (part: BoardBuildPart, done: number, total: number) => Promise<void> | void;
+}
+
+/** Parties de la construction du plateau, dans l'ordre (chargement visible). */
+export type BoardBuildPart = 'terrain' | 'models' | 'obstacles' | 'decor' | 'finish';
+
+export async function createBoard(map: MapDef, spawnDepth?: number, options: BoardOptions = {}): Promise<Board> {
   const group = new THREE.Group();
 
   // Terrain PAR CELLULE (2026-08-16, chantier map irreguliere, voir
@@ -80,8 +100,10 @@ export async function createBoard(map: MapDef, spawnDepth?: number): Promise<Boa
   // decors suivent la hauteur de chaque case.
   const field = resolveMapHeightField(map);
   // Surfaces peintes (MapDef.surfaceCells) : purement visuelles.
-  const terrain = new ChunkedTerrainView();
-  terrain.rebuild(cells, field, buildSurfaceIndex(map.surfaceCells));
+  const terrain = new ChunkedTerrainView(options.terrainChunk);
+  const progress = options.onProgress;
+  if (progress) await terrain.rebuildWithProgress(cells, field, buildSurfaceIndex(map.surfaceCells), (done, total) => progress('terrain', done, total));
+  else terrain.rebuild(cells, field, buildSurfaceIndex(map.surfaceCells));
   group.add(terrain.group);
 
   // Zones de camp : le territoire de la map (config/territory.ts,
@@ -119,18 +141,25 @@ export async function createBoard(map: MapDef, spawnDepth?: number): Promise<Boa
   // rendu et le gameplay ne divergent jamais. Modeles precharges une seule
   // fois et reutilises (clones) pour chaque obstacle, jamais rechargee
   // individuellement.
+  await progress?.('models', 0, 1);
   const environmentAssets = await loadEnvironmentAssets();
   // Modeles a la demande utilises par cette carte (pack KayKit complet).
   await ensureModels(obstacleModelKeys(map.obstacles));
   const obstacles = new THREE.Group();
-  for (const obstacle of map.obstacles) {
+  for (let i = 0; i < map.obstacles.length; i++) {
+    const obstacle = map.obstacles[i]!;
     const mesh = buildObstacleMesh(obstacle, environmentAssets);
     const center = obstacleCenter(obstacle);
     // Sol affiche (collines arrondies comprises, render/hillShape.ts).
     placeObstacleMesh(mesh, obstacle, hillHeightAt(field, center.x, center.z));
     obstacles.add(mesh);
+    if (progress && (i & 255) === 255) {
+      const pause = progress('obstacles', i + 1, map.obstacles.length);
+      if (pause) await pause;
+    }
   }
   group.add(obstacles);
+  await progress?.('decor', 0, 1);
   // Carte de contact du plateau (render/contactMap.ts, rendu officiel 2026-11-07) : empreintes des
   // obstacles, hauteur du sol ; morceau de shader sur les materiaux des obstacles (les decors
   // instancies partagent ces materiaux).
@@ -139,20 +168,25 @@ export async function createBoard(map: MapDef, spawnDepth?: number): Promise<Boa
   setActiveContactMap(contact);
   // Carte generee (grande) : decors instancies par modele et par morceau,
   // caches tant que leur case n'est pas exploree (KI-34, KI-35).
-  const decor = map.generator ? new InstancedDecor(obstacles, true) : null;
+  const decor = map.generator ? new InstancedDecor(obstacles, !options.revealAll, options.decorChunk) : null;
   if (decor) group.add(decor.group);
 
   // Carte generee : pas de debris de planches decoratifs, qu'on confondrait
   // avec les petits tas de bois a ramasser (MapDef.resourcePiles).
   if (!map.generator) scatterDecoration(group, cells, field);
 
+  await progress?.('finish', 0, 1);
   const tufts = currentGroundLook() === 'meadow' ? new GrassTufts(map, cells, field) : null;
   if (tufts) group.add(tufts.group);
   // Voile de brume (render/groundMist.ts) : configuration du plateau, lue par tous les materiaux
   // patches ; aucun voile sans touffes (`rich`, editeur) ni en `?groundMist=off`.
   const mistMode = groundMistMode();
-  const mist = tufts && mistMode !== 'off' ? new GroundMist(map, mistMode) : null;
-  setActiveGroundMist(mist);
+  const mist = tufts && mistMode !== 'off' && options.groundMist !== false ? new GroundMist(map, mistMode) : null;
+  if (options.groundMist !== false) setActiveGroundMist(mist);
+  // Plateau statique (2026-11-18, grand monde) : matrices calculees une fois (meshHelpers.ts). Les
+  // morceaux de terrain reconstruits et les souches ajoutees plus tard gardent leur mise a jour.
+  freezeStaticTransforms(group);
+  await progress?.('finish', 1, 1);
 
   return { group, gridLines, zones, obstacles, decor, terrain, tufts, mist, contact };
 }

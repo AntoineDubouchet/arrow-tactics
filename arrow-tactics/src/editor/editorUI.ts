@@ -2,6 +2,7 @@ import { isBlockingMapObstacle, obstacleCenter, type ObstacleDef } from '../conf
 import { VISUAL_FACTIONS } from '../config/factions';
 import { GROUND_SURFACE_PALETTE, GROUND_TEXTURE_CATEGORIES, GROUND_TEXTURES, isWaterSurface, WATER_SURFACE_IDS, type GroundTextureId, type SurfaceBrushSize } from '../config/groundSurfaces';
 import type { TerrainType } from '../config/mapDef';
+import { RICHNESS_DEFAULT, RICHNESS_LABELS, richnessLevel, richnessQuery, SURVIVAL_STANDARD_AREA, type SurvivalRichness } from '../config/maps/proceduralSurvival';
 import { TERRAIN_LEVEL_MAX, TERRAIN_LEVEL_MIN, type ReliefBrushSize, type ReliefDelta } from '../config/terrainElevation';
 import type { TerritoryTeam } from '../config/territory';
 import { getBuilding, listBuyableBuildingIds } from '../data/buildings';
@@ -77,9 +78,16 @@ export interface EditorUIHandlers {
   onNewMap: () => void;
   /** « Générer » (2026-11-03) : carte du vrai generateur de la Survie pour
    *  cette graine (la protection du brouillon est dans main.ts). */
-  onGenerateProcedural: (seed: number) => void;
+  onGenerateProcedural: (seed: number, richness: SurvivalRichness) => void;
   /** « Vue globale » : camera sur toute la carte. */
   onGlobalView: () => void;
+  /** « Aperçu survie » (2026-11-18) : monde de la Survie pour cette graine et ce multiplicateur de
+   *  surface, en lecture seule (la protection du brouillon est dans main.ts). */
+  onPreviewSurvival: (seed: number, area: number, richness: SurvivalRichness) => void;
+  /** Bandeau de l'apercu : « Vue entière », « Centrer sur le camp », « Quitter l'aperçu ». */
+  onPreviewFrame: () => void;
+  onPreviewCamp: () => void;
+  onPreviewClose: () => void;
   /** Petit tas ou baril (groupe « Survie »), pose continue. */
   onSelectFeatureTool: (template: EditorFeatureTemplate) => void;
   /** Niveau d'un camp selectionne (champ de la fiche, 2026-11-03). */
@@ -956,6 +964,22 @@ export class EditorUI {
   private readonly wallCards = new Map<string, HTMLButtonElement>();
   /** Graine de la generation procedurale (2026-11-03). */
   private readonly seedInput = document.createElement('input');
+  /** Multiplicateur de surface de l'apercu de la survie (2026-11-18, `?worldArea` en jeu). */
+  private readonly areaInput = document.createElement('input');
+  /** Richesse du monde genere (2026-11-18, G56) : panneau a trois curseurs a crans (bois, pierre,
+   *  or ; paliers 1 a 5), ouvert par le bouton « Richesse » de la barre ; sert a « Aperçu survie »
+   *  et a « Générer ». `previewShown` : parametres du monde affiche par l'apercu, ou null. */
+  private readonly richnessPanel = document.createElement('div');
+  private readonly richnessButton = document.createElement('button');
+  private readonly richnessInputs = new Map<keyof SurvivalRichness, HTMLInputElement>();
+  private readonly richnessValues = new Map<keyof SurvivalRichness, HTMLElement>();
+  private readonly richnessNote = document.createElement('div');
+  private readonly previewLink = document.createElement('input');
+  private previewShown: { seed: number; area: number; richness: SurvivalRichness; link: string } | null = null;
+  /** Bandeau de l'apercu (titre et actions) et ecran de chargement. */
+  private readonly previewBar = document.createElement('div');
+  private readonly previewTitle = document.createElement('div');
+  private previewMode = false;
   /** Petit panneau d'informations de la carte generee. */
   private readonly generationInfo = document.createElement('div');
   /** Cartes du groupe « Survie » (tas, baril). */
@@ -1019,7 +1043,7 @@ export class EditorUI {
     generateButton.title = 'Remplace la carte éditée par la carte procédurale de cette graine (vrai générateur de la Survie)';
     generateButton.addEventListener('click', () => {
       const seed = Number(this.seedInput.value);
-      if (Number.isInteger(seed) && seed >= 0) handlers.onGenerateProcedural(seed >>> 0);
+      if (Number.isInteger(seed) && seed >= 0) handlers.onGenerateProcedural(seed >>> 0, this.richness());
     });
     toolbar.appendChild(generateButton);
     const rerollButton = document.createElement('button');
@@ -1030,12 +1054,50 @@ export class EditorUI {
     rerollButton.addEventListener('click', () => {
       const seed = Math.floor(Math.random() * 1_000_000);
       this.seedInput.value = String(seed);
-      handlers.onGenerateProcedural(seed);
+      this.refreshRichness();
+      handlers.onGenerateProcedural(seed, this.richness());
     });
     toolbar.appendChild(rerollButton);
+    // Apercu de la survie (2026-11-18) : meme graine, multiplicateur de surface, lecture seule.
+    const areaLabel = document.createElement('label');
+    areaLabel.className = 'editor-seed';
+    areaLabel.textContent = 'Surface ×';
+    this.areaInput.type = 'number';
+    this.areaInput.min = '1';
+    this.areaInput.max = '32';
+    this.areaInput.step = '1';
+    this.areaInput.className = 'editor-area-input';
+    // Format standard des nouveaux mondes (2026-11-18, G55 : ×20) ; 1 : carte de reference.
+    this.areaInput.value = String(SURVIVAL_STANDARD_AREA);
+    this.areaInput.title = `Multiplicateur de surface du monde de la Survie (${SURVIVAL_STANDARD_AREA} : format standard ; 1 : carte de référence)`;
+    areaLabel.appendChild(this.areaInput);
+    toolbar.appendChild(areaLabel);
+    this.seedInput.addEventListener('input', () => this.refreshRichness());
+    this.areaInput.addEventListener('input', () => this.refreshRichness());
+    // Richesse (2026-11-18, G56) : bouton de la barre (resume B/P/O) et panneau a trois curseurs.
+    this.richnessButton.type = 'button';
+    this.richnessButton.className = 'editor-button editor-richness-toggle';
+    this.richnessButton.title = 'Richesse du monde généré en bois, pierre et or (cinq paliers) : ouvre ou ferme les curseurs';
+    this.richnessButton.addEventListener('click', () => {
+      this.richnessPanel.hidden = !this.richnessPanel.hidden;
+      this.placeRichnessPanel();
+    });
+    toolbar.appendChild(this.richnessButton);
+    this.buildRichnessPanel();
+    const previewButton = document.createElement('button');
+    previewButton.type = 'button';
+    previewButton.className = 'editor-button editor-preview-survival';
+    previewButton.textContent = 'Aperçu survie';
+    previewButton.title = 'Ouvre en lecture seule le monde exact d’une partie de Survie avec cette graine et cette surface, entièrement révélé';
+    previewButton.addEventListener('click', () => {
+      const seed = Number(this.seedInput.value);
+      const area = Number(this.areaInput.value);
+      if (Number.isFinite(seed) && seed >= 0 && Number.isFinite(area)) handlers.onPreviewSurvival(Math.floor(seed) >>> 0, area, this.richness());
+    });
+    toolbar.appendChild(previewButton);
     const globalButton = document.createElement('button');
     globalButton.type = 'button';
-    globalButton.className = 'editor-button editor-global-view';
+    globalButton.className = 'editor-button editor-global-view editor-edit-only';
     globalButton.textContent = 'Vue globale';
     globalButton.title = 'Cadre toute la carte (puis zoom normal à la molette)';
     globalButton.addEventListener('click', handlers.onGlobalView);
@@ -1043,7 +1105,7 @@ export class EditorUI {
 
     const saveButton = document.createElement('button');
     saveButton.type = 'button';
-    saveButton.className = 'editor-button';
+    saveButton.className = 'editor-button editor-edit-only';
     saveButton.textContent = 'Enregistrer';
     saveButton.addEventListener('click', handlers.onSave);
     toolbar.appendChild(saveButton);
@@ -1069,7 +1131,7 @@ export class EditorUI {
 
     const testButton = document.createElement('button');
     testButton.type = 'button';
-    testButton.className = 'editor-button';
+    testButton.className = 'editor-button editor-edit-only';
     testButton.textContent = 'Tester le scénario';
     testButton.addEventListener('click', handlers.onTestScenario);
     toolbar.appendChild(testButton);
@@ -1091,6 +1153,40 @@ export class EditorUI {
     this.generationInfo.className = 'editor-generation-info';
     this.generationInfo.hidden = true;
     this.root.appendChild(this.generationInfo);
+    this.root.appendChild(this.richnessPanel);
+    // Apercu de la survie (2026-11-18) : bandeau (titre, actions) et ecran de chargement.
+    this.previewBar.className = 'editor-preview-bar';
+    this.previewBar.hidden = true;
+    this.previewTitle.className = 'editor-preview-title';
+    const previewButtons = document.createElement('div');
+    previewButtons.className = 'editor-preview-actions';
+    for (const [label, cls, onClick, title] of [
+      ['Vue entière', 'editor-preview-frame', handlers.onPreviewFrame, 'Cadre toute la carte, vue haute (Espace)'],
+      ['Centrer sur le camp', 'editor-preview-camp', handlers.onPreviewCamp, 'Revient au village, à hauteur de jeu'],
+      ['Quitter l’aperçu', 'editor-preview-close', handlers.onPreviewClose, 'Revient à une carte vierge éditable'],
+    ] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `editor-button ${cls}`;
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener('click', (event) => {
+        onClick();
+        if (event.detail > 0) b.blur();
+      });
+      previewButtons.appendChild(b);
+    }
+    // Lien de partie du monde affiche (graine, surface, paliers) : champ en lecture seule, selectionne au clic.
+    const linkRow = document.createElement('label');
+    linkRow.className = 'editor-preview-link';
+    linkRow.textContent = 'Lien de partie ';
+    this.previewLink.type = 'text';
+    this.previewLink.readOnly = true;
+    this.previewLink.title = 'Ouvre une partie de Survie dans ce même monde (même graine, même surface, mêmes paliers)';
+    this.previewLink.addEventListener('focus', () => this.previewLink.select());
+    linkRow.appendChild(this.previewLink);
+    this.previewBar.append(this.previewTitle, linkRow, previewButtons);
+    this.root.appendChild(this.previewBar);
 
     const browser = document.createElement('div');
     browser.className = 'editor-asset-browser';
@@ -1400,11 +1496,12 @@ export class EditorUI {
   getViewportInsets(): { top: number; right: number; bottom: number; left: number } {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    // Apercu de la survie : panneaux lateraux masques (leur rectangle est vide).
     return {
       top: Math.max(this.toolbar.getBoundingClientRect().bottom, 0),
       bottom: Math.max(h - this.statusBar.getBoundingClientRect().top, 0),
-      left: this.leftCollapsed ? 0 : Math.max(this.browser.getBoundingClientRect().right, 0),
-      right: this.rightCollapsed ? 0 : Math.max(w - this.propertiesPanel.getBoundingClientRect().left, 0),
+      left: this.leftCollapsed || this.previewMode ? 0 : Math.max(this.browser.getBoundingClientRect().right, 0),
+      right: this.rightCollapsed || this.previewMode ? 0 : Math.max(w - this.propertiesPanel.getBoundingClientRect().left, 0),
     };
   }
 
@@ -1698,6 +1795,102 @@ export class EditorUI {
   /** Graine affichee dans le champ (carte generee ou chargee avec sa graine). */
   setSeed(seed: number): void {
     this.seedInput.value = String(seed);
+  }
+
+  /** Multiplicateur de surface affiche (apercu ouvert : valeur effectivement utilisee). */
+  setArea(area: number): void {
+    this.areaInput.value = String(area);
+    this.refreshRichness();
+  }
+
+  /** Paliers de richesse choisis (curseurs). */
+  richness(): SurvivalRichness {
+    const of = (k: keyof SurvivalRichness) => richnessLevel(Number(this.richnessInputs.get(k)?.value ?? RICHNESS_DEFAULT));
+    return { wood: of('wood'), stone: of('stone'), gold: of('gold') };
+  }
+
+  /** Paliers affiches par les curseurs (monde apercu, carte generee ou chargee avec ses paliers). */
+  setRichness(r: SurvivalRichness): void {
+    for (const k of ['wood', 'stone', 'gold'] as const) {
+      const input = this.richnessInputs.get(k);
+      if (input) input.value = String(richnessLevel(r[k]));
+    }
+    this.refreshRichness();
+  }
+
+  private buildRichnessPanel(): void {
+    this.richnessPanel.className = 'editor-richness';
+    this.richnessPanel.hidden = true;
+    const title = document.createElement('div');
+    title.className = 'editor-richness-title';
+    title.textContent = 'Richesse du monde';
+    this.richnessPanel.appendChild(title);
+    for (const [k, label] of [['wood', 'Bois'], ['stone', 'Pierre'], ['gold', 'Or']] as const) {
+      const row = document.createElement('label');
+      row.className = `editor-richness-row editor-richness-row--${k}`;
+      const name = document.createElement('span');
+      name.className = 'editor-richness-name';
+      name.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '1';
+      input.max = String(RICHNESS_LABELS.length);
+      input.step = '1';
+      input.value = String(RICHNESS_DEFAULT);
+      input.className = 'editor-richness-input';
+      input.dataset['resource'] = k;
+      input.addEventListener('input', () => this.refreshRichness());
+      const value = document.createElement('span');
+      value.className = 'editor-richness-value';
+      row.append(name, input, value);
+      this.richnessInputs.set(k, input);
+      this.richnessValues.set(k, value);
+      this.richnessPanel.appendChild(row);
+    }
+    this.richnessNote.className = 'editor-richness-note';
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'editor-button editor-richness-reset';
+    reset.textContent = 'Tout à Moyenne';
+    reset.addEventListener('click', () => this.setRichness({ wood: RICHNESS_DEFAULT, stone: RICHNESS_DEFAULT, gold: RICHNESS_DEFAULT }));
+    this.richnessPanel.append(this.richnessNote, reset);
+    this.refreshRichness();
+  }
+
+  /** Valeurs lisibles, resume du bouton et etat (reglages appliques ou a relancer). */
+  private refreshRichness(): void {
+    const r = this.richness();
+    for (const k of ['wood', 'stone', 'gold'] as const) {
+      const value = this.richnessValues.get(k);
+      if (value) value.textContent = RICHNESS_LABELS[r[k] - 1]!;
+    }
+    this.richnessButton.textContent = `Richesse B${r.wood} P${r.stone} O${r.gold}`;
+    const shown = this.previewShown;
+    const same = shown !== null && richnessQuery(shown.richness) === richnessQuery(r) && Number(this.seedInput.value) === shown.seed && Number(this.areaInput.value) === shown.area;
+    this.richnessNote.textContent = shown === null ? 'S’applique à « Aperçu survie » et à « Générer ».' : same ? 'Monde affiché : ces réglages.' : 'Réglages modifiés : cliquer « Aperçu survie » pour régénérer.';
+    this.richnessNote.classList.toggle('editor-richness-note--stale', shown !== null && !same);
+  }
+
+  /** Panneau sous la barre, aligne sur son bouton, toujours dans la fenetre. */
+  private placeRichnessPanel(): void {
+    if (this.richnessPanel.hidden) return;
+    const b = this.richnessButton.getBoundingClientRect();
+    const w = this.richnessPanel.offsetWidth || 280;
+    this.richnessPanel.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, b.left))}px`;
+  }
+
+  /** Apercu de la survie : null le quitte (panneaux d'edition rendus), sinon titre du bandeau. Les
+   *  panneaux lateraux et les boutons d'edition sont masques ; la zone libre change (onLayoutChange). */
+  setPreviewMode(title: string | null, shown: { seed: number; area: number; richness: SurvivalRichness; link: string } | null = null): void {
+    this.previewMode = title !== null;
+    this.previewShown = title !== null ? shown : null;
+    this.previewLink.value = this.previewShown?.link ?? '';
+    this.refreshRichness();
+    this.root.classList.toggle('editor-ui--preview', this.previewMode);
+    this.previewBar.hidden = !this.previewMode;
+    this.previewTitle.textContent = title ?? '';
+    if (this.previewMode) this.statusLine.textContent = 'Aperçu en lecture seule · molette : zoom · clic gauche + droit : déplacer · Maj + clic droit : tourner, incliner · Espace : vue entière';
+    this.handlers.onLayoutChange();
   }
 
   setMapSize(width: number, height: number): void {

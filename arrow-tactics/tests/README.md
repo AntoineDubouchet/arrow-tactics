@@ -11,7 +11,7 @@ Toutes les commandes se lancent depuis `arrow-tactics/`.
 
 | Commande | Contenu | Durée indicative |
 |---|---|---|
-| `npm run test:sim` | `tests/sim/*.mts` : Node seul, sans navigateur ni Vite | environ 80 s |
+| `npm run test:sim` | `tests/sim/*.mts` : Node seul, sans navigateur ni Vite | environ 3 min |
 | `npm run test:game` | `tests/game/*.cjs` : Playwright + Edge, Vite dédié | plusieurs minutes |
 | `npm test` | les deux, dans cet ordre | |
 
@@ -82,7 +82,8 @@ entre des bâtiments, point verrouillé, 40 cas tirés dans le vrai camp, route 
 cas A à E, foule, charge et limite d'A*). G50 : `farm-stands.mts` (emplacements, 4 sur un arbre,
 8 sur un gisement, surplus manuel et autonome, libération, retour du dépôt, Héros, charge à 20,
 déterminisme) et `noyau-depart.mts` (noyau dans les 4 rotations, Hôtel de ville, aire libre, or
-visible, trajets autour du noyau, Maison +5, A Z E R structurels, tas / 2 sans toucher au reste).
+visible, trajets autour du noyau, Maison +5, A Z E R structurels, tas / 2 sans toucher au reste ;
+recalé le 2026-11-18 : arbres et camps de référence de la génération « monde naturel », G55).
 G53 (2026-11-08) : `hotel-de-ville.mts` (dépôt universel à l'Hôtel de ville, Baliste jamais choisie
 ni repli, cargo gardé sans dépôt, production du Villageois par la file standard, ralliement,
 déterminisme), `reparation.mts` (`canRepair`, réparation par le Héros puis par un Villageois,
@@ -123,10 +124,15 @@ Maisons posées au menu, A* et image la plus longue mesurés, chantier enfermé,
 impossible, message unique), `noyau-jeu.cjs` (G50 : base complète en image, Hôtel de ville, Pop.
 2 / 15, Maison détruite, A Z E R au clavier, champ texte, unité 4, R en placement, fiche du Héros,
 six Villageois autour d'un arbre au clic droit, surplus et message), `townhall-face-jeu.cjs` (biais de 27° de
-l'Hôtel de ville, 4 rotations du camp, normale lue sur le modèle ; cadrage 28, Espace, R, captures),
+l'Hôtel de ville, 4 rotations du camp, normale lue sur le modèle ; cadrage 28, Espace, R, captures ;
+graines 12345, 99999, 12, 25 depuis le 2026-11-18, G55 : 1 et 42 donnent désormais la rotation 0),
 `baliste-portee-jeu.cjs` (Baliste en AUTO, ennemi touché devant chacune des 4 portes, 2 rotations),
 `overlay-profondeur-jeu.cjs` (repères prioritaires rendus après la passe du brouillard : matériaux
-depth-aware, anneau du Héros masqué derrière l'Hôtel de ville, intact devant, captures),
+depth-aware, anneau du Héros masqué derrière l'Hôtel de ville, intact devant, captures ; depuis le
+2026-11-19, pose du Héros stabilisée avant chaque paire de captures : Héros au repos, clips de repos remis à
+leur début, puis animations figées. Avant, un clip de déplacement déclenché par la téléportation restait figé
+sur sa première pose, jambe en avant, selon l'instant : 234 à 296 pixels retirés « devant » pour ~630
+« derrière », seuil de 40 % ; désormais 217 à 219, critère inchangé),
 `mist-clouds-fog-jeu.cjs` (Mist Clouds pilotées par la grille du brouillard de guerre : couverture
 des nappes lue dans la cible demi-résolution, faible en zone visible sans bâtiment proche, plus
 faible encore au centre de l'Hôtel de ville (clairière des bâtiments construits, depuis le
@@ -135,14 +141,20 @@ Fantassin téléporté dans une zone explorée la dégage puis la brume revient 
 `mist-clearance-jeu.cjs` (2026-11-08 : clairière des bâtiments construits dans les Mist Clouds :
 masque lu dans la texture (Hôtel de ville et Baliste 1, segment et porte de palissade 0, chantier 0
 puis 1 une fois terminé, 0 détruit), niveau cible 0,08 ; couverture des nappes au pied d'une Maison
-en zone explorée hors vision sous le tiers de celle d'un point lointain alors qu'elle reste forte au
+en zone explorée hors vision sous le tiers de celle d'un point lointain (choisi depuis le 2026-11-18, G55,
+sur un sol dégagé à 9–14 cases de la Maison : l'ancien point fixe tombait dans un bois) alors qu'elle reste forte au
 pied d'un segment (crochet rendu : sources de vision des bâtiments retirées de la grille, état
 « exploré » conservé), rien ne change au-delà de la frontière de l'inexploré, et en zone visible
 (Héros placé à côté) le pied de la Maison reste nettement plus clair qu'un point visible sans
 bâtiment ; feu de camp à x local +0,8, z +3,0 de l'Hôtel de ville, au sol ; captures),
 `selection-flash-jeu.cjs` (flash de sélection : l'anneau d'une unité cliquée, ou d'un bâtiment
 inspecté, gonfle puis revient en ~240 ms ; aucun pulse tant que la sélection est seulement
-maintenue ; échelle échantillonnée image par image, aucun pixel),
+maintenue ; échelle échantillonnée image par image, aucun pixel ; depuis le 2026-11-19 : rythme d'images
+stable attendu, échantillonneur démarré **avant** le clic, échantillons datés depuis le vrai début du flash
+et comparés à la courbe attendue, au moins 3 images pendant le flash, sinon « rythme d'images insuffisant »
+signalé ; échelle finale calculée sur les seuls échantillons rendus à coup sûr après le flash (au moins 2). Avant, l'échantillonnage commençait après le retour du clic : sous charge (images de ~55 ms,
+reproduit avec le processeur ralenti ×4), le premier échantillon arrivait 320 à 370 ms après le début d'un
+flash de 240 ms. Vérifié : OK à ×4, échec explicite à ×8, flash faussé (raccourci de 100 ms) détecté),
 `lisiere-brouillard-jeu.cjs` (2026-11-09 : lisière du brouillard : texture de la grille en RGBA
 avec les distances signées aux lisières du visible et de l'exploré, états et `isVisible` inchangés ;
 à bruit plein, couverture des nappes dans la première case visible égale à celle de la zone explorée
@@ -158,6 +170,112 @@ G53 (2026-11-08) : `depart-jeu`, `noyau-jeu`, `cargo-jeu`, `villageois-jeu`, `po
 `ergonomie-jeu` recalés sur l'Hôtel de ville (dépôt, production du Villageois, touche A), les
 portes posées fermées (ouvertes par la simulation quand le test examine les vantaux ouverts) et
 l'Auberge sans production.
-`camp-boucle.cjs` a 3 vérifications en échec, antérieures à G47 (KI-72).
+`camp-boucle.cjs` a 3 vérifications en échec, antérieures à G47 (KI-72) ; `placement-jeu.cjs` a une
+attente antérieure à G53 (KI-80). `editeur-procedural.cjs` est recalé sur G53 depuis le 2026-11-18 (portes
+du camp de départ posées fermées en mode automatique dans « Tester le scénario »).
+
+`apercu-survie-jeu.cjs` (2026-11-18, aperçu de la survie dans l'éditeur, `EDITOR.md` §1 ter) : graine 12345 à
+`?worldArea=20`, puis graine 42 à la taille de référence ; rien avant le clic, écran de chargement affiché avant le
+travail, graine et surface affichées, lecture seule, simulation suspendue, aucun brouillard, décors tous révélés ;
+vue entière (bord du disque dans l'écran, plans de coupe étendus), « Centrer sur le camp », molette, Espace ; même
+aperçu redemandé sans régénération ; « Quitter l'aperçu » ; **fidélité** : carte aperçue identique (JSON) à celle de la
+partie lancée ensuite ; partie avec son brouillard normal. Il lance son propre navigateur, sans le `Math.random` de
+`lib.cjs` (trop lent pour deux grands plateaux).
+2026-11-19 (format standard ×20, chargement visible) : le premier cas garde la surface **proposée par défaut** (×20,
+vérifiée sans saisie), le second demande ×1 explicitement ; écran de chargement commun (`#loading-screen`) : étapes
+génération puis sol, part croissante jusqu'à « Prêt », génération détaillée (8 intitulés au moins), sol rafraîchi
+10 fois au moins à ×20 ; lien de partie avec `worldArea` toujours écrit.
+
+`standard-jeu.cjs` (2026-11-19, `DESIGN_DECISIONS.md` G55) : **vrai lancement par défaut**, depuis l'adresse normale
+sans paramètre. Il vérifie :
+- l'écran de chargement dans la page servie (visible avant les scripts) et à l'ouverture : étapes scripts, modèles,
+  bâtiments, premières images (part croissante jusqu'à 1) ; **aucun monde de Survie préparé** avant le menu (Workers de
+  génération comptés dès le chargement de la page, aucune étape de génération ni de sol) ; fond du menu opaque ;
+- Mode survie → Paladin → Lancer la partie : rien de préparé au choix du Héros, puis un seul lancement et une seule
+  génération malgré un double clic ; monde 420 × 420 (×20, paliers moyens omis dans les métadonnées) ;
+- avec `?seed=12345&worldArea=20&wood=5&stone=1&gold=4` : menu sans génération ; éditeur ouvert, graine, surface et
+  curseur modifiés : toujours aucune génération ;
+- un échec simulé du Worker au lancement : message, cause, bouton « Retour au menu » qui rend le menu ;
+- (2026-11-19, préparation à la demande : attentes adaptées ; l'ouverture n'a plus d'étapes de génération ni de sol,
+  ces étapes et la progression détaillée sont vérifiées au lancement ; l'échec simulé passe de l'ouverture au
+  lancement, où la génération a lieu désormais) ;
+- le **temps de partie** après ce chargement long (cache des shaders froid), pour la première partie et pour
+  une **deuxième partie lancée depuis le menu** (Quitter, puis Mode survie → Lancer : nouveau monde) :
+  - au retrait de l'écran (relevé juste après la reprise de la boucle) : tick 0, « dans 120 s », stock de départ ;
+  - à la première image jouable (relevé dans la même image que la boucle, `performance.now()`) : au plus
+    `floor(temps écoulé depuis le retrait / pas) + 1` pas (reste de l'accumulateur) ; tout pas de plus est
+    du temps de chargement compté. Le test allonge de 300 ms la dernière image de chargement
+    (`LoadingScreen.hide` retardé) : sans la remise de l'horloge au retrait, la première image compte 5 à
+    7 pas de chargement (vérifié en retirant la correction : 5 pas, ECHEC ; avec la préparation à la demande, 4 pas
+    à la première partie, ECHEC, la seconde pouvant ne rien compter selon l'horodatage de l'image) ;
+  - ensuite au plus le rythme réel (+2 pas) et au moins 80 % de ce rythme ;
+  - (2026-11-19 : l'ancien seuil « 7 pas au plus » acceptait exactement le décalage du défaut corrigé) ;
+- le monde généré par le Worker identique (JSON) à la génération sur le fil principal ;
+Il affiche les temps observés (profil neuf : cache des shaders froid) et fait des captures (`standard-*.png`).
+
 `lib.cjs` est la bibliothèque commune (lancement, ouverture de la Survie,
-caméra, captures).
+caméra, captures). **Taille explicite** (2026-11-19) : sans paramètre, le jeu s'ouvre au format standard ×20 ;
+`openPage` et `openSurvival` ajoutent `worldArea=1` (carte de référence) quand la requête ne donne pas de taille.
+`openPage(ctx, query, errors, { standard: true })` garde l'adresse telle quelle. `editeur-procedural.cjs` ouvre
+lui-même `?worldArea=1`.
+**Lancement asynchrone** (2026-11-19) : la partie se prépare derrière l'écran de chargement (le monde du menu
+avance pendant la mise en place ; la partie elle-même reste en pause jusqu'au retrait de l'écran) ; `openSurvival` (et `apercu-survie-jeu.cjs`) attendent donc aussi la fin du chargement
+(`window.arrowLoading`), avec un délai porté de 15 à 60 s (première image sans cache des shaders : ~10 s à ×1).
+
+Grand monde (2026-11-18, `DESIGN_DECISIONS.md` G55) : `tests/sim/grande-carte.mts` (dimensions
+et surface de `?worldArea=20`, aire 1 = carte sans `area`, même graine et même aire = même monde
+sur 3 graines ; départ valide sur 3 graines : zone du camp et couloirs des portes dégagés, 4 sorties,
+sources du camp, camps, or proche et tas de la zone explorée au départ joignables, 99 % au moins du
+monde praticable relié au camp, régions à 185 cases atteignables ; index spatial des obstacles égal
+au parcours complet sur 3 000 rectangles et 3 000 segments, et aucun obstacle rétréci touché hors des
+candidats, falaises d'épaisseur nulle comprises ; Fantassin mené à ~150 cases) et
+`tests/sim/brouillard-tuiles.mts` (brouillard par tuiles identique à l'octet près au parcours
+complet, image par image : grand monde, référence, bord de grille ; importe `render/fogOfWar.ts`,
+three.js sans WebGL).
+
+Boucle à pas fixe (2026-11-19) : `tests/sim/boucle-horloge.mts`, horloge et images simulées : 30 pas par
+seconde, image de 5 s plafonnée (7 pas), pause sans accumulation et reprise sans rattrapage après `start()`,
+horodatage d'image antérieur de 300 ms à la reprise sans partie figée (l'ancienne boucle : 28 pas au lieu de
+30, ECHEC).
+
+Richesse du monde (2026-11-18, G56, valeurs de référence validées par Antoine) : `tests/sim/richesse-monde.mts` (~60 s). Il vérifie :
+- les valeurs par défaut (palier absent ou invalide = Moyenne), les métadonnées de génération, le lien de
+  partie, la lecture d'une carte avec ou sans paliers ;
+- la reproductibilité (même graine, même surface, mêmes paliers = même JSON) ;
+- un curseur à la fois, graine 12345 ×20 : quantité strictement croissante (+15 % au moins par palier) ;
+  relief, eau, sol, camps neutres, camp de départ et or proche identiques ; gisements emboîtés ; autres
+  ressources conservées à 80 % au moins ;
+- aux paliers extrêmes : 8 postes de récolte par gisement, tas et camps reliés, passages 3 × 3, sorties ;
+- graines 117 et 26 à ×20, 12345 et 42 à ×1 ; minimum jouable (sources de l'enceinte, tas proches, or
+  proche, abords constructibles).
+
+`monde-naturel.mts` refait l'essai du groupe de 20 unités sur le monde le plus riche (tout à Très forte).
+`tests/game/apercu-survie-jeu.cjs` : second cas à 1 280 px avec les curseurs (bois 5, pierre 1, or 4),
+paramètres affichés, lien de partie, même monde en partie avec `?wood=5&stone=1&gold=4`.
+Recalés pour G56 (camps choisis avant les arbres, une suite aléatoire par ressource) :
+`noyau-depart.mts` (arbres et camps de référence) et `townhall-face-jeu.cjs` (graine 42 au lieu de 12
+pour la rotation 2) ; `editeur-procedural.cjs` (10 gisements de pierre au palier moyen au lieu de 26 ;
+clic au milieu du mât du camp, le haut du mât passait à côté sur le camp déplacé) ; `mist-clouds-fog-jeu.cjs`
+(graine 26 au lieu de 12345, dont le nord est devenu trop boisé ; points de mesure choisis par une règle : sol
+dégagé, aucun arbre à 6 cases, nappe présente).
+
+Règles de génération « monde naturel » (2026-11-18, G55 ; relief, passages et camps lointains PROVISOIRES) :
+`tests/sim/monde-naturel.mts` (~40 s ; graines 12345, 1, 42, 117 à ×20 et 12345, 42 à ×1). Il vérifie :
+- la reproductibilité ;
+- le relief : plateaux larges, tous reliés au camp dans le monde réel ; chacun a un accès d'au moins
+  4 cases (chaîne d'arêtes praticables `edgeMatches`, vers le bas, ou vers le haut pour un creux) ;
+  formes fines ≤ 5 % ;
+- les forêts : quatre classes présentes ; arbres ≤ 18 % des terres ; graine 117 au moins 3 fois plus
+  boisée que la graine 26 ;
+- les passages : un groupe de 3 × 3 cases atteint ≥ 50 % du monde relié à ×20 ; il va loin depuis
+  chaque sortie ;
+- les ressources : 8 postes de récolte joignables par gisement ; gisements sur plateau et en bois
+  ≥ 5 % à ×20, près et loin ; tas et camps reliés ;
+- les abords du camp : constructibles à ≥ 75 % ;
+- un groupe de 20 unités (graine 12345, ×20) : village → bois → plateau → village, tous arrivés,
+  aucune unité immobile 8 s hors du village. L'attente aux portes est relevée à part (KI-81).
+
+Serveur de développement réutilisé (`VITE_BASE`) : un module modifié pendant que le serveur
+tourne est servi avec un suffixe `?t=…` ; les crochets d'un test qui importent l'URL sans suffixe
+patchent une autre instance (vu le 2026-11-18 : `lisiere-brouillard-jeu` (6), `vue: null`).
+Relancer le serveur avant les tests en jeu.

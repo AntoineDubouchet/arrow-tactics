@@ -39,6 +39,11 @@ export { VISION_RADIUS } from '../data/vision';
  *  le jeu ni par une unite. */
 export const FOG_GRID_MARGIN = 24;
 
+/** Cote (cases) d'une tuile de travail du brouillard, et portee (cases) d'un changement de case sur
+ *  les distances bornees aux lisieres (FOG_EDGE_RANGE + 1). */
+const FOG_TILE = 16;
+const FOG_EDGE_REACH = Math.ceil(FOG_EDGE_RANGE) + 1;
+
 /** Couche (THREE.Layers) des reperes de jeu prioritaires (plaque de placement, anneaux de selection
  *  et de depot, marqueurs de ralliement) : rendus par FogOfWarPass APRES la composition brouillard +
  *  nappes, donc jamais voiles ni assombris. Sans la passe (editeur, test de scenario), la camera a
@@ -155,8 +160,29 @@ export class FogOfWar {
   private initialized = false;
   private animating = false;
   private lastTime = -1;
+  /** Tuiles de travail (2026-11-18, grand monde : sur 468 x 468 cases, les balayages complets a chaque
+   *  image et la transformee de distance sur toute la grille coutaient 10 a 15 ms par image en
+   *  marche). Apres la premiere mise a jour (complete), seules les tuiles de FOG_TILE cases qui
+   *  peuvent changer sont reprises : cases visibles a l'image precedente ou maintenant, delai ou
+   *  grace en cours, animation en cours. Les distances aux lisieres ne sont recalculees qu'autour des
+   *  tuiles dont l'ensemble a change (fenetre elargie de FOG_EDGE_RANGE + 1 : une distance bornee ne
+   *  depend que de ce voisinage). Memes valeurs qu'un parcours complet, a la case et au bit pres. */
+  private readonly tilesX: number;
+  private readonly tilesZ: number;
+  private readonly tileVisible: Uint8Array;
+  private readonly tileVisNow: Uint8Array;
+  private readonly tilePending: Uint8Array;
+  private readonly tileAnim: Uint8Array;
+  private readonly tileHeldChanged: Uint8Array;
+  private readonly tileKnownChanged: Uint8Array;
+  /** Tampons de la transformee de distance fenetree (agrandis a la demande). */
+  private winMask = new Uint8Array(0);
+  private winIn = new Float32Array(0);
+  private winOut = new Float32Array(0);
   /** Horloge du mouvement arretee (partie en pause) : rien ne s'ouvre ni ne se referme. */
   paused = false;
+  /** Comparaison (tests) : vrai = parcours complet de la grille a chaque image, sans tuiles. */
+  fullScan = false;
   /** Duree (ms) du calcul des distances a la derniere image (0 si aucun ensemble n'a change). */
   lastEdgeMs = 0;
   /** Duree (ms) de l'animation a la derniere image (0 si tout est stabilise). */
@@ -186,10 +212,127 @@ export class FogOfWar {
     this.targetState = new Float32Array(n);
     this.shownState = new Float32Array(n);
     this.rateState = new Float32Array(n);
+    this.tilesX = Math.ceil(width / FOG_TILE);
+    this.tilesZ = Math.ceil(height / FOG_TILE);
+    const tiles = this.tilesX * this.tilesZ;
+    this.tileVisible = new Uint8Array(tiles);
+    this.tileVisNow = new Uint8Array(tiles);
+    this.tilePending = new Uint8Array(tiles);
+    this.tileAnim = new Uint8Array(tiles);
+    this.tileHeldChanged = new Uint8Array(tiles);
+    this.tileKnownChanged = new Uint8Array(tiles);
     this.texture = new THREE.DataTexture(this.pixels, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.texture.magFilter = THREE.LinearFilter;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.needsUpdate = true;
+  }
+
+  /** Cases (bornes incluses) de la tuile t. */
+  private tileCells(t: number): { x0: number; x1: number; z0: number; z1: number } {
+    const tx = t % this.tilesX, tz = Math.floor(t / this.tilesX);
+    return { x0: tx * FOG_TILE, x1: Math.min(this.width - 1, tx * FOG_TILE + FOG_TILE - 1), z0: tz * FOG_TILE, z1: Math.min(this.height - 1, tz * FOG_TILE + FOG_TILE - 1) };
+  }
+
+  /** Transformee de distance (meme calcul que chamfer) dans la fenetre [x0 ; x0 + ww) x [z0 ; z0 + wh)
+   *  de la grille : voisines hors fenetre ignorees, bords REELS de la grille comptes non marques. */
+  private chamferWindow(dist: Float32Array, mask: Uint8Array, x0: number, z0: number, ww: number, wh: number): void {
+    const SQ = Math.SQRT2;
+    const n = ww * wh;
+    for (let i = 0; i < n; i++) dist[i] = mask[i] ? 1e6 : 0;
+    const W = this.width - 1, H = this.height - 1;
+    for (let z = 0; z < wh; z++) {
+      for (let x = 0; x < ww; x++) {
+        const i = z * ww + x;
+        let d = dist[i]!;
+        if (d === 0) continue;
+        if (x0 + x === 0 || z0 + z === 0) d = Math.min(d, 1);
+        if (x > 0) d = Math.min(d, dist[i - 1]! + 1);
+        if (z > 0) {
+          d = Math.min(d, dist[i - ww]! + 1);
+          if (x > 0) d = Math.min(d, dist[i - ww - 1]! + SQ);
+          if (x < ww - 1) d = Math.min(d, dist[i - ww + 1]! + SQ);
+        }
+        dist[i] = d;
+      }
+    }
+    for (let z = wh - 1; z >= 0; z--) {
+      for (let x = ww - 1; x >= 0; x--) {
+        const i = z * ww + x;
+        let d = dist[i]!;
+        if (d === 0) continue;
+        if (x0 + x === W || z0 + z === H) d = Math.min(d, 1);
+        if (x < ww - 1) d = Math.min(d, dist[i + 1]! + 1);
+        if (z < wh - 1) {
+          d = Math.min(d, dist[i + ww]! + 1);
+          if (x < ww - 1) d = Math.min(d, dist[i + ww + 1]! + SQ);
+          if (x > 0) d = Math.min(d, dist[i + ww - 1]! + SQ);
+        }
+        dist[i] = d;
+      }
+    }
+  }
+
+  /** edgeField restreint : cibles des cases du rectangle de cases `r` elargi de FOG_EDGE_REACH (le
+   *  coeur, ou une case de `r` peut changer la distance), calculees dans le coeur elargi encore de
+   *  FOG_EDGE_REACH. Renvoie le coeur. */
+  private edgeFieldRect(inside: Uint8Array, target: Float32Array, rate: Float32Array, r: { x0: number; x1: number; z0: number; z1: number }): { x0: number; x1: number; z0: number; z1: number } {
+    const E = FOG_EDGE_REACH, W = this.width, H = this.height;
+    const core = { x0: Math.max(0, r.x0 - E), x1: Math.min(W - 1, r.x1 + E), z0: Math.max(0, r.z0 - E), z1: Math.min(H - 1, r.z1 + E) };
+    const wx0 = Math.max(0, core.x0 - E), wx1 = Math.min(W - 1, core.x1 + E), wz0 = Math.max(0, core.z0 - E), wz1 = Math.min(H - 1, core.z1 + E);
+    const ww = wx1 - wx0 + 1, wh = wz1 - wz0 + 1, n = ww * wh;
+    if (this.winMask.length < n) { this.winMask = new Uint8Array(n); this.winIn = new Float32Array(n); this.winOut = new Float32Array(n); }
+    const { winMask: mask, winIn: dIn, winOut: dOut } = this;
+    for (let z = 0; z < wh; z++) for (let x = 0; x < ww; x++) mask[z * ww + x] = inside[(wz0 + z) * W + wx0 + x]!;
+    this.chamferWindow(dIn, mask, wx0, wz0, ww, wh);
+    for (let i = 0; i < n; i++) mask[i] = 1 - mask[i]!;
+    this.chamferWindow(dOut, mask, wx0, wz0, ww, wh);
+    const range = FOG_EDGE_RANGE;
+    const { lo, hi } = FOG_EDGE_ANIM_BAND;
+    for (let z = core.z0; z <= core.z1; z++) {
+      for (let x = core.x0; x <= core.x1; x++) {
+        const i = z * W + x, j = (z - wz0) * ww + (x - wx0);
+        const d = inside[i] ? dIn[j]! : -dOut[j]!;
+        const c = d > range ? range : d < -range ? -range : d;
+        const old = target[i]!;
+        if (old === c) continue;
+        target[i] = c;
+        const oldBand = old < lo ? lo : old > hi ? hi : old;
+        const newBand = c < lo ? lo : c > hi ? hi : c;
+        if (oldBand !== newBand) rate[i] = 0;
+      }
+    }
+    return core;
+  }
+
+  /** Groupes de tuiles marquees (8-voisinage), en rectangles de cases. */
+  private tileGroups(marked: Uint8Array): { x0: number; x1: number; z0: number; z1: number }[] {
+    const TX = this.tilesX, TZ = this.tilesZ;
+    const seen = new Uint8Array(marked.length);
+    const out: { x0: number; x1: number; z0: number; z1: number }[] = [];
+    for (let t = 0; t < marked.length; t++) {
+      if (!marked[t] || seen[t]) continue;
+      let tx0 = TX, tx1 = -1, tz0 = TZ, tz1 = -1;
+      const stack = [t];
+      seen[t] = 1;
+      while (stack.length) {
+        const u = stack.pop()!;
+        const ux = u % TX, uz = Math.floor(u / TX);
+        tx0 = Math.min(tx0, ux); tx1 = Math.max(tx1, ux); tz0 = Math.min(tz0, uz); tz1 = Math.max(tz1, uz);
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const vx = ux + dx, vz = uz + dz;
+          if (vx < 0 || vz < 0 || vx >= TX || vz >= TZ) continue;
+          const v = vz * TX + vx;
+          if (marked[v] && !seen[v]) { seen[v] = 1; stack.push(v); }
+        }
+      }
+      out.push({ x0: tx0 * FOG_TILE, x1: Math.min(this.width - 1, tx1 * FOG_TILE + FOG_TILE - 1), z0: tz0 * FOG_TILE, z1: Math.min(this.height - 1, tz1 * FOG_TILE + FOG_TILE - 1) });
+    }
+    return out;
+  }
+
+  /** Marque animees les tuiles qui touchent le rectangle de cases r. */
+  private markAnim(r: { x0: number; x1: number; z0: number; z1: number }): void {
+    for (let tz = Math.floor(r.z0 / FOG_TILE); tz <= Math.floor(r.z1 / FOG_TILE); tz++) for (let tx = Math.floor(r.x0 / FOG_TILE); tx <= Math.floor(r.x1 / FOG_TILE); tx++) this.tileAnim[tz * this.tilesX + tx] = 1;
   }
 
   /** Distance (cases) de chaque case marquee (mask = 1) a la case non marquee la plus proche
@@ -254,6 +397,28 @@ export class FogOfWar {
     }
   }
 
+  /** Cibles des seules tuiles changees (et de leur voisinage de distance) : voir les tuiles de travail. */
+  private refreshTargetsTiles(): void {
+    this.lastEdgeMs = 0;
+    const { tileHeldChanged, tileKnownChanged, held, known, targetState, rateState, width } = this;
+    if (!tileHeldChanged.includes(1) && !tileKnownChanged.includes(1)) return;
+    const t0 = performance.now();
+    for (const r of this.tileGroups(tileHeldChanged)) this.markAnim(this.edgeFieldRect(held, this.targetVis, this.rateVis, r));
+    for (const r of this.tileGroups(tileKnownChanged)) this.markAnim(this.edgeFieldRect(known, this.targetKnown, this.rateKnown, r));
+    for (let t = 0; t < tileHeldChanged.length; t++) {
+      if (!tileHeldChanged[t] && !tileKnownChanged[t]) continue;
+      const { x0, x1, z0, z1 } = this.tileCells(t);
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const i = z * width + x;
+        const v = held[i] ? 255 : known[i] ? 128 : 0;
+        if (targetState[i] !== v) { targetState[i] = v; rateState[i] = 0; }
+      }
+      this.tileAnim[t] = 1;
+    }
+    this.lastEdgeMs = performance.now() - t0;
+    this.animating = true;
+  }
+
   /** Cibles recalculees seulement si l'ensemble des cases retenues ou connues a change. */
   private refreshTargets(heldChanged: boolean, knownChanged: boolean): void {
     this.lastEdgeMs = 0;
@@ -276,10 +441,19 @@ export class FogOfWar {
    *  fait dans la bande [lo, hi] ou la valeur change l'image ; hors de cette bande elle est sautee.
    *  `blockClosing` : une case quittee pendant son delai, ou revenue en vision depuis peu, ne se
    *  referme pas. Vrai si le canal bouge encore. */
-  private animateChannel(channel: number, shown: Float32Array, target: Float32Array, rate: Float32Array, lo: number, hi: number, offset: number, scale: number, dt: number, blockClosing: boolean): boolean {
+  private animateChannel(channel: number, shown: Float32Array, target: Float32Array, rate: Float32Array, lo: number, hi: number, offset: number, scale: number, dt: number, blockClosing: boolean, rows?: { x0: number; x1: number; z0: number; z1: number }): boolean {
+    if (rows) {
+      let active = false;
+      for (let z = rows.z0; z <= rows.z1; z++) if (this.animateSpan(channel, shown, target, rate, lo, hi, offset, scale, dt, blockClosing, z * this.width + rows.x0, z * this.width + rows.x1 + 1)) active = true;
+      return active;
+    }
+    return this.animateSpan(channel, shown, target, rate, lo, hi, offset, scale, dt, blockClosing, 0, shown.length);
+  }
+
+  private animateSpan(channel: number, shown: Float32Array, target: Float32Array, rate: Float32Array, lo: number, hi: number, offset: number, scale: number, dt: number, blockClosing: boolean, from: number, to: number): boolean {
     const { held, state, pixels, graceLeft } = this;
     let active = false;
-    for (let i = 0; i < shown.length; i++) {
+    for (let i = from; i < to; i++) {
       const t = target[i]!;
       let d = shown[i]!;
       if (d === t) continue;
@@ -294,6 +468,29 @@ export class FogOfWar {
       pixels[i * 4 + channel] = Math.round(offset + d * scale);
     }
     return active;
+  }
+
+  /** Animation des seules tuiles en mouvement ; une tuile arrivee a sa cible sort de la liste. */
+  private animateTiles(dt: number): void {
+    this.lastAnimMs = 0;
+    if (!this.animating) return;
+    const t0 = performance.now();
+    const { lo, hi } = FOG_EDGE_ANIM_BAND;
+    let any = false, moving = false;
+    for (let t = 0; t < this.tileAnim.length; t++) {
+      if (!this.tileAnim[t]) continue;
+      any = true;
+      const r = this.tileCells(t);
+      const a = this.animateChannel(0, this.shownState, this.targetState, this.rateState, 0, 255, 0, 1, dt, false, r);
+      const b = this.animateChannel(1, this.shownVis, this.targetVis, this.rateVis, lo, hi, 128, FOG_EDGE_SCALE, dt, true, r);
+      const c = this.animateChannel(2, this.shownKnown, this.targetKnown, this.rateKnown, lo, hi, 128, FOG_EDGE_SCALE, dt, false, r);
+      const active = a || b || c || this.tilePending[t] === 1;
+      this.tileAnim[t] = active ? 1 : 0;
+      if (active) moving = true;
+    }
+    this.animating = moving;
+    if (any) this.texture.needsUpdate = true;
+    this.lastAnimMs = performance.now() - t0;
   }
 
   private animate(dt: number): void {
@@ -356,7 +553,7 @@ export class FogOfWar {
       for (let cx = 0; cx < width; cx++) {
         const dx = cx + this.minX + 0.5 - x;
         const i = cz * width + cx;
-        if (state[i] === FOG_UNSEEN && dx * dx + dz * dz <= r2) state[i] = FOG_EXPLORED;
+        if (state[i] === FOG_UNSEEN && dx * dx + dz * dz <= r2) { state[i] = FOG_EXPLORED; this.tilePending[Math.floor(cz / FOG_TILE) * this.tilesX + Math.floor(cx / FOG_TILE)] = 1; }
       }
     }
   }
@@ -369,6 +566,7 @@ export class FogOfWar {
     const now = performance.now();
     const elapsed = dt ?? (this.lastTime < 0 || this.paused ? 0 : Math.min((now - this.lastTime) / 1000, 0.5));
     this.lastTime = now;
+    if (this.initialized && !this.fullScan) { this.updateTiles(sources, elapsed); return; }
     const { state, width, height, held, holdLeft, graceLeft, known, rateVis } = this;
     for (let i = 0; i < state.length; i++) if (state[i] === FOG_VISIBLE) state[i] = FOG_EXPLORED;
     for (const s of sources) {
@@ -410,6 +608,82 @@ export class FogOfWar {
     this.refreshTargets(heldChanged, knownChanged);
     if (!this.initialized) this.snapToTargets();
     else this.animate(elapsed);
+    // Tuiles de travail apres la mise a jour complete : cases visibles et retenues.
+    this.tileVisible.fill(0);
+    this.tilePending.fill(0);
+    this.tileAnim.fill(0);
+    for (let i = 0; i < state.length; i++) {
+      const t = Math.floor(Math.floor(i / width) / FOG_TILE) * this.tilesX + Math.floor((i % width) / FOG_TILE);
+      if (state[i] === FOG_VISIBLE) this.tileVisible[t] = 1;
+      else if (held[i] || graceLeft[i]! > 0) this.tilePending[t] = 1;
+    }
+  }
+
+  /** Mise a jour par tuiles (apres la premiere) : memes regles, cas par cas, que la mise a jour
+   *  complete ; une tuile hors de la liste n'a aucune case qui puisse changer. */
+  private updateTiles(sources: readonly VisionSource[], elapsed: number): void {
+    const { state, width, height, held, holdLeft, graceLeft, known, rateVis, tileVisible, tileVisNow, tilePending, tileHeldChanged, tileKnownChanged } = this;
+    const TX = this.tilesX;
+    tileVisNow.fill(0);
+    tileHeldChanged.fill(0);
+    tileKnownChanged.fill(0);
+    // Visible precedent -> explore : seules les tuiles qui avaient une case visible.
+    for (let t = 0; t < tileVisible.length; t++) {
+      if (!tileVisible[t]) continue;
+      const { x0, x1, z0, z1 } = this.tileCells(t);
+      for (let z = z0; z <= z1; z++) for (let i = z * width + x0, e = z * width + x1; i <= e; i++) if (state[i] === FOG_VISIBLE) state[i] = FOG_EXPLORED;
+    }
+    for (const s of sources) {
+      const r = s.radius;
+      const x0 = Math.max(0, Math.floor(s.x - r - this.minX));
+      const x1 = Math.min(width - 1, Math.floor(s.x + r - this.minX));
+      const z0 = Math.max(0, Math.floor(s.z - r - this.minZ));
+      const z1 = Math.min(height - 1, Math.floor(s.z + r - this.minZ));
+      if (x0 > x1 || z0 > z1) continue;
+      const r2 = r * r;
+      for (let cz = z0; cz <= z1; cz++) {
+        const dz = cz + this.minZ + 0.5 - s.z;
+        for (let cx = x0; cx <= x1; cx++) {
+          const dx = cx + this.minX + 0.5 - s.x;
+          if (dx * dx + dz * dz <= r2) state[cz * width + cx] = FOG_VISIBLE;
+        }
+      }
+      for (let tz = Math.floor(z0 / FOG_TILE); tz <= Math.floor(z1 / FOG_TILE); tz++) for (let tx = Math.floor(x0 / FOG_TILE); tx <= Math.floor(x1 / FOG_TILE); tx++) tileVisNow[tz * TX + tx] = 1;
+    }
+    for (let t = 0; t < tileVisible.length; t++) {
+      if (!tileVisible[t] && !tileVisNow[t] && !tilePending[t]) continue;
+      const { x0, x1, z0, z1 } = this.tileCells(t);
+      let pending = 0, moved = 0;
+      for (let z = z0; z <= z1; z++) {
+        for (let i = z * width + x0, e = z * width + x1; i <= e; i++) {
+          const s = state[i]!;
+          if (graceLeft[i]! > 0) {
+            graceLeft[i] = graceLeft[i]! - elapsed;
+            if (graceLeft[i]! <= 0) { graceLeft[i] = 0; rateVis[i] = 0; }
+            this.animating = true;
+            moved = 1;
+          }
+          if (s === FOG_VISIBLE) {
+            // Case qui revient en vision (elle n'y etait pas a l'image precedente).
+            if (holdLeft[i]! < FOG_EDGE_TIMING.hold) { graceLeft[i] = FOG_EDGE_TIMING.hold; rateVis[i] = 0; this.animating = true; moved = 1; }
+            holdLeft[i] = FOG_EDGE_TIMING.hold;
+            if (!held[i]) { held[i] = 1; tileHeldChanged[t] = 1; }
+          } else if (held[i]) {
+            holdLeft[i] = holdLeft[i]! - elapsed;
+            if (holdLeft[i]! <= 0) { held[i] = 0; holdLeft[i] = 0; tileHeldChanged[t] = 1; rateVis[i] = 0; }
+            this.animating = true;
+            moved = 1;
+          }
+          if (s !== FOG_UNSEEN && !known[i]) { known[i] = 1; tileKnownChanged[t] = 1; }
+          if (graceLeft[i]! > 0 || (held[i] && s !== FOG_VISIBLE)) pending = 1;
+        }
+      }
+      tilePending[t] = pending;
+      if (pending || moved) this.tileAnim[t] = 1;
+    }
+    tileVisible.set(tileVisNow);
+    this.refreshTargetsTiles();
+    this.animateTiles(elapsed);
   }
 
   dispose(): void {

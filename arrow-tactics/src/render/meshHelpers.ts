@@ -10,6 +10,41 @@ import * as THREE from 'three';
 
 const materials = new Map<number, THREE.Material>();
 
+/**
+ * Transformations figees d'un decor STATIQUE (2026-11-18, grand monde : ~10 000 objets du plateau
+ * recomposaient leur matrice a chaque image, ~10 ms par image sur 420 x 420). Matrices calculees une
+ * fois, `matrixAutoUpdate` coupe : three.js ne les recalcule plus (la scene ne force plus ses
+ * descendants, Renderer). Une branche qui contient un squelette (Bone, SkinnedMesh) garde sa mise a
+ * jour automatique. Un objet ajoute ensuite garde la sienne (mise a jour par defaut).
+ */
+export function freezeStaticTransforms(root: THREE.Object3D): void {
+  const animated = (o: THREE.Object3D): boolean => {
+    let found = false;
+    o.traverse((c) => { if ((c as THREE.Bone).isBone || (c as THREE.SkinnedMesh).isSkinnedMesh) found = true; });
+    return found;
+  };
+  const freeze = (o: THREE.Object3D): void => {
+    if (!animated(o)) {
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+    }
+    for (const c of o.children) freeze(c);
+  };
+  root.updateMatrixWorld(true);
+  freeze(root);
+}
+
+/** Objet souvent masque (unite dans le brouillard, tas jamais explore ; 2026-11-18, grand monde) : ni
+ *  ses matrices ni celles de ses descendants ne sont recalculees tant qu'il est invisible ; elles le
+ *  sont a l'image ou il redevient visible. Une lecture de position monde (getWorldPosition) recalcule
+ *  sa propre chaine. */
+export function skipMatrixUpdatesWhileHidden(object: THREE.Object3D): void {
+  const update = object.updateMatrixWorld;
+  object.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean): void {
+    if (this.visible) update.call(this, force);
+  };
+}
+
 export function boardMat(color: number): THREE.Material {
   let m = materials.get(color);
   if (!m) {

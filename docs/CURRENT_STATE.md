@@ -1050,33 +1050,71 @@ peuvent choisir le même chantier, sans bonus nouveau.
 
 **Carte procédurale** (`config/maps/proceduralSurvival.ts`) :
 
-- disque de 96 × 96 cases (6 785 cases), **une nouvelle graine par run**
-  (`?seed=N` la fixe ; `?map=arena` rend l'ancienne arène, `?map=island`
+- **format standard ×20** depuis le 2026-11-19 (`DESIGN_DECISIONS.md` G55 ; « grand monde »
+  ci-dessous) ; carte de **référence** (`?worldArea=1`) : disque de 96 × 96 cases (6 785 cases) ;
+  **une nouvelle graine par run** (`?seed=N` la fixe ; `?map=arena` rend l'ancienne arène, `?map=island`
   l'arène candidate) ; même graine = même carte ;
 - **centre** : plaine plate et sèche de 11 cases de rayon, sans arbre ni
   rocher ; territoire du joueur = disque de 8 cases (donnée gardée, ni
   affichée ni exigée pour construire depuis le 2026-11-02) ; Baliste en
   (0,5 ; 0,5) ;
-- **monde extérieur**, de plus en plus sauvage : forêts par plaques (plus
-  denses au loin), jusqu'à 10 collines (niveau 1), jusqu'à 6 mares, 26 gros
-  rochers, petits décors, plaques de terre ;
-- **rampes** (2026-11-02, KI-39 corrigé) : chaque colline a une rampe de
-  **3 cases de large** sur son côté tourné vers le camp (plateau complété
-  au-dessus si sa bordure y est plus étroite), bords parfois évasés par une
-  pente de coin, abords dégagés (ni arbre ni eau sur la rangée devant ni sur
-  deux rangées de plateau). Une colline sans place pour sa rampe n'est pas
-  créée. Le Fantassin (0,5), le Héros (0,6), le Cavalier (0,7) et un groupe
-  montent et descendent toutes les collines (mesuré, 3 graines) ;
+- **monde extérieur** (règles « monde naturel » du 2026-11-18, `DESIGN_DECISIONS.md` G55, à
+  toutes les tailles ; relief, passages et camps lointains **PROVISOIRES**, à affiner ; couloirs
+  en bonne voie ; ressources réglées par les curseurs validés de G56 ; elles ont changé la géographie de toutes les
+  graines) : relief en massifs, forêts à plusieurs densités, couloirs, jusqu'à 6 mares, 10 gros
+  gisements de pierre (26 avant G56) et 6 d'or (référence, palier moyen), petits décors, plaques
+  de terre ;
+- **richesse du monde** (2026-11-18, G56, coefficients validés par Antoine après essai dans
+  l'aperçu ; équilibrage d'une partie complète à évaluer) : trois paliers indépendants de 1 (Très
+  faible) à 5 (Très forte), 3 (Moyenne) par défaut, pour le **bois** (probabilité d'arbre × 0,35 /
+  0,65 / 1 / 1,5 / 2,2), la **pierre** (gisements × 0,4 / 0,7 / 1 / 1,6 / 2,6) et l'**or**
+  (gisements × 0,35 / 0,65 / 1 / 1,5 / 2,2). En partie : `?wood=N&stone=N&gold=N`, avec `?seed` et
+  `?worldArea` ; dans l'éditeur : panneau « Richesse » (`EDITOR.md` §1 ter). Un palier ne déplace
+  ni le relief, ni l'eau, ni les camps neutres, ni le camp de départ, ni l'or proche. Hors réglage :
+  sources de l'enceinte, or proche, petits tas. Mesuré, graine 12345 ×20, paliers 1 à 5 :
+  arbres 8 988 / 13 263 / 15 965 / 20 516 / 27 408 ; pierre 102 / 179 / 255 / 408 / 664 ; or
+  74 / 136 / 209 / 313 / 459 ;
+- **relief** (`config/maps/proceduralRelief.ts`) : massifs d'un bruit à grande échelle, 14 à 24 %
+  des cases selon la graine, sur deux niveaux ; rien à moins de 27 cases du camp ni à moins de
+  6 cases du bord ; aucune forme fine (lanière, prolongement ou vallée de moins de 5 cases),
+  petits plateaux et cuvettes supprimés, niveau 2 au moins 3 cases à l'intérieur du niveau 1.
+  **Versants** doux (pentes cardinales, de coin, de coin intérieures) ou **falaises**, par longues
+  sections ; **chaque plateau a au moins un accès large d'au moins 4 cases** (un de plus par
+  110 arêtes de pourtour), forcé du côté du camp s'il le faut ; toute région isolée par des
+  falaises reçoit un accès. Mesuré (`tests/sim/monde-naturel.mts`, règles de pas réelles :
+  `edgeMatches`, grille A* de la simulation) : à ×20, 26 à 48 plateaux de taille médiane 273 à
+  406 cases, tous reliés au camp, aucun accès de moins de 4 cases, formes fines ≤ 3 % ; à ×1,
+  1 plateau sur les graines mesurées (avant : 10 collines de 21 à 31 cases à rampe de 3 cases) ;
 - **construction** : une case d'arbre refuse toute pose (bâtiment,
   chantier, palissade, Baliste, unité) : règle unique
   `treeCellKeys` (`config/resourceNodes.ts`), partagée avec la simulation ;
-- **arbres bloquants** (2026-11-02) : les forêts forment des massifs pleins
-  séparés par des **sentiers** naturels et des clairières ; un goulet d'une
-  case est comblé dans une forêt ou élargi ailleurs (un arbre retiré) ; une
-  poche praticable isolée par les arbres est comblée (moins de 8 cases) ou
-  reliée au camp par un **couloir de 2 cases**. Contrôle : eau, relief et
-  arbres. Mesuré sur 6 graines : aucune case praticable non reliée au camp
-  (grille de la simulation). L'anneau d'apparition des vagues est plus clair ;
+- **arbres bloquants** (2026-11-02) et **forêts à plusieurs densités** (2026-11-18) : part
+  boisée tirée par graine (15 à 75 % de la surface hors camp) ; prairies, arbres espacés, bois
+  moyens et forêts denses dans une même carte (bois de ~30 cases, régions de ~80 cases), lisières
+  irrégulières et progressivement plus claires, clairières ; abords du camp, anneau des vagues et
+  versants plus clairs. Un goulet d'une case est comblé au **cœur** d'une forêt dense, élargi
+  ailleurs (un arbre retiré) ; une poche isolée est comblée (moins de 8 cases) ou reliée au camp
+  par un **couloir de 2 cases**. Mesuré à ×20 : arbres sur 8,9 à 13 % des terres (graine 117, la
+  plus boisée des 400 premières : 13 % ; graine 26 : 2,5 % ; avant : 26 à 29 %) ;
+- **couloirs** (`config/maps/proceduralPaths.ts`, 2026-11-18) : réseau dégagé, sans arbre ni
+  gisement, entre les 4 sorties du camp, des points de région (tous les ~44 cases), le haut de
+  l'accès de chaque plateau et chaque camp neutre, plus une traversée de chaque grand bois ; tracé
+  qui suit le paysage (courbes, jamais par une falaise), 3 à 5 cases de large. Mesuré à ×20 : un
+  groupe de 3 × 3 cases atteint 54 à 62 % du monde relié au camp (avant : 2,6 à 2,8 %) ; essai de
+  20 unités (8 Fantassins, 6 Archers, 3 Piquiers, 3 Sentinelles) sur 5 trajets longs par graine
+  (village → bois → plateau → village, puis ~180 cases aller-retour), 4 graines : tous arrivés,
+  aucun retardataire (limites : KI-81) ;
+- **gisements** (2026-11-18) : placés avant les arbres depuis G56 (or, puis pierre, une suite
+  aléatoire chacun) ; partout, tirés uniformément sur la surface de leur anneau (pierre
+  dès 16 cases, or dès 25) : plaines, clairières, bois (arbres retirés) et plateaux accessibles ;
+  emprise et anneau plats au même niveau, deux cases autour sans eau, gisement ni falaise ; les
+  8 postes de récolte de chacun joignables (mesuré). À ×20 : 110 à 160 sur un plateau ;
+- **camps neutres** (2026-11-18) : choisis avant les arbres et les gisements depuis G56 (densité
+  de forêt de référence : 7 arbres attendus au plus dans la clairière, sauf dernier repli), reliés
+  au réseau de couloirs, clairière et abords gardés sans arbre, gisement ni tas tiré ; 39 à 40 camps
+  à ×20 (37 à 38 avant) ; clairière plate au même niveau, en plaine ou sur un plateau ;
+  abords sans eau, vide ni falaise à 2,5 cases (pente praticable admise), y compris pour le repli
+  intermédiaire ; dernier repli libre inchangé (même nombre de camps) ;
 - **petits tas** : **16 à 18** (35 à 38 avant G50, mesuré sur 12 graines : ratio 0,46 à
   0,50 ; 111 avant le 2026-11-02), toujours sur une case reliée au camp ; quantité par
   tas inchangée ; **tirages conservés** : les tirages de l'ancien budget réservent encore
@@ -1084,7 +1122,7 @@ peuvent choisir le même chantier, sans bonus nouveau.
   pas. Tas à 9–18 cases du centre visés jusqu'à 5 bois et 3 pierres, mais cette garantie
   est faible (KI-76) ; le reste dispersé, un peu plus fourni au loin ;
 - pas de débris de planches décoratifs (on les confondrait avec les tas) ;
-- **vagues** : sur un anneau à 22 cases du centre, gardé sans colline ni eau ;
+- **vagues** : sur un anneau à 22 cases du centre, gardé sans relief ni eau ;
   la direction tourne à chaque vague (angle d'or), zone de 9 × 9 cases.
   2026-11-02 : une unité n'apparaît que sur une case **reliée au camp** à
   pied ; sinon le groupe prend le secteur de repli suivant (11 autour de
@@ -1097,7 +1135,83 @@ peuvent choisir le même chantier, sans bonus nouveau.
   sans aucun chemin ou un groupe sans case reliée est signalé dans la console
   (`[vagues]`), jamais supprimé ;
 - **pas d'agrandissement E4** en Survie (temps réel continu) ;
-- cadrage au lancement : le camp, pas tout le disque.
+- cadrage au lancement : le camp, pas tout le disque ;
+- **grand monde** (2026-11-18, `DESIGN_DECISIONS.md` G55 ; **taille ×20, ressenti des
+  déplacements et aperçu de l'éditeur validés par Antoine** ; **format standard** depuis le
+  2026-11-19) : `?worldArea=N` multiplie la **surface** de la carte (`generateSurvivalMap(seed,
+  { area })`, `survivalWorldDims`). Sans le paramètre : **×20** (`SURVIVAL_STANDARD_AREA`), disque
+  de **rayon 208** dans **420 × 420**, **135 877 cases** (×20,03) ; `?worldArea=1` : la carte de
+  référence 96 × 96 (comparaisons, tests). Paliers de richesse moyens par défaut (G56). Même graine + même aire = même monde ; mêmes
+  règles de génération à toutes les tailles (ci-dessus). Le camp et ses abords ne changent pas
+  (plaine, territoire, anneau des vagues à 22, couloirs des portes, or proche, tas proches, deux
+  camps à 31–38 cases, zone explorée au départ). Mares, gisements et tas lointains : nombres
+  multipliés par le rapport des surfaces de leur anneau (même densité que la référence ;
+  gisements réglés par les curseurs validés de G56, mares et tas lointains PROVISOIRES) ; camps
+  neutres en plus (paramètres des camps lointains PROVISOIRES, à affiner), des deux types
+  existants, au niveau 1 (2 par disque de
+  référence : 40 visés, 37 à 38 posés sur 4 graines). Nombres à ×20 (graines 12345 / 1 / 42 /
+  117) : plateaux 48 / 26 / 34 / 38 ; arbres 13 860 / 11 820 / 13 906 / 17 194 ; gisements
+  664 de pierre et 209 d'or ; tas ~334 ; camps 37 / 37 / 37 / 38. Vérifié
+  (`tests/sim/grande-carte.mts`, `tests/sim/monde-naturel.mts`) : zone du camp et couloirs des
+  portes dégagés, 4 sorties, sources du camp, camps, or proche et tas joignables à pied, monde
+  praticable relié au camp, régions à 185 cases atteignables, déplacements longs menés à leur
+  terme. Génération ~2,5 s (0,1 s à la référence), **hors du fil principal** depuis le 2026-11-19
+  (`run/survivalWorld.ts` et son Worker, même carte ; repli sur le fil principal si le navigateur
+  refuse le Worker) ; chargement et lancement plus longs (KI-78).
+- **préparation à la demande** (2026-11-19) : l'ouverture du jeu ne prépare aucun monde de Survie,
+  même avec `?seed`, `?worldArea` ou des paliers dans l'adresse (lus à l'ouverture, appliqués au
+  lancement) : elle charge l'interface et les modèles (unités, bâtiments) sur une petite carte vierge
+  interne (`MENU_MAP`, jamais jouée), puis affiche le menu. Le monde est généré au clic sur
+  « Lancer la partie » (après le choix du Héros), derrière l'écran de chargement : génération, sol,
+  décors, mise en place, premières images ; une seule génération par lancement. Une partie suivante
+  (retour au menu, nouveau lancement) génère un nouveau monde, comme avant. Dans l'éditeur, seul
+  « Aperçu survie » prépare un monde ; « Générer » reste la carte éditable ×1. Une préparation plus
+  ancienne n'est jamais appliquée à la place d'une plus récente (`worldRequest`). Fond du menu : tant
+  qu'aucune partie n'a été lancée, les écrans du menu et le choix du Héros ont un fond opaque (dégradé
+  sombre de l'écran de chargement, classe `no-world`) au lieu du monde flou d'avant ; après une
+  partie, le monde reste visible derrière, comme avant. Mesuré (graine 12345, ×20, Vite dev, Edge, RTX 2070, un jeu tiers partageant la
+  carte graphique) : cache des shaders chaud, ouverture jusqu'au menu 3,0–3,5 s (avant : 18,1–18,3 s,
+  monde compris), « Lancer la partie » jusqu'à la partie jouable 17,7–18,5 s (avant : 2,2–3,9 s, le
+  monde étant déjà prêt), aperçu ×20 18,8–19,4 s ; profil neuf (cache froid) : 6,0 s, 38,4 s et
+  23,8 s. Le temps de préparation est déplacé de l'ouverture vers le lancement, pas réduit : le menu,
+  l'éditeur et les autres écrans sont accessibles ~15 s plus tôt, et aucun monde n'est construit si
+  l'on ne joue pas ;
+- **écran de chargement** (2026-11-19, `ui/loadingScreen.ts`, balisage et styles dans
+  `index.html`) : affiché dès le début de la page (avant les scripts ; étapes : scripts, modèles des
+  unités, des bâtiments, premières images), au lancement d'une partie (génération comprise) et
+  dans l'aperçu de la survie de l'éditeur. Titre, paramètres du monde (graine, surface, dimensions,
+  paliers), **barre** et **étape en cours** avec pourcentage. La barre avance avec le travail réel :
+  étapes de la génération (forme, relief, mares, forêts, couloirs, camps, gisements, arbres, mise en
+  forme des forêts, petits tas, camp de départ), morceaux du sol construits, décors posés ; parts des
+  étapes = durées mesurées (×20, graine 12345). Étapes non mesurables (préparation de la simulation,
+  modèles, mise en place de la partie, premières images) : bande animée et intitulé. La barre ne
+  recule jamais ; la page se rafraîchit pendant la construction (pause d'affichage toutes les ~60 ms)
+  et l'animation continue pendant un calcul. La scène n'est pas dessinée derrière l'écran avant
+  l'étape « Préparation de l'affichage ». **Temps de partie** (2026-11-19) : la partie mise en place
+  reste en pause (`loop.timeScale = 0`, comme le menu Pause) pendant ses premières images, puis
+  démarre au retrait de l'écran, quand les commandes deviennent disponibles : tick 0, compte à
+  rebours de la première vague complet (« dans 120 s »), unités et stock de départ ; l'horloge de la
+  boucle repart de cet instant (`Loop.start`), et la boucle plafonne de toute façon l'écart entre
+  deux images (0,25 s) : aucun rattrapage du temps de chargement. Mesuré (×20, cache froid, deux
+  parties de suite depuis le menu, dernière image de chargement allongée de 300 ms par le test) :
+  première image jouable 10 à 15 ms après le retrait, 0 pas compté ; puis 30 pas/s. Correction
+  annexe de la boucle (même jour) : un horodatage d'image antérieur à la reprise ne fige plus la
+  partie (2 à 3 pas perdus avant ; `ARCHITECTURE.md` §3). Avant cette correction, après
+  ~23 s de chargement à froid, la partie avait déjà fait 10 pas (0,33 s) au retrait de l'écran et
+  17 (0,57 s) à la première image jouable. L'écran se retire après les premières images rendues
+  (shaders compilés ; au lancement, aussi ceux des décors encore cachés par le brouillard). Pendant
+  un chargement : aucune touche du jeu, un seul lancement (double clic sans effet). Échec : message
+  (« … n'a pas pu être préparé » et la cause) et bouton (« Recharger la page » à l'ouverture,
+  « Retour au menu » au lancement, « Fermer » dans l'éditeur). Temps observés (×20, Vite dev, Edge,
+  RTX 2070, cache des shaders chaud) : ouverture ~18 s, lancement de la première partie 2 à 4 s,
+  partie suivante (nouveau monde) ~18 s ; profil neuf (cache froid) : ouverture ~25 s, lancement
+  ~26 s (KI-78).
+  En jeu (graine 12345, ×20) : un Villageois récolte un gisement d'or à 80 cases du camp et le
+  rapporte (or livré en 84 s) ; une Maison posée par le menu Construire à 46 cases du camp, sur
+  une plaine, est construite. L'éditeur l'ouvre en
+  **aperçu en lecture seule** (2026-11-18, `EDITOR.md` §1 ter : graine,
+  surface, monde exact de la partie entièrement révélé) ; sa carte
+  éditable « Générer » reste à la taille de référence (KI-79).
 
 **Brouillard de guerre** (`render/fogOfWar.ts`, présentation seulement, jamais
 lu par la simulation) :
@@ -1165,10 +1279,27 @@ lu par la simulation) :
   clair un instant, et rien ne se dévoile avant la grille. Distances
   recalculées seulement quand un ensemble de cases change (vision, délai
   expiré, exploration), jamais à chaque image ; une fois le Héros arrêté et
-  la brume stabilisée, le rendu est exactement le rendu validé ;
+  la brume stabilisée, le rendu est exactement le rendu validé. Depuis le
+  2026-11-18 (grand monde), ce travail ne porte que sur les **tuiles** de
+  16 cases actives (vision, délai, animation) et les distances sont
+  recalculées autour des seules tuiles changées : résultat identique à
+  l'octet près au parcours complet (`tests/sim/brouillard-tuiles.mts`),
+  0,3 à 0,4 ms par image en marche sur la grille de 468 × 468 (10 à 15 ms
+  avant) ;
 - les **décors** (arbres, rochers, petits décors) d'une case jamais explorée
   ne sont pas dessinés du tout (plus de silhouettes noires) ; ils
-  apparaissent à l'exploration (`render/decorInstancing.ts`).
+  apparaissent à l'exploration (`render/decorInstancing.ts`). Depuis le
+  2026-11-18, sur le grand monde seulement (plus de 1 500 paquets), un
+  paquet instancié sans aucun décor révélé est masqué en entier (ni parcouru
+  ni testé pour le rendu et les ombres) ; à la référence (387 paquets), tous
+  restent visibles : masqués, leurs shaders n'étaient préparés qu'au
+  lancement de la partie (~1,5 s de simulation en moins au départ) ; une unité
+  adverse masquée par le brouillard n'est plus animée (elle repart du repos
+  une fois visible) ;
+- **ombres portées** (2026-11-18, KI-43 corrigé) : la caméra d'ombre du
+  soleil suit le point visé par la caméra de jeu (même étendue, même
+  direction, centre calé sur un texel) ; avant, aucune ombre portée
+  au-delà d'environ 21 cases du centre.
 
 **Caméra centrée sur le Héros** (2026-11-02, demande d'Antoine) : dès le
 lancement d'une run, la caméra est centrée sur le Héros et le **suit**
@@ -1555,7 +1686,25 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   Politique de caméra inchangée ;
 - **caméra** : défilement par les bords (4 bords, coins), temps réel,
   limites de la caméra ; jamais sur un panneau d'interface, ni avec
-  l'inventaire, un menu ou les Paramètres ouverts. Paramètres > Caméra :
+  l'inventaire, un menu ou les Paramètres ouverts, ni quand la fenêtre n'a
+  plus le focus (Alt+Tab, 2026-11-14 : le dernier point connu au bord ne
+  fait plus défiler). Les pixels extrêmes des quatre bords sont toujours le
+  canevas, quelle que soit la taille de la fenêtre (vérifié en 1600 × 900,
+  1280 × 720 et 1100 × 700). **Fenêtre Windows** (Tauri 2, 2026-11-14,
+  `ui/desktopWindow.ts`) : pendant une partie active, le curseur reste
+  visible et confiné à la fenêtre ; il est libéré par Échap, par la perte
+  du focus et dès que la partie s'arrête (menu de pause, écran de fin) ; il
+  est repris au premier clic dans la fenêtre. Dans la fenêtre Windows, un
+  seul appui sur Échap ouvre le menu de pause même avec une sélection (le
+  Paladin sélectionné au lancement), qui est conservée ; une annulation en
+  cours (sort, ralliement, inventaire, menu Construire, pose) passe toujours
+  avant le menu, mais la souris est libérée dès cet appui. Dans le
+  navigateur, la chaîne d'Échap ne change pas (le premier appui vide la
+  sélection). Sensibilité inchangée. Au 2026-11-14, l'exécutable n'a pas
+  encore pu être produit ni essayé : la compilation Rust est bloquée sur le
+  poste d'Antoine par le Contrôle intelligent des applications de
+  Windows 11, qu'il garde activé (`build_script_build.exe` refusé) ; comportement vérifié dans le code et, pour la partie
+  navigateur, en jeu. Paramètres > Caméra :
   « Vitesse de déplacement de la caméra » (25 à 250 %, sauvegardée) ;
 - **Soin** : curseur normal entouré d'un petit cercle jaune pendant que
   le joueur cherche sa cible ; dès la validation, ce cercle disparaît (plus
@@ -1568,7 +1717,10 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   bois, de la pierre ou de l'or ;
 - **Éditeur de maps** : ouverture sur une carte vierge 96 × 96 (disque de
   la carte Hero RTS, herbe plate, rien d'autre que la Baliste au centre) ;
-  les anciennes cartes restent chargeables.
+  les anciennes cartes restent chargeables. **Aperçu survie** (2026-11-18,
+  `EDITOR.md` §1 ter) : monde exact d'une partie pour une graine et un
+  multiplicateur de surface, en lecture seule, entièrement révélé,
+  simulation suspendue, vue entière et centrage sur le camp.
 
 ## 6 sexies. Barils, production, ralliement, réparation
 

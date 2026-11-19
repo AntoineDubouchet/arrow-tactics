@@ -1,5 +1,6 @@
 import { isGroundTextureId, type SurfaceCellDef } from '../config/groundSurfaces';
 import { CAMP_CLEAR_RADIUS, dropLegacyWalls, type MapBuildingPlacement, type MapCampDef, type MapDef, type WallLineDef } from '../config/mapDef';
+import { RICHNESS_DEFAULT, richnessLevel } from '../config/maps/proceduralSurvival';
 import type { ResourcePileDef } from '../config/resourceNodes';
 import { CAMP_KINDS } from '../data/camps';
 import { SLOPE_SHAPES, TERRAIN_LEVEL_MAX, TERRAIN_LEVEL_MIN, type SlopeShape, type TerrainElevationCellDef } from '../config/terrainElevation';
@@ -171,7 +172,10 @@ export async function loadMapDefFromFile(file: File): Promise<MapDef> {
     ...(campsRead ? { camps: campsRead.camps } : {}),
     ...(Array.isArray(data.destructibles) ? { destructibles: readDestructibles(data.destructibles) } : {}),
     ...(data.survivalRules === 'hero-rts' ? { survivalRules: 'hero-rts' as const } : {}),
-    ...(isGenerator(data.generator) ? { generator: { kind: 'survival-procedural' as const, seed: data.generator.seed } } : {}),
+    // Multiplicateur de surface (2026-11-18, KI-79) garde s'il est valide (>= 1), absent a la reference.
+    // Paliers de richesse (2026-11-18, G56) : gardes s'ils sont valides (1 a 5) et differents du
+    // palier moyen ; absents (cartes d'avant) ou invalides = palier moyen, non ecrit.
+    ...(isGenerator(data.generator) ? { generator: { kind: 'survival-procedural' as const, seed: data.generator.seed, ...(typeof data.generator.area === 'number' && Number.isFinite(data.generator.area) && data.generator.area > 1 ? { area: data.generator.area } : {}), ...readRichness(data.generator) } } : {}),
     ...(isStartingBase(data.startingBase) ? { startingBase: { preset: data.startingBase.preset, rotation: data.startingBase.rotation ?? 0 } } : {}),
   };
   return readLegacyCampCleanup(map, campsRead?.legacy ?? []);
@@ -240,7 +244,16 @@ function readDestructibles(entries: unknown[]): { kind: string; x: number; z: nu
   return out;
 }
 
-function isGenerator(v: unknown): v is { kind: 'survival-procedural'; seed: number } {
+function readRichness(g: { wood?: unknown; stone?: unknown; gold?: unknown }): { wood?: number; stone?: number; gold?: number } {
+  const out: { wood?: number; stone?: number; gold?: number } = {};
+  for (const k of ['wood', 'stone', 'gold'] as const) {
+    const v = g[k];
+    if (typeof v === 'number' && richnessLevel(v) === v && v !== RICHNESS_DEFAULT) out[k] = v;
+  }
+  return out;
+}
+
+function isGenerator(v: unknown): v is { kind: 'survival-procedural'; seed: number; area?: unknown; wood?: unknown; stone?: unknown; gold?: unknown } {
   const g = (v ?? {}) as Record<string, unknown>;
   return g.kind === 'survival-procedural' && Number.isInteger(g.seed);
 }

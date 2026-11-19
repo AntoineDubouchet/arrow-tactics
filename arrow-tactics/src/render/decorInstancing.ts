@@ -14,6 +14,8 @@ import * as THREE from 'three';
  */
 const CHUNK = 32;
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+/** Nombre de paquets au-dela duquel un paquet sans decor revele est masque (grand monde). */
+const HIDE_EMPTY_MIN = 1500;
 
 interface Slot {
   mesh: THREE.InstancedMesh;
@@ -35,18 +37,25 @@ export class InstancedDecor {
   readonly group = new THREE.Group();
   private readonly entries: DecorEntry[] = [];
   private readonly dirty = new Set<THREE.InstancedMesh>();
+  /** Instances visibles par maillage (2026-11-18, grand monde) : au-dela de HIDE_EMPTY_MIN paquets, un
+   *  maillage sans aucune instance revelee est masque (ni parcouru ni teste pour le rendu et les ombres).
+   *  En dessous (carte de reference), tous restent visibles comme avant : masques, leurs shaders et tampons
+   *  n'etaient prepares qu'au lancement de la partie (~1,5 s de simulation en moins au depart, mesure). */
+  private readonly shown = new Map<THREE.InstancedMesh, number>();
+  private readonly hideEmpty: boolean;
   /** Nombre de maillages sources et d'InstancedMesh produits (mesures). */
   readonly stats = { sourceMeshes: 0, instancedMeshes: 0 };
 
   /** `source` : groupe dont chaque enfant est UN decor pose (position x/z =
    *  sa case). Vide `source` : ses decors passent dans `group`. */
-  constructor(source: THREE.Group, hiddenUntilRevealed: boolean) {
+  /** `chunk` : cote (cases) d'un paquet ; plus grand pour l'apercu de l'editeur, vu en entier. */
+  constructor(source: THREE.Group, hiddenUntilRevealed: boolean, chunk = CHUNK) {
     source.updateMatrixWorld(true);
     const inverseRoot = source.matrixWorld.clone().invert();
     const buckets = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; castShadow: boolean; receiveShadow: boolean; items: { entry: DecorEntry; matrix: THREE.Matrix4 }[] }>();
     for (const decor of [...source.children]) {
       const entry: DecorEntry = { x: decor.position.x, z: decor.position.z, slots: [], objects: [], revealed: !hiddenUntilRevealed, removed: false };
-      const chunk = `${Math.floor(entry.x / CHUNK)},${Math.floor(entry.z / CHUNK)}`;
+      const chunkKey = `${Math.floor(entry.x / chunk)},${Math.floor(entry.z / chunk)}`;
       decor.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -56,7 +65,7 @@ export class InstancedDecor {
           return;
         }
         const materialKey = Array.isArray(mesh.material) ? mesh.material.map((m) => m.uuid).join('+') : mesh.material.uuid;
-        const key = `${mesh.geometry.uuid}|${materialKey}|${mesh.castShadow}|${mesh.receiveShadow}|${chunk}`;
+        const key = `${mesh.geometry.uuid}|${materialKey}|${mesh.castShadow}|${mesh.receiveShadow}|${chunkKey}`;
         let bucket = buckets.get(key);
         if (!bucket) {
           bucket = { geometry: mesh.geometry, material: mesh.material, castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, items: [] };
@@ -86,10 +95,39 @@ export class InstancedDecor {
       mesh.computeBoundingSphere();
       mesh.computeBoundingBox();
       bucket.items.forEach((item, index) => mesh.setMatrixAt(index, item.entry.revealed ? item.matrix : ZERO));
+      this.shown.set(mesh, bucket.items.filter((item) => item.entry.revealed).length);
       this.group.add(mesh);
       this.stats.instancedMeshes++;
     }
     source.clear();
+    this.hideEmpty = this.stats.instancedMeshes > HIDE_EMPTY_MIN;
+    if (this.hideEmpty) for (const [mesh, count] of this.shown) mesh.visible = count > 0;
+  }
+
+  /** Prechauffage des shaders (2026-11-18, chargement visible) : sur le grand monde, un paquet sans decor
+   *  revele est masque, et son shader n'etait compile qu'au premier decor revele, en pleine partie (jusqu'a
+   *  ~5 s d'image figee sans cache des shaders). Rend visible, sans culling, UN paquet masque par
+   *  combinaison materiau / ombres encore jamais dessinee : ses instances non revelees ont une matrice
+   *  nulle, rien n'apparait, mais la prochaine image compile son shader. Renvoie la fonction qui remet
+   *  l'etat normal (visibilite selon les decors reveles entre-temps). */
+  exposeForShaderWarmup(): () => void {
+    const key = (mesh: THREE.InstancedMesh): string => `${Array.isArray(mesh.material) ? mesh.material.map((m) => m.uuid).join('+') : mesh.material.uuid}|${mesh.castShadow}|${mesh.receiveShadow}`;
+    const drawn = new Set<string>();
+    for (const mesh of this.shown.keys()) if (mesh.visible) drawn.add(key(mesh));
+    const picked: THREE.InstancedMesh[] = [];
+    for (const mesh of this.shown.keys()) {
+      if (mesh.visible || drawn.has(key(mesh))) continue;
+      drawn.add(key(mesh));
+      picked.push(mesh);
+      mesh.visible = true;
+      mesh.frustumCulled = false;
+    }
+    return () => {
+      for (const mesh of picked) {
+        mesh.frustumCulled = true;
+        mesh.visible = !this.hideEmpty || (this.shown.get(mesh) ?? 0) > 0;
+      }
+    };
   }
 
   /** Decors des cases nouvellement explorees rendus visibles (exploration
@@ -101,6 +139,8 @@ export class InstancedDecor {
       for (const slot of entry.slots) {
         slot.mesh.setMatrixAt(slot.index, slot.matrix);
         this.dirty.add(slot.mesh);
+        this.shown.set(slot.mesh, (this.shown.get(slot.mesh) ?? 0) + 1);
+        slot.mesh.visible = true;
       }
       for (const obj of entry.objects) obj.visible = true;
     }
@@ -124,6 +164,11 @@ export class InstancedDecor {
     for (const slot of best.slots) {
       slot.mesh.setMatrixAt(slot.index, ZERO);
       this.dirty.add(slot.mesh);
+      if (best.revealed) {
+        const left = (this.shown.get(slot.mesh) ?? 1) - 1;
+        this.shown.set(slot.mesh, left);
+        if (left <= 0 && this.hideEmpty) slot.mesh.visible = false;
+      }
     }
     for (const obj of best.objects) obj.visible = false;
     this.flush();

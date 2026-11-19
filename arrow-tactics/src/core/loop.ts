@@ -26,10 +26,15 @@ export class Loop {
   private fpsAccum = 0;
   private fpsFrames = 0;
 
-  constructor(
-    private readonly onStep: (dt: number) => void,
-    private readonly onRender: (alpha: number) => void,
-  ) {}
+  // Champs explicites (2026-11-19) plutot que des proprietes de parametre : syntaxe lue par le chargeur
+  // de Node des tests sans navigateur (types retires seulement), tests/sim/boucle-horloge.mts.
+  private readonly onStep: (dt: number) => void;
+  private readonly onRender: (alpha: number) => void;
+
+  constructor(onStep: (dt: number) => void, onRender: (alpha: number) => void) {
+    this.onStep = onStep;
+    this.onRender = onRender;
+  }
 
   start(): void {
     if (this.running) return;
@@ -47,8 +52,13 @@ export class Loop {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(this.frame);
 
-    const realDelta = Math.min((now - this.lastTime) / 1000, MAX_FRAME_DELTA);
-    this.lastTime = now;
+    // Horodatage d'image (requestAnimationFrame) parfois anterieur a l'heure prise par start()
+    // (performance.now()) : image prevue avant un long travail du fil principal. Intervalle negatif
+    // compte pour zero et horloge jamais reculee (2026-11-19 : sinon l'accumulateur devenait negatif et la
+    // partie restait figee apres sa reprise ; 2 a 3 pas perdus mesures apres une derniere image de chargement
+    // de 300 ms, l'image suivante, plafonnee, compensant le reste ; tests/sim/boucle-horloge.mts).
+    const realDelta = Math.min(Math.max(0, (now - this.lastTime) / 1000), MAX_FRAME_DELTA);
+    this.lastTime = Math.max(this.lastTime, now);
 
     this.fpsAccum += realDelta;
     this.fpsFrames++;

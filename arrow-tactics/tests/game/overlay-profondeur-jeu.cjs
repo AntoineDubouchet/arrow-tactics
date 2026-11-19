@@ -7,6 +7,13 @@
 // l'anneau sur la facade (difference de pixels nette), alors que DEVANT le batiment le test ne change
 // rien. Mesure par difference de captures dans une petite zone autour du Heros, pas de pixel fixe.
 // Captures : out/overlay-profondeur-{devant,derriere}-{on,off}.png (graine 12345).
+// 2026-11-19 : pose du Heros stabilisee avant chaque paire de captures. Les animations etaient figees une
+// seule fois, apres la selection : chaque teleportation (devant, derriere) declenchait ensuite un clip de
+// deplacement (`charge`, `run`) fige sur sa premiere pose, jambe en avant, selon l'instant ; les jambes
+// cachaient alors plus ou moins l'anneau devant le batiment (234 a 296 pixels retires « devant » pour ~630
+// « derriere », seuil 40 %). Desormais : animations reprises, teleportation, attente du Heros au repos
+// (seuls des clips de repos actifs pendant 10 images), clips de repos remis a leur debut, puis tout fige.
+// Critere inchange.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/overlay-profondeur-jeu.cjs)
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
@@ -37,8 +44,22 @@ async function roiDiff(helper, a, b, roi) {
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
   // Unites figees (aucun combat, Heros en Garde), tout visible : la mesure ne depend pas du brouillard.
   await p.evaluate(() => { for (const e of window.__world.entities) if (!e.isBuilding) { e.order = { type: 'guard' }; e.stats.aggroRange = 0; if (!e.hero) e.stats.moveSpeed = 0; } const f = window.__R.fog; f.update = () => {}; f.state.fill(2); f.texture.image.data.fill(255); f.texture.needsUpdate = true; });
-  // Animations des unites figees : la difference de captures ne doit venir que de l'anneau.
-  const freezeAnimations = () => p.evaluate(() => { let n = 0; window.__R.scene.traverse((o) => { if (o.userData?.riggedMixer) { o.userData.riggedMixer.timeScale = 0; n++; } }); return n; });
+  // Animations des unites figees : la difference de captures ne doit venir que de l'anneau. Le Heros est
+  // d'abord laisse revenir au repos (apres une teleportation, son clip de deplacement s'eteint en quelques
+  // images), puis ses clips de repos sont remis a leur debut : meme pose a chaque execution.
+  const settleAndFreeze = (H) => p.evaluate(async (H) => {
+    const views = []; window.__R.scene.traverse((o) => { if (o.userData?.riggedMixer) views.push(o); });
+    for (const v of views) v.userData.riggedMixer.timeScale = 1;
+    const hero = views.find((v) => v.userData.entityId === H);
+    const active = () => (hero?.userData.riggedMixer._actions ?? []).filter((a) => a.isRunning() && a.getEffectiveWeight() > 0.001).map((a) => a.getClip().name);
+    const t0 = performance.now();
+    let quiet = 0;
+    await new Promise((res) => { const f = () => { quiet = active().every((n) => /idle/i.test(n)) ? quiet + 1 : 0; if (quiet >= 10 || performance.now() - t0 > 5000) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    const clips = active();
+    if (hero) { const m = hero.userData.riggedMixer; for (const a of m._actions) if (a.isRunning()) a.time = 0; m.update(0); }
+    for (const v of views) v.userData.riggedMixer.timeScale = 0;
+    return { hero: !!hero, repos: quiet >= 10, clips, ms: Math.round(performance.now() - t0), figees: views.length };
+  }, H);
   const info = await p.evaluate(async () => {
     const w = window.__world; const R = window.__R;
     const th = w.entities.find((e) => e.isBuilding && e.unitId === 'townhall');
@@ -58,9 +79,8 @@ async function roiDiff(helper, a, b, roi) {
   await teleport(p, H, open.x, open.z); await L.wait(p, 250);
   const c = await p.evaluate(({ x, z }) => window.__toScreen(x, z, window.__S.surfaceY(x, z) + 0.6), open);
   await p.mouse.click(c.x, c.y); await L.wait(p, 350);
-  const frozen = await freezeAnimations();
   const stats = await p.evaluate(() => { const r = window.__R.renderer; return { calls: r.info.render.calls, programs: r.info.programs.length }; });
-  console.log('info', J({ frozen, stats }));
+  console.log('info', J({ stats }));
   const ringAware = await p.evaluate(async () => { const fog = await import('/src/render/fogOfWar.ts'); const r = []; window.__R.scene.traverse((o) => { if (o.visible && o.geometry?.type === 'RingGeometry' && o.layers.mask === 1 << fog.GAMEPLAY_OVERLAY_LAYER) r.push(fog.isOverlayDepthAware(o.material)); }); return r; });
   check('Heros selectionne : anneau de selection dans la couche overlay, materiau depth-aware', ringAware.length >= 1 && ringAware.every(Boolean), ringAware);
   const helper = await browser.newPage();
@@ -72,6 +92,8 @@ async function roiDiff(helper, a, b, roi) {
   for (const [name, k] of [['devant', -4.4], ['derriere', 3.0]]) {
     const pos = at(k);
     await teleport(p, H, pos.x, pos.z); await L.wait(p, 350);
+    const pose = await settleAndFreeze(H);
+    check(`pose du Heros ${name} : au repos avant les captures (clips ${pose.clips.join('+')}, ${pose.ms} ms), animations figees`, pose.hero && pose.repos && pose.figees > 0, pose);
     const s = await p.evaluate(({ x, z }) => window.__toScreen(x, z, window.__S.surfaceY(x, z)), pos);
     const roi = { x: Math.round(s.x - 70), y: Math.round(s.y - 50), w: 140, h: 100 };
     const shots = {};

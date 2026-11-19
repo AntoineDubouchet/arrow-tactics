@@ -41,6 +41,7 @@ Le dépôt a deux niveaux :
     package.json, index.html, vite.config.ts, tsconfig.json
     src/                    ← tout le code du jeu
     public/                 ← assets statiques (models/, textures/)
+    src-tauri/              ← fenêtre Windows (Tauri 2, Rust) ; target/ ignoré
 ```
 
 - Toutes les commandes npm se lancent depuis `arrow-tactics/`.
@@ -48,7 +49,20 @@ Le dépôt a deux niveaux :
   **Vite**. Playwright est présent en devDependency. Les versions exactes sont
   dans `arrow-tactics/package.json`.
 - Scripts : `dev` (serveur Vite), `build` (`tsc --noEmit && vite build`),
-  `preview`. Il n'y a **pas** de script de test.
+  `preview`, `desktop:dev` et `desktop:build` (fenêtre Windows, ci-dessous),
+  `test:sim`, `test:game` et `test` (§17).
+- **Fenêtre Windows (Tauri 2, 2026-11-14)** : `src-tauri/` (Rust minimal :
+  `src/lib.rs` ouvre la fenêtre, aucune commande ni plugin ;
+  `tauri.conf.json` ; `capabilities/default.json` : `core:default` et
+  `core:window:allow-set-cursor-grab`). Même code et mêmes assets que le
+  navigateur : `desktop:dev` charge le serveur Vite (lancé en mode
+  `desktop` : port 1420 imposé, distinct du 5173 du navigateur, pas d'onglet,
+  `vite.config.ts`) ;
+  `desktop:build` (`tauri build --no-bundle`) lance `npm run build` puis
+  embarque `dist/` dans `src-tauri/target/release/arrow-tactics.exe`, sans
+  installateur. Vite ne surveille jamais `src-tauri/`. Côté jeu, seul
+  `ui/desktopWindow.ts` connaît Tauri (`@tauri-apps/api`), et ne fait rien
+  hors de la fenêtre Windows (`isTauri()`).
 - Point d'entrée : `src/main.ts`, chargé par `index.html`.
 
 ## 2. Couches et règles de dépendance
@@ -96,7 +110,15 @@ simulation exécutable sans navigateur (scripts Node ponctuels).
   « spirale de la mort ».
 - `onRender(alpha)` est appelé une fois par frame, avec `alpha` = fraction
   du pas suivant, pour interpoler l'affichage.
-- `realDelta` est plafonné par `MAX_FRAME_DELTA`.
+- `realDelta` est plafonné par `MAX_FRAME_DELTA` (0,25 s) : une longue image
+  (chargement, compilation de shaders) ne fait jamais rattraper le temps.
+  Depuis le 2026-11-19, un intervalle négatif compte pour zéro et l'horloge
+  ne recule jamais : l'horodatage d'une image (`requestAnimationFrame`)
+  peut précéder l'heure prise par `start()` (`performance.now()`) après un
+  long travail du fil principal ; l'accumulateur devenait alors négatif et
+  la partie restait figée quelques pas après sa reprise
+  (`tests/sim/boucle-horloge.mts`). `start()` remet l'horloge à l'instant
+  présent : `launchNewRun` s'en sert au retrait de l'écran de chargement.
 - `timeScale` multiplie le temps accumulé : `0` = pause (aucun tick de
   simulation, le rendu continue), `2` = vitesse ×2.
 
@@ -339,7 +361,22 @@ voir §9.
   - `obstacleCenter` (`config/constants.ts`) préfère la position libre
     `x`/`z` à l'ancien coin de grille `cornerX`/`cornerZ` ;
   - `findBlockingObstacle` teste la ligne de tir (méthode des tranches), avec
-    un paramètre `ignore` pour exclure l'emprise de la cible elle-même.
+    un paramètre `ignore` pour exclure l'emprise de la cible elle-même ;
+  - **index spatial** (2026-11-18, grand monde) : `boundsInBox(bounds, …)`
+    rend, en ordre croissant, les indices des bornes qui coupent un
+    rectangle (seaux de 4 cases, en cache par référence de tableau, comme
+    `getObstacleBoundsList` ; une borne inversée, comme la borne rétrécie
+    d'une falaise d'épaisseur nulle, compte pour son intervalle remis dans
+    l'ordre). Utilisé au-delà de 1 024 obstacles seulement
+    (`BOUNDS_INDEX_MIN` : la carte de référence garde le parcours complet)
+    par `findBlockingObstacle`, `crossesTerrainCliff`,
+    `bodyPathNearTerrainCliff`, `bodyFitsAt` (`sim/workStand.ts`) et, dans
+    `sim/systems/movement.ts`, `resolveObstacleCollisions` (candidats à
+    r + 2 cases ; au-delà de 2 cases de poussée cumulée, parcours complet du
+    reste), `findSteeringPoint` et `sideBlockedByObstacle`. Mêmes
+    obstacles, même ordre : même résultat qu'un parcours complet (vérifié
+    par `tests/sim/grande-carte.mts`). Sans lui, ~35 000 obstacles
+    coûtaient ~25 s de simulation pour 3 s de jeu.
 
 ### Arbres bloquants, marche des vagues (2026-11-02)
 
@@ -366,9 +403,70 @@ voir §9.
   (`ringSpawnSectors`). Diagnostics du pas : `World.pathFailures`,
   `World.blockedReinforcementGroup`, écrits en console par `main.ts`.
 - Générateur (`config/maps/proceduralSurvival.ts`, `shapeForests`) :
-  goulets, poches et couloirs sur une grille typée, règles de pas
-  (eau, colline, rampe) propres au générateur ; la connexité réelle est
-  vérifiée en test avec la grille de la simulation.
+  goulets, poches et couloirs sur une grille typée ; règles de pas lues sur
+  le relief généré (depuis le 2026-11-18 : `passE` / `passS`, arêtes
+  raccordées, exactement `edgeMatches` de `config/terrainElevation.ts`) ;
+  la connexité réelle est vérifiée en test avec la grille de la simulation.
+  Modules de la génération « monde naturel » (2026-11-18, G55, purs et
+  déterministes, sans RNG) : `proceduralNoise.ts` (bruits et quantiles,
+  déplacés de `proceduralSurvival.ts`), paliers de richesse (G56 : `survivalRichness`,
+  `richnessQuery`, lus par `main.ts`, `editor/editorUI.ts` et `editor/mapSerializer.ts`),
+  `proceduralRelief.ts`
+  (`generateRelief` : massifs, morphologie, sommets doux ou falaise,
+  formes de case par `classifyCellFromCornerLevels`, accès des plateaux),
+  `proceduralPaths.ts` (`createRouter` : A* 8 directions sans couper un
+  coin ni franchir une falaise, `carvePath`, `corridorLinks` : graphe de
+  Gabriel + arbre couvrant). `proceduralSurvival.ts` orchestre : relief,
+  mares, champ des forêts, couloirs, arbres, gisements, tas, camps, liens
+  des camps, or proche ; les arbres ne sont écrits dans `obstacles` qu'à la
+  fin. Depuis le 2026-11-18,
+  les goulets ne réexaminent que les cases dont le voisinage 3 × 3 a changé
+  (`dirty`, mêmes décisions dans le même ordre) et les zigzags passent par
+  des grilles typées : mêmes cartes, génération de référence ~0,1–0,3 s
+  (0,3–0,5 s avant), grand monde ~2 s (9,6 s avant).
+- **Taille du monde** (2026-11-18, ×20 validé par Antoine, G55) : `generateSurvivalMap(seed,
+  { area })`, `survivalWorldDims(area)` (rayon 46,5 × √aire arrondi à la
+  demi-case, côté 2 × ⌈rayon + 1,5⌉, aire bornée à [1 ; 32]). `grow` (cases
+  ajoutées au rayon) étend les anneaux de tirage ; `ringScale` multiplie
+  les nombres et les tentatives (1 exactement à l'aire 1).
+  `outerCampCount` / `searchNear` (camps lointains, spirale à angle d'or).
+  (`regionalForestShift` retiré le 2026-11-18 : champ boisé des règles
+  « monde naturel ».)
+  `MapDef.generator.area` n'est écrit qu'au-delà de 1 (absent = 1 : le
+  générateur garde 1 par défaut). `main.ts` lit `?worldArea`
+  (`survivalWorldArea`) pour toutes les runs de la page ; absent :
+  `SURVIVAL_STANDARD_AREA` (20, format standard depuis le 2026-11-19, G55),
+  aussi valeur initiale du champ « Surface × » de l'éditeur.
+- **Génération et chargement visibles** (2026-11-19) :
+  - `generateSurvivalMap` accepte `onStep` (étapes `SURVIVAL_GEN_STEPS`, sans
+    effet sur la carte) ;
+  - `run/survivalWorld.ts` : `survivalWorldMap` (carte jouée : génération,
+    camps, camp de départ ; déplacée de `main.ts`) et
+    `generateSurvivalWorld`, qui la calcule dans un Worker
+    (`run/survivalWorld.worker.ts`, même code, aucun DOM ni three) et
+    renvoie la progression pondérée ; repli sur le fil principal si le
+    Worker est refusé ;
+  - `render/board.ts` : `BoardOptions.onProgress` (sol morceau par morceau,
+    `ChunkedTerrainView.rebuildWithProgress`, décors par paquets de 256 ;
+    même plateau qu'avant) ;
+  - `ui/loadingScreen.ts` : `LoadingScreen` (étapes pondérées, attente
+    animée, erreur avec action, trace `log` lue par les tests via
+    `window.arrowLoading`), `nextPaint`, `paintSlicer` ; balisage et
+    styles dans `index.html` ;
+  - `main.ts` : ouverture sans monde (modèles, plateau de `MENU_MAP`, petit disque
+    vierge jamais joué ; classe `no-world` du body tant que cette carte est en place),
+    `launchNewRun` / `prepareNewRun` (un lancement à la fois ; génération au
+    premier lancement puis à chaque run suivante ; `worldRequest` : le résultat
+    d'une préparation plus ancienne n'est jamais appliqué), aperçu de
+    l'éditeur ; `sceneRenderHeld` suspend le rendu de la scène pendant un
+    chargement jusqu'à l'étape « Préparation de l'affichage » (aucune image
+    d'un état intermédiaire) ; `launchNewRun` garde la partie en pause
+    (`loop.timeScale = 0`) jusqu'au retrait de l'écran, puis relance la boucle
+    (`loop.stop()` / `loop.start()` : horloge remise à l'instant du retrait)
+    et la reprend (tick 0 à la première image jouable) ;
+    `InstancedDecor.exposeForShaderWarmup` fait compiler,
+    derrière l'écran, les shaders des décors encore cachés par le
+    brouillard.
 
 ### Héros : mana et sorts (2026-11-02)
 
@@ -1229,6 +1327,14 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
 ## 12. UI HTML
 
 - Toute l'UI est en DOM par-dessus le canvas, stylée par `ui/style.css`.
+- **`DesktopCursorConfinement`** (`ui/desktopWindow.ts`, 2026-11-14) :
+  dans la fenêtre Windows seulement, curseur confiné à la fenêtre
+  (`Window.setCursorGrab`) tant que la condition fournie par `main.ts` est
+  vraie (`isBattleTimeRunning()`, hors éditeur et hors écran plein) ;
+  libéré par Échap, par la perte du focus (`blur` et `onFocusChanged`),
+  repris au premier clic dans la fenêtre ; `update()` à chaque image du
+  rendu ; console `arrowDesktop.cursorGrabbed()`. Dans le navigateur :
+  aucun effet.
 - **`Screens`** (`ui/screens.ts`) : menus, choix du Héros, arbre de
   talents, paramètres, confirmations, fin de run. Il reçoit des callbacks
   (`ScreenHandlers`) depuis `main.ts` et lit `MetaProgress` pour
@@ -1717,6 +1823,26 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
 - `main.ts` (`generateEditorMap`) appelle `generateSurvivalMap`
   (`config/maps/proceduralSurvival.ts`) puis `resetEditorWithMap` : une
   seule implémentation du générateur pour le jeu et l'éditeur.
+- **Aperçu de la survie** (2026-11-18, `EDITOR.md` §1 ter) : `main.ts`
+  `openSurvivalPreview` construit `survivalWorldMap(seed, area)` (la
+  fonction de `survivalMapFor`, donc la carte de la partie ; dans un Worker
+  depuis le 2026-11-19, `run/survivalWorld.ts`) et un plateau
+  `createBoard(map, undefined, { revealAll, groundMist: false, decorChunk:
+  128, terrainChunk: 64 })` (`render/board.ts` `BoardOptions`), plus des
+  marqueurs (`buildSurvivalPreviewOverlay` : `editorStartMarker` sans les
+  sources dérivées, `editorFeatureView` sans le décor des camps, niveau de
+  détail `updateSurvivalPreviewDetail`). Pendant l'aperçu, `editorState`
+  vaut **null** (tous les gestes d'édition s'arrêtent d'eux-mêmes),
+  `loop.timeScale` vaut 0, `setActiveGroundMist(null)`, terrain actif et
+  variantes du sol de la carte aperçue (`syncActiveTerrain`),
+  `Renderer.setDepthReach(rayon + 40)` (recul et plan lointain) ; la molette
+  passe par `zoomSurvivalPreview` (`Renderer.zoomRange`).
+  `closeSurvivalPreview` libère le plateau (sol, décors instanciés, touffes,
+  ombre de contact, marqueurs) et rend l'ombre de contact et le voile du
+  plateau du jeu, la portée de profondeur 0 et le `timeScale` d'avant ;
+  appelé aussi par `resetEditorWithMap` et `exitEditor`. Crochet de lecture
+  `window.arrowPreview` (état, carte, décors masqués ; tests). Le
+  sérialiseur garde `generator.area` (`editor/mapSerializer.ts`).
 - `EditorState.features` (`EditorFeature` : camp, tas, destructible),
   sélection `{ kind: 'feature' }`, gabarits `EditorFeatureTemplate`
   (`pile-wood`, `pile-stone`, `barrel`, `start`, `camp:<kind>` ;
@@ -2076,6 +2202,29 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   évitement, anti-blocage, collisions) et `ui/style.css`.
 
 ## 16. Pièges techniques confirmés
+
+- **Matrices du rendu** (2026-11-18, grand monde) : `Renderer.scene.matrixAutoUpdate`
+  est **faux** (la scène ne force plus le recalcul de tous ses descendants à
+  chaque image). Un objet à `matrixAutoUpdate` vrai (défaut) se met à jour
+  avec ses enfants comme avant ; le plateau statique est figé une fois
+  (`freezeStaticTransforms`, `render/meshHelpers.ts`, appelé par
+  `createBoard` ; une branche avec un squelette garde sa mise à jour) ; une
+  vue d'unité ou un tas masqué saute ses matrices
+  (`skipMatrixUpdatesWhileHidden`) ; au-delà de 1 500 paquets
+  (`HIDE_EMPTY_MIN`, `render/decorInstancing.ts`), un paquet de décors
+  sans décor révélé est masqué (en dessous, le masquer reportait la
+  préparation de ses shaders au lancement de la partie). Un nouvel objet à `matrixAutoUpdate`
+  faux posé directement sous la scène doit appeler lui-même
+  `updateMatrixWorld`. Ombres : `Renderer.followShadow` recentre la
+  caméra d'ombre sur le point visé à chaque image (calée sur un texel).
+- **Sol en morceaux sur une grande carte** : au-delà de 20 000 cases
+  (`MEMO_ALL_CELLS`, `render/terrainChunks.ts`), les transitions de
+  surface ne sont gardées (`TerrainContext.memoizeCell`,
+  `render/surfaceBlend.ts`) que pour les morceaux déjà reconstruits une
+  fois ; les garder toutes retenait ~470 Mo de tableaux sur 136 000 cases.
+- **Brouillard par tuiles** (`render/fogOfWar.ts`) : après la première mise
+  à jour (complète), seules les tuiles actives sont reprises ; `fullScan`
+  rend le parcours complet (comparaison en test).
 
 - **Matériaux partagés** : `Object3D.clone()` ne clone pas les matériaux.
   Toute vue qui modifie un matériau (flash, fondu, transparence) clone d'abord

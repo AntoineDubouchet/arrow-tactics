@@ -84,6 +84,11 @@ export class Renderer {
   /** Plafond de dezoom courant : celui du jeu, releve par frameBox quand une
    *  carte d'editeur ne tient pas dans CAMERA.maxViewHeight. */
   private maxViewHeight = CAMERA.maxViewHeight;
+  /** Portee de profondeur supplementaire (cases, 2026-11-18, apercu du grand monde dans l'editeur) :
+   *  la camera recule d'autant et le plan lointain s'eloigne du double. Avec 0 (jeu, editeur
+   *  ordinaire), distance et plans de coupe d'avant : tout un disque de 420 cases vu de biais
+   *  passait sinon en partie derriere la camera (plan proche) ou au-dela du plan lointain. */
+  private depthReach = 0;
   /** Emprise cadree par frameBox, recadree au changement de zone tant que
    *  la camera n'a pas ete bougee a la main depuis. */
   private framedBox: FrameBox | null = null;
@@ -101,6 +106,10 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     // Reperes de jeu prioritaires (render/fogOfWar.ts) : visibles aussi sans la passe du brouillard.
     this.camera.layers.enable(GAMEPLAY_OVERLAY_LAYER);
+    // Scene a l'origine, jamais deplacee (2026-11-18, grand monde) : sa matrice ne force plus le
+    // recalcul de tous ses descendants a chaque image ; chaque objet mobile garde sa mise a jour
+    // automatique (et celle de ses enfants), un decor fige (freezeStaticTransforms) n'est plus recalcule.
+    this.scene.matrixAutoUpdate = false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -154,6 +163,12 @@ export class Renderer {
     this.sun.shadow.bias = -0.0012;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
+    // Axes de la carte d'ombre (camera d'ombre : du soleil vers sa cible, haut = +Y), pour caler son
+    // centre sur un texel (followShadow).
+    const back = this.sun.position.clone().normalize();
+    this.sunOffset.copy(this.sun.position);
+    this.sunRight.crossVectors(new THREE.Vector3(0, 1, 0), back).normalize();
+    this.sunUp.crossVectors(back, this.sunRight).normalize();
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -218,6 +233,17 @@ export class Renderer {
     this.framed = false;
     this.pitchDeg = clamp(this.pitchDeg + delta, CAMERA.minPitchDeg, CAMERA.maxPitchDeg);
     this.updateCamera();
+  }
+
+  /** Portee de profondeur supplementaire (voir depthReach) ; 0 : reglage du jeu. */
+  setDepthReach(reach: number): void {
+    this.depthReach = Math.max(0, reach);
+    this.updateCamera();
+  }
+
+  /** Hauteur de vue courante et plafond de dezoom (apercu de l'editeur : zoom proportionnel). */
+  zoomRange(): { viewHeight: number; min: number; max: number } {
+    return { viewHeight: this.viewHeight, min: CAMERA.minViewHeight, max: this.maxViewHeight };
   }
 
   adjustZoom(delta: number): void {
@@ -416,9 +442,9 @@ export class Renderer {
       this.camera.bottom = -halfH + CAMERA.verticalFrameOffset;
     }
     this.camera.near = 0.1;
-    this.camera.far = 400;
+    this.camera.far = 400 + 2 * this.depthReach;
 
-    const distance = CAMERA_DISTANCE;
+    const distance = CAMERA_DISTANCE + this.depthReach;
     const yaw = degToRad(this.yawDeg);
     const pitch = degToRad(this.pitchDeg);
     const horizontal = Math.cos(pitch) * distance;
@@ -466,7 +492,25 @@ export class Renderer {
     (this.scene.background as THREE.Color).set(active ? settings.background ?? settings.color : 0x000000);
   }
 
+  /** Ombres portees qui suivent la vue (2026-11-18, KI-43 : la camera d'ombre etait fixe autour de
+   *  l'origine, sans ombre portee au-dela d'environ 21 cases ; sur le grand monde, presque toute la
+   *  carte). Meme etendue et meme direction du soleil, centrees sur le point vise par la camera ;
+   *  centre cale sur un texel de la carte d'ombre (aucun scintillement quand la vue glisse). */
+  private readonly sunOffset = new THREE.Vector3();
+  private readonly sunRight = new THREE.Vector3();
+  private readonly sunUp = new THREE.Vector3();
+
+  private followShadow(): void {
+    const cam = this.sun.shadow.camera;
+    const texel = (cam.right - cam.left) / this.sun.shadow.mapSize.x;
+    const t = this.target;
+    const a = t.dot(this.sunRight), b = t.dot(this.sunUp);
+    this.sun.target.position.copy(t).addScaledVector(this.sunRight, Math.round(a / texel) * texel - a).addScaledVector(this.sunUp, Math.round(b / texel) * texel - b);
+    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+  }
+
   render(): void {
+    this.followShadow();
     if (this.fog && this.fogPass) this.fogPass.render(this.renderer, this.scene, this.camera, this.fog, this.atmosphereActive);
     else this.renderer.render(this.scene, this.camera);
   }

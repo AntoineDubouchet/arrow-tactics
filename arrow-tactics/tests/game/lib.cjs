@@ -26,12 +26,21 @@ async function launch() {
   return { browser, ctx };
 }
 
-/** Page du jeu, crochets installes : THREE, camera/scene/WebGLRenderer, Renderer du jeu (__R), World (__world, __maps). */
-async function openPage(ctx, query = '', errors = []) {
+/** Taille du monde explicite (2026-11-18) : la Survie s'ouvre au format standard ×20 sans parametre
+ *  (DESIGN_DECISIONS.md G55) ; les tests en jeu demandent la carte de reference (`worldArea=1`), sauf si
+ *  `query` donne deja une taille. */
+function withReferenceArea(query) {
+  if (/[?&]worldArea=/.test(query)) return query;
+  return query ? `${query}${query.includes('?') ? '&' : '?'}worldArea=1` : '?worldArea=1';
+}
+
+/** Page du jeu, crochets installes : THREE, camera/scene/WebGLRenderer, Renderer du jeu (__R), World (__world, __maps).
+ *  `opts.standard` : adresse telle quelle, sans `worldArea=1` (format standard, tests/game/standard-jeu.cjs). */
+async function openPage(ctx, query = '', errors = [], opts = {}) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(String(e.stack || e)));
   p.on('dialog', (d) => d.accept());
-  await p.goto(BASE + query);
+  await p.goto(BASE + (opts.standard ? query : withReferenceArea(query)));
   await p.getByRole('button', { name: 'Mode survie', exact: true }).waitFor({ timeout: 120000 });
   await p.evaluate(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
@@ -61,7 +70,9 @@ async function openSurvival(ctx, query, errors) {
   const launchBtn = p.locator('.hero-select-launch');
   if (await launchBtn.isVisible().catch(() => false)) await launchBtn.click();
   await wait(p, 2100);
-  await p.waitForFunction(() => window.__world && window.__world.tick > 0, null, { timeout: 15000 }); await wait(p, 700);
+  // Lancement derriere l'ecran de chargement (2026-11-19) : partie en place quand l'ecran est retire (le monde
+  // du menu avance pendant le chargement) ; delai porte a 60 s (premiere image sans cache des shaders ~10 s).
+  await p.waitForFunction(() => window.__world && window.__world.tick > 0 && window.arrowLoading && !window.arrowLoading.state().active, null, { timeout: 60000 }); await wait(p, 700);
   await overlays(p, false);
   return p;
 }

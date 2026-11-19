@@ -27,7 +27,7 @@ import {
 import { HARVEST_RESERVE_RANGE } from '../../data/hero';
 import { clamp } from '../../core/math';
 import { closestOnSegment } from '../../core/wallLine';
-import { bodyPathNearStructure, bodyPathNearTerrainCliff, crossesTerrainCliff, findBlockingObstacle, getObstacleBoundsList, getShrunkObstacleBoundsList, isMeleeAttack, obstaclesForUnit, segmentIntersectsBox, targetDistance, terrainObstacles } from '../geometry';
+import { bodyPathNearStructure, bodyPathNearTerrainCliff, boundsInBox, crossesTerrainCliff, findBlockingObstacle, getObstacleBoundsList, getShrunkObstacleBoundsList, isMeleeAttack, obstaclesForUnit, segmentIntersectsBox, targetDistance, terrainObstacles } from '../geometry';
 import { forwardDir, type Entity } from '../entity';
 import { finishOrder, isWorkOrder, orderMadeNoProgress, type OrderEndEvent, type UnitOrder } from '../orders';
 import { distanceToBox, workGoal, type HeroWorkContext } from './hero';
@@ -1074,7 +1074,9 @@ function sideBlockedByObstacle(
 ): boolean {
   const px = x + dirX * probeDist;
   const pz = z + dirZ * probeDist;
-  return obstacles.some((o) => {
+  // Grand monde (2026-11-18) : obstacles a moins du rayon du point sonde seulement.
+  const near = boundsInBox(getObstacleBoundsList(obstacles), px - radius, pz - radius, px + radius, pz + radius);
+  return (near ? near.map((i) => obstacles[i]!) : obstacles).some((o) => {
     const b = obstacleBounds(o);
     const closestX = clamp(px, b.minX, b.maxX);
     const closestZ = clamp(pz, b.minZ, b.maxZ);
@@ -1591,15 +1593,19 @@ function findSteeringPoint(
   // (l'emprise elargie de la marge d'evitement, qui depend du rayon de
   // CETTE entite) doit vraiment etre recalcule a chaque appel.
   const rawBoxes = getObstacleBoundsList(obstacles);
-  const blockedBoxes = rawBoxes.map((bounds) => ({
+  // Grand monde (2026-11-18) : seuls les obstacles proches du segment (elargi de la marge) peuvent le
+  // bloquer (geometry.ts boundsInBox, ordre de la liste conserve : memes coins, meme choix).
+  const near = boundsInBox(rawBoxes, Math.min(e.x, targetX) - clearance, Math.min(e.z, targetZ) - clearance, Math.max(e.x, targetX) + clearance, Math.max(e.z, targetZ) + clearance);
+  const grow = (bounds: { minX: number; maxX: number; minZ: number; maxZ: number }) => ({
     minX: bounds.minX - clearance,
     maxX: bounds.maxX + clearance,
     minZ: bounds.minZ - clearance,
     maxZ: bounds.maxZ + clearance,
-  }));
+  });
+  const blockedBoxes = near ? new Map(near.map((i) => [i, grow(rawBoxes[i]!)])) : new Map(rawBoxes.map((bounds, i) => [i, grow(bounds)]));
 
-  const blockingIndexes = blockedBoxes
-    .map((box, i) => (segmentIntersectsBox(e.x, e.z, dx, dz, box) !== null ? i : -1))
+  const blockingIndexes = [...blockedBoxes]
+    .map(([i, box]) => (segmentIntersectsBox(e.x, e.z, dx, dz, box) !== null ? i : -1))
     .filter((i) => i !== -1);
 
   if (blockingIndexes.length === 0) return null;
@@ -1608,7 +1614,7 @@ function findSteeringPoint(
   // par le coin de n'importe lequel d'entre eux, pas forcement le premier trouve.
   const corners: { x: number; z: number }[] = [];
   for (const i of blockingIndexes) {
-    const b = blockedBoxes[i]!;
+    const b = blockedBoxes.get(i)!;
     corners.push({ x: b.minX, z: b.minZ }, { x: b.minX, z: b.maxZ }, { x: b.maxX, z: b.minZ }, { x: b.maxX, z: b.maxZ });
   }
 
@@ -1634,7 +1640,11 @@ function findSteeringPoint(
   // reference de tableau plutot qu'a chaque paire elimine une source
   // massive d'allocations ephemeres (meme motif que le correctif du
   // 2026-08-10 sur obstacleBounds/resolveObstacleCollisions).
-  const shrunkBoxes = getShrunkObstacleBoundsList(obstacles);
+  const allShrunk = getShrunkObstacleBoundsList(obstacles);
+  let qMinX = Math.min(e.x, targetX), qMaxX = Math.max(e.x, targetX), qMinZ = Math.min(e.z, targetZ), qMaxZ = Math.max(e.z, targetZ);
+  for (const c of corners) { qMinX = Math.min(qMinX, c.x); qMaxX = Math.max(qMaxX, c.x); qMinZ = Math.min(qMinZ, c.z); qMaxZ = Math.max(qMaxZ, c.z); }
+  const nearShrunk = boundsInBox(allShrunk, qMinX, qMinZ, qMaxX, qMaxZ);
+  const shrunkBoxes = nearShrunk ? nearShrunk.map((i) => allShrunk[i]!) : allShrunk;
   const validExits = corners.filter((c) => {
     const toCornerX = c.x - e.x;
     const toCornerZ = c.z - e.z;
@@ -1698,55 +1708,78 @@ function resolveObstacleCollisions(e: Entity, obstacles: ObstacleDef[]): void {
   // les obstacles a chaque appel etait la principale source d'allocations
   // du "FPS chuté" remonte par Antoine a la vague 6.
   const boundsList = getObstacleBoundsList(obstacles);
-  for (let i = 0; i < boundsList.length; i++) {
-    const { minX, maxX, minZ, maxZ } = boundsList[i]!;
-    // Piece de mur V2 (ObstacleDef.line) : capsule exacte, a tout angle ;
-    // la boite englobante n'est qu'un premier filtre.
-    const line = obstacles[i]!.line;
-    if (line) {
-      if (e.x < minX - r || e.x > maxX + r || e.z < minZ - r || e.z > maxZ + r) continue;
-      pushOutOfCapsule(e, line, r);
-      continue;
-    }
-    // Empreinte continue (G48) : rectangle oriente exact, meme filtre.
-    const footprint = obstacles[i]!.footprint;
-    if (footprint) {
-      if (e.x < minX - r || e.x > maxX + r || e.z < minZ - r || e.z > maxZ + r) continue;
-      const out = pushCircleOutOfOrientedBox(footprint, e.x, e.z, r);
-      if (out) {
-        e.x = out.x;
-        e.z = out.z;
-      }
-      continue;
-    }
-
-    const closestX = clamp(e.x, minX, maxX);
-    const closestZ = clamp(e.z, minZ, maxZ);
-    const dx = e.x - closestX;
-    const dz = e.z - closestZ;
-    const d = Math.hypot(dx, dz);
-
-    if (d >= r) continue;
-
-    if (d < 1e-4) {
-      // Centre tombe pile dans le rectangle (ex : pousse dedans par la
-      // separation) : on ressort par le bord le plus proche plutot que par
-      // une direction arbitraire, qui pourrait retraverser tout le rocher.
-      const penLeft = e.x - minX;
-      const penRight = maxX - e.x;
-      const penDown = e.z - minZ;
-      const penUp = maxZ - e.z;
-      const minPen = Math.min(penLeft, penRight, penDown, penUp);
-
-      if (minPen === penLeft) e.x = minX - r;
-      else if (minPen === penRight) e.x = maxX + r;
-      else if (minPen === penDown) e.z = minZ - r;
-      else e.z = maxZ + r;
-      continue;
-    }
-
-    const push = (r - d) / d;
-    e.x += dx * push;
-    e.z += dz * push;
+  // Grand monde (2026-11-18) : candidats a moins de r + COLLISION_GUARD du point de depart
+  // (geometry.ts boundsInBox), dans l'ordre de la liste. Un obstacle saute est sans effet tant que
+  // l'unite ne s'est pas ecartee de plus de COLLISION_GUARD de son point de depart ; au-dela (cas
+  // extreme, poussees cumulees), le reste de la liste est parcouru en entier : meme resultat que le
+  // parcours complet.
+  const x0 = e.x, z0 = e.z;
+  const near = boundsInBox(boundsList, x0 - r - COLLISION_GUARD, z0 - r - COLLISION_GUARD, x0 + r + COLLISION_GUARD, z0 + r + COLLISION_GUARD);
+  if (!near) {
+    for (let i = 0; i < boundsList.length; i++) resolveOneObstacle(e, r, boundsList[i]!, obstacles[i]!);
+    return;
   }
+  const moved = () => Math.abs(e.x - x0) > COLLISION_GUARD || Math.abs(e.z - z0) > COLLISION_GUARD;
+  let from = 0;
+  for (const i of near) {
+    if (moved()) break;
+    resolveOneObstacle(e, r, boundsList[i]!, obstacles[i]!);
+    from = i + 1;
+  }
+  if (moved()) for (let i = from; i < boundsList.length; i++) resolveOneObstacle(e, r, boundsList[i]!, obstacles[i]!);
+}
+
+/** Marge (cases) des candidats de resolveObstacleCollisions au-dela du rayon. */
+const COLLISION_GUARD = 2;
+
+function resolveOneObstacle(e: Entity, r: number, bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, obstacle: ObstacleDef): void {
+  const { minX, maxX, minZ, maxZ } = bounds;
+  // Piece de mur V2 (ObstacleDef.line) : capsule exacte, a tout angle ;
+  // la boite englobante n'est qu'un premier filtre.
+  const line = obstacle.line;
+  if (line) {
+    if (e.x < minX - r || e.x > maxX + r || e.z < minZ - r || e.z > maxZ + r) return;
+    pushOutOfCapsule(e, line, r);
+    return;
+  }
+  // Empreinte continue (G48) : rectangle oriente exact, meme filtre.
+  const footprint = obstacle.footprint;
+  if (footprint) {
+    if (e.x < minX - r || e.x > maxX + r || e.z < minZ - r || e.z > maxZ + r) return;
+    const out = pushCircleOutOfOrientedBox(footprint, e.x, e.z, r);
+    if (out) {
+      e.x = out.x;
+      e.z = out.z;
+    }
+    return;
+  }
+
+  const closestX = clamp(e.x, minX, maxX);
+  const closestZ = clamp(e.z, minZ, maxZ);
+  const dx = e.x - closestX;
+  const dz = e.z - closestZ;
+  const d = Math.hypot(dx, dz);
+
+  if (d >= r) return;
+
+  if (d < 1e-4) {
+    // Centre tombe pile dans le rectangle (ex : pousse dedans par la
+    // separation) : on ressort par le bord le plus proche plutot que par
+    // une direction arbitraire, qui pourrait retraverser tout le rocher.
+    const penLeft = e.x - minX;
+    const penRight = maxX - e.x;
+    const penDown = e.z - minZ;
+    const penUp = maxZ - e.z;
+    const minPen = Math.min(penLeft, penRight, penDown, penUp);
+
+    if (minPen === penLeft) e.x = minX - r;
+    else if (minPen === penRight) e.x = maxX + r;
+    else if (minPen === penDown) e.z = minZ - r;
+    else e.z = maxZ + r;
+    return;
+  }
+
+  const push = (r - d) / d;
+  e.x += dx * push;
+  e.z += dz * push;
 }

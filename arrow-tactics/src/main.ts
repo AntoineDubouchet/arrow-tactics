@@ -46,7 +46,9 @@ import { loadCameraSpeed, loadHudGrid, loadHudLayout, loadHudUnlocked, loadInven
 import { officialHudLayout } from './ui/hudDefaultLayout';
 import { HudLayout, type HudResize } from './ui/hudLayout';
 import { ISLAND_ARENA_MAP } from './config/maps/islandArena';
-import { generateSurvivalMap, ringSpawnSectors } from './config/maps/proceduralSurvival';
+import { generateSurvivalMap, richnessQuery, ringSpawnSectors, RICHNESS_LABELS, SURVIVAL_STANDARD_AREA, survivalRichness, survivalWorldDims, type SurvivalRichness } from './config/maps/proceduralSurvival';
+import { generateSurvivalWorld, SURVIVAL_GEN_LABELS } from './run/survivalWorld';
+import { LoadingScreen, nextPaint, paintSlicer, type LoadingStage } from './ui/loadingScreen';
 import type { TerritoryCell } from './config/territory';
 import { Loop } from './core/loop';
 import { dist } from './core/math';
@@ -95,7 +97,7 @@ import { buildBallistaTowerPlatform, playBallistaShot, tickBallista } from './re
 import { BattleSelection, isInScreenRect, pickEntityAtScreen, selectableUnitsInScreenRect, type ScreenRect } from './render/battleSelection';
 import { attachUnitSelectionRing, selectionPulseScale, teamColor } from './render/unitSelectionRing';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys, type EnvironmentAssets } from './render/assetLibrary';
-import { createBoard, createZonesGroup, type Board } from './render/board';
+import { createBoard, createZonesGroup, type Board, type BoardOptions } from './render/board';
 import { BuildingView } from './render/buildingView';
 import { buildWallPieceView, disposeWallPieceView, tintWallGhost } from './render/palisade';
 import { createHeroDeathEffect, type HeroDeathEffect } from './render/heroDeathVfx';
@@ -217,6 +219,7 @@ import type { EnemyReinforcementPlan, EnemyReinforcementSpawn } from './sim/syst
 import { enemyEmptyFieldSpawnTicks, enemyGroupDelayTicks, splitEnemyWaveComposition } from './run/enemyWaveGroups';
 import { initAudio, persistAudioSettings } from './audio';
 import { BuildingRotationHint } from './ui/buildingRotationHint';
+import { DesktopCursorConfinement } from './ui/desktopWindow';
 import { WaveIndicator } from './ui/waveIndicator';
 import { BallistaIndicator, type BallistaStatus } from './ui/ballistaIndicator';
 import { EntityInfoPanel } from './ui/entityInfoPanel';
@@ -354,18 +357,106 @@ const vfxManager = new VfxManager(fireballView);
 const survivalUrl = new URLSearchParams(location.search);
 const survivalMapParam = survivalUrl.get('map');
 const survivalUrlSeed = survivalUrl.get('seed') !== null ? Number(survivalUrl.get('seed')) >>> 0 : null;
-function survivalMapFor(seed: number): MapDef {
-  if (survivalMapParam === 'island') return { ...ISLAND_ARENA_MAP, playerUnits: [], enemyUnits: [] };
-  if (survivalMapParam === 'arena') return SURVIVAL_BASE_MAP;
-  // Camps semantiques (2026-11-03) : leur decor et leurs barils sont derives
-  // ici, une fois, pour le monde et le plateau ; enceinte et gisements
-  // garantis du camp de depart (config/startingBase.ts) aussi.
-  return expandStartingBase(expandMapCamps(generateSurvivalMap(seed)));
+// Taille du monde (2026-11-18, G55) : `?worldArea=N` multiplie la surface de la carte procedurale ;
+// absent : format standard SURVIVAL_STANDARD_AREA (×20 : disque de rayon 208 dans 420 x 420, valide
+// par Antoine) ; `?worldArea=1` : carte de reference 96 x 96 (comparaisons, tests). Toutes les runs de
+// la page gardent cette taille.
+const survivalWorldArea = survivalWorldDims(Number(survivalUrl.get('worldArea') ?? SURVIVAL_STANDARD_AREA)).area;
+// Richesse du monde (2026-11-18, G56, paliers valides par Antoine) : `?wood=N&stone=N&gold=N`, paliers 1 (Tres faible)
+// a 5 (Tres forte) ; absent ou invalide : 3 (Moyenne). Toutes les runs de la page gardent ces paliers.
+const survivalWorldRichness = survivalRichness({ wood: survivalUrl.get('wood') ?? undefined, stone: survivalUrl.get('stone') ?? undefined, gold: survivalUrl.get('gold') ?? undefined });
+/** Carte de depart d'une run (2026-11-18 : generation hors du fil principal, run/survivalWorld.ts ;
+ *  `?map=island` et `?map=arena` : cartes fixes, rien a generer). `onProgress` : etapes de la generation. */
+function survivalMapFor(seed: number, onProgress: (fraction: number, label: string) => void): Promise<MapDef> {
+  if (survivalMapParam === 'island') return Promise.resolve({ ...ISLAND_ARENA_MAP, playerUnits: [], enemyUnits: [] });
+  if (survivalMapParam === 'arena') return Promise.resolve(SURVIVAL_BASE_MAP);
+  return generateSurvivalWorld(seed, survivalWorldArea, survivalWorldRichness, (fraction, step) => onProgress(fraction, `Génération du monde : ${SURVIVAL_GEN_LABELS[step]}`));
 }
-let survivalBaseMap: MapDef = survivalMapFor(survivalUrlSeed ?? randomSeed());
+/** Lien de partie qui rejoue ce monde : graine, surface (toujours ecrite, 2026-11-18 : le lien ne depend
+ *  pas du format standard du moment) et paliers hors valeurs par defaut. */
+function survivalGameLink(seed: number, area: number, richness: SurvivalRichness): string {
+  return `${location.origin}${location.pathname}?seed=${seed}&worldArea=${area}${richnessQuery(richness) ? `&${richnessQuery(richness)}` : ''}`;
+}
+const richnessText = (r: SurvivalRichness): string => `bois ${RICHNESS_LABELS[r.wood - 1]!.toLowerCase()} · pierre ${RICHNESS_LABELS[r.stone - 1]!.toLowerCase()} · or ${RICHNESS_LABELS[r.gold - 1]!.toLowerCase()}`;
+/** Parametres d'un monde de Survie, en clair (ecrans de chargement). */
+function survivalWorldText(seed: number, area: number, richness: SurvivalRichness): string {
+  if (survivalMapParam === 'island' || survivalMapParam === 'arena') return `carte fixe (?map=${survivalMapParam})`;
+  const size = survivalWorldDims(area).size;
+  return `graine ${seed} · surface ×${area} · ${size} × ${size}\n${richnessText(richness)}`;
+}
+
+// ---- Ecran de chargement (2026-11-18, ui/loadingScreen.ts) ------------------------------------------
+// Affiche par index.html des le debut du chargement de la page ; repris ici pour l'ouverture du jeu,
+// le lancement d'une partie et l'apercu de la survie dans l'editeur. Parts des etapes : durees mesurees
+// (×20, mode dev, Edge, cache des shaders chaud : ouverture ~18 s, lancement 2 a 4 s, partie suivante
+// avec un nouveau monde ~18 s ; KNOWN_ISSUES.md KI-78). Aucune touche du jeu pendant un chargement (sauf sur l'ecran
+// lui-meme : bouton d'une erreur).
+const loadingScreen = new LoadingScreen();
+/** Rendu de la scene suspendu pendant un chargement, jusqu'a l'etape « Preparation de l'affichage » :
+ *  l'ecran couvre tout, et une image d'un etat intermediaire (partie a moitie mise en place) compilait
+ *  pour rien ses propres shaders (~8 s sans cache, mesure). La simulation et l'ecran continuent. */
+let sceneRenderHeld = false;
+(window as unknown as { arrowLoading: unknown }).arrowLoading = { state: () => loadingScreen.state(), log: loadingScreen.log };
+window.addEventListener('keydown', (event) => {
+  if (!loadingScreen.active || (event.target instanceof Node && document.getElementById('loading-screen')?.contains(event.target))) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+/** Etapes de la construction d'un plateau (createBoard), dans l'ordre. */
+const BOARD_STAGES: readonly LoadingStage[] = [
+  { id: 'terrain', label: 'Construction du sol', weight: 50 },
+  { id: 'board-models', label: 'Modèles des décors', weight: 1 },
+  { id: 'obstacles', label: 'Pose des décors', weight: 2 },
+  { id: 'decor', label: 'Regroupement des décors', weight: 8 },
+  { id: 'finish', label: 'Herbe et brume', weight: 4 },
+];
+const GENERATION_STAGE: LoadingStage = { id: 'generation', label: 'Génération du monde', weight: 12 };
+const DISPLAY_STAGE: LoadingStage = { id: 'display', label: 'Préparation de l’affichage', weight: 9 };
+/** Progression de createBoard vers l'ecran de chargement, avec une pause d'affichage toutes les ~60 ms. */
+function boardLoadingProgress(): NonNullable<BoardOptions['onProgress']> {
+  const slice = paintSlicer();
+  return (part, done, total) => {
+    const within = total > 0 ? done / total : 1;
+    if (part === 'terrain') loadingScreen.stage('terrain', within);
+    else if (part === 'obstacles') loadingScreen.stage('obstacles', within);
+    else if (part === 'models') loadingScreen.stage('board-models', null);
+    else loadingScreen.stage(part, done >= total ? 1 : null);
+    return part === 'terrain' || part === 'obstacles' ? slice() : nextPaint();
+  };
+}
+/** Echec du chargement a l'ouverture du jeu (modeles, interface) : message et rechargement de la page ; la
+ *  suite du chargement ne reprend jamais. */
+function bootFailure(error: unknown): Promise<never> {
+  loadingScreen.fail(`Le jeu n’a pas pu être chargé.\n${error instanceof Error ? error.message : String(error)}`, 'Recharger la page', () => location.reload());
+  console.error(error);
+  return new Promise<never>(() => undefined);
+}
+
+// Ouverture du jeu (2026-11-19) : le menu ne depend d'aucun monde de Survie. Aucune generation ici, meme
+// avec `?seed`, `?worldArea` ou des paliers (lus plus haut, appliques au lancement) : le monde est prepare
+// au clic sur « Lancer la partie » (launchNewRun), ou dans l'editeur sur « Aperçu survie ». Etapes de
+// l'ouverture : scripts, modeles des unites, des batiments, premieres images.
+loadingScreen.extend('Arrow Tactics', '', [
+  { id: 'scripts', label: 'Chargement du jeu', weight: 30 },
+  { id: 'models', label: 'Modèles des unités', weight: 30 },
+  { id: 'buildings', label: 'Modèles des bâtiments', weight: 10 },
+  DISPLAY_STAGE,
+]);
+loadingScreen.stage('models', 0);
+await nextPaint();
+/** Carte du menu (2026-11-19) : petit disque vierge (aucun generateur, aucun decor), seulement pour que le
+ *  plateau, la simulation et la Baliste aient une carte avant la premiere partie ; jamais jouee. Fond des
+ *  ecrans du menu opaque tant qu'aucune partie n'a ete lancee (classe `no-world` du body, ui/style.css). */
+const MENU_MAP: MapDef = { ...createBlankMap(8), name: 'Menu' };
+document.body.classList.add('no-world');
+/** Carte de depart de la run suivante : MENU_MAP jusqu'au premier lancement (alors generee). */
+let survivalBaseMap: MapDef = MENU_MAP;
 /** Vrai une fois la carte de depart utilisee par une run : la suivante en
  *  genere une nouvelle (carte procedurale). */
 let survivalMapUsed = false;
+/** Numero de la derniere preparation de monde demandee (lancement, apercu de l'editeur) : le resultat d'une
+ *  preparation plus ancienne n'est jamais applique (2026-11-19). */
+let worldRequest = 0;
 let currentMap: MapDef = survivalBaseMap;
 world.setMap(currentMap);
 
@@ -386,7 +477,7 @@ let editorLightsApplied: boolean | null = null;
  *  scénario »). Appelee a chaque frame et apres chaque changement de carte
  *  ou de relief, avant de (re)construire des meshes poses au sol. */
 function syncActiveTerrain(): void {
-  setActiveTerrain(inEditorMode && editorState ? editorState.heightField() : gameTerrain());
+  setActiveTerrain(survivalPreview ? survivalPreview.field : inEditorMode && editorState ? editorState.heightField() : gameTerrain());
   // Brume atmospherique : en jeu seulement, l'editeur reste un outil net sur fond noir.
   renderer.setAtmosphereActive(!inEditorMode);
   // Lumieres : celles du preset visuel en jeu ; l'editeur garde toujours les lumieres officielles
@@ -396,7 +487,8 @@ function syncActiveTerrain(): void {
     renderer.applyVisualPreset(inEditorMode ? VISUAL_PRESET_SETTINGS.atmospheric : activeVisualPreset);
   }
   // Variantes de l'herbe (render/groundLook.ts) : celles de la carte en jeu, neutres dans l'editeur.
-  const variationMap = inEditorMode ? null : currentMap;
+  // Apercu de la survie (2026-11-18) : les variantes de la carte apercue, comme en jeu.
+  const variationMap = survivalPreview ? survivalPreview.map : inEditorMode ? null : currentMap;
   if (variationMap !== groundVariationMap) {
     groundVariationMap = variationMap;
     setGroundVariation(variationMap?.generator?.seed ?? 0, variationMap ? startingBaseLayoutOf(variationMap)?.origin ?? null : null);
@@ -408,12 +500,17 @@ function syncActiveTerrain(): void {
 // Ni dans l'editeur ni pendant son test.
 let cameraBoundsMap: MapDef | null = null;
 let cameraBoundsCells: readonly CellCorner[] = [];
+/** Cases de la carte (cles), pour accepter sans balayage un point vise au-dessus du terrain
+ *  (2026-11-18, grand monde : 136 000 cases parcourues a chaque deplacement de camera). */
+let cameraBoundsKeys = new Set<string>();
 renderer.setTargetConstraint((x, z) => {
   if (inEditorMode || inTestMode) return null;
   if (cameraBoundsMap !== currentMap) {
     cameraBoundsMap = currentMap;
     cameraBoundsCells = resolveMapCells(currentMap);
+    cameraBoundsKeys = new Set(cameraBoundsCells.map((c) => cellKey(c.x, c.z)));
   }
+  if (cameraBoundsKeys.has(cellKey(Math.floor(x), Math.floor(z)))) return { x, z };
   return clampToCellsDistance(cameraBoundsCells, x, z, CAMERA.maxTargetDistanceFromTerrain);
 });
 
@@ -529,8 +626,7 @@ const footmanParam = new URLSearchParams(location.search).get('footman');
 // l'ennemi). Purement visuel, voir toonUnitRig.ts.
 const labParams = new URLSearchParams(location.search);
 configureToonUnits(labParams.get('toonUnits'), labParams.get('toonMix') === '1', labParams.get('toonColors'));
-let [board] = await Promise.all([
-  createBoard(currentMap),
+const bootPreloads = Promise.all([
   preloadMageModel(),
   preloadFantassinModel(),
   // Footman V2 par defaut ; `?footman=v1` revient explicitement a l'ancien
@@ -545,6 +641,10 @@ let [board] = await Promise.all([
   preloadSentinelModel(),
   preloadPlayerArrowModel(),
 ]);
+// Plateau de la carte du menu (petit disque vierge), pendant le chargement des modeles des unites.
+let board: Board = await createBoard(currentMap).catch(bootFailure);
+loadingScreen.stage('models', null);
+await bootPreloads.catch(bootFailure);
 renderer.scene.add(board.group);
 renderer.scene.add(unitViews.group);
 /** Petits tas de bois et de pierre au sol (World.resourcePiles). */
@@ -599,6 +699,7 @@ let playerArrowOrigin = resolveBallistaOrigin(currentMap);
 // (tickBallista/playBallistaShot/rotation de visee) — voir le commentaire de
 // BallistaTowerPlatform pour pourquoi la rotation locale de la baliste reste
 // valide sans changement.
+loadingScreen.stage('buildings', null);
 const environmentAssets = await loadEnvironmentAssets();
 // Modeles des batiments gameplay charges a la demande : necessaires des le
 // lancement d'une run (camp de depart), charges une fois au demarrage.
@@ -753,7 +854,7 @@ function refreshOwnedBuildingViews(): void {
  * refreshOwnedBuildingViews() elle-meme — l'appelant sait ce qui est
  * necessaire en plus.
  */
-async function rebuildGameBoardVisuals(): Promise<void> {
+async function rebuildGameBoardVisuals(onProgress?: BoardOptions['onProgress']): Promise<void> {
   // Position de la Baliste de la run (currentRun.ballistaPosition, fixee au
   // demarrage depuis la carte, voir startNewRun) ; hors run, celle de la
   // carte.
@@ -766,7 +867,7 @@ async function rebuildGameBoardVisuals(): Promise<void> {
   board.tufts?.dispose();
   board.contact.dispose();
   contactSignature = '';
-  board = await createBoard(currentMap);
+  board = await createBoard(currentMap, undefined, onProgress ? { onProgress } : {});
   board.gridLines.visible = false;
   renderer.scene.add(board.group);
 }
@@ -777,9 +878,9 @@ async function rebuildGameBoardVisuals(): Promise<void> {
  * carte procedurale, la suivante en genere une nouvelle (voir startNewRun),
  * et le plateau visuel, la Baliste et la simulation doivent la suivre.
  */
-async function resetGameBoardToSurvivalMap(): Promise<void> {
+async function resetGameBoardToSurvivalMap(onProgress?: BoardOptions['onProgress']): Promise<void> {
   currentMap = survivalBaseMap;
-  await rebuildGameBoardVisuals();
+  await rebuildGameBoardVisuals(onProgress);
   world.setMap(currentMap);
 }
 
@@ -1473,8 +1574,77 @@ function resetRunViews(): void {
 /** Clic sur "Mode survie" au menu principal (apres le choix du Heros) :
  *  demarre une run TOUTE NEUVE (or, stock, camp de depart, Heros — voir
  *  createNewRun, applyStartingBaseToRun) directement en jeu. */
+/** Lancement en cours (2026-11-18) : un second clic ne relance rien. */
+let runLaunching = false;
 function startNewRun(heroId: string = selectedHeroId): void {
-  if (survivalMapUsed && survivalBaseMap.generator) survivalBaseMap = survivalMapFor(survivalUrlSeed ?? randomSeed());
+  if (runLaunching) return;
+  runLaunching = true;
+  void launchNewRun(heroId).finally(() => {
+    runLaunching = false;
+  });
+}
+
+/** Lancement d'une run derriere l'ecran de chargement (2026-11-18) : nouveau monde genere hors du fil
+ *  principal (run suivante d'une carte procedurale), plateau reconstruit avec sa progression, mise en
+ *  place de la partie, premieres images ; l'ecran se retire quand la partie est jouable. Echec : message
+ *  et retour au menu. */
+async function launchNewRun(heroId: string): Promise<void> {
+  // Premier lancement (carte du menu) ou run suivante d'une carte procedurale : nouveau monde.
+  const regenerate = survivalBaseMap === MENU_MAP || (survivalMapUsed && !!survivalBaseMap.generator);
+  const request = ++worldRequest;
+  const seed = regenerate ? survivalUrlSeed ?? randomSeed() : survivalBaseMap.generator?.seed ?? 0;
+  const rebuild = regenerate || currentMap !== survivalBaseMap;
+  loadingScreen.begin('Lancement de la partie', survivalWorldText(seed, survivalWorldArea, survivalWorldRichness), [
+    ...(regenerate ? [GENERATION_STAGE] : []),
+    ...(rebuild ? BOARD_STAGES : []),
+    { id: 'setup', label: 'Mise en place de la partie', weight: 10 },
+    DISPLAY_STAGE,
+  ]);
+  sceneRenderHeld = true;
+  await nextPaint();
+  try {
+    if (regenerate) {
+      const map = await survivalMapFor(seed, (fraction, label) => loadingScreen.stage('generation', fraction, label));
+      // Une demande plus recente a pris la main : ce monde n'est pas applique.
+      if (request !== worldRequest) return;
+      survivalBaseMap = map;
+    }
+    if (rebuild) loadingScreen.stage('terrain', 0);
+    else loadingScreen.stage('setup', null);
+    await nextPaint();
+    await prepareNewRun(heroId, rebuild ? boardLoadingProgress() : undefined);
+    // Temps de partie (2026-11-19) : la partie mise en place reste en pause (loop.timeScale, comme le menu
+    // Pause) pendant ses premieres images, qui peuvent durer plusieurs secondes sans cache des shaders ;
+    // elle demarre au retrait de l'ecran, au tick 0 : compte a rebours de la premiere vague complet,
+    // unites et economie dans leur etat de depart. La boucle plafonne l'ecart entre deux images
+    // (MAX_FRAME_DELTA, 0,25 s) ; au retrait, son horloge repart de cet instant (Loop.start) : la derniere
+    // image de chargement (souvent longue sans cache) n'est pas comptee comme temps de partie.
+    loop.timeScale = 0;
+    // Premieres images de la partie derriere l'ecran : shaders compiles, y compris ceux des decors encore
+    // caches par le brouillard (InstancedDecor.exposeForShaderWarmup), puis etat normal.
+    loadingScreen.stage('display', null);
+    sceneRenderHeld = false;
+    const restoreDecor = board.decor?.exposeForShaderWarmup();
+    await nextPaint();
+    await nextPaint();
+    restoreDecor?.();
+    loadingScreen.hide();
+    loop.stop();
+    loop.start();
+    loop.timeScale = 1;
+  } catch (error) {
+    console.error(error);
+    sceneRenderHeld = false;
+    loadingScreen.fail(`La partie n’a pas pu être préparée.\n${error instanceof Error ? error.message : String(error)}`, 'Retour au menu', () => {
+      loadingScreen.hide();
+      quitToMenu();
+    });
+  }
+}
+
+/** Mise en place d'une run toute neuve sur survivalBaseMap (ancien corps de startNewRun) ; `boardProgress` :
+ *  plateau a reconstruire (nouvelle carte), progression affichee. */
+async function prepareNewRun(heroId: string, boardProgress?: BoardOptions['onProgress']): Promise<void> {
   survivalMapUsed = true;
   currentRun = createFreshRun(heroId);
   applyStartingBaseToRun();
@@ -1503,22 +1673,21 @@ function startNewRun(heroId: string = selectedHeroId): void {
   resetRunViews();
   // currentMap est un module partage entre runs : une nouvelle carte
   // generee (ou le retour d'un test de l'editeur) exige de reconstruire le
-  // plateau AVANT de lancer la run (jamais en parallele). Reste synchrone
-  // (`() => void`, signature exigee par ScreenHandlers.onPlay) : le cas
-  // courant (carte deja en place) demarre immediatement.
+  // plateau AVANT de lancer la run (jamais en parallele), derriere l'ecran
+  // de chargement (launchNewRun, 2026-11-18) ; carte deja en place : mise
+  // en place seule.
   // Camera (2026-11-02) : centree sur le Heros et le suivant des le lancement.
   if (currentMap === survivalBaseMap) {
     applyRunBallistaPosition();
     frameRunCamera();
-    startSurvivalRealtime();
-    followHero();
   } else {
-    void resetGameBoardToSurvivalMap().then(() => {
-      frameRunCamera();
-      startSurvivalRealtime();
-      followHero();
-    });
+    await resetGameBoardToSurvivalMap(boardProgress);
+    frameRunCamera();
   }
+  loadingScreen.stage('setup', null);
+  await nextPaint();
+  startSurvivalRealtime();
+  followHero();
 }
 
 /** Cadrage de la carte en jeu (debut de run, Espace) : angle par defaut,
@@ -1781,7 +1950,9 @@ let cameraSpeed = loadCameraSpeed();
  *  diagonales comprises, a EDGE_SCROLL_SPEED px d'ecran par seconde x la
  *  vitesse des Parametres (temps reel : independant du framerate), dans les
  *  limites de la camera (Renderer.pan). Jamais avec une fenetre ouverte
- *  (inventaire, menu, parametres), dans l'editeur, ni souris hors fenetre. */
+ *  (inventaire, menu, parametres), dans l'editeur, ni souris hors fenetre, ni
+ *  fenetre sans le focus (Alt+Tab, 2026-11-14 : sans nouveau mouvement de souris,
+ *  le dernier point connu au bord ne fait plus defiler). */
 const EDGE_SCROLL_MARGIN = 14;
 const EDGE_SCROLL_SPEED = 900;
 let edgePointer: { x: number; y: number; overCanvas: boolean } | null = null;
@@ -1791,8 +1962,12 @@ window.addEventListener('mousemove', (e) => {
 document.documentElement.addEventListener('mouseleave', () => (edgePointer = null));
 window.addEventListener('blur', () => (edgePointer = null));
 
+/** Fenetre Windows (Tauri) : curseur confine a la fenetre pendant une partie active, libere par
+ *  Echap ou en quittant la fenetre, repris au premier clic (ui/desktopWindow.ts). Navigateur : rien. */
+const desktopCursor = new DesktopCursorConfinement(() => isBattleTimeRunning() && !inEditorMode && !screens.hasVisibleOverlay());
+
 function updateEdgeScroll(realDt: number): void {
-  if (!edgePointer?.overCanvas || inEditorMode || pauseMenuOpen || heroInventory.isOpen() || hudLayout.isDragging() || hudLayout.isCalibrating() || document.querySelector('.screen-overlay--visible')) return;
+  if (!document.hasFocus() || !edgePointer?.overCanvas || inEditorMode || pauseMenuOpen || heroInventory.isOpen() || hudLayout.isDragging() || hudLayout.isCalibrating() || document.querySelector('.screen-overlay--visible')) return;
   if (!inBattlePhase()) return;
   const m = EDGE_SCROLL_MARGIN;
   const dirX = edgePointer.x <= m ? 1 : edgePointer.x >= innerWidth - 1 - m ? -1 : 0;
@@ -1964,6 +2139,26 @@ function equipHeroItem(itemId: string): boolean {
   grant: () => applyWaveVictory(currentRun, currentRun.mapSeed),
   pending: () => currentRun.pendingRewards.map((r) => ({ ...r, choices: waveRewardChoices(r).map((c) => ({ itemId: c.itemId, level: c.level, stats: c.stats })) })),
   panelVisible: () => waveRewardPanel.isVisible(),
+};
+// Apercu de la survie dans l'editeur (2026-11-18) : etat et carte apercue, lecture seule (tests).
+(window as unknown as Record<string, unknown>)['arrowPreview'] = {
+  open: () => survivalPreview !== null,
+  busy: () => survivalPreviewBusy,
+  state: () => (survivalPreview ? { seed: survivalPreview.seed, area: survivalPreview.area, richness: { ...survivalPreview.richness }, link: survivalGameLink(survivalPreview.seed, survivalPreview.area, survivalPreview.richness), buildMs: Math.round(survivalPreview.buildMs), timeScale: loop.timeScale, editing: editorState !== null } : null),
+  map: () => survivalPreview?.map ?? null,
+  /** Instances de decor masquees (echelle nulle) : du plateau de l'apercu, ou du plateau du jeu. */
+  hiddenDecor: (which: 'apercu' | 'jeu') => {
+    const decor = which === 'apercu' ? survivalPreview?.board.decor : board.decor;
+    if (!decor) return null;
+    const m = new THREE.Matrix4();
+    let hidden = 0, total = 0;
+    decor.group.traverse((o) => {
+      const mesh = o as THREE.InstancedMesh;
+      if (!mesh.isInstancedMesh) return;
+      for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); total++; if (m.elements[0] === 0 && m.elements[5] === 0) hidden++; }
+    });
+    return { hidden, total };
+  },
 };
 (window as unknown as Record<string, unknown>)['arrowInspection'] = {
   primary: () => battleInspectedEntityId,
@@ -2774,13 +2969,272 @@ ${action} et les perdre ?`);
  *  jamais enregistree tant qu'elle ne l'a pas ete ; vue globale ensuite.
  *  Le Heros, les vagues et les minuteurs ne sont pas dans la carte : ils
  *  naissent au lancement d'une partie (la Baliste n'y est qu'une position). */
-async function generateEditorMap(seed: number): Promise<void> {
-  const map = generateSurvivalMap(seed);
+async function generateEditorMap(seed: number, richness: SurvivalRichness): Promise<void> {
+  const map = generateSurvivalMap(seed, richness);
   await ensureModels(obstacleModelKeys(expandMapCamps(map).obstacles));
   resetEditorWithMap(map);
   editorCleanExport = null;
   updateEditorMapStatus();
   resetEditorCamera();
+}
+
+// --- Apercu de la survie dans l'editeur (2026-11-18, DESIGN_DECISIONS.md G55) ---------------------
+
+/** Apercu en LECTURE SEULE du monde exact d'une partie de Survie (graine, multiplicateur de surface) :
+ *  meme carte que la partie (run/survivalWorld.ts), meme plateau (createBoard), tous les decors reveles,
+ *  sans brouillard de guerre (aucun en editeur), sans voile de brume ni brume atmospherique. Camp de
+ *  depart (batiments, palissade, Heros et Villageois), camps neutres (gardes, coffre), barils et petits
+ *  tas par les marqueurs de l'editeur. `editorState` vaut null : aucun outil d'edition n'agit.
+ *  Simulation suspendue (timeScale 0). Camera : recul et plans de coupe etendus (Renderer.setDepthReach),
+ *  vue entiere haute, zoom proportionnel qui retrouve l'inclinaison du jeu. */
+interface SurvivalPreview {
+  seed: number;
+  area: number;
+  richness: SurvivalRichness;
+  map: MapDef;
+  field: TerrainHeightField;
+  board: Board;
+  overlay: THREE.Group;
+  /** Generation et construction du plateau (ms). */
+  buildMs: number;
+  /** La molette fait suivre l'inclinaison au zoom (jusqu'a un geste d'inclinaison a la main). */
+  autoTilt: boolean;
+  timeScaleBefore: number;
+}
+let survivalPreview: SurvivalPreview | null = null;
+let survivalPreviewBusy = false;
+/** Inclinaison de la vue entiere, hauteur de vue a partir de laquelle elle est atteinte au zoom,
+ *  facteur de zoom par cran de molette. */
+const PREVIEW_OVERVIEW_PITCH = 70;
+const PREVIEW_TILT_HEIGHT = 140;
+const PREVIEW_ZOOM_FACTOR = 1.15;
+/** Paquets de decors et morceaux de sol de l'apercu (cases) : vue entiere en ~1 000 appels de dessin
+ *  au lieu de ~10 000 (meme rendu). Hauteur de vue au-dela de laquelle les marqueurs detailles (gardes,
+ *  coffres, barils, tas : moins d'un pixel) laissent place aux disques des camps. */
+const PREVIEW_DECOR_CHUNK = 128;
+const PREVIEW_TERRAIN_CHUNK = 64;
+const PREVIEW_DETAIL_HEIGHT = 160;
+
+async function openSurvivalPreview(seedInput: number, areaInput: number, richnessInput: SurvivalRichness): Promise<void> {
+  if (survivalPreviewBusy || !inEditorMode || !editorAssets) return;
+  const seed = seedInput >>> 0;
+  const dims = survivalWorldDims(areaInput);
+  const area = dims.area;
+  // Memes parametres : rien a regenerer, seulement le cadrage.
+  const richness = survivalRichness(richnessInput);
+  if (survivalPreview && survivalPreview.seed === seed && survivalPreview.area === area && richnessQuery(survivalPreview.richness) === richnessQuery(richness)) {
+    frameSurvivalPreview();
+    return;
+  }
+  if (!confirmDiscardEditorDraft('Ouvrir l’aperçu de la survie')) return;
+  survivalPreviewBusy = true;
+  editorUI.setSeed(seed);
+  editorUI.setArea(area);
+  editorUI.setRichness(richness);
+  // Ecran de chargement commun (2026-11-18, ui/loadingScreen.ts), affiche avant tout travail : generation
+  // hors du fil principal (run/survivalWorld.ts), puis plateau construit avec sa progression.
+  loadingScreen.begin('Aperçu de la survie', `graine ${seed} · surface ×${area} · ${dims.size} × ${dims.size}\n${richnessText(richness)}`, [GENERATION_STAGE, ...BOARD_STAGES, { id: 'overlay', label: 'Marqueurs de l’aperçu', weight: 2 }, DISPLAY_STAGE]);
+  sceneRenderHeld = true;
+  await nextPaint();
+  const t0 = performance.now();
+  let failed = false;
+  try {
+    const request = ++worldRequest;
+    const map = await generateSurvivalWorld(seed, area, richness, (fraction, step) => loadingScreen.stage('generation', fraction, `Génération du monde : ${SURVIVAL_GEN_LABELS[step]}`));
+    // Une demande plus recente a pris la main : cet apercu n'est pas construit.
+    if (request !== worldRequest) return;
+    loadingScreen.stage('terrain', 0);
+    await nextPaint();
+    closeSurvivalPreview(false);
+    clearEditorForPreview();
+    const field = resolveMapHeightField(map);
+    // Relief et variantes du sol de cette carte avant toute pose au sol.
+    setActiveTerrain(field);
+    groundVariationMap = map;
+    setGroundVariation(map.generator?.seed ?? 0, startingBaseLayoutOf(map)?.origin ?? null);
+    const previewBoard = await createBoard(map, undefined, { revealAll: true, groundMist: false, decorChunk: PREVIEW_DECOR_CHUNK, terrainChunk: PREVIEW_TERRAIN_CHUNK, onProgress: boardLoadingProgress() });
+    loadingScreen.stage('overlay', null);
+    await nextPaint();
+    previewBoard.gridLines.visible = false;
+    previewBoard.zones.visible = false;
+    // Aucun voile de brume dans l'apercu (celui du plateau du jeu est rendu a la sortie).
+    setActiveGroundMist(null);
+    const overlay = buildSurvivalPreviewOverlay(map, editorAssets);
+    renderer.scene.add(previewBoard.group, overlay);
+    survivalPreview = { seed, area, richness, map, field, board: previewBoard, overlay, buildMs: performance.now() - t0, autoTilt: true, timeScaleBefore: loop.timeScale };
+    loop.timeScale = 0;
+    renderer.setDepthReach(dims.radius + 40);
+    editorUI.setPreviewMode(`Aperçu de la survie (lecture seule)\ngraine ${seed} · surface ×${area} · ${map.width} × ${map.height} · ${resolveMapCells(map).length.toLocaleString('fr-FR')} cases\n${richnessText(richness)}`, { seed, area, richness, link: survivalGameLink(seed, area, richness) });
+    editorUI.setGenerationInfo(survivalPreviewInfoLines(survivalPreview));
+    editorUI.setMapStatus(`Aperçu survie · graine ${seed} · ×${area}`, false);
+    frameSurvivalPreview();
+    // Fin : premieres images de l'apercu rendues (shaders compiles).
+    loadingScreen.stage('display', null);
+    sceneRenderHeld = false;
+    await nextPaint();
+    await nextPaint();
+  } catch (err) {
+    failed = true;
+    console.error(err);
+    loadingScreen.fail(`L’aperçu n’a pas pu être préparé.\n${err instanceof Error ? err.message : String(err)}`, 'Fermer', () => loadingScreen.hide());
+    if (survivalPreview) closeSurvivalPreview(true);
+    else {
+      // Echec avant l'apercu : etat du jeu rendu, carte vierge editable.
+      setActiveContactMap(board.contact);
+      setActiveGroundMist(board.mist ?? null);
+      groundVariationMap = undefined;
+      editorBoardGroup.visible = true;
+      resetEditorWithMap(createBlankMap());
+      markEditorClean();
+    }
+  } finally {
+    survivalPreviewBusy = false;
+    sceneRenderHeld = false;
+    if (!failed) loadingScreen.hide();
+  }
+}
+
+/** Retire le brouillon de l'editeur (etat, maillages, marqueurs, historique) avant un apercu. */
+function clearEditorForPreview(): void {
+  editorState = null;
+  ringRotateDrag = null;
+  editorObjectsGroup.clear();
+  editorMeshes.clear();
+  retiredEditorMeshes.clear();
+  editorUnitsGroup.clear();
+  editorUnitMeshes.clear();
+  editorUnitMeshTeams.clear();
+  editorBuildingsGroup.clear();
+  editorBuildingMeshes.clear();
+  for (const child of [...editorWallsGroup.children]) disposeWallPieceView(child);
+  editorWallsGroup.clear();
+  editorWallsKey = '';
+  clearEditorFeatureViews();
+  clearEditorGhost();
+  transformControls.detach();
+  editorHistory.clear();
+  editorSelectionRing.visible = false;
+  editorUI.hideProperties();
+  editorBoardGroup.clear();
+  editorBoardGroup.visible = false;
+  editorCleanExport = null;
+}
+
+/** Ferme l'apercu : plateau et marqueurs liberes, ombre de contact et voile de brume du jeu rendus,
+ *  camera et simulation remises ; `reloadBlank` : l'editeur repart d'une carte vierge editable. */
+function closeSurvivalPreview(reloadBlank: boolean): void {
+  const p = survivalPreview;
+  if (!p) return;
+  survivalPreview = null;
+  renderer.scene.remove(p.board.group, p.overlay);
+  p.board.tufts?.dispose();
+  p.board.contact.dispose();
+  p.board.terrain.dispose();
+  p.board.gridLines.geometry.dispose();
+  p.board.decor?.group.traverse((o) => {
+    if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+  });
+  p.overlay.traverse((o) => {
+    if (!o.userData['editorMarker']) return;
+    const mesh = o as THREE.Mesh;
+    mesh.geometry?.dispose();
+    (mesh.material as THREE.Material | undefined)?.dispose?.();
+  });
+  setActiveContactMap(board.contact);
+  setActiveGroundMist(board.mist ?? null);
+  renderer.setDepthReach(0);
+  loop.timeScale = p.timeScaleBefore;
+  groundVariationMap = undefined;
+  editorUI.setPreviewMode(null);
+  editorUI.setGenerationInfo(null);
+  editorBoardGroup.visible = true;
+  if (reloadBlank) {
+    resetEditorWithMap(createBlankMap());
+    markEditorClean();
+  }
+}
+
+/** Camp de depart (batiments, palissade, Heros et Villageois), camps neutres (marqueur, gardes,
+ *  coffre), barils et petits tas : ce que le plateau ne dessine pas (entites et vues de la partie). */
+function buildSurvivalPreviewOverlay(map: MapDef, assets: EnvironmentAssets): THREE.Group {
+  const root = new THREE.Group();
+  if (map.ballista) root.add(editorStartMarker(map.ballista.x, map.ballista.z, startingBaseLayoutOf(map), assets, false));
+  // Detail (hauteur de vue sous PREVIEW_DETAIL_HEIGHT) : camps (gardes, coffre, marqueur), barils, tas.
+  const detail = new THREE.Group();
+  detail.name = 'preview-detail';
+  let id = -1;
+  for (const camp of map.camps ?? []) detail.add(editorFeatureView({ id: id--, kind: 'camp', camp }, false, assets, false));
+  for (const destructible of map.destructibles ?? []) detail.add(editorFeatureView({ id: id--, kind: 'destructible', destructible }, false, assets));
+  for (const pile of map.resourcePiles ?? []) detail.add(editorFeatureView({ id: id--, kind: 'pile', pile }, false, assets));
+  // Vue haute : un disque par camp neutre (rouge : grand, orange : petit), lisible a l'echelle de la carte.
+  const overview = new THREE.Group();
+  overview.name = 'preview-overview';
+  overview.visible = false;
+  for (const camp of map.camps ?? []) {
+    const large = getCampKind(camp.kind).layout !== 'small';
+    const disc = markerMesh(new THREE.CircleGeometry(large ? 6 : 5, 32), new THREE.MeshBasicMaterial({ color: large ? 0xe0412f : 0xf39c12, transparent: true, opacity: 0.8, depthWrite: false }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(camp.x, surfaceY(camp.x, camp.z) + 2.5, camp.z);
+    overview.add(disc);
+  }
+  root.add(detail, overview);
+  return root;
+}
+
+/** Niveau de detail des marqueurs de l'apercu selon la hauteur de vue (chaque image). */
+function updateSurvivalPreviewDetail(): void {
+  const p = survivalPreview;
+  if (!p) return;
+  const far = renderer.getViewState().viewHeight > PREVIEW_DETAIL_HEIGHT;
+  const detail = p.overlay.getObjectByName('preview-detail');
+  const overview = p.overlay.getObjectByName('preview-overview');
+  if (detail) detail.visible = !far;
+  if (overview) overview.visible = far;
+}
+
+function survivalPreviewInfoLines(p: SurvivalPreview): string[] {
+  const m = p.map;
+  const count = (test: (o: ObstacleDef) => boolean) => m.obstacles.filter(test).length;
+  const piles = m.resourcePiles ?? [];
+  const camps = m.camps ?? [];
+  const small = camps.filter((c) => getCampKind(c.kind).layout === 'small').length;
+  return [
+    `Graine ${p.seed} · surface ×${p.area} · ${m.width} × ${m.height} · ${resolveMapCells(m).length.toLocaleString('fr-FR')} cases`,
+    `Richesse : ${richnessText(p.richness)}`,
+    `Arbres ${count((o) => o.kind === 'tree')} · gisements : pierre ${count((o) => o.kind === 'rock' && !o.ore)}, or ${count((o) => o.kind === 'rock' && o.ore === 'gold')} · tas : bois ${piles.filter((t) => t.resource === 'wood').length}, pierre ${piles.filter((t) => t.resource === 'stone').length}`,
+    `Camps ${camps.length} (petits ${small}, grands ${camps.length - small}) · barils ${(m.destructibles ?? []).length} · préparé en ${(p.buildMs / 1000).toFixed(1).replace('.', ',')} s`,
+  ];
+}
+
+/** « Vue entière » : toute la carte, petite marge, vue haute, orientation de la Survie. */
+function frameSurvivalPreview(): void {
+  const p = survivalPreview;
+  if (!p) return;
+  p.autoTilt = true;
+  renderer.setViewState({ ...renderer.getViewState(), yawDeg: CAMERA.survivalYawDeg, pitchDeg: PREVIEW_OVERVIEW_PITCH });
+  renderer.frameBox({ ...computeMapCellBounds(resolveMapCells(p.map)), height: 4 }, 24);
+}
+
+/** « Centrer sur le camp » : le village, a hauteur et inclinaison de jeu. */
+function centerSurvivalPreviewOnCamp(): void {
+  const p = survivalPreview;
+  if (!p) return;
+  const c = startingBaseLayoutOf(p.map)?.origin ?? p.map.ballista ?? { x: 0, z: 0 };
+  p.autoTilt = true;
+  renderer.setViewState({ yawDeg: CAMERA.survivalYawDeg, pitchDeg: CAMERA.pitchDeg, viewHeight: CAMERA.survivalViewHeight, targetX: c.x, targetZ: c.z });
+}
+
+/** Molette dans l'apercu : zoom proportionnel (un cran = x1,15) et, tant qu'aucune inclinaison n'a
+ *  ete choisie a la main, inclinaison du jeu a hauteur de jeu, vue haute en vue entiere. */
+function zoomSurvivalPreview(direction: number): void {
+  const p = survivalPreview;
+  if (!p || direction === 0) return;
+  const { viewHeight, min, max } = renderer.zoomRange();
+  const next = Math.min(max, Math.max(min, viewHeight * (direction > 0 ? PREVIEW_ZOOM_FACTOR : 1 / PREVIEW_ZOOM_FACTOR)));
+  renderer.adjustZoom(next - viewHeight);
+  if (!p.autoTilt) return;
+  const t = Math.min(1, Math.max(0, (next - CAMERA.survivalViewHeight) / (PREVIEW_TILT_HEIGHT - CAMERA.survivalViewHeight)));
+  renderer.setViewState({ ...renderer.getViewState(), pitchDeg: CAMERA.pitchDeg + (PREVIEW_OVERVIEW_PITCH - CAMERA.pitchDeg) * t });
 }
 
 /** Comptes de la carte EN COURS d'edition (panneau d'informations de
@@ -2869,7 +3323,7 @@ function markerMesh(geometry: THREE.BufferGeometry, material: THREE.Material): T
  *  Heros et Villageois tels qu'au lancement, et contour bleu de l'emprise
  *  reservee. Tout le groupe est tague `startMarker` : un clic sur l'une de
  *  ses pieces selectionne le Depart. */
-function editorStartMarker(x: number, z: number, layout: StartingBaseLayout | null, assets: EnvironmentAssets): THREE.Object3D {
+function editorStartMarker(x: number, z: number, layout: StartingBaseLayout | null, assets: EnvironmentAssets, withSources = true): THREE.Object3D {
   const root = new THREE.Group();
   root.userData['startMarker'] = true;
   const group = new THREE.Group();
@@ -2899,7 +3353,8 @@ function editorStartMarker(x: number, z: number, layout: StartingBaseLayout | nu
   // Gisements et bosquet garantis (2026-11-05) : memes rochers et arbres
   // que ceux de la carte, derives du Depart (ils le suivent), jamais des
   // objets de l'editeur.
-  for (const o of startingBaseObstacles(layout)) {
+  // Apercu de la survie (withSources faux) : ces sources sont deja dans le plateau de la carte etendue.
+  for (const o of withSources ? startingBaseObstacles(layout) : []) {
     const mesh = buildObstacleMesh(o, assets);
     placeObstacleMesh(mesh, o);
     if (o.kind === 'tree') mesh.userData['startTree'] = true;
@@ -2930,7 +3385,7 @@ function reservedOutline(disc: StartingBaseDisc, color: number): THREE.Object3D 
   return line;
 }
 
-function editorFeatureView(f: EditorFeature, selected: boolean, assets: EnvironmentAssets): THREE.Object3D {
+function editorFeatureView(f: EditorFeature, selected: boolean, assets: EnvironmentAssets, withCampDecor = true): THREE.Object3D {
   const { x, z } = featurePosition(f);
   const group = new THREE.Group();
   group.userData['featureId'] = f.id;
@@ -2952,13 +3407,14 @@ function editorFeatureView(f: EditorFeature, selected: boolean, assets: Environm
     flag.position.set(0.38, 2.15, 0);
     center.add(zone, mast, flag);
     group.add(center);
-    for (const o of layout.props) {
+    // Apercu de la survie (withCampDecor faux) : decor dans le plateau, barils de la carte etendue a part.
+    for (const o of withCampDecor ? layout.props : []) {
       const mesh = buildObstacleMesh(o, assets);
       placeObstacleMesh(mesh, o);
       if (o.rotationY !== undefined) mesh.rotation.y = o.rotationY;
       group.add(mesh);
     }
-    for (const b of layout.barrels) {
+    for (const b of withCampDecor ? layout.barrels : []) {
       const o: ObstacleDef = { kind: 'prop', tilesX: 1, tilesZ: 1, propModel: 'kaykit_barrel', x: b.x, z: b.z, scale: 0.28 };
       const mesh = buildObstacleMesh(o, assets);
       placeObstacleMesh(mesh, o);
@@ -2994,6 +3450,7 @@ function editorFeatureView(f: EditorFeature, selected: boolean, assets: Environm
 /** Remplace la carte de l'editeur (chargement, nouvelle carte) : etat,
  *  maillages et historique repartent de zero. */
 function resetEditorWithMap(map: MapDef): void {
+  closeSurvivalPreview(false);
   editorBaseMap = map;
   ringRotateDrag = null;
   editorState = new EditorState(map);
@@ -3010,7 +3467,10 @@ function resetEditorWithMap(map: MapDef): void {
   transformControls.detach();
   editorHistory.clear();
   editorInfoKey = '';
-  if (map.generator) editorUI.setSeed(map.generator.seed);
+  if (map.generator) {
+    editorUI.setSeed(map.generator.seed);
+    editorUI.setRichness(survivalRichness(map.generator));
+  }
   rebuildEditorBoard();
   editorUI.setMapSize(editorState.width, editorState.height);
   refreshEditorObjects();
@@ -3603,11 +4063,15 @@ const editorUI = new EditorUI({
       alert(`Impossible de charger cette carte : ${err instanceof Error ? err.message : String(err)}`);
     }
   },
-  onGenerateProcedural: (seed) => {
+  onGenerateProcedural: (seed, richness) => {
     if (!confirmDiscardEditorDraft('Générer une carte procédurale')) return;
-    void generateEditorMap(seed);
+    void generateEditorMap(seed, richness);
   },
   onGlobalView: () => resetEditorCamera(),
+  onPreviewSurvival: (seed, area, richness) => void openSurvivalPreview(seed, area, richness),
+  onPreviewFrame: () => frameSurvivalPreview(),
+  onPreviewCamp: () => centerSurvivalPreviewOnCamp(),
+  onPreviewClose: () => closeSurvivalPreview(true),
   onSelectFeatureTool: (template) => {
     if (!editorState) return;
     editorState.setTool({ type: 'place-feature', feature: template });
@@ -3679,6 +4143,10 @@ function frameEditorMap(): void {
 /** Espace dans l'editeur (et pendant son test) : angle par defaut, carte
  *  entiere recadree dans la zone libre actuelle. */
 function resetEditorCamera(): void {
+  if (survivalPreview) {
+    frameSurvivalPreview();
+    return;
+  }
   renderer.resetCamera();
   frameEditorMap();
 }
@@ -3924,6 +4392,7 @@ async function enterEditor(): Promise<void> {
 }
 
 function exitEditor(): void {
+  closeSurvivalPreview(false);
   inEditorMode = false;
   ballistaPlatform.visible = true;
   ringRotateDrag = null;
@@ -7287,6 +7756,8 @@ const loop = new Loop(
     const now = performance.now();
     const realDt = (now - lastRealTime) / 1000;
     lastRealTime = now;
+    desktopCursor.update();
+    updateSurvivalPreviewDetail();
 
     // HUD lu a chaque frame depuis l'etat (callback de RENDU, qui tourne quel
     // que soit `timeScale`), jamais sur evenement.
@@ -7443,7 +7914,9 @@ const loop = new Loop(
     // c'est ce qui met a jour la matrice de la camera pour CE frame. Sinon,
     // pendant qu'on bouge la camera, la barre se projette avec la matrice du
     // frame precedent et se decale visiblement de l'unite.
-    renderer.render();
+    if (!sceneRenderHeld) renderer.render();
+    // Fond opaque des ecrans du menu tant que la carte en place est celle du menu (aucun monde a montrer).
+    document.body.classList.toggle('no-world', currentMap === MENU_MAP);
     if (movePreviewDirty) {
       movePreviewDirty = false;
       if (movePreviewPointer) updateMovePreview(movePreviewPointer);
@@ -7983,8 +8456,9 @@ window.addEventListener('keydown', (event) => {
         screens.show(settingsReturnTo === 'pause' ? 'pause' : 'menu');
       } else if (pauseMenuOpen) {
         resumeFromPause();
-      } else if (inBattlePhase() && hasBattleSelection()) {
-        // Selection RTS (2026-11-05, G47) : Echap la vide, puis ouvre la pause.
+      } else if (inBattlePhase() && hasBattleSelection() && !desktopCursor.enabled) {
+        // Selection RTS (2026-11-05, G47) : Echap la vide, puis ouvre la pause. Fenetre Windows
+        // (2026-11-14, G54) : un seul appui ouvre la pause et libere la souris, selection conservee.
         setBattleSelection([]);
       } else {
         openPauseMenu();
@@ -8386,6 +8860,8 @@ window.addEventListener('mousemove', (event) => {
   } else {
     renderer.adjustYaw(dx * CAMERA.mouseYawSensitivity);
     renderer.adjustPitch(-dy * CAMERA.mousePitchSensitivity);
+    // Inclinaison choisie a la main : la molette de l'apercu ne la change plus.
+    if (survivalPreview && dy !== 0) survivalPreview.autoTilt = false;
   }
 });
 
@@ -8411,6 +8887,10 @@ canvas.addEventListener(
       if (wheelDelta !== 0) rotateSelectedObstacleBy(-Math.sign(wheelDelta) * THREE.MathUtils.degToRad(event.shiftKey ? 1 : 15));
       return;
     }
+    if (survivalPreview) {
+      zoomSurvivalPreview(Math.sign(event.deltaY));
+      return;
+    }
     renderer.adjustZoom(Math.sign(event.deltaY) * CAMERA.wheelZoomStep);
     refreshMovePreview();
   },
@@ -8419,4 +8899,10 @@ canvas.addEventListener(
 
 // Le menu principal s'affiche par defaut (voir constructeur de Screens) ;
 // aucune bataille tant que le joueur n'a pas clique sur Jouer.
+// Chargement (2026-11-18) : l'ecran se retire apres les deux premieres images (plateau rendu, shaders
+// compiles) : la carte est alors prete a etre affichee et utilisee.
+loadingScreen.stage('display', null);
 loop.start();
+await nextPaint();
+await nextPaint();
+loadingScreen.hide();

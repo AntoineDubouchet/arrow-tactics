@@ -393,7 +393,27 @@ construire avant une décision explicite d'Antoine :
   vagues) ;
 - **performance de la grande carte** (KI-34) : décors instanciés ou fusionnés
   par morceau, plateau de jeu en morceaux de 16 cases, puis chargement par
-  zones si la carte grandit encore ;
+  zones si la carte grandit encore. **Grand monde** (essai du 2026-11-18,
+  `?worldArea=20`, `DESIGN_DECISIONS.md` G55) : **format standard des
+  nouveaux mondes de Survie depuis le 2026-11-19** (adresse normale du jeu,
+  aperçu de l'éditeur ; `?worldArea=1` pour la carte de référence), avec un
+  écran de chargement à l'ouverture, au lancement et dans l'aperçu (KI-78) ;
+  monde préparé seulement au lancement ou à l'aperçu (menu rapide) ;
+  jouable dans le navigateur ;
+  taille ×20, déplacements et aperçu en lecture seule dans l'éditeur
+  (`EDITOR.md` §1 ter) validés par Antoine (2026-11-18) ; règles de génération
+  « monde naturel » faites le même jour (relief en massifs avec accès larges,
+  forêts à plusieurs densités, couloirs, gisements partout ; G55 partiellement
+  validée : couloirs en bonne voie, travail à poursuivre ; paramètres détaillés
+  du relief, des passages et des camps lointains PROVISOIRES, à affiner) ; richesse en bois, pierre et or réglable par paliers (G56) :
+  paliers et coefficients **validés par Antoine** après essai dans l'aperçu
+  (2026-11-18), point clos. À examiner : équilibrage économique d'une partie
+  complète avec ces paliers, équilibrage des camps
+  (dont leur difficulté par distance, §6 octies) ; ensuite : sol construit
+  par zones et plateau gardé d'une run à l'autre (KI-78), édition d'un grand
+  monde (KI-79), nouveaux ennemis (Orcs, Squelettes : passe prévue) ;
+  lisibilité du relief en vue haute, relief à la taille de référence (1 ou
+  2 plateaux), passage d'un grand groupe par les portes du camp (KI-81) ;
 
 - les **capacités du Héros** au-delà du Soin (autres sorts, objets,
   équipement de départ), **d'autres héros** à l'écran de choix (structure
@@ -646,6 +666,14 @@ buffs), jamais par la simulation directement.
   besoins (T4).
 - **Travail audio** : en attente d'une direction (L6).
 - **Réécriture de `CLAUDE.md`** : en dernier, après les autres documents (C1).
+- **Version fenêtre Windows (Tauri 2)** : **reportée** par Antoine le
+  2026-11-14. Les passes se développent et s'essaient dans le navigateur
+  (`npm run dev`). Le prototype (`src-tauri/`, `ui/desktopWindow.ts`) reste
+  en place sans avoir pu être compilé, car le Contrôle intelligent des
+  applications, qu'Antoine garde activé, bloque la compilation Rust. Pour
+  reprendre, il faut un environnement séparé pour compiler et une signature
+  reconnue par Windows pour l'essayer sur le PC d'Antoine. État, blocage
+  et essais restants : note de reprise de `DESIGN_DECISIONS.md` G54.
 - **Sol : points parqués** (après le choix de `?groundLook=living`,
   2026-10-30 ; voir `DESIGN_DECISIONS.md` E7) :
   1. **contact visuel au pied des bâtiments et des murs** : **fait** le

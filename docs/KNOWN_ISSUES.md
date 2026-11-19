@@ -44,7 +44,7 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-31 | Ennemis officiels toujours rouges alors que le camp adverse est Neutre (brun) | Limite assumée (GLB pré-teintés) |
 | KI-32 | Héros sans son GLB local : modèle de Sentinelle, sans outils ni gestes de travail | Limite assumée (assets hors Git) |
 | KI-33 | Chantier semi-transparent sans écriture de profondeur | À vérifier (rendu) |
-| KI-34 | Grande carte : un maillage par décor, des milliers d'appels de dessin | Atténué (décors instanciés, mesuré) |
+| KI-34 | Grande carte : un maillage par décor, des milliers d'appels de dessin | Atténué (décors instanciés, mesuré ; grand monde mesuré le 2026-11-18) |
 | KI-35 | Brouillard v1 : silhouettes d'arbres au bord, tir automatique hors vision | Corrigé (2026-11-01) |
 | KI-36 | FBX modulaire de cavalerie illisible par l'import Blender | Confirmé (contourné) |
 | KI-37 | Toon RTS : une seule zone de couleur d'équipe | Limite assumée (masque à un canal) |
@@ -53,7 +53,7 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-40 | Carte générée : ~2 000 cases vides en obstacles 1 × 1, coût par pas de simulation | Corrigé (2026-11-02, mesuré) |
 | KI-41 | Gros rochers (décors non bloquants) : un bâtiment s'y pose | Remplacé (2026-11-03 : gisements bloquants, G25) |
 | KI-42 | Héros : aucun clip d'incantation dans son GLB (Soin en garde de combat) | Limite assumée (assets) |
-| KI-43 | Carte générée : pas d'ombres portées au-delà d'environ 21 cases du centre | Confirmé (observé) |
+| KI-43 | Carte générée : pas d'ombres portées au-delà d'environ 21 cases du centre | Corrigé (2026-11-18 : ombres qui suivent la vue) |
 | KI-44 | Équipement : casque, épaulières, torse, bras, jambes et objets de main secondaire sans visuel en jeu (modèle du Héros fusionné ; banque de 18 items depuis le 2026-11-05, G46) | Limite assumée |
 | KI-46 | Camps neutres : état non sauvegardé si le monde était reconstruit en cours de run | Hypothèse (pas de cas aujourd'hui) |
 | KI-47 | Or au sol non ramassé : les tas restent toute la run (aucune disparition) | Voulu (Antoine) ; fusion des tas proches à envisager |
@@ -73,6 +73,10 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-72 | `camp-boucle.cjs` : 3 vérifications en échec, déjà présentes avant G47 (coffre non exploré à 8 cases, annonce de nettoyage écrasée) | Confirmé (test) |
 | KI-66 | Pathfinding : la grille A* ignore le rayon des corps ; un passage d'une case (posé à la main dans l'éditeur : gisement, arbre, baril contre un obstacle ou une falaise) paraît praticable et le Héros y oscille ; le générateur n'en produit plus (G39) | Limite assumée |
 | KI-77 | Barres HTML de combat (vie, mana, files) visibles devant ou à travers un bâtiment qui masque leur porteur | Confirmé (préexistant) ; parking |
+| KI-78 | Grand monde (format standard ×20 depuis le 2026-11-19) : préparation ~18 s (cache chaud), faite au lancement depuis le 2026-11-19 (menu en ~3 s) ; tas JS ~225 Mo ; chaque run régénère la carte et reconstruit tout le plateau | Confirmé (mesuré) ; atténué le 2026-11-19 (écran de chargement, préparation à la demande ; durée de préparation inchangée) |
+| KI-79 | Éditeur : la carte éditable « Générer » reste à la taille de référence ; un grand monde ne s'ouvre qu'en aperçu (lecture seule) | En partie traité (2026-11-18 : aperçu à toute taille, `generator.area` conservé) |
+| KI-81 | Groupe de 20 unités : attente de plus de 8 s dans une porte du camp ; pics de pas de simulation (57 à 89 ms) quand le groupe reçoit un ordre | Confirmé (essai en simulation) |
+| KI-80 | `placement-jeu.cjs` : attente antérieure à G53 (Auberge sans production), en échec au commit 93e05bf ; `editeur-procedural.cjs` recalé le 2026-11-18 | Confirmé (test) ; en partie corrigé |
 
 Les identifiants ne sont pas réutilisés : une entrée traitée est retirée
 (c'est le cas de KI-05, KI-06, KI-07, KI-08, KI-13, KI-14, KI-17, KI-18, KI-19,
@@ -399,6 +403,15 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   entière 3 578 → 715 appels, 13,2 → 4,1 ms ; construction du plateau
   ~650 → ~790 ms. Reste : plateau d'un seul tenant, unités et ombres ; le
   morceau de 16 cases donnait 1 195 appels (moins bon que 32 ici).
+- **Mise à jour** (2026-11-18, grand monde `?worldArea=20`, 420 × 420,
+  graine 12345, Edge, RTX 2070, 1600 × 900) : 6 528 paquets instanciés et
+  ~3 500 objets de sol ; sans correction, ~11 ms par image rien qu'à
+  recalculer les matrices de la scène et ~3 ms à animer ~200 gardes de camps
+  cachés. Corrigé : plateau figé, scène qui ne force plus ses descendants,
+  vues masquées sautées, paquets sans décor révélé masqués. Build de
+  production : image médiane 12,8–12,9 ms en marche (référence 6,9–7,2 ms),
+  p95 18–20 ms (référence 14,3–14,5 ms). Reste : sol d'un seul niveau de
+  détail, chargement (KI-78).
 
 ### KI-35 — Brouillard v1 : silhouettes d'arbres au bord, tir automatique hors vision
 
@@ -470,6 +483,12 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   rayons 0,5 / 0,6 / 0,7 et un groupe de 4 montent et descendent les 10
   collines de 3 graines (240 essais). Les rampes d'une case restent
   possibles dans l'éditeur (même limite pour les gros corps).
+- **2026-11-18** (G55, règles « monde naturel ») : le générateur n'a plus de
+  rampes de 3 cases : versants doux et accès de plateau d'au moins 4 cases,
+  vérifiés avec les règles de pas réelles (`tests/sim/monde-naturel.mts`).
+  Essai avant la passe : 3 Sentinelles (rayon 0,6) d'un groupe de 20
+  restaient bloquées pour de bon au pied d'une rampe de 3 cases (graine
+  12345, ×20) ; plus aucun cas sur 4 graines après (KI-81).
 
 ### KI-40 — Carte générée : ~2 000 cases vides en obstacles 1 × 1
 
@@ -569,6 +588,11 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   `NEAR_WOOD` et `NEAR_STONE` promettent plus qu'ils ne donnent.
 - **Piste** : décaler l'anneau au-delà de la zone réservée. Non fait : cela changerait les tirages,
   donc les cartes de chaque graine.
+- **Grand monde** (2026-11-18) : même faiblesse, tirages différents. Graine 12345 : aucun tas de bois
+  à moins de 18,5 cases (2 à la référence), mais 5 tas de bois entre 20 et 23 cases, dans la zone
+  explorée au départ. Sur 12 graines : 1 sans bois proche, 3 sans pierre proche (référence, 40
+  graines : 3 et 9). Le test `grande-carte` vérifie donc les sources du camp, l'or proche et au moins
+  un tas de bois et un de pierre dans la zone explorée au départ (25 cases).
 
 ### KI-74 — Montée de niveau : particules sous le pixel
 
@@ -607,6 +631,10 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   peut encore en contenir. Les bâtiments posés en jeu n'ont pas ce défaut depuis
   G48 : leur marge de navigation ferme ce qui est trop étroit (KI-73). Depuis G49, le
   corps qui oscillerait dans un tel passage s'arrête : watchdog, deux blocages au plus.
+- **2026-11-18** (G55) : nouveau cas trouvé dans le générateur par `depart-camp.mts` (graine 2024,
+  ×1) : camp neutre posé par le repli libre, barils contre une mare ; le Héros s'arrêtait dans le
+  passage d'une case. Corrigé dans le générateur : abords des camps sans eau, vide ni falaise jusque
+  dans un repli intermédiaire ; le dernier repli libre existe encore (même nombre de camps).
 - **Piste** : grille d'accessibilité par rayon (ou dilatation des
   obstacles) dans le pathfinding, à discuter (coût, comportements de
   mouvement existants) ; ou une alerte de l'éditeur.
@@ -708,6 +736,13 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
 - **Suite** : caméra d'ombre qui suit le point visé par la caméra de jeu
   (même taille, texels stables), ou cascades ; à traiter avec l'éclairage
   (cycle jour / nuit, ROADMAP).
+- **Corrigé** (2026-11-18, passe « grand monde », où presque toute la carte
+  était concernée) : `Renderer.followShadow` recentre la caméra d'ombre sur
+  le point visé à chaque image, même étendue (±20,8 cases), même direction du
+  soleil, centre calé sur un texel de la carte d'ombre. Observé sur des
+  captures fixes (ombres des arbres à 150 cases du camp) ; l'absence de
+  scintillement en mouvement n'a pas été jugée à l'œil. Reste : une vue très
+  dézoomée dépasse l'étendue de la carte d'ombre (bords sans ombre portée).
 
 ### KI-33 — Chantier semi-transparent sans écriture de profondeur
 
@@ -907,6 +942,132 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   `?relief=massif` et `?relief=hybrid` (`render/reliefLook.ts`) laissent
   ces sommets en place, sans face de raccord. Le rendu par défaut n'est pas modifié tant
   qu'aucune variante n'est retenue.
+
+### KI-78 — Grand monde : chargement long, plateau reconstruit à chaque run
+
+- **Statut** : confirmé (mesuré le 2026-11-18, build de production, Edge, RTX 2070, cache des
+  shaders chaud ; graine 12345, `?worldArea=20`).
+- **Constat** : chargement de la page ~20 s (référence ~4 s), lancement d'une partie ~2,7 s
+  (~1,1 s), tas JS ~225 Mo après le lancement (~68 Mo). Répartition du chargement (mode dev, à
+  froid) : sol en morceaux ~11 s, dont transitions de surface (lisière) ~7,9 s et relief stylisé
+  ~2,8 s ; génération ~2 s ; premier rendu ~7 s de compilation des shaders sans cache (aussi ~10 s
+  à la référence à froid). Une nouvelle run régénère la carte (même graine avec `?seed`) et
+  reconstruit tout le plateau. Premier déplacement manuel de la caméra : ~24 ms une fois (index
+  des cases). Avant la limite du memo des transitions, ~700 Mo de tas et deux arrêts de 1,3 et
+  1,5 s observés une fois en marche (ramasse-miettes probable, non reproduit depuis).
+- **2026-11-18, règles « monde naturel »** (G55 ; mode dev, Edge, cache chaud, essais alternés
+  avant / après dans la même session, graine 12345) : page jusqu'au menu 18,7–18,9 s → 18,2–18,3 s
+  (moins d'arbres) ; lancement 2,4 s → 2,5–2,6 s ; aperçu de l'éditeur 17,5–18,1 s → 16,4–16,5 s ;
+  génération seule 2,1–2,2 s → 2,4–2,5 s (Node) ; images ~11 ms au repos et Héros en marche, avant
+  comme après.
+- **2026-11-19, préparation à la demande** : l'ouverture ne prépare plus de monde ; mesuré (graine 12345,
+  ×20, Vite dev, Edge, RTX 2070, un jeu tiers partageant la carte graphique, profil persistant, cache
+  chaud) : menu 3,0–3,5 s ; « Lancer la partie » → partie jouable 17,7–18,5 s (génération 2,2–2,3 s,
+  sol 9,8–9,9 s, décors ~2,5 s, mise en place 0,4 s, premières images 2,4–3,1 s) ; aperçu 18,8–19,4 s.
+  Profil neuf (cache froid) : menu 6,0 s, lancement 38,4 s (premières images 22,6 s), aperçu 23,8 s.
+  Temps déplacé de l'ouverture vers le lancement : ouverture + premier lancement ~21–22 s, comme avant
+  (18,1–18,3 + 2,2–3,9 s) ; gain réel seulement pour qui ouvre le menu sans jouer (éditeur, talents).
+- **2026-11-19, format standard et chargement visible** (G55) : ×20 est désormais la taille sans
+  paramètre ; l'attente est affichée (écran de chargement, `CURRENT_STATE.md`) mais pas raccourcie.
+  Génération dans un Worker (2,3–2,9 s, la page reste libre). Mesuré en dernier (Vite dev, Edge,
+  RTX 2070, graines au hasard, profil persistant, cache des shaders chaud) : ouverture 18,1–18,3 s
+  (génération 2,5–2,9 s, sol 10,7–11,1 s, décors ~2,4 s, premières images ~0,5 s) ; lancement de la
+  première partie 2,2–3,9 s (mise en place ~0,4 s, premières images 1,8–3,4 s) ; partie suivante
+  avec un nouveau monde 17,4–18,2 s. Profil neuf (cache froid, `tests/game/standard-jeu.cjs`) :
+  ouverture ~25 s (premières images ~6,3 s), lancement ~26 s (première image ~25 s). Les pauses
+  d'affichage ajoutent ~0,5 s au plus (même ordre de grandeur que les écarts entre essais). Sans
+  cache, deux pièges corrigés : une image d'un état intermédiaire de la mise en place compilait ses
+  propres shaders (~8 s ; rendu de la scène suspendu pendant le chargement, `sceneRenderHeld`), et
+  la compilation du shader des écorces au premier arbre révélé figeait ~4,9 s juste après le
+  lancement (elle se fait derrière l'écran, `InstancedDecor.exposeForShaderWarmup`). Après un
+  lancement à froid, quelques images de 100 à 200 ms pendant ~1,5 s ; aucune à chaud. Le premier
+  lancement dans un profil déjà utilisé avant cette passe prend une fois ~23 s (shaders des décors
+  jamais compilés dans ce profil), puis 2 à 4 s.
+- **Suite** : construire le sol par zones à l'approche de l'exploration (ou en tâche de fond), et
+  garder le plateau d'une run à l'autre quand la carte ne change pas ; précompiler les shaders.
+
+### KI-81 — Groupe de 20 unités : attente aux portes, pics de pas à l'ordre
+
+- **2026-11-18 (G56)** : essai refait sur le monde le plus riche (graine 12345 ×20, bois, pierre et
+  or « Très forte ») : village → bois (98 cases) → plateau → village (131 cases), tous arrivés en
+  46 / 16 / 61 s, aucune unité immobile 8 s, aucune attente aux portes relevée sur ce trajet.
+
+- **Statut** : confirmé (essai en simulation, 2026-11-18 : `tests/sim/monde-naturel.mts` et
+  script ponctuel ; 4 graines à ×20, 5 trajets par graine ; 8 Fantassins, 6 Archers, 3 Piquiers,
+  3 Sentinelles, effectif PROVISOIRE ; village complet avec portes automatiques).
+- **Constat** :
+  - en sortant du camp, une Sentinelle (rayon 0,6) reste immobile plus de 8 s dans une porte de la
+    palissade (2,4 cases) pendant que le groupe passe, puis arrive (graine 12345) ;
+  - le pas de simulation monte à 57–89 ms (médiane 0,6 à 1 ms, p95 7 à 13 ms) quand les 20 unités
+    reçoivent leur ordre (recherches A*) ; même ordre de grandeur avant la passe (50 à 118 ms) ;
+  - une fois sur 20 trajets, une unité fait un détour de ×1,6 par rapport au chemin A* du groupe
+    (graine 117, bois → plateau), sans blocage.
+- **Avant la passe** (même essai, carte d'avant) : 3 Sentinelles bloquées pour de bon au pied d'une
+  rampe de 3 cases (graine 12345) et 3 Sentinelles arrêtées en route vers une région lointaine,
+  ordre abandonné (graine 1) ; ces deux cas ont disparu avec les règles « monde naturel » (G55).
+- **Suite** : à juger avec un vrai groupe en jeu ; pistes : portes plus larges ou ouverture de
+  plusieurs portes pour un grand groupe, recherches A* étalées sur plusieurs pas (à mesurer).
+
+### KI-80 — Deux tests en jeu non recalés sur G53
+
+- **Statut** : confirmé le 2026-11-18 : mêmes échecs sur une copie propre du commit `93e05bf` (sans les
+  modifications locales) et sur la branche de travail.
+- **Constat** : `editeur-procedural.cjs` attend « les mêmes 4 portes, ouvertes » dans « Tester le
+  scénario » (`testGates` : quatre portes fermées, posées fermées depuis G53). `placement-jeu.cjs` passe
+  toutes ses vérifications puis attend 30 s le bouton de production de l'Auberge (`produceUnit`), qui
+  n'existe plus depuis G53 (`TimeoutError`, dernière étape non jouée).
+- **Piste** : recaler ces deux attentes (portes fermées ; production à l'Hôtel de ville). Non fait : hors
+  de la passe « grand monde ».
+- **Mise à jour** (2026-11-19, échecs intermittents de la suite complète) : causes établies et corrigées
+  dans les tests, sans défaut du jeu.
+  - `selection-flash-jeu.cjs` : l'échantillonnage commençait après le retour du clic Playwright ; sous
+    charge (images de ~55 ms), le premier échantillon arrivait après la fin du flash (240 ms). Reproduit
+    avec le processeur ralenti ×4 (CDP). L'animation était correcte (temps réel, début au clic).
+  - `overlay-profondeur-jeu.cjs` : pose du Héros non maîtrisée (clip de déplacement figé, jambe en avant,
+    après la téléportation), donc plus ou moins d'anneau caché par ses jambes devant le bâtiment ; échec
+    4 fois sur 4 avec le lanceur avant la stabilisation, 3 réussites sur 3 après (217 à 219 pixels).
+  - Conditions : pendant ces vérifications, un jeu tiers ouvert partageait la carte graphique (images de
+    50 à 65 ms au lieu de 5 à 18 ms) ; les deux tests passent 3 fois sur 3 dans ces conditions.
+  - Observation non tranchée : sous cette charge, la première image après le clic sur l'Hôtel de ville
+    arrive 120 à 200 ms après le clic (une partie du flash d'inspection n'est pas affichée) ; sans charge,
+    12 à 17 ms. Cause non recherchée.
+  - Détail et vérifications : `tests/README.md`.
+  - Suite complète ensuite : 28 OK sur 30 ; `placement-jeu.cjs` (KI-80) et `camp-boucle.cjs` (KI-72) comme avant,
+    plus, une fois, « butin au sol (KI-45) » de `camp-boucle.cjs` (pièce mesurée 0 × 0, modèle probablement pas
+    encore chargé) ; OK 2 fois sur 2 relancé seul. Non diagnostiqué.
+  - Suite complète après la préparation à la demande (2026-11-19, serveur neuf) : 27 OK sur 30 ;
+    `camp-boucle.cjs` (3 échecs de KI-72) et `placement-jeu.cjs` (KI-80) comme avant ; `ergonomie-jeu.cjs`
+    a de nouveau échoué une fois (icônes du sac : 3 distinctes sur 20, comme le 2026-11-18), OK 2 fois sur 2
+    relancé seul : instabilité toujours **non expliquée**.
+- **Mise à jour** (2026-11-18, passe « richesse du monde », G56) : suite `test:game` complète, 25 OK sur 29.
+  `placement-jeu.cjs` (même `TimeoutError`) et `camp-boucle.cjs` (3 échecs de KI-72) inchangés.
+  `mist-clouds-fog-jeu.cjs` échouait sur ses points fixes, passés dans un bois (cimes devant les nappes) :
+  recalé (graine 26, points choisis par une règle), OK ensuite 3 fois. `ergonomie-jeu.cjs` a échoué une fois
+  dans la suite complète (icônes du sac : 3 distinctes sur 20) et passe relancé seul : instabilité **non
+  expliquée**, à surveiller. Recalés aussi : `editeur-procedural.cjs`, `townhall-face-jeu.cjs`,
+  `tests/sim/noyau-depart.mts`.
+- **Mise à jour** (2026-11-18, passe « monde naturel ») : `placement-jeu.cjs` échoue toujours au même
+  endroit (bouton de production de l'Auberge, `TimeoutError` ligne 182), toutes ses vérifications
+  passées avant ; `camp-boucle.cjs` garde ses 3 échecs de KI-72 (mêmes échecs sur la copie d'avant la
+  passe). Recalés pour la nouvelle géographie (G55) : `mist-clearance-jeu.cjs` (point lointain sur sol
+  dégagé) et `townhall-face-jeu.cjs` (graines des 4 rotations) ; `tests/sim/noyau-depart.mts` (arbres
+  et camps de référence).
+- **Mise à jour** (2026-11-18, passe « aperçu ») : `editeur-procedural.cjs` **recalé** sur G53 (règle
+  validée) : il attend désormais les 4 portes du camp de départ posées fermées en mode automatique
+  (`open` et `locked` faux), comme `depart-jeu` ; ancienne attente : 4 portes ouvertes. Le reste du
+  test passe sans changement. `placement-jeu.cjs` n'est pas recalé (hors de la passe).
+
+### KI-79 — Éditeur : taille du monde ignorée
+
+- **Statut** : confirmé (lecture du code), hors de l'essai ; **en partie traité le 2026-11-18**.
+- **Constat** : « Générer » dans l'éditeur appelle `generateSurvivalMap(seed)` (taille de
+  référence) ; le sérialiseur ne relit ni n'écrit `generator.area`.
+- **Traité** : **Aperçu survie** (`EDITOR.md` §1 ter) : toute graine et tout multiplicateur de
+  surface (1 à 32), monde exact de la partie, **lecture seule** ; le sérialiseur garde
+  `generator.area` (> 1) au chargement.
+- **Non traité** : éditer ou enregistrer un grand monde (« Générer » reste à 96 × 96 ; l'éditeur
+  dessine un maillage par décor, ~38 000 à ×20) ; feux de camp et lumières des portes absents de
+  l'aperçu ; petits tas en disques.
 
 ### KI-77 — Barres HTML de combat visibles devant ou à travers un bâtiment
 

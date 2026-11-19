@@ -182,7 +182,12 @@ export interface MapDef {
   /** Carte produite par un generateur (config/maps/proceduralSurvival.ts) :
    *  sa graine. Origine seulement : les regles de jeu se lisent dans
    *  `survivalRules`, jamais ici. */
-  generator?: { kind: 'survival-procedural'; seed: number };
+  /** `area` : multiplicateur de surface du monde (2026-11-18, `?worldArea`), absent a la taille de
+   *  reference. */
+  /** `wood`, `stone`, `gold` : paliers de richesse du monde (2026-11-18, G56 ; 1 a 5,
+   *  config/maps/proceduralSurvival.ts RICHNESS_LABELS), absents au palier moyen (3) : une carte
+   *  d'avant ces reglages se lit donc comme « Moyenne » partout. */
+  generator?: { kind: 'survival-procedural'; seed: number; area?: number; wood?: number; stone?: number; gold?: number };
   /** Regles de la Survie Hero RTS (2026-11-02) : formation autour de la
    *  Baliste, vagues sur l'anneau marchant vers elle, brouillard de guerre,
    *  pas d'agrandissement E4. Independant de l'origine de la carte : posees

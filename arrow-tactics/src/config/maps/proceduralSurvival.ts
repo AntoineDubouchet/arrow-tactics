@@ -4,26 +4,119 @@ import type { SurfaceCellDef } from '../groundSurfaces';
 import { CAMP_CLEAR_RADIUS, type MapCampDef, type MapDef, type TerrainCellDef } from '../mapDef';
 import { DEFAULT_STARTING_BASE_PRESET, getStartingBasePreset, inGateApproach, reservedContainsCell, startingBaseReservedAt, startingBaseRotationFor } from '../startingBase';
 import type { ResourcePileDef } from '../resourceNodes';
-import type { SlopeDirection, SlopeShape, TerrainElevationCellDef } from '../terrainElevation';
 import type { TerritoryCell } from '../territory';
+import { fbm, hash2, quantiles, smoothstep, valueNoise } from './proceduralNoise';
+import { carvePath, corridorLinks, createRouter } from './proceduralPaths';
+import { generateRelief } from './proceduralRelief';
 
 /**
  * Carte de Survie PROCEDURALE (2026-11-01, direction Hero RTS) : disque de
  * 96 x 96 cases, Heros et Baliste au centre, plaine centrale plate et seche,
- * monde de plus en plus sauvage en s'eloignant (forets, collines a rampe,
- * mares, rochers, petits tas de bois et de pierre a ramasser). Deterministe :
+ * monde de plus en plus sauvage en s'eloignant (forets, relief, mares,
+ * gisements, petits tas de bois et de pierre a ramasser). Deterministe :
  * une meme graine donne exactement la meme carte (aucun Math.random).
- * 2026-11-02 : arbres BLOQUANTS (massifs separes par des sentiers, toute
- * zone praticable reliee au camp) et tas de ressources trois fois plus rares.
+ * 2026-11-02 : arbres BLOQUANTS (toute zone praticable reliee au camp) et tas
+ * de ressources trois fois plus rares.
+ *
+ * Regles « monde naturel » (2026-11-18, PROVISOIRES jusqu'a l'essai d'Antoine), a toutes les
+ * tailles :
+ *  - RELIEF en massifs (proceduralRelief.ts) : collines etendues, vallees, plateaux larges sur deux
+ *    niveaux, versants doux ou falaises le long des grandes formes, aucune forme fine ; chaque
+ *    plateau a un acces d'au moins 4 aretes praticables ;
+ *  - FORETS a deux echelles : part boisee tiree par graine (FOREST_SHARE_*), champ regional et
+ *    local en quatre classes (prairie, arbres espaces, bois moyen, foret dense), lisieres en degrade,
+ *    clairieres ; seuls les goulets de la foret dense sont combles ;
+ *  - COULOIRS (proceduralPaths.ts) : reseau degage qui relie les sorties du camp, des points de
+ *    region, les acces des plateaux et les camps neutres, trace selon le terrain, largeur variable ;
+ *  - GISEMENTS partout (plaines, bois, plateaux accessibles), tires uniformement sur la surface,
+ *    avec un degagement local sans falaise.
  *
  * Valeurs PROVISOIRES (rayons, densites, nombres), voir
- * docs/DESIGN_DECISIONS.md G6. 2026-11-02 : camp neutre (placeCamps,
+ * docs/DESIGN_DECISIONS.md G6 et G55. 2026-11-02 : camp neutre (placeCamps,
  * data/camps.ts), hors de la zone exploree au depart.
  */
 export const PROCEDURAL_MAP_SIZE = 96;
 
-/** Rayon (cases) du disque de la carte, depuis le centre de la Baliste. */
+/** Rayon (cases) du disque de la carte de reference, depuis le centre de la Baliste. */
 const MAP_RADIUS = 46.5;
+
+/**
+ * Taille du monde (2026-11-18, essai « grand monde », taille x20 validee par Antoine) :
+ * `area` multiplie la SURFACE de la carte de reference (1 : disque de rayon 46,5 dans 96 x 96,
+ * 6 785 cases). Le rayon suit la racine carree, arrondi a la demi-case ; la grille garde la meme
+ * marge (1,5 case), cote pair. Le camp de depart et ses abords (plaine, anneau des vagues, portes,
+ * or et tas proches, deux camps a 31-38 cases) ne changent pas ; le reste du monde garde la densite
+ * de la reference (voir generateSurvivalMap). Main.ts : `?worldArea=N`.
+ */
+export interface SurvivalWorldOptions {
+  area?: number;
+  /** Richesse du monde (2026-11-18, G56) : paliers 1 a 5 (RICHNESS_LABELS), absent = 3. */
+  wood?: number;
+  stone?: number;
+  gold?: number;
+  /** Chargement visible (2026-11-18) : appele au debut de chaque etape de la generation, dans l'ordre
+   *  de SURVIVAL_GEN_STEPS. Sans effet sur la carte produite. */
+  onStep?: (step: SurvivalGenStep) => void;
+}
+
+/** Etapes de la generation, dans l'ordre (chargement visible : l'ecran de chargement les nomme et
+ *  avance d'une etape terminee a la suivante). */
+export const SURVIVAL_GEN_STEPS = ['shape', 'relief', 'water', 'forests', 'paths', 'camps', 'deposits', 'trees', 'shapeForests', 'piles', 'finish'] as const;
+export type SurvivalGenStep = (typeof SURVIVAL_GEN_STEPS)[number];
+
+/**
+ * Format standard des nouveaux mondes de Survie (2026-11-18, DESIGN_DECISIONS.md G55, valide par
+ * Antoine) : multiplicateur de surface ×20 (disque de rayon 208 dans 420 × 420). Lu par l'adresse
+ * normale du jeu (sans `?worldArea`) et par l'apercu de survie de l'editeur. Un parametre explicite
+ * (`?worldArea=1` : carte de reference 96 × 96) reste prioritaire. Le generateur lui-meme garde 1 quand
+ * `area` est absent : les metadonnees d'une carte enregistree sans `area` decrivent la reference.
+ */
+export const SURVIVAL_STANDARD_AREA = 20;
+
+/**
+ * Richesse du monde en bois, pierre et or (2026-11-18, G56 ; coefficients valides par Antoine
+ * apres essai dans l'apercu, valeurs de reference ; equilibrage d'une partie complete a evaluer) : trois paliers
+ * independants de 1 (Tres faible) a 5 (Tres forte) ; absent ou invalide = 3 (Moyenne).
+ *  - bois : la probabilite d'arbre de chaque case est multipliee par WOOD_FACTORS (plafond
+ *    TREE_CHANCE_MAX) : memes regions boisees, memes clairieres, plus ou moins d'arbres ;
+ *  - pierre, or : nombre de gisements tires = densite de reference (STONE_DEPOSITS_REF,
+ *    GOLD_DEPOSITS_REF pour la carte de reference, meme densite dans un grand monde) x facteur.
+ * Quantite par source inchangee (data/resources.ts). Hors reglage (minimum jouable) : le camp de
+ * depart et ses sources garanties, l'or proche, les petits tas, la zone du camp et ses sorties.
+ * Un palier ne deplace rien d'autre : relief, eau, regions boisees, couloirs, camps neutres, or
+ * proche et rotation du camp sont decides avant les arbres et les gisements, sans les lire ; chaque
+ * ressource a sa propre suite aleatoire (un palier plus haut garde les sources du palier plus bas
+ * et en ajoute).
+ */
+export const RICHNESS_LABELS = ['Très faible', 'Faible', 'Moyenne', 'Forte', 'Très forte'] as const;
+export const RICHNESS_DEFAULT = 3;
+export const WOOD_FACTORS = [0.35, 0.65, 1, 1.5, 2.2] as const;
+export const STONE_FACTORS = [0.4, 0.7, 1, 1.6, 2.6] as const;
+export const GOLD_FACTORS = [0.35, 0.65, 1, 1.5, 2.2] as const;
+/** Gisements tires pour la carte de reference au palier moyen (pierre : 26 avant le 2026-11-18,
+ *  soit le palier Tres forte ; or : inchange). */
+export const STONE_DEPOSITS_REF = 10;
+export const GOLD_DEPOSITS_REF = 6;
+const TREE_CHANCE_MAX = 0.9;
+/** Palier valide (entier de 1 a 5) ; absent, non numerique ou hors bornes : RICHNESS_DEFAULT. */
+export function richnessLevel(v: unknown): number {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= RICHNESS_LABELS.length ? n : RICHNESS_DEFAULT;
+}
+export interface SurvivalRichness { wood: number; stone: number; gold: number }
+export function survivalRichness(o: { wood?: unknown; stone?: unknown; gold?: unknown } = {}): SurvivalRichness {
+  return { wood: richnessLevel(o.wood), stone: richnessLevel(o.stone), gold: richnessLevel(o.gold) };
+}
+/** Parametres de lien de jeu (`wood=4&stone=2`), paliers moyens omis ; '' si tout est moyen. */
+export function richnessQuery(r: SurvivalRichness): string {
+  return (['wood', 'stone', 'gold'] as const).filter((k) => r[k] !== RICHNESS_DEFAULT).map((k) => `${k}=${r[k]}`).join('&');
+}
+export const SURVIVAL_WORLD_AREA_MAX = 32;
+export function survivalWorldDims(area = 1): { area: number; radius: number; size: number } {
+  const a = Number.isFinite(area) ? Math.min(SURVIVAL_WORLD_AREA_MAX, Math.max(1, area)) : 1;
+  const radius = Math.round(MAP_RADIUS * Math.sqrt(a) * 2) / 2;
+  return { area: a, radius, size: 2 * Math.ceil(radius + 1.5) };
+}
 /** Plaine centrale garantie : sans relief, eau, arbre ni rocher. */
 const CLEAR_RADIUS = 11;
 /** Territoire du joueur (pose des batiments et de l'armee). */
@@ -39,11 +132,34 @@ const SPAWN_RING_CLEARANCE = 4;
 /** Poche praticable isolee par les arbres : comblee en dessous de cette
  *  taille (cases), reliee au camp par un couloir au-dela. */
 const POCKET_FILL = 8;
-/** Rampe d'une colline (2026-11-02, KI-39) : RAMP_WIDTH cases de pente
- *  cote a cote (le plus gros corps terrestre, rayon 0,7, y passe a l'aise,
- *  plusieurs unites aussi), bords evases par une pente de coin quand la
- *  colline s'y prete. */
-const RAMP_WIDTH = 3;
+
+/** Forets (2026-11-18, PROVISOIRE) : part du monde boisee (arbres espaces a foret dense), tiree par
+ *  graine dans [MIN ; MAX] ; parts de cette surface au moins en bois moyen et en foret dense. */
+const FOREST_SHARE_MIN = 0.15;
+const FOREST_SHARE_MAX = 0.75;
+const FOREST_MEDIUM_PART = 0.64;
+const FOREST_DENSE_PART = 0.34;
+/** Coeur de la foret dense (part de la classe dense) : seuls ses goulets sont combles (massif
+ *  plein) ; ailleurs, y compris au bord de la foret dense, un goulet est elargi (lisiere irreguliere). */
+const FOREST_CORE_PART = 0.75;
+/** Traversees : bois (classe moyenne ou dense) d'au moins CROSSING_MIN cases traverses d'un bord a
+ *  l'autre par un couloir selon leur grand axe, et aussi selon l'axe perpendiculaire au-dela de
+ *  CROSSING_TWICE cases. */
+const CROSSING_MIN = 160;
+const CROSSING_TWICE = 900;
+/** Probabilite d'un arbre par case selon la classe (interpolee entre les classes : lisieres en degrade). */
+const TREE_CHANCE = { open: 0.006, sparse: 0.08, medium: 0.26, dense: 0.48, core: 0.62 } as const;
+/** Largeur (valeur du champ) du degrade prairie -> arbres espaces, et seuil des clairieres. */
+const FOREST_EDGE_FADE = 0.04;
+const CLEARING_THRESHOLD = 0.75;
+/** Couloirs (2026-11-18, PROVISOIRE) : pas de la grille des points de region (cases), longueur
+ *  maximale d'un lien du reseau, demi-largeurs (cases) d'un couloir (variable le long du trace) et
+ *  d'un lien de camp neutre. */
+const REGION_NODE_STEP = 44;
+const CORRIDOR_MAX_LINK = 72;
+const CORRIDOR_HALF_MIN = 1.4;
+const CORRIDOR_HALF_MAX = 2.6;
+const CAMP_LINK_HALF = 1.6;
 
 /** Secteurs d'apparition d'une vague sur l'anneau (choix d'Antoine,
  *  2026-11-01 : direction qui tourne a chaque vague, angle d'or) : celui de
@@ -75,133 +191,45 @@ const PROPS: readonly { model: string; scale: number }[] = [
 /** Tirages de tas d'une carte (voir la generation des petits tas, G50). */
 const PILE_DRAWS = { nearWood: 10, nearStone: 6, farWood: 16, farStone: 13 } as const;
 
-/** Bruit de valeur lisse, deterministe (graine, coordonnees continues). */
-function hash2(seed: number, x: number, z: number): number {
-  let h = (seed ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263)) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-function valueNoise(seed: number, x: number, z: number): number {
-  const x0 = Math.floor(x), z0 = Math.floor(z);
-  const fx = x - x0, fz = z - z0;
-  const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
-  const a = hash2(seed, x0, z0), b = hash2(seed, x0 + 1, z0), c = hash2(seed, x0, z0 + 1), d = hash2(seed, x0 + 1, z0 + 1);
-  return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
-}
-
-function fbm(seed: number, x: number, z: number): number {
-  return 0.65 * valueNoise(seed, x, z) + 0.35 * valueNoise(seed + 101, x * 2.1, z * 2.1);
-}
-
 /** Distance (cases) du centre de la case (x, z) au centre de la Baliste. */
 function centerDistance(x: number, z: number): number {
   return Math.hypot(x, z);
 }
 
-/** Cases d'une carte en cours de generation (cles `x,z`). */
+/** Cases d'une carte en cours de generation (cles `x,z`) ; pas entre cases voisines lus sur le
+ *  relief (aretes raccordees, proceduralRelief.ts), grille (z + demi-cote) x cote + (x + demi-cote). */
 interface NavCells {
+  /** Cote de la grille de generation (cases). */
+  size: number;
   inMap: ReadonlySet<string>;
   water: ReadonlySet<string>;
-  hill: ReadonlySet<string>;
-  ramps: ReadonlySet<string>;
-  /** Sens de montee des rampes droites (les pentes de coin des bords
-   *  evases sont des cases basses ordinaires pour la navigation). */
-  rampSlopes: ReadonlyMap<string, SlopeDirection>;
+  passE: Uint8Array;
+  passS: Uint8Array;
   trees: ReadonlySet<string>;
 }
 
-/** Pas d'une case vers sa voisine dans le sens de montee d'une pente. */
-const SLOPE_STEP: Readonly<Record<SlopeDirection, [number, number]>> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
-/** Pentes de coin des bords evases d'une rampe, par sens de montee : la case
- *  au bout « gauche » (cote -perpendiculaire) et « droit » ; leur arete
- *  commune avec la rampe a les memes hauteurs (aucune falaise). */
-const RAMP_FLARES: Readonly<Record<SlopeDirection, { minus: SlopeShape; plus: SlopeShape }>> = {
-  N: { minus: 'NE', plus: 'NW' },
-  S: { minus: 'SE', plus: 'SW' },
-  E: { minus: 'SE', plus: 'NE' },
-  W: { minus: 'SW', plus: 'NW' },
-};
-
-/**
- * Rampe de RAMP_WIDTH cases d'une colline (2026-11-02, KI-39), sur le cote
- * tourne vers le camp : cases de pente au pied de la rangee extreme de la
- * colline dans cette direction, plateau complete au-dessus si besoin, bords
- * evases par une pente de coin (si la colline les borde), abords degages
- * (une rangee devant, le plateau au-dessus). Null si la place manque.
- */
-function placeRamp(
-  h: { x: number; z: number; r: number },
-  free: (x: number, z: number) => boolean,
-  isHill: (x: number, z: number) => boolean,
-): { cells: { x: number; z: number; slope: SlopeShape; straight: boolean }[]; plateau: { x: number; z: number }[]; clear: { x: number; z: number }[] } | null {
-  // Direction cardinale vers le camp (centre de la carte) ; la pente monte a l'oppose.
-  const toCenter: [number, number] = Math.abs(h.x) >= Math.abs(h.z) ? [h.x > 0 ? -1 : 1, 0] : [0, h.z > 0 ? -1 : 1];
-  const slope = (Object.keys(SLOPE_STEP) as SlopeDirection[]).find((s) => SLOPE_STEP[s][0] === -toCenter[0] && SLOPE_STEP[s][1] === -toCenter[1])!;
-  const [ux, uz] = SLOPE_STEP[slope];
-  const [px, pz] = [Math.abs(uz), Math.abs(ux)];
-  const cx = Math.round(h.x), cz = Math.round(h.z);
-  // Pied de la rangee extreme de la colline vers le camp, sur l'axe du centre.
-  let k = 0;
-  while (isHill(cx - ux * (k + 1), cz - uz * (k + 1))) k++;
-  if (k === 0 && !isHill(cx, cz)) return null;
-  const half = (RAMP_WIDTH - 1) / 2;
-  const cells: { x: number; z: number; slope: SlopeShape; straight: boolean }[] = [];
-  const plateau: { x: number; z: number }[] = [];
-  const clear: { x: number; z: number }[] = [];
-  for (let i = -half; i <= half; i++) {
-    const rx = cx - ux * (k + 1) + px * i, rz = cz - uz * (k + 1) + pz * i;
-    if (!free(rx, rz) || isHill(rx, rz) || !free(rx - ux, rz - uz) || isHill(rx - ux, rz - uz)) return null;
-    cells.push({ x: rx, z: rz, slope, straight: true });
-    // Plateau au-dessus de la rampe (et la rangee suivante) : colline.
-    for (const step of [1, 2]) {
-      const tx = rx + ux * step, tz = rz + uz * step;
-      if (!free(tx, tz)) return null;
-      if (!isHill(tx, tz)) plateau.push({ x: tx, z: tz });
-    }
-    clear.push({ x: rx, z: rz }, { x: rx - ux, z: rz - uz }, { x: rx + ux, z: rz + uz }, { x: rx + ux * 2, z: rz + uz * 2 });
-  }
-  // Bords evases : pente de coin au bout de la rampe si la colline la borde.
-  for (const [side, shape] of [[-1, RAMP_FLARES[slope].minus], [1, RAMP_FLARES[slope].plus]] as const) {
-    const fx = cx - ux * (k + 1) + px * side * (half + 1), fz = cz - uz * (k + 1) + pz * side * (half + 1);
-    if (!free(fx, fz) || isHill(fx, fz)) continue;
-    const above = isHill(fx + ux, fz + uz) || plateau.some((c) => c.x === fx + ux && c.z === fz + uz);
-    if (!above || !free(fx - ux, fz - uz) || isHill(fx - ux, fz - uz)) continue;
-    cells.push({ x: fx, z: fz, slope: shape, straight: false });
-    clear.push({ x: fx, z: fz }, { x: fx - ux, z: fz - uz });
-  }
-  return { cells, plateau, clear };
-}
-
 /** Meme carte en grille (index (z + demi-cote) x cote + (x + demi-cote)),
- *  pour les passes de mise en forme des forets. `rampUp` : case haute d'une
- *  rampe (la colline voisine), -1 ailleurs. */
+ *  pour les passes de mise en forme des forets. */
 interface NavGrid {
   size: number;
   half: number;
   inMap: Uint8Array;
   water: Uint8Array;
-  hill: Uint8Array;
-  rampUp: Int32Array;
+  passE: Uint8Array;
+  passS: Uint8Array;
   tree: Uint8Array;
 }
 
 function toNavGrid(n: NavCells): NavGrid {
-  const size = PROCEDURAL_MAP_SIZE, half = size / 2;
-  const g: NavGrid = { size, half, inMap: new Uint8Array(size * size), water: new Uint8Array(size * size), hill: new Uint8Array(size * size), rampUp: new Int32Array(size * size).fill(-1), tree: new Uint8Array(size * size) };
+  const size = n.size, half = size / 2;
+  const g: NavGrid = { size, half, inMap: new Uint8Array(size * size), water: new Uint8Array(size * size), passE: n.passE, passS: n.passS, tree: new Uint8Array(size * size) };
   const index = (k: string) => {
     const [x, z] = k.split(',').map(Number) as [number, number];
     return (z + half) * size + (x + half);
   };
   for (const k of n.inMap) g.inMap[index(k)] = 1;
   for (const k of n.water) g.water[index(k)] = 1;
-  for (const k of n.hill) g.hill[index(k)] = 1;
   for (const k of n.trees) g.tree[index(k)] = 1;
-  for (const [k, slope] of n.rampSlopes) {
-    const [dx, dz] = SLOPE_STEP[slope];
-    g.rampUp[index(k)] = index(k) + dz * size + dx;
-  }
   return g;
 }
 
@@ -212,15 +240,15 @@ function neighbors(g: NavGrid, i: number): [number, number, number, number] {
 }
 
 /** Pas a pied de la case `a` vers sa voisine `b`, arbres ignores : sur la
- *  carte, sans eau, au meme niveau, ou par une rampe (sa case haute dans le
- *  sens de la pente, sa case basse a l'oppose ; flancs = falaises, comme
- *  config/terrainElevation.ts pour les collines de ce generateur). */
+ *  carte, sans eau, par une arete raccordee (meme niveau, pente, jamais une
+ *  falaise ; config/terrainElevation.ts, comme la simulation). */
 function stepAllowed(g: NavGrid, a: number, b: number): boolean {
   if (b < 0 || !g.inMap[b] || g.water[b]) return false;
-  const ra = g.rampUp[a]!, rb = g.rampUp[b]!;
-  if (ra >= 0) return b === ra || (b === 2 * a - ra && !g.hill[b]);
-  if (rb >= 0) return a === rb || (a === 2 * b - rb && !g.hill[a]);
-  return g.hill[a] === g.hill[b];
+  const d = b - a;
+  if (d === 1) return g.passE[a] === 1;
+  if (d === -1) return g.passE[b] === 1;
+  if (d === g.size) return g.passS[a] === 1;
+  return g.passS[b] === 1;
 }
 
 /** Cases praticables (sans arbre) reliees a la case du camp (0, 0). */
@@ -253,10 +281,10 @@ function reachableCells(n: NavCells): Set<string> {
  * Mise en forme des forets (arbres bloquants, 2026-11-02), en place sur
  * `trees` et `keepClear`, deterministe :
  *  1. goulets d'une case : entre deux cases praticables voisines, un mur de
- *     chaque cote (arbre, eau, hors carte ou autre niveau) laisse moins de
- *     deux cases a un corps large. Dans une foret, les deux cases sont
- *     comblees (massif plein) ; ailleurs, sur un sentier ou un couloir
- *     (`keepClear`), un arbre voisin est retire ;
+ *     chaque cote (arbre, eau, hors carte ou falaise) laisse moins de
+ *     deux cases a un corps large. Dans une foret dense (`forestArea`), les deux
+ *     cases sont comblees (massif plein) ; ailleurs (bois moyens, arbres
+ *     espaces, sentier ou couloir `keepClear`), un arbre voisin est retire ;
  *  2. connexite : une poche praticable non reliee au camp est comblee si elle
  *     est petite, sinon reliee par un couloir de deux cases (arbres retires
  *     le long du plus court chemin a travers la foret).
@@ -277,35 +305,51 @@ function shapeForests(n: NavCells & { seed: number; trees: Set<string>; forestAr
   for (let i = 0; i < g.inMap.length; i++) if (g.inMap[i]) cellsInMap.push(i);
   const free = (i: number) => i >= 0 && g.inMap[i] === 1 && g.water[i] === 0 && g.tree[i] === 0;
   const hashOf = (i: number) => hash2(n.seed + 131, (i % size) - half, Math.floor(i / size) - half);
+  // Cases a reexaminer (2026-11-18, grand monde : 96 balayages complets au plus coutaient ~4 s sur
+  // 420 x 420). L'examen d'une case `a` ne lit les arbres que de son voisinage 3 x 3 (a, b = sa
+  // voisine est ou sud, et leurs cotes) : une case dont ce voisinage n'a pas change depuis son
+  // dernier examen rendrait la meme decision (aucune action), elle est sautee. Meme ordre, memes
+  // decisions, meme carte qu'un balayage complet.
+  const dirty = new Uint8Array(size * size);
+  const AROUND = [-size - 1, -size, -size + 1, -1, 0, 1, size - 1, size, size + 1];
+  const setTree = (i: number, v: 0 | 1) => {
+    g.tree[i] = v;
+    for (const o of AROUND) {
+      const k = i + o;
+      if (k >= 0 && k < dirty.length) dirty[k] = 1;
+    }
+  };
 
   for (let round = 0; round < 8; round++) {
     let changed = false;
     // 1. Goulets.
+    dirty.fill(1);
     for (let pass = 0; pass < 12; pass++) {
       let passChanged = false;
       for (const a of cellsInMap) {
-        if (!free(a) || g.rampUp[a]! >= 0) continue;
+        if (!dirty[a]) continue;
+        dirty[a] = 0;
+        if (!free(a)) continue;
         const [east, , south] = neighbors(g, a);
         for (const [b, perp] of [[east, size], [south, 1]] as const) {
-          if (!free(b) || g.rampUp[b]! >= 0 || !stepAllowed(g, a, b)) continue;
+          if (!free(b) || !stepAllowed(g, a, b)) continue;
           // Cotes du passage entre a et b (perpendiculaires au pas). Un mur
           // est toute case ou l'on ne peut pas poser le pied depuis le
-          // passage : arbre, eau, bord, autre niveau, et (2026-11-04, KI-65)
-          // flanc d'une rampe, qui laissait un passage d'une case contre un
-          // arbre (la grille A* ne connait pas le rayon des corps).
-          const wall = (i: number, from: number) => !free(i) || g.hill[i] !== g.hill[from] || !stepAllowed(g, from, i);
+          // passage : arbre, eau, bord, falaise (2026-11-04, KI-65 : flanc d'une
+          // rampe compris ; la grille A* ne connait pas le rayon des corps).
+          const wall = (i: number, from: number) => !free(i) || !stepAllowed(g, from, i);
           const sides = [a - perp, b - perp, a + perp, b + perp];
           if (!(wall(sides[0]!, a) || wall(sides[1]!, b)) || !(wall(sides[2]!, a) || wall(sides[3]!, b))) continue;
           if (!clear[a] && !clear[b] && forest[a] && forest[b]) {
-            g.tree[a] = 1;
-            g.tree[b] = 1;
+            setTree(a, 1);
+            setTree(b, 1);
             passChanged = true;
             break;
           }
           // Elargir : retirer un arbre des cotes (ordre fixe, departage par hachage).
           const candidates = sides.filter((i) => i >= 0 && g.tree[i] === 1).sort((p, q) => hashOf(q) - hashOf(p));
           if (candidates.length === 0) continue;
-          g.tree[candidates[0]!] = 0;
+          setTree(candidates[0]!, 0);
           passChanged = true;
         }
       }
@@ -327,7 +371,7 @@ function shapeForests(n: NavCells & { seed: number; trees: Set<string>; forestAr
           pocket.push(j);
         }
       }
-      if (pocket.length < POCKET_FILL && !pocket.some((i) => clear[i] || g.rampUp[i]! >= 0)) {
+      if (pocket.length < POCKET_FILL && !pocket.some((i) => clear[i])) {
         for (const i of pocket) g.tree[i] = 1;
         changed = true;
       } else if (carveCorridor(g, pocket, reached, clear)) changed = true;
@@ -390,36 +434,57 @@ function carveCorridor(g: NavGrid, pocket: readonly number[], reached: Uint8Arra
   return carved;
 }
 
-export function generateSurvivalMap(seed: number): MapDef {
+export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions = {}): MapDef {
+  const step = options.onStep ?? (() => undefined);
+  step('shape');
   const rng = new Rng(seed);
-  const half = PROCEDURAL_MAP_SIZE / 2;
+  // Taille du monde (2026-11-18, PROVISOIRE) : rayon et grille ; a la taille de reference, MAP_RADIUS
+  // et PROCEDURAL_MAP_SIZE exactement. `grow` : cases ajoutees au rayon. `ringScale` : rapport des
+  // surfaces d'un anneau [dMin ; dMaxRef + grow] et de l'anneau de reference [dMin ; dMaxRef] ; les
+  // nombres d'elements repartis dans le monde exterieur (mares, gisements, tas lointains) et leurs
+  // tentatives en sont multiplies : meme densite qu'a la reference.
+  const world = survivalWorldDims(options.area);
+  const richness = survivalRichness(options);
+  const woodFactor = WOOD_FACTORS[richness.wood - 1]!;
+  /** Suite aleatoire propre a un usage (gisements d'or, de pierre, remplacements, chaque tas) :
+   *  un palier de richesse ne decale aucun autre tirage. */
+  const stream = (salt: number, n = 0) => new Rng((Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(salt + 1, 0xc2b2ae35) ^ Math.imul(n + 1, 0x27d4eb2f)) >>> 0);
+  const R = world.radius;
+  const SIZE = world.size;
+  const half = SIZE / 2;
+  const N = SIZE * SIZE;
+  const grow = R - MAP_RADIUS;
+  const ringScale = (dMin: number, dMaxRef: number) => ((dMaxRef + grow) ** 2 - dMin * dMin) / (dMaxRef * dMaxRef - dMin * dMin);
+  const scaled = (n: number, s: number) => Math.round(n * s);
   const key = (x: number, z: number) => `${x},${z}`;
+  const inGrid = (x: number, z: number) => x >= -half && x < half && z >= -half && z < half;
+  const idx = (x: number, z: number) => (z + half) * SIZE + (x + half);
 
   // ---- Forme : disque de cases.
   const cells: TerrainCellDef[] = [];
   const inMap = new Set<string>();
+  const inMapGrid = new Uint8Array(N);
   for (let z = -half; z < half; z++) {
     for (let x = -half; x < half; x++) {
       const d = centerDistance(x, z);
-      if (d > MAP_RADIUS) continue;
+      if (d > R) continue;
       // Terre battue par plaques, seulement dans le monde exterieur.
       const dirt = d > CLEAR_RADIUS + 3 && fbm(seed + 7, x / 7, z / 7) > 0.72;
       cells.push({ x, z, terrain: dirt ? 'dirt' : 'grass' });
       inMap.add(key(x, z));
+      inMapGrid[idx(x, z)] = 1;
     }
   }
-  const free = (x: number, z: number) => inMap.has(key(x, z));
   const inSpawnRing = (d: number) => Math.abs(d - ENEMY_SPAWN_RING_RADIUS) < SPAWN_RING_CLEARANCE;
   // Camp de depart (2026-11-04, config/startingBase.ts) : son emprise
   // complete (disque : enceinte + marge, meme pour toute rotation) reste
-  // degagee : ni colline, ni mare, ni arbre, ni gisement, ni tas, ni decor.
+  // degagee : ni relief, ni mare, ni arbre, ni gisement, ni tas, ni decor.
   const startOrigin = { x: 0.5, z: 0.5 };
   const startZone = startingBaseReservedAt(startOrigin, DEFAULT_STARTING_BASE_PRESET);
   const inStartZone = (x: number, z: number) => reservedContainsCell(startZone, x, z);
   /** Rayon a garder sans relief ni eau autour du centre (zone reservee + 1). */
   const START_CLEAR = startZone.radius + 1;
-  /** Arbres, decors et petits tas : une case et demie de marge en plus (les
-   *  gisements gardent leurs places d'avant),
+  /** Arbres, decors et petits tas : une case et demie de marge en plus,
    *  pour que l'editeur puisse deplacer le Depart d'une ou deux cases sans
    *  que son emprise ne touche la foret (2026-11-05, G46). */
   const startZoneWide = { ...startZone, radius: startZone.radius + 1.5 };
@@ -429,80 +494,63 @@ export function generateSurvivalMap(seed: number): MapDef {
   const startRadius = getStartingBasePreset(DEFAULT_STARTING_BASE_PRESET).enclosure.radius;
   const onGateApproach = (x: number, z: number) => inGateApproach(x - Math.floor(startOrigin.x), z - Math.floor(startOrigin.z), startRadius, GATE_APPROACH_HALF_WIDTH, startRadius + GATE_APPROACH_LENGTH);
 
-  // ---- Collines (niveau 1) avec une rampe tournee vers le centre.
-  const hill = new Set<string>();
-  const elevationCells: TerrainElevationCellDef[] = [];
-  const rampCells: { x: number; z: number; slope: SlopeShape; straight: boolean }[] = [];
-  /** Abords des rampes : ni arbre ni eau (passage large garanti). */
-  const rampClear = new Set<string>();
-  const hillCenters: { x: number; z: number; r: number }[] = [];
-  for (let attempt = 0; attempt < 200 && hillCenters.length < 10; attempt++) {
-    const a = rng.next() * Math.PI * 2;
-    const d = 16 + rng.next() * 26;
-    const r = 2 + rng.next() * 1.8;
-    const cx = Math.round(Math.cos(a) * d), cz = Math.round(Math.sin(a) * d);
-    if (Math.abs(d - ENEMY_SPAWN_RING_RADIUS) < SPAWN_RING_CLEARANCE + r) continue;
-    if (d + r > MAP_RADIUS - 2 || d - r < CLEAR_RADIUS + 3) continue;
-    if (hillCenters.some((h) => Math.hypot(h.x - cx, h.z - cz) < h.r + r + 5)) continue;
-    hillCenters.push({ x: cx, z: cz, r });
-  }
-  // Camp de depart agrandi (2026-11-05, G46) : une colline qui mordrait sur sa
-  // zone reservee est abandonnee APRES le tirage (hillCenters garde son role
-  // d'espacement : les autres collines, mares et gisements des graines
-  // existantes ne bougent pas).
-  const keptHills = hillCenters.filter((h) => Math.hypot(h.x, h.z) - h.r >= START_CLEAR);
-  for (const h of keptHills) {
-    const own: { x: number; z: number }[] = [];
-    for (let z = Math.floor(h.z - h.r); z <= Math.ceil(h.z + h.r); z++) {
-      for (let x = Math.floor(h.x - h.r); x <= Math.ceil(h.x + h.r); x++) {
-        if (free(x, z) && Math.hypot(x - h.x, z - h.z) <= h.r) own.push({ x, z });
+  step('relief');
+  // ---- Relief (2026-11-18, proceduralRelief.ts) : massifs a deux niveaux, versants doux ou
+  // falaises, acces larges garantis ; rien a moins de RELIEF_START (27) cases du centre.
+  const relief = generateRelief(seed, SIZE, inMapGrid, R);
+  const elevationCells = relief.entries;
+  /** Niveau d'une case plate, -1 pour une pente, -2 hors carte. */
+  const flatAt = (x: number, z: number): number => (inGrid(x, z) && inMapGrid[idx(x, z)] ? relief.flat[idx(x, z)]! : -2);
+  const isSlope = (x: number, z: number) => flatAt(x, z) === -1;
+  /** Pas praticable entre deux cases voisines (aretes raccordees). */
+  const passBetween = (a: number, b: number): boolean => (b === a + 1 ? relief.passE[a] === 1 : b === a - 1 ? relief.passE[b] === 1 : b === a + SIZE ? relief.passS[a] === 1 : relief.passS[b] === 1);
+  /** Cases en relief (niveau >= 1 ou pente) : ni camp neutre, ni or proche, ni mare. */
+  const reliefCells = new Set<string>();
+  for (const e of elevationCells) reliefCells.add(key(e.x, e.z));
+  // Abords des acces larges des plateaux : jamais d'arbre, de gisement ni de decor (deux cases sous
+  // la pente, trois sur le plateau, sur toute la largeur de l'acces).
+  const accessClear = new Set<string>();
+  for (const p of relief.plateaus) {
+    for (const a of p.accesses) {
+      const ux = a.highX - a.lowX, uz = a.highZ - a.lowZ;
+      const px = Math.abs(uz), pz = Math.abs(ux);
+      const span = Math.floor(a.width / 2) + 1;
+      for (let t = -span; t <= span; t++) {
+        for (let s = -2; s <= 3; s++) {
+          const x = a.lowX + ux * s + px * t, z = a.lowZ + uz * s + pz * t;
+          if (inMap.has(key(x, z))) accessClear.add(key(x, z));
+        }
       }
     }
-    for (const c of own) hill.add(key(c.x, c.z));
-    // Rampe de RAMP_WIDTH cases (2026-11-02, KI-39 : une rampe d'une case ne
-    // laissait passer que les corps de rayon 0,5) : sur le cote de la
-    // colline tourne vers le camp, au pied de sa rangee extreme ; le plateau
-    // est complete au-dessus de la rampe si sa bordure y est plus etroite.
-    // Sans place pour une rampe, la colline est retiree : jamais de colline
-    // inaccessible.
-    const ramp = placeRamp(h, free, (x, z) => hill.has(key(x, z)));
-    if (!ramp) {
-      for (const c of own) hill.delete(key(c.x, c.z));
-      continue;
-    }
-    for (const c of ramp.plateau) hill.add(key(c.x, c.z));
-    rampCells.push(...ramp.cells);
-    for (const c of ramp.clear) rampClear.add(key(c.x, c.z));
   }
-  for (const k of hill) {
-    const [x, z] = k.split(',').map(Number) as [number, number];
-    elevationCells.push({ x, z, level: 1 });
-  }
-  for (const c of rampCells) elevationCells.push({ x: c.x, z: c.z, level: 0, slope: c.slope });
-  const ramps = new Set(rampCells.map((c) => key(c.x, c.z)));
-  const rampSlopes = new Map(rampCells.filter((c) => c.straight).map((c) => [key(c.x, c.z), c.slope as SlopeDirection]));
 
-  // ---- Mares (eau infranchissable), loin du camp et des collines.
+  step('water');
+  // ---- Mares (eau infranchissable), uniformement sur la surface hors du camp : la mare et deux
+  // cases autour en basses terres plates (niveau 0, sans pente ni abord d'acces), loin des autres.
   const water = new Set<string>();
   const ponds: { x: number; z: number; r: number }[] = [];
-  for (let attempt = 0; attempt < 200 && ponds.length < 6; attempt++) {
+  const pondScale = ringScale(18, 43);
+  for (let attempt = 0; attempt < scaled(200, pondScale) && ponds.length < scaled(6, pondScale); attempt++) {
     const a = rng.next() * Math.PI * 2;
-    const d = 18 + rng.next() * 25;
+    const d = Math.sqrt(18 * 18 + rng.next() * ((R - 2) ** 2 - 18 * 18));
     const r = 1.4 + rng.next() * 1.6;
     const cx = Math.round(Math.cos(a) * d), cz = Math.round(Math.sin(a) * d);
     if (Math.abs(d - ENEMY_SPAWN_RING_RADIUS) < SPAWN_RING_CLEARANCE + r) continue;
-    if (d + r > MAP_RADIUS - 2) continue;
-    if (hillCenters.some((h) => Math.hypot(h.x - cx, h.z - cz) < h.r + r + 3)) continue;
+    if (d + r > R - 2 || d - r < START_CLEAR) continue;
     if (ponds.some((p) => Math.hypot(p.x - cx, p.z - cz) < p.r + r + 8)) continue;
-    ponds.push({ x: cx, z: cz, r });
+    let lowland = true;
+    for (let z = Math.floor(cz - r - 2); z <= Math.ceil(cz + r + 2) && lowland; z++) {
+      for (let x = Math.floor(cx - r - 2); x <= Math.ceil(cx + r + 2) && lowland; x++) {
+        if (Math.hypot(x - cx, z - cz) > r + 2) continue;
+        if (flatAt(x, z) !== 0 || accessClear.has(key(x, z))) lowland = false;
+      }
+    }
+    if (lowland) ponds.push({ x: cx, z: cz, r });
   }
-  // Meme regle que les collines : une mare qui mordrait sur la zone reservee
-  // du camp est abandonnee apres le tirage.
-  for (const p of ponds.filter((q) => Math.hypot(q.x, q.z) - q.r >= START_CLEAR)) {
+  for (const p of ponds) {
     for (let z = Math.floor(p.z - p.r); z <= Math.ceil(p.z + p.r); z++) {
       for (let x = Math.floor(p.x - p.r); x <= Math.ceil(p.x + p.r); x++) {
-        const k = key(x, z);
-        if (free(x, z) && !hill.has(k) && !ramps.has(k) && !rampClear.has(k) && Math.hypot(x - p.x, z - p.z) <= p.r) water.add(k);
+        if (inMap.has(key(x, z)) && Math.hypot(x - p.x, z - p.z) <= p.r) water.add(key(x, z));
       }
     }
   }
@@ -511,72 +559,289 @@ export function generateSurvivalMap(seed: number): MapDef {
     return { x, z, surface: 'eau' };
   });
 
-  // ---- Arbres BLOQUANTS (2026-11-02, demande d'Antoine : la case d'un
-  // arbre bloque les unites terrestres). Forets par plaques, plus denses en
-  // s'eloignant, mais :
-  //  - des SENTIERS naturels (bandes de niveau de deux bruits lisses) restent
-  //    sans arbre, et l'anneau d'apparition des vagues est plus clair ;
-  //  - un GOULET d'une case (un corps large n'y passe pas) est comble dans
-  //    une foret (massifs pleins) et elargi ailleurs (un arbre retire) ;
-  //  - une poche praticable isolee est comblee (moins de POCKET_FILL cases)
-  //    ou reliee au camp par un COULOIR de deux cases : jamais de mur
-  //    infranchissable accidentel (eau, relief et arbres pris en compte).
+  step('forests');
+  // ---- Densite des forets (2026-11-18) : champ boise = bois locaux (~26 cases) + regions
+  // (~70 cases) + irregularite des lisieres (~6 cases). Seuils par quantiles : la part boisee de la
+  // graine, dont FOREST_MEDIUM_PART au moins en bois moyen et FOREST_DENSE_PART en foret dense.
+  // Probabilite d'arbre interpolee entre les classes (lisieres progressivement plus clairsemees),
+  // clairieres dans les bois, abords du camp plus degages, anneau des vagues et versants allegés.
+  const forestShare = FOREST_SHARE_MIN + (FOREST_SHARE_MAX - FOREST_SHARE_MIN) * hash2(seed + 601, 0, 0);
+  const wood = new Float32Array(N);
+  const woodSample: number[] = [];
+  for (const c of cells) {
+    const v = 0.5 * fbm(seed + 31, c.x / 30, c.z / 30) + 0.5 * fbm(seed + 223, c.x / 80, c.z / 80) + 0.14 * (fbm(seed + 37, c.x / 6, c.z / 6) - 0.5);
+    wood[idx(c.x, c.z)] = v;
+    if (centerDistance(c.x, c.z) > CLEAR_RADIUS + 6 && !water.has(key(c.x, c.z))) woodSample.push(v);
+  }
+  const [tSparse, tMedium, tDense, tCore, tTop] = quantiles(woodSample, [1 - forestShare, 1 - forestShare * FOREST_MEDIUM_PART, 1 - forestShare * FOREST_DENSE_PART, 1 - forestShare * FOREST_DENSE_PART * FOREST_CORE_PART, 0.995]) as [number, number, number, number, number];
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
+  const treeChance = new Float32Array(N);
+  const dense = new Uint8Array(N);
+  for (const c of cells) {
+    const i = idx(c.x, c.z), w = wood[i]!, d = centerDistance(c.x, c.z);
+    let p: number;
+    if (w < tSparse - FOREST_EDGE_FADE) p = TREE_CHANCE.open;
+    else if (w < tSparse) p = lerp(TREE_CHANCE.open, TREE_CHANCE.sparse, (w - tSparse + FOREST_EDGE_FADE) / FOREST_EDGE_FADE);
+    else if (w < tMedium) p = lerp(TREE_CHANCE.sparse, TREE_CHANCE.medium, (w - tSparse) / Math.max(1e-6, tMedium - tSparse));
+    else if (w < tDense) p = lerp(TREE_CHANCE.medium, TREE_CHANCE.dense, (w - tMedium) / Math.max(1e-6, tDense - tMedium));
+    else p = lerp(TREE_CHANCE.dense, TREE_CHANCE.core, (w - tDense) / Math.max(1e-6, tTop - tDense));
+    if (w >= tCore) dense[i] = 1;
+    if (w >= tSparse && fbm(seed + 611, c.x / 9, c.z / 9) > CLEARING_THRESHOLD) p *= 0.08;
+    p *= 0.3 + 0.7 * smoothstep(CLEAR_RADIUS + 2, CLEAR_RADIUS + 22, d);
+    if (inSpawnRing(d)) p *= 0.35;
+    if (relief.flat[i] === -1) p *= 0.5;
+    treeChance[i] = p;
+  }
+
+  step('paths');
+  // ---- Couloirs (2026-11-18, proceduralPaths.ts) : reseau degage reliant les sorties des 4
+  // portes, des points de region (grille de REGION_NODE_STEP cases, decalee par la graine) et les
+  // acces des plateaux. Trace au plus court sur un cout qui suit le paysage (foret, versants, abords
+  // de falaise, d'eau et du bord, bruit lent qui fait serpenter), jamais a travers une falaise ni
+  // dans la zone du camp ; largeur variable (CORRIDOR_HALF_MIN a _MAX) ; cases sans arbre ni gisement.
+  const nearWall = new Uint8Array(N);
+  const walk = new Uint8Array(N);
+  const routeCost = new Float32Array(N);
+  for (const c of cells) {
+    const i = idx(c.x, c.z);
+    if (water.has(key(c.x, c.z))) continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      const x = c.x + dx, z = c.z + dz;
+      if (!inGrid(x, z) || !inMapGrid[idx(x, z)] || water.has(key(x, z)) || ((dx === 0 || dz === 0) && !passBetween(i, idx(x, z)))) nearWall[i] = 1;
+    }
+    if (inStartZone(c.x, c.z)) continue;
+    walk[i] = 1;
+    routeCost[i] = 1 + 2 * treeChance[i]! + 0.7 * fbm(seed + 631, c.x / 16, c.z / 16) + (relief.flat[i] === -1 ? 0.4 : 0) + nearWall[i]! * 3;
+  }
+  const router = createRouter({ size: SIZE, walk, passE: relief.passE, passS: relief.passS, cost: routeCost });
+  const corridor = new Uint8Array(N);
+  const markCorridor = (j: number) => { if (inMapGrid[j] && walk[j]) corridor[j] = 1; };
+  const corridorHalf = (id: number) => (s: number) => CORRIDOR_HALF_MIN + (CORRIDOR_HALF_MAX - CORRIDOR_HALF_MIN) * valueNoise(seed + 641, s / 13, id * 3.7);
+  /** Case praticable la plus proche (anneaux carres), plate de preference. */
+  const nearestWalk = (px: number, pz: number, r: number): { x: number; z: number } | null => {
+    let slope: { x: number; z: number } | null = null;
+    for (let k = 0; k <= r; k++) {
+      for (let dz = -k; dz <= k; dz++) {
+        for (let dx = -k; dx <= k; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== k) continue;
+          const x = Math.round(px) + dx, z = Math.round(pz) + dz;
+          if (!inGrid(x, z) || !walk[idx(x, z)]) continue;
+          if (relief.flat[idx(x, z)] !== -1) return { x, z };
+          slope ??= { x, z };
+        }
+      }
+    }
+    return slope;
+  };
+  const gateReach = startRadius + GATE_APPROACH_LENGTH + 1;
+  const nodes: { x: number; z: number }[] = [];
+  for (const [x, z] of [[gateReach, 0], [-gateReach - 1, 0], [0, gateReach], [0, -gateReach - 1]] as const) {
+    const n = nearestWalk(x, z, 3);
+    if (n) nodes.push(n);
+  }
+  {
+    const ox = hash2(seed + 651, 0, 0) * REGION_NODE_STEP, oz = hash2(seed + 653, 0, 0) * REGION_NODE_STEP;
+    const span = Math.ceil(R / REGION_NODE_STEP) + 1;
+    for (let gz = -span; gz <= span; gz++) {
+      for (let gx = -span; gx <= span; gx++) {
+        const px = gx * REGION_NODE_STEP + ox + (hash2(seed + 655, gx, gz) - 0.5) * REGION_NODE_STEP * 0.6;
+        const pz = gz * REGION_NODE_STEP + oz + (hash2(seed + 657, gx, gz) - 0.5) * REGION_NODE_STEP * 0.6;
+        const d = Math.hypot(px, pz);
+        if (d < 36 || d > R - 8) continue;
+        const n = nearestWalk(px, pz, 6);
+        if (n) nodes.push(n);
+      }
+    }
+  }
+  corridorLinks(nodes, CORRIDOR_MAX_LINK).forEach(([a, b], id) => {
+    const path = router.route(idx(nodes[a]!.x, nodes[a]!.z), idx(nodes[b]!.x, nodes[b]!.z));
+    if (path) carvePath(SIZE, path, corridorHalf(id), markCorridor);
+  });
+  // Plateaux : couloir du haut de leur acces le plus proche du camp jusqu'au reseau.
+  relief.plateaus.forEach((p, n) => {
+    if (p.accesses.length === 0) return;
+    const a = [...p.accesses].sort((u, w) => Math.hypot(u.lowX, u.lowZ) - Math.hypot(w.lowX, w.lowZ))[0]!;
+    const ux = a.highX - a.lowX, uz = a.highZ - a.lowZ;
+    const top = flatAt(a.highX + ux * 2, a.highZ + uz * 2) === p.level ? { x: a.highX + ux * 2, z: a.highZ + uz * 2 } : { x: a.highX, z: a.highZ };
+    const path = router.route(idx(top.x, top.z), -1, corridor, 900);
+    if (path) carvePath(SIZE, path, corridorHalf(1000 + n), markCorridor);
+  });
+  // Traversees des bois : chaque bois (classe moyenne ou dense, cases reliees) d'au moins
+  // CROSSING_MIN cases est traverse d'un bord a l'autre selon son grand axe (et l'axe perpendiculaire
+  // au-dela de CROSSING_TWICE cases), d'une case praticable hors du bois a l'autre ; trace ou les
+  // arbres coutent peu (le couloir passe a travers le bois au lieu de le contourner).
+  {
+    const woods = new Uint8Array(N);
+    for (const c of cells) { const i = idx(c.x, c.z); if (walk[i] && wood[i]! >= tMedium) woods[i] = 1; }
+    const crossCost = new Float32Array(N);
+    for (let i = 0; i < N; i++) if (walk[i]) crossCost[i] = 1 + 0.3 * treeChance[i]! + 0.5 * fbm(seed + 633, (i % SIZE) / 12, Math.floor(i / SIZE) / 12) + nearWall[i]! * 3;
+    const crosser = createRouter({ size: SIZE, walk, passE: relief.passE, passS: relief.passS, cost: crossCost });
+    const label = new Int32Array(N);
+    let crossings = 0;
+    for (let s = 0; s < N; s++) {
+      if (!woods[s] || label[s]) continue;
+      const comp = [s];
+      label[s] = s + 1;
+      for (let h = 0; h < comp.length; h++) {
+        const i = comp[h]!;
+        const x = i % SIZE;
+        for (const j of [x + 1 < SIZE ? i + 1 : -1, x > 0 ? i - 1 : -1, i + SIZE, i - SIZE]) {
+          if (j < 0 || j >= N || !woods[j] || label[j]) continue;
+          label[j] = s + 1;
+          comp.push(j);
+        }
+      }
+      if (comp.length < CROSSING_MIN) continue;
+      // Grand axe (covariance), extremites du bois le long de chaque axe retenu.
+      let mx = 0, mz = 0;
+      for (const i of comp) { mx += i % SIZE; mz += Math.floor(i / SIZE); }
+      mx /= comp.length;
+      mz /= comp.length;
+      let sxx = 0, szz = 0, sxz = 0;
+      for (const i of comp) { const dx = (i % SIZE) - mx, dz = Math.floor(i / SIZE) - mz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+      const theta = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      const axes = comp.length >= CROSSING_TWICE ? [theta, theta + Math.PI / 2] : [theta];
+      for (const t of axes) {
+        const ax = Math.cos(t), az = Math.sin(t);
+        let lo = Infinity, hi = -Infinity;
+        for (const i of comp) {
+          // Bande centrale du bois (a moins de 6 cases de l'axe) : extremites en face l'une de l'autre.
+          const dx = (i % SIZE) - mx, dz = Math.floor(i / SIZE) - mz;
+          if (Math.abs(-az * dx + ax * dz) > 6) continue;
+          const u = ax * dx + az * dz;
+          lo = Math.min(lo, u);
+          hi = Math.max(hi, u);
+        }
+        if (!(hi > lo)) continue;
+        const end = (u: number) => nearestWalk(mx + ax * u - half, mz + az * u - half, 5);
+        const a = end(lo - 4), b = end(hi + 4);
+        if (!a || !b) continue;
+        const path = crosser.route(idx(a.x, a.z), idx(b.x, b.z), undefined, 6 * (hi - lo + 20));
+        if (path) { carvePath(SIZE, path, corridorHalf(2000 + crossings), markCorridor); crossings++; }
+      }
+    }
+  }
+
+  step('camps');
+  // ---- Camps neutres (2026-11-02 ; avant les arbres et les gisements depuis le 2026-11-18, G56 :
+  // un palier de richesse ne les deplace pas). Sites choisis sur le relief, l'eau et la densite
+  // de foret de reference ; lies au reseau par un couloir (plus court chemin vers un couloir, jamais
+  // une falaise ni l'eau) ; clairiere et abords (CAMP_RADIUS + 2,5) sans arbre, gisement ni tas tire.
+  const camps = placeCampSites(seed, { inMap, water, flatAt, step: (x, z, dx, dz) => inGrid(x + dx, z + dz) && passBetween(idx(x, z), idx(x + dx, z + dz)), accessClear, treeChance: (x, z) => (inGrid(x, z) ? treeChance[idx(x, z)]! : 0) }, R);
+  const campZone = new Set<string>();
+  {
+    const goal = Uint8Array.from(corridor);
+    for (const camp of camps) {
+      const cx = Math.floor(camp.x), cz = Math.floor(camp.z);
+      for (let z = cz - 6; z <= cz + 6; z++) for (let x = cx - 6; x <= cx + 6; x++) if (Math.hypot(x - cx, z - cz) <= CAMP_RADIUS + 2.5 && inMap.has(key(x, z))) campZone.add(key(x, z));
+      const path = router.route(idx(cx, cz), -1, goal, 700);
+      if (path) carvePath(SIZE, path, () => CAMP_LINK_HALF, markCorridor);
+    }
+  }
+
+  // ---- Cases gardees sans arbre ni gisement, connues avant tout tirage de ressource : zone du
+  // camp de depart, couloirs des portes, couloirs, abords des acces, camps neutres.
   const obstacles: ObstacleDef[] = [];
   const occupied = new Set<string>();
-  const blockedForDecor = (x: number, z: number) => water.has(key(x, z)) || ramps.has(key(x, z));
+  const blockedForDecor = (x: number, z: number) => water.has(key(x, z)) || isSlope(x, z) || accessClear.has(key(x, z));
   const trees = new Set<string>();
   const forestArea = new Set<string>();
   const keepClear = new Set<string>();
-  const isTrail = (x: number, z: number) => Math.abs(fbm(seed + 97, x / 13, z / 13) - 0.5) < 0.03 || Math.abs(fbm(seed + 113, x / 17, z / 17) - 0.5) < 0.022;
   for (const c of cells) {
-    const d = centerDistance(c.x, c.z);
-    if (d <= CLEAR_RADIUS || blockedForDecor(c.x, c.z)) continue;
-    const k = key(c.x, c.z);
-    if (nearStartZone(c.x, c.z) || onGateApproach(c.x, c.z)) {
-      keepClear.add(k);
-      continue;
-    }
-    const wild = Math.min(1, (d - CLEAR_RADIUS) / 28);
-    const forest = fbm(seed + 31, c.x / 9, c.z / 9);
-    const inForest = forest > 0.66 - 0.16 * wild;
-    if (inForest) forestArea.add(k);
-    if (isTrail(c.x, c.z) || rampClear.has(k)) {
-      keepClear.add(k);
-      continue;
-    }
-    const p = (inForest ? 0.28 + 0.3 * wild : 0.025 * wild) * (inSpawnRing(d) ? 0.35 : 1);
-    if (hash2(seed + 41, c.x, c.z) < p) trees.add(k);
+    const k = key(c.x, c.z), i = idx(c.x, c.z);
+    if (centerDistance(c.x, c.z) <= CLEAR_RADIUS || water.has(k)) continue;
+    if (nearStartZone(c.x, c.z) || onGateApproach(c.x, c.z)) { keepClear.add(k); continue; }
+    if (dense[i]) forestArea.add(k);
+    if (corridor[i] || accessClear.has(k) || campZone.has(k)) keepClear.add(k);
   }
-  shapeForests({ seed, inMap, water, hill, ramps, rampSlopes, trees, forestArea, keepClear });
+  /** Arbre du tirage de reference (palier moyen, avant mise en forme) : sert aux choix qui ne
+   *  doivent pas dependre du palier de bois (or proche, rotation du camp). */
+  const staticClear = new Set(keepClear);
+  const refTree = (x: number, z: number): boolean => inGrid(x, z) && inMapGrid[idx(x, z)] === 1 && centerDistance(x, z) > CLEAR_RADIUS && !water.has(key(x, z)) && !staticClear.has(key(x, z)) && hash2(seed + 41, x, z) < treeChance[idx(x, z)]!;
+  const depositCells = new Set<string>();
+
+  step('deposits');
+  // ---- Or proche garanti (2026-11-05, G46, config/startingBase.ts
+  // nearbyGold) : un second gisement d'or, hors de l'enceinte mais dans la
+  // vision initiale de la Baliste, jamais devant une porte (hors de +- 25°
+  // autour des 4 axes, G48), sur 4 x 4 cases (gisement 2 x 2 + anneau d'une case) et, a deux cases,
+  // ni eau, ni relief (jamais un passage d'une case, KI-65). Angle de depart tire de la graine,
+  // puis balayage par pas de 10° ; emplacement hors couloir de preference, avec le moins d'arbres
+  // du tirage de reference. 2026-11-18 (G56) : pose AVANT les arbres et les gisements (minimum
+  // jouable, hors reglage de richesse) ; ses deux cases d'abords restent sans arbre.
+  let nearGold: ObstacleDef | null = null;
+  {
+    const preset = getStartingBasePreset(DEFAULT_STARTING_BASE_PRESET);
+    const D = preset.nearbyGold.distance;
+    const baseAngle = hash2(seed + 131, 0, 0) * Math.PI * 2;
+    const corner = (a: number) => ({ x: Math.round(Math.cos(a) * D + startOrigin.x) - 1, z: Math.round(Math.sin(a) * D + startOrigin.z) - 1 });
+    const cellsOf = (x: number, z: number, ring: number) => { const out: [number, number][] = []; for (let dz = -ring; dz <= 1 + ring; dz++) for (let dx = -ring; dx <= 1 + ring; dx++) out.push([x + dx, z + dz]); return out; };
+    const ground = ([x, z]: [number, number]) => inMap.has(key(x, z)) && !water.has(key(x, z)) && !reliefCells.has(key(x, z));
+    let best: { x: number; z: number; score: number } | null = null;
+    for (let i = 0; i < 36; i++) {
+      const a = baseAngle + (i * Math.PI) / 18;
+      if (Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) > NEAR_GOLD_GATE_COS) continue; // devant une porte
+      const { x, z } = corner(a);
+      const block = cellsOf(x, z, 1);
+      if (!cellsOf(x, z, 2).every(ground)) continue;
+      const score = block.filter(([bx, bz]) => refTree(bx, bz)).length + (block.some(([bx, bz]) => corridor[idx(bx, bz)]) ? 100 : 0);
+      if (best && score >= best.score) continue;
+      best = { x, z, score };
+      if (score === 0) break;
+    }
+    if (best) {
+      const { x, z } = best;
+      nearGold = { kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: x, cornerZ: z, ore: 'gold' };
+      for (const [cx, cz] of cellsOf(x, z, 0)) depositCells.add(key(cx, cz));
+      for (const [cx, cz] of cellsOf(x, z, 2)) if (!depositCells.has(key(cx, cz))) keepClear.add(key(cx, cz));
+    }
+  }
+
+  // ---- Arbres BLOQUANTS (2026-11-02, demande d'Antoine : la case d'un
+  // arbre bloque les unites terrestres), tires selon la densite des forets, mais :
+  //  - les COULOIRS, les abords des acces de plateau, la zone du camp et les
+  //    couloirs des portes restent sans arbre ;
+  //  - un GOULET d'une case (un corps large n'y passe pas) est comble dans
+  //    une foret dense (massifs pleins) et elargi ailleurs (un arbre retire) ;
+  //  - une poche praticable isolee est comblee (moins de POCKET_FILL cases)
+  //    ou reliee au camp par un COULOIR de deux cases : jamais de mur
+  //    infranchissable accidentel (eau, relief et arbres pris en compte).
+  //  Depuis le 2026-11-18 (G56) : tires APRES les gisements (qui ne lisent plus les arbres), avec
+  //  la probabilite de la case multipliee par le facteur du palier de bois.
+  const nav = { size: SIZE, inMap, passE: relief.passE, passS: relief.passS };
   // Gros gisements 2 x 2 (2026-11-02 : BLOQUANTS, comme les arbres).
   // KI-65 (corrige le 2026-11-04) : la grille A* ne connait pas le rayon des
-  // corps. Un gisement pose avec une case libre autour pouvait laisser, contre
-  // un arbre, un passage d'une case (trop etroit pour le Heros, rayon 0,6)
-  // qu'A* croyait praticable : le Heros oscillait sans jamais passer. Desormais
-  // les gisements sont places AVANT la mise en forme finale des forets, qui
-  // les voit comme des obstacles fixes (seconde passe de shapeForests :
-  // goulets elargis en retirant des arbres, poches reliees) :
-  //  - une case libre tout autour (gardee degagee : on atteint toujours le
-  //    gisement) ;
-  //  - deux cases sans eau, relief, rampe, bord de carte ni autre gisement
-  //    (ce qu'un retrait d'arbre ne peut pas elargir) ;
-  //  - jamais sur un sentier, un couloir, les abords d'une rampe
-  //    (keepClear) ni dans la zone du camp de depart.
+  // corps ; les gisements sont places AVANT la mise en forme finale des forets,
+  // qui les voit comme des obstacles fixes (goulets elargis, poches reliees).
+  // Regles du 2026-11-18 (« partout ») : tirage uniforme sur la surface de
+  // l'anneau ; plaines, clairieres, bois et plateaux accessibles :
+  //  - le gisement et son anneau d'une case sont plats, au meme niveau (un
+  //    plateau convient), et l'anneau reste degage (on atteint toujours le
+  //    gisement) ; leurs arbres sont retires ;
+  //  - deux cases autour : dans la carte, sans eau ni autre gisement, sans
+  //    aucune falaise entre elles (jamais un passage d'une case contre un
+  //    relief) ;
+  //  - jamais sur un couloir, l'abord d'un acces, un sentier (keepClear), la
+  //    zone du camp de depart ni l'anneau des vagues.
   // Un candidat refuse est deplace localement (spirale deterministe jusqu'a
-  // 4 cases) avant d'etre abandonne : meme densite. Pierre (26), puis or (6,
-  // plus loin du camp ; GOLD_DEPOSIT_AMOUNT). Valeurs PROVISOIRES.
-  const depositCells = new Set<string>();
-  const hardFree = (k: string) => inMap.has(k) && !water.has(k) && !ramps.has(k) && !hill.has(k) && !depositCells.has(k);
+  // 4 cases) avant d'etre abandonne. Or (plus loin du camp), puis pierre : nombres selon les
+  // paliers de richesse (G56), chacun sur sa propre suite aleatoire ; l'or ne lit pas la pierre.
+  // Valeurs PROVISOIRES.
+  const solid = (x: number, z: number) => !inGrid(x, z) || !inMapGrid[idx(x, z)] || water.has(key(x, z)) || depositCells.has(key(x, z));
   const depositFits = (x: number, z: number, dMin: number, dMax: number): boolean => {
     const d = Math.hypot(x + 1, z + 1);
     if (d < dMin || d > dMax || inSpawnRing(d)) return false;
-    const own = [key(x, z), key(x + 1, z), key(x, z + 1), key(x + 1, z + 1)];
-    if (own.some((k) => keepClear.has(k)) || [[x, z], [x + 1, z + 1]].some(([cx, cz]) => inStartZone(cx!, cz!))) return false;
+    const own = [[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]] as const;
+    if (own.some(([cx, cz]) => keepClear.has(key(cx, cz)) || inStartZone(cx, cz))) return false;
+    const lv = flatAt(x, z);
+    if (lv < 0) return false;
     for (let dz = -2; dz <= 3; dz++) {
       for (let dx = -2; dx <= 3; dx++) {
-        const k = key(x + dx, z + dz);
-        if (!hardFree(k)) return false;
-        if (dx >= -1 && dx <= 2 && dz >= -1 && dz <= 2 && trees.has(k)) return false;
+        const cx = x + dx, cz = z + dz;
+        if (solid(cx, cz)) return false;
+        if (dx >= -1 && dx <= 2 && dz >= -1 && dz <= 2 && flatAt(cx, cz) !== lv) return false;
+        const i = idx(cx, cz);
+        if ((dx < 3 && relief.passE[i] !== 1) || (dz < 3 && relief.passS[i] !== 1)) return false;
       }
     }
     return true;
@@ -584,46 +849,79 @@ export function generateSurvivalMap(seed: number): MapDef {
   const NEAR_OFFSETS: [number, number][] = [];
   for (let r = 1; r <= 4; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r) NEAR_OFFSETS.push([dx, dz]);
   const rockDefs: ObstacleDef[] = [];
-  const placeDeposit = (dMin: number, dMax: number, ore?: 'gold'): boolean => {
-    const a = rng.next() * Math.PI * 2;
-    const d = dMin + rng.next() * (dMax - dMin);
+  const placeDeposit = (draw: Rng, dMin: number, dMax: number, ore?: 'gold'): boolean => {
+    const a = draw.next() * Math.PI * 2;
+    const d = Math.sqrt(dMin * dMin + draw.next() * (dMax * dMax - dMin * dMin));
     const x0 = Math.round(Math.cos(a) * d), z0 = Math.round(Math.sin(a) * d);
     const spot = [[0, 0] as [number, number], ...NEAR_OFFSETS].map(([dx, dz]) => ({ x: x0 + dx, z: z0 + dz })).find((p) => depositFits(p.x, p.z, dMin, dMax));
     if (!spot) return false;
     const { x, z } = spot;
     rockDefs.push({ kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: x, cornerZ: z, ...(ore ? { ore } : {}) });
     for (const k of [key(x, z), key(x + 1, z), key(x, z + 1), key(x + 1, z + 1)]) depositCells.add(k);
-    // Anneau d'une case : jamais comble par la passe suivante.
-    for (let dz = -1; dz <= 2; dz++) for (let dx = -1; dx <= 2; dx++) if (!depositCells.has(key(x + dx, z + dz))) keepClear.add(key(x + dx, z + dz));
+    // Emprise et anneau d'une case : arbres retires ; anneau jamais comble par la passe suivante.
+    for (let dz = -1; dz <= 2; dz++) {
+      for (let dx = -1; dx <= 2; dx++) {
+        const k = key(x + dx, z + dz);
+        if (trees.delete(k)) occupied.delete(k);
+        if (!depositCells.has(k)) keepClear.add(k);
+      }
+    }
     return true;
   };
-  let rocks = 0;
-  for (let attempt = 0; attempt < 800 && rocks < 26; attempt++) if (placeDeposit(CLEAR_RADIUS + 5, MAP_RADIUS - 3)) rocks++;
-  let golds = 0;
-  for (let attempt = 0; attempt < 800 && golds < 6; attempt++) if (placeDeposit(CLEAR_RADIUS + 14, MAP_RADIUS - 4, 'gold')) golds++;
-  // Seconde passe : gisements = obstacles fixes (comme l'eau : jamais
+  {
+    const goldTarget = scaled(GOLD_DEPOSITS_REF * GOLD_FACTORS[richness.gold - 1]!, ringScale(CLEAR_RADIUS + 14, MAP_RADIUS - 4));
+    const goldDraw = stream(1);
+    for (let attempt = 0, n = 0; attempt < goldTarget * 40 && n < goldTarget; attempt++) if (placeDeposit(goldDraw, CLEAR_RADIUS + 14, R - 4, 'gold')) n++;
+    const stoneTarget = scaled(STONE_DEPOSITS_REF * STONE_FACTORS[richness.stone - 1]!, ringScale(CLEAR_RADIUS + 5, MAP_RADIUS - 3));
+    const stoneDraw = stream(2);
+    for (let attempt = 0, n = 0; attempt < stoneTarget * 40 && n < stoneTarget; attempt++) if (placeDeposit(stoneDraw, CLEAR_RADIUS + 5, R - 3)) n++;
+  }
+  step('trees');
+  // Arbres : tirage par case (hachage fixe : un palier de bois plus haut garde les arbres du
+  // palier plus bas), hors cases gardees degagees et gisements.
+  for (const c of cells) {
+    const k = key(c.x, c.z);
+    if (centerDistance(c.x, c.z) <= CLEAR_RADIUS || water.has(k) || keepClear.has(k) || depositCells.has(k)) continue;
+    if (hash2(seed + 41, c.x, c.z) < Math.min(TREE_CHANCE_MAX, treeChance[idx(c.x, c.z)]! * woodFactor)) trees.add(k);
+  }
+  // Mise en forme : gisements = obstacles fixes (comme l'eau : jamais
   // retires, jamais traverses par un couloir).
-  shapeForests({ seed, inMap, water: new Set([...water, ...depositCells]), hill, ramps, rampSlopes, trees, forestArea, keepClear });
+  step('shapeForests');
+  shapeForests({ ...nav, seed, water: new Set([...water, ...depositCells]), trees, forestArea, keepClear });
   // Zigzags d'une case (2026-11-05, G46) : un pas orthogonal entre deux cases
   // libres dont aucun cote n'est libre sur les deux cases (arbres en
   // quinconce) ne laisse passer qu'un corps de rayon <= 0,5 : le Heros (0,6)
   // s'y coince entre les deux arbres (graine 2). Un arbre d'un des cotes est
-  // retire, trois passes.
+  // retire, trois passes. Un cote derriere une falaise n'est pas libre.
   {
-    const freeCell = (x: number, z: number): boolean => { const k = key(x, z); return inMap.has(k) && !water.has(k) && !hill.has(k) && !trees.has(k) && !depositCells.has(k); };
+    // Grilles (2026-11-18, grand monde : memes tests qu'avec les ensembles de cles, dans le meme
+    // ordre ; grille bordee d'une case, hors carte = non libre).
+    const W = SIZE + 2, off = half + 1;
+    const at = (x: number, z: number) => (z + off) * W + (x + off);
+    const ground = new Uint8Array(W * W);
+    const treeAt = new Uint8Array(W * W);
+    for (const c of cells) {
+      const k = key(c.x, c.z);
+      if (!water.has(k) && !depositCells.has(k)) ground[at(c.x, c.z)] = 1;
+      if (trees.has(k)) treeAt[at(c.x, c.z)] = 1;
+    }
+    const freeCell = (x: number, z: number): boolean => { const i = at(x, z); return ground[i] === 1 && treeAt[i] === 0; };
+    const reach = (x: number, z: number, tx: number, tz: number): boolean => freeCell(tx, tz) && passBetween(idx(x, z), idx(tx, tz));
     for (let pass = 0; pass < 3; pass++) {
       let widened = 0;
       for (const c of cells) {
         if (!freeCell(c.x, c.z)) continue;
         for (const [dx, dz] of [[1, 0], [0, 1]] as const) {
-          if (!freeCell(c.x + dx, c.z + dz)) continue;
+          if (!reach(c.x, c.z, c.x + dx, c.z + dz)) continue;
           const sx = dz, sz = dx;
           const sides = [[c.x - sx, c.z - sz], [c.x + dx - sx, c.z + dz - sz], [c.x + sx, c.z + sz], [c.x + dx + sx, c.z + dz + sz]] as const;
-          const leftFree = freeCell(sides[0][0], sides[0][1]) && freeCell(sides[1][0], sides[1][1]);
-          const rightFree = freeCell(sides[2][0], sides[2][1]) && freeCell(sides[3][0], sides[3][1]);
+          const leftFree = reach(c.x, c.z, sides[0][0], sides[0][1]) && reach(c.x + dx, c.z + dz, sides[1][0], sides[1][1]);
+          const rightFree = reach(c.x, c.z, sides[2][0], sides[2][1]) && reach(c.x + dx, c.z + dz, sides[3][0], sides[3][1]);
           if (leftFree || rightFree) continue;
-          const tree = sides.map(([x, z]) => key(x, z)).find((k) => trees.has(k));
-          if (!tree) continue;
+          const side = sides.find(([x, z]) => treeAt[at(x, z)] === 1);
+          if (!side) continue;
+          const tree = key(side[0], side[1]);
+          treeAt[at(side[0], side[1])] = 0;
           trees.delete(tree);
           keepClear.add(tree);
           widened++;
@@ -632,33 +930,20 @@ export function generateSurvivalMap(seed: number): MapDef {
       if (widened === 0) break;
     }
   }
-  for (const c of cells) {
-    if (!trees.has(key(c.x, c.z))) continue;
-    const a = hash2(seed + 43, c.x, c.z) * Math.PI * 2;
-    const r = 0.15 + hash2(seed + 47, c.x, c.z) * 0.2;
-    obstacles.push({
-      kind: 'tree',
-      tilesX: 1,
-      tilesZ: 1,
-      treeModel: TREE_MODELS[Math.floor(hash2(seed + 53, c.x, c.z) * TREE_MODELS.length)]!,
-      x: c.x + 0.5 + Math.cos(a) * r,
-      z: c.z + 0.5 + Math.sin(a) * r,
-      rotationY: hash2(seed + 59, c.x, c.z) * Math.PI * 2,
-      scale: 0.9 + hash2(seed + 61, c.x, c.z) * 0.25,
-    });
-    occupied.add(key(c.x, c.z));
-  }
+  for (const k of trees) occupied.add(k);
   obstacles.push(...rockDefs);
+  if (nearGold) obstacles.push(nearGold);
   for (const k of depositCells) occupied.add(k);
   // Cases praticables reliees au camp, calculees sur la carte telle qu'elle
   // sera jouee (2026-11-04 : arbres ET gisements bloquants ; avant : avant
   // les gisements) : tas de ressources, abords des camps neutres.
-  let reached = reachableCells({ inMap, water, hill, ramps, rampSlopes, trees: new Set([...trees, ...depositCells]) });
+  let reached = reachableCells({ ...nav, water, trees: new Set([...trees, ...depositCells]) });
   // Gisements injoignables (2026-11-05, G46) : un gisement dont aucune case
-  // de l'anneau n'est reliee au camp (enferme par une mare, une colline ou
+  // de l'anneau n'est reliee au camp (enferme par une mare, un relief ou
   // la foret) est retire et repose ailleurs, jusqu'a trois passes ; la
   // carte jouee garantit l'acces a chaque gisement.
   const ringCells = (r: ObstacleDef): string[] => { const out: string[] = []; for (let dz = -1; dz <= 2; dz++) for (let dx = -1; dx <= 2; dx++) if (dx === -1 || dx === 2 || dz === -1 || dz === 2) out.push(key(r.cornerX! + dx, r.cornerZ! + dz)); return out; };
+  const spareDraw = stream(3);
   for (let pass = 0; pass < 3; pass++) {
     const stuck = rockDefs.filter((r) => !ringCells(r).some((k) => reached.has(k)));
     if (stuck.length === 0) break;
@@ -669,39 +954,43 @@ export function generateSurvivalMap(seed: number): MapDef {
     }
     for (const r of stuck) {
       const before = rockDefs.length;
-      for (let attempt = 0; attempt < 200 && rockDefs.length === before; attempt++) placeDeposit(r.ore ? CLEAR_RADIUS + 14 : CLEAR_RADIUS + 5, MAP_RADIUS - (r.ore ? 4 : 3), r.ore);
+      for (let attempt = 0; attempt < 200 && rockDefs.length === before; attempt++) placeDeposit(spareDraw, r.ore ? CLEAR_RADIUS + 14 : CLEAR_RADIUS + 5, R - (r.ore ? 4 : 3), r.ore);
       if (rockDefs.length > before) { const n = rockDefs[rockDefs.length - 1]!; obstacles.push(n); for (let dz = 0; dz <= 1; dz++) for (let dx = 0; dx <= 1; dx++) occupied.add(key(n.cornerX! + dx, n.cornerZ! + dz)); }
     }
-    reached = reachableCells({ inMap, water, hill, ramps, rampSlopes, trees: new Set([...trees, ...depositCells]) });
+    reached = reachableCells({ ...nav, water, trees: new Set([...trees, ...depositCells]) });
   }
   for (const c of cells) {
     const d = centerDistance(c.x, c.z);
     if (d <= 3 || blockedForDecor(c.x, c.z) || occupied.has(key(c.x, c.z)) || nearStartZone(c.x, c.z)) continue;
+    // Clairiere d'un camp neutre : sans petit decor.
+    if (camps.some((camp) => Math.hypot(c.x + 0.5 - camp.x, c.z + 0.5 - camp.z) <= CAMP_RADIUS + 1)) continue;
     if (hash2(seed + 71, c.x, c.z) >= 0.035) continue;
     const prop = PROPS[Math.floor(hash2(seed + 73, c.x, c.z) * PROPS.length)]!;
     obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: prop.model, scale: prop.scale, x: c.x + 0.3 + hash2(seed + 79, c.x, c.z) * 0.4, z: c.z + 0.3 + hash2(seed + 83, c.x, c.z) * 0.4 });
   }
 
+  step('piles');
   // ---- Petits tas de bois et de pierre (finis, ramasses par le Heros),
   // trois fois plus rares (2026-11-02, demande d'Antoine : il faut explorer),
-  // toujours sur une case RELIEE au camp. Garantie de depart : des tas
-  // proches (9 a 18 cases, hors de la plaine du camp) jusqu'a au moins
-  // NEAR_WOOD bois et NEAR_STONE pierre ; le reste disperse, un peu plus fourni
-  // au loin. Deux fois moins de tas (2026-11-06, G50, decision d'Antoine) : les
-  // budgets reduits decident des tas poses (`placed`), jamais une suppression apres
-  // coup, donc meme dispersion ; quantite par tas inchangee. Les tirages de l'ancien
-  // budget continuent et gardent leur case reservee, pendant la generation seulement :
-  // une graine garde exactement ses arbres, ses gisements et ses camps, seuls les
-  // tas changent. Valeurs PROVISOIRES.
+  // toujours sur une case RELIEE au camp (plateaux compris, jamais une pente).
+  // Garantie de depart : des tas proches (9 a 18 cases, hors de la plaine du
+  // camp) jusqu'a au moins NEAR_WOOD bois et NEAR_STONE pierre ; le reste
+  // disperse, un peu plus fourni au loin. Deux fois moins de tas (2026-11-06,
+  // G50, decision d'Antoine) : les budgets reduits decident des tas poses
+  // (`placed`), jamais une suppression apres coup, donc meme dispersion ;
+  // quantite par tas inchangee. Valeurs PROVISOIRES.
   const resourcePiles: ResourcePileDef[] = [];
   const pileCells = new Set<string>();
+  let pileCount = 0;
   const placePile = (resource: ResourcePileDef['resource'], dMin: number, dMax: number, minAmount: number | undefined, placed: boolean): number => {
+    // Une suite aleatoire par tas (G56) : un tas refuse ici ou la (arbre, gisement) ne decale pas les suivants.
+    const rng = stream(4, pileCount++);
     for (let attempt = 0; attempt < 80; attempt++) {
       const a = rng.next() * Math.PI * 2;
       const d = dMin + rng.next() * (dMax - dMin);
       const x = Math.floor(Math.cos(a) * d), z = Math.floor(Math.sin(a) * d);
       const k = key(x, z);
-      if (!reached.has(k) || ramps.has(k) || hill.has(k) || occupied.has(k) || pileCells.has(k) || nearStartZone(x, z)) continue;
+      if (!reached.has(k) || isSlope(x, z) || occupied.has(k) || pileCells.has(k) || nearStartZone(x, z) || campZone.has(k)) continue;
       const far = d > 24;
       const amount = minAmount !== undefined ? minAmount + Math.floor(rng.next() * 2) : (far ? 2 : 1) + Math.floor(rng.next() * 3);
       const pile = { x: x + 0.3 + rng.next() * 0.4, z: z + 0.3 + rng.next() * 0.4, resource, amount };
@@ -716,84 +1005,62 @@ export function generateSurvivalMap(seed: number): MapDef {
   for (let wood = 0, i = 0; wood < PILE_DRAWS.nearWood && i < 8; i++) wood += placePile('wood', 9, 18, 3, wood < NEAR_WOOD);
   for (let stone = 0, i = 0; stone < PILE_DRAWS.nearStone && i < 8; i++) stone += placePile('stone', 9, 18, 3, stone < NEAR_STONE);
   // ~18 tas en tout (~36 avant G50, 111 avant le 2026-11-02).
-  const FAR_WOOD_PILES = 7;
-  const FAR_STONE_PILES = 6;
-  for (let i = 0; i < PILE_DRAWS.farWood; i++) placePile('wood', 12, MAP_RADIUS - 1.5, undefined, i < FAR_WOOD_PILES);
-  for (let i = 0; i < PILE_DRAWS.farStone; i++) placePile('stone', 12, MAP_RADIUS - 1.5, undefined, i < FAR_STONE_PILES);
+  // Grand monde (2026-11-18, PROVISOIRE) : tirages et tas poses multiplies par le rapport des
+  // anneaux [12 ; rayon - 1,5] (meme densite).
+  const pileScale = ringScale(12, MAP_RADIUS - 1.5);
+  const FAR_WOOD_PILES = scaled(7, pileScale);
+  const FAR_STONE_PILES = scaled(6, pileScale);
+  for (let i = 0; i < scaled(PILE_DRAWS.farWood, pileScale); i++) placePile('wood', 12, R - 1.5, undefined, i < FAR_WOOD_PILES);
+  for (let i = 0; i < scaled(PILE_DRAWS.farStone, pileScale); i++) placePile('stone', 12, R - 1.5, undefined, i < FAR_STONE_PILES);
 
-  // ---- Camps neutres (2026-11-02) : apres tout le reste, sans tirer dans
-  // `rng` (le terrain d'une graine existante ne bouge pas hors des camps).
-  // Objets semantiques (2026-11-03) : leur decor et leurs barils ne sont
-  // pas ecrits ici, ils se derivent du camp (data/campLayout.ts).
-  const camps = placeCamps(seed, { inMap, water, hill, ramps, rampClear, trees, occupied, pileCells, reached }, obstacles, resourcePiles);
-
-  // ---- Camp de depart : cour tournee vers le cote le plus degage (cases
-  // dans la carte, sans eau, relief, arbre ni gisement), apres tout le reste.
-  const startRotation = startingBaseRotationFor(startOrigin, DEFAULT_STARTING_BASE_PRESET, (x, z) => {
-    const k = key(x, z);
-    return inMap.has(k) && !water.has(k) && !hill.has(k) && !ramps.has(k) && !occupied.has(k) && !trees.has(k);
+  // ---- Un tas a cote de chaque camp neutre (PROVISOIRE ; un de chaque par camp avant G50), bois
+  // puis pierre d'un camp a l'autre : cases reliees, libres, celle de l'autre reste reservee.
+  camps.forEach((camp, n) => {
+    const cx = Math.floor(camp.x), cz = Math.floor(camp.z);
+    const ring: [number, number][] = [];
+    for (let z = cz - 7; z <= cz + 7; z++) for (let x = cx - 7; x <= cx + 7; x++) { const d = Math.hypot(x - cx, z - cz); if (d > CAMP_RADIUS + 0.5 && d <= CAMP_RADIUS + 3 && reached.has(key(x, z)) && !occupied.has(key(x, z)) && !pileCells.has(key(x, z)) && flatAt(x, z) >= 0) ring.push([x, z]); }
+    ring.sort((u, v) => hash2(seed + 149, u[0], u[1]) - hash2(seed + 149, v[0], v[1]));
+    for (const [resource, amount] of [['wood', 3], ['stone', 2]] as const) {
+      const cell = ring.shift();
+      if (!cell) break;
+      if (resource === (n % 2 === 0 ? 'wood' : 'stone')) resourcePiles.push({ x: cell[0] + 0.5, z: cell[1] + 0.5, resource, amount });
+      pileCells.add(key(cell[0], cell[1]));
+    }
   });
 
-  // ---- Or proche garanti (2026-11-05, G46, config/startingBase.ts
-  // nearbyGold) : un second gisement d'or, hors de l'enceinte mais dans la
-  // vision initiale de la Baliste, jamais devant une porte (hors de +- 25°
-  // autour des 4 axes, G48), sur 4 x 4 cases libres (gisement 2 x 2 + anneau d'une case) et, a deux cases,
-  // ni eau, ni relief, ni rampe, ni gisement, ses arbres retires (jamais un
-  // passage d'une case, KI-65), hors eau, relief, rampe, tas, arbre et
-  // decor. Angle de depart tire de la graine, puis balayage par pas de 10° ;
-  // si aucune place n'est libre, les arbres du meilleur emplacement sont
-  // retires. Aucun doublon avec les gisements generes (plus loin).
-  {
-    const preset = getStartingBasePreset(DEFAULT_STARTING_BASE_PRESET);
-    const D = preset.nearbyGold.distance;
-    const baseAngle = hash2(seed + 131, 0, 0) * Math.PI * 2;
-    const corner = (a: number) => ({ x: Math.round(Math.cos(a) * D + startOrigin.x) - 1, z: Math.round(Math.sin(a) * D + startOrigin.z) - 1 });
-    const cellsOf = (x: number, z: number, ring: number) => { const out: string[] = []; for (let dz = -ring; dz <= 1 + ring; dz++) for (let dx = -ring; dx <= 1 + ring; dx++) out.push(key(x + dx, z + dz)); return out; };
-    const ground = (k: string) => inMap.has(k) && !water.has(k) && !hill.has(k) && !ramps.has(k) && !pileCells.has(k) && !depositCells.has(k) && (!occupied.has(k) || trees.has(k));
-    // Un emplacement ne doit couper aucun chemin (camps, gisements, tas
-    // restent relies) : cases reliees recomptees avec le gisement pose et
-    // ses arbres retires ; perte toleree = ses 4 cases.
-    const keeps = (x: number, z: number): boolean => {
-      const own = new Set(cellsOf(x, z, 0));
-      const next = new Set([...trees].filter((k) => !cellsOf(x, z, 2).includes(k)));
-      for (const k of depositCells) next.add(k);
-      for (const k of own) next.add(k);
-      const r2 = reachableCells({ inMap, water, hill, ramps, rampSlopes, trees: next });
-      return r2.size >= reached.size - own.size && cellsOf(x, z, 1).some((k) => !own.has(k) && r2.has(k));
-    };
-    let best: { x: number; z: number; trees: number } | null = null;
-    for (let i = 0; i < 36; i++) {
-      const a = baseAngle + (i * Math.PI) / 18;
-      if (Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) > NEAR_GOLD_GATE_COS) continue; // devant une porte
-      const { x, z } = corner(a);
-      const block = cellsOf(x, z, 1);
-      if (!block.every(ground)) continue;
-      if (cellsOf(x, z, 2).some((k) => water.has(k) || hill.has(k) || ramps.has(k) || depositCells.has(k))) continue;
-      const inWoods = block.filter((k) => trees.has(k)).length;
-      if (best && inWoods >= best.trees) continue;
-      if (!keeps(x, z)) continue;
-      best = { x, z, trees: inWoods };
-      if (inWoods === 0) break;
-    }
-    if (best) {
-      const { x, z } = best;
-      for (const k of cellsOf(x, z, 2)) {
-        if (trees.has(k)) { trees.delete(k); const i = obstacles.findIndex((o) => o.kind === 'tree' && Math.floor(o.x!) === Number(k.split(',')[0]) && Math.floor(o.z!) === Number(k.split(',')[1])); if (i >= 0) obstacles.splice(i, 1); }
-        if (!depositCells.has(k)) keepClear.add(k);
-      }
-      obstacles.push({ kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: x, cornerZ: z, ore: 'gold' });
-      for (const k of cellsOf(x, z, 0)) { depositCells.add(k); occupied.add(k); }
-    }
+  step('finish');
+  // ---- Camp de depart : cour tournee vers le cote le plus degage (cases dans la carte, sans eau,
+  // relief ni gisement, sans arbre du tirage de reference : independant du palier de bois).
+  const startRotation = startingBaseRotationFor(startOrigin, DEFAULT_STARTING_BASE_PRESET, (x, z) => {
+    const k = key(x, z);
+    return inMap.has(k) && !water.has(k) && !reliefCells.has(k) && !depositCells.has(k) && !refTree(x, z);
+  });
+
+  // ---- Arbres de la carte jouee.
+  for (const c of cells) {
+    if (!trees.has(key(c.x, c.z))) continue;
+    const a = hash2(seed + 43, c.x, c.z) * Math.PI * 2;
+    const r = 0.15 + hash2(seed + 47, c.x, c.z) * 0.2;
+    obstacles.push({
+      kind: 'tree',
+      tilesX: 1,
+      tilesZ: 1,
+      treeModel: TREE_MODELS[Math.floor(hash2(seed + 53, c.x, c.z) * TREE_MODELS.length)]!,
+      x: c.x + 0.5 + Math.cos(a) * r,
+      z: c.z + 0.5 + Math.sin(a) * r,
+      rotationY: hash2(seed + 59, c.x, c.z) * Math.PI * 2,
+      scale: 0.9 + hash2(seed + 61, c.x, c.z) * 0.25,
+    });
   }
 
   // ---- Territoire du joueur : disque central.
   const territory: TerritoryCell[] = cells.filter((c) => centerDistance(c.x, c.z) <= TERRITORY_RADIUS).map((c) => ({ x: c.x, z: c.z, team: 'player' }));
 
   return {
-    name: `Survie procédurale (graine ${seed})`,
+    name: world.area === 1 ? `Survie procédurale (graine ${seed})` : `Survie procédurale (graine ${seed}, monde ×${world.area})`,
     version: 1,
-    width: PROCEDURAL_MAP_SIZE,
-    height: PROCEDURAL_MAP_SIZE,
+    width: SIZE,
+    height: SIZE,
     cells,
     obstacles,
     playerUnits: [],
@@ -805,15 +1072,11 @@ export function generateSurvivalMap(seed: number): MapDef {
     surfaceCells,
     resourcePiles,
     camps,
-    generator: { kind: 'survival-procedural', seed },
+    generator: { kind: 'survival-procedural', seed, ...(world.area === 1 ? {} : { area: world.area }), ...(richness.wood === RICHNESS_DEFAULT ? {} : { wood: richness.wood }), ...(richness.stone === RICHNESS_DEFAULT ? {} : { stone: richness.stone }), ...(richness.gold === RICHNESS_DEFAULT ? {} : { gold: richness.gold }) },
     survivalRules: 'hero-rts',
   };
 }
 
-/** Camps a placer, dans l'ordre (type de camp data/camps.ts, anneau de
- *  distance au centre en cases). Au-dela de la zone exploree au depart
- *  (INITIAL_EXPLORED_RADIUS 22) et de l'anneau des vagues, loin du bord ;
- *  PROVISOIRE : un petit camp, un grand camp. */
 /** Couloir d'une porte du camp de depart (2026-11-06, G48) : demi-largeur et
  *  longueur au-dela du rayon de l'enceinte (cases). PROVISOIRE. */
 const GATE_APPROACH_HALF_WIDTH = 2;
@@ -821,6 +1084,10 @@ const GATE_APPROACH_LENGTH = 10;
 /** Or proche : cosinus de l'ecart minimal aux axes des portes (25°). */
 const NEAR_GOLD_GATE_COS = Math.cos((25 * Math.PI) / 180);
 
+/** Camps a placer, dans l'ordre (type de camp data/camps.ts, anneau de
+ *  distance au centre en cases). Au-dela de la zone exploree au depart
+ *  (INITIAL_EXPLORED_RADIUS 22) et de l'anneau des vagues, loin du bord ;
+ *  PROVISOIRE : un petit camp, un grand camp. */
 const CAMP_SITES: readonly { kind: string; dMin: number; dMax: number; level: number }[] = [
   { kind: 'raiders_small', dMin: 31, dMax: 38, level: 1 },
   { kind: 'raiders_large', dMin: 33, dMax: 38, level: 1 },
@@ -838,51 +1105,102 @@ function generatedCampLevel(site: (typeof CAMP_SITES)[number]): number {
  *  minimal entre camps generes. */
 const CAMP_RADIUS = CAMP_CLEAR_RADIUS;
 const CAMP_SPACING = 20;
+/** Camps lointains du grand monde (2026-11-18, PROVISOIRE) : types en alternance, niveau, rayon de
+ *  recherche d'une clairiere autour de leur point. */
+const OUTER_CAMP_KINDS = ['raiders_small', 'raiders_large'] as const;
+const OUTER_CAMP_LEVEL = 1;
+const OUTER_CAMP_SEARCH = 9;
+/** Camps a ajouter au-dela du disque de reference : total proportionnel a la surface (2 camps pour
+ *  la reference), moins les camps de reference. 0 a la taille de reference. */
+function outerCampCount(mapRadius: number): number {
+  return Math.max(0, Math.round(2 * (mapRadius / MAP_RADIUS) ** 2) - CAMP_SITES.length);
+}
 
 interface CampGrid {
   inMap: ReadonlySet<string>;
   water: ReadonlySet<string>;
-  hill: ReadonlySet<string>;
-  ramps: ReadonlySet<string>;
-  rampClear: ReadonlySet<string>;
-  trees: Set<string>;
-  occupied: ReadonlySet<string>;
-  pileCells: Set<string>;
-  reached: ReadonlySet<string>;
+  /** Niveau d'une case plate, -1 pour une pente, -2 hors carte (2026-11-18 : un camp peut
+   *  occuper un plateau, toute sa clairiere au meme niveau). */
+  flatAt: (x: number, z: number) => number;
+  /** Pas praticable de la case (x, z) vers sa voisine est (1, 0) ou sud (0, 1) : arete raccordee (aucune falaise). */
+  step: (x: number, z: number, dx: 0 | 1, dz: 0 | 1) => boolean;
+  /** Abords des acces des plateaux. */
+  accessClear: ReadonlySet<string>;
+  /** Probabilite d'arbre de reference de la case (palier moyen de bois). */
+  treeChance: (x: number, z: number) => number;
 }
 
+/** Arbres attendus (probabilites de reference) au plus dans la clairiere d'un camp, sauf dernier repli (4 arbres
+ *  reels au plus avant le 2026-11-18). */
+const CAMP_MAX_TREES = 7;
+
 /**
- * Camps neutres (2026-11-02) : pour chaque type de CAMP_SITES, la meilleure
+ * Sites des camps neutres (2026-11-02) : pour chaque type de CAMP_SITES, la meilleure
  * clairiere d'un anneau (48 directions, depart tourne par la graine, sans
- * tirer dans la RNG de la carte) : cases dans la carte, sans eau, relief,
- * rampe, abords de rampe, rocher ni tas ; au plus 4 arbres (retires) ; abords
- * ouverts et relies a pied a la Baliste (pas coince dans une foret). Le camp
- * est ecrit comme un objet semantique (type, centre, niveau, dos tourne vers
- * l'exterieur de la carte) : decor, coffre, postes et barils en derivent
- * (data/campLayout.ts) ; deux petits tas independants a cote.
+ * tirer dans la RNG de la carte) : cases dans la carte, sans eau ni abords d'acces, au meme
+ * niveau plat (plaine ou plateau), peu boisees. Le camp est ecrit comme un objet semantique
+ * (type, centre, niveau, dos tourne vers l'exterieur de la carte) : decor, coffre, postes et
+ * barils en derivent (data/campLayout.ts).
+ * 2026-11-18 (G56) : choisis AVANT les arbres, les gisements et les tas, sur la densite de foret
+ * de reference (arbres attendus) au lieu des arbres tires : un palier de richesse ne deplace
+ * aucun camp. Le generateur garde ensuite la clairiere et ses abords sans arbre, gisement ni tas
+ * tire, et relie le camp au reseau de couloirs.
  */
-function placeCamps(seed: number, g: CampGrid, obstacles: ObstacleDef[], piles: ResourcePileDef[]): MapCampDef[] {
-  const key = (x: number, z: number) => `${x},${z}`;
+function placeCampSites(seed: number, g: CampGrid, mapRadius: number): MapCampDef[] {
   const camps: MapCampDef[] = [];
-  const disc = (cx: number, cz: number, rMin: number, rMax: number): string[] => {
-    const out: string[] = [];
+  const disc = (cx: number, cz: number, rMin: number, rMax: number): [number, number][] => {
+    const out: [number, number][] = [];
     for (let z = Math.floor(cz - rMax); z <= Math.ceil(cz + rMax); z++) {
       for (let x = Math.floor(cx - rMax); x <= Math.ceil(cx + rMax); x++) {
         const d = Math.hypot(x - cx, z - cz);
-        if (d > rMin && d <= rMax) out.push(key(x, z));
+        if (d > rMin && d <= rMax) out.push([x, z]);
       }
     }
     return out;
   };
-  /** Meilleure clairiere de l'anneau [dMin ; dMax]. `strict` (2026-11-04,
-   *  KI-65) : abords sans eau, colline, rampe ni bord de carte a 2,5 cases
-   *  de la clairiere (un baril du camp, bloquant, n'y laisse jamais un
-   *  passage d'une case contre une falaise) ; sans site strict, recherche plus
-   *  fine (`dirs` directions, pas de `step` cases) sur l'anneau elargi vers
-   *  l'exterieur seulement (jamais dans la zone exploree au depart, jamais a
-   *  moins de 4 cases du bord), puis la regle d'avant sert de repli (meme
-   *  nombre de camps). */
-  const search = (site: (typeof CAMP_SITES)[number], dMin: number, dMax: number, strict: boolean, dirs = 48, step = 1.5): { cx: number; cz: number } | null => {
+  const key = (x: number, z: number) => `${x},${z}`;
+  /** Clairiere candidate en (cx, cz) : base du score (arbres attendus dans la clairiere x 4 +
+   *  autour), ou null si refusee.
+   *  `strict` (2026-11-04, KI-65) : abords (2,5 cases) sans eau, vide, falaise ni abord d'acces
+   *  (un baril du camp, bloquant, n'y laisse jamais un passage d'une case contre une falaise ;
+   *  une pente praticable est admise) ; `gateAxes` : jamais dans l'axe d'une porte du camp de
+   *  depart (G48 ; sans objet pour les camps lointains). `abords` : repli intermediaire, au moins
+   *  ni eau, ni vide, ni falaise (graine 2024 : barils contre une mare). */
+  const clearing = (cx: number, cz: number, strict: boolean, gateAxes: boolean, abords = false): number | null => {
+    if (strict && gateAxes && Math.min(Math.abs(cx), Math.abs(cz)) < CAMP_RADIUS + GATE_APPROACH_HALF_WIDTH) return null;
+    // Centres de case des deux cotes (2026-11-04 : la comparaison coin / centre
+    // laissait deux camps a 19,6 cases).
+    if (camps.some((c) => Math.hypot(c.x - (cx + 0.5), c.z - (cz + 0.5)) < CAMP_SPACING)) return null;
+    const lv = g.flatAt(cx, cz);
+    if (lv < 0) return null;
+    let treesIn = 0;
+    for (const [x, z] of disc(cx, cz, -1, CAMP_RADIUS)) {
+      const k = key(x, z);
+      if (!g.inMap.has(k) || g.water.has(k) || g.flatAt(x, z) !== lv || g.accessClear.has(k)) return null;
+      treesIn += g.treeChance(x, z);
+    }
+    if ((strict || abords) && treesIn > CAMP_MAX_TREES) return null;
+    if (strict || abords) {
+      const ring = disc(cx, cz, CAMP_RADIUS, CAMP_RADIUS + 2.5);
+      if (ring.some(([x, z]) => !g.inMap.has(key(x, z)) || g.water.has(key(x, z)))) return null;
+      if (strict && ring.some(([x, z]) => g.accessClear.has(key(x, z)))) return null;
+      const near = new Set(disc(cx, cz, -1, CAMP_RADIUS + 2.5).map(([x, z]) => key(x, z)));
+      for (const k of near) {
+        const [x, z] = k.split(',').map(Number) as [number, number];
+        if ((near.has(key(x + 1, z)) && !g.step(x, z, 1, 0)) || (near.has(key(x, z + 1)) && !g.step(x, z, 0, 1))) return null;
+      }
+    }
+    let open = 0;
+    let ringTrees = 0;
+    for (const [x, z] of disc(cx, cz, CAMP_RADIUS, CAMP_RADIUS + 2)) {
+      ringTrees += g.treeChance(x, z);
+      if (g.inMap.has(key(x, z)) && !g.water.has(key(x, z)) && g.flatAt(x, z) >= -1) open++;
+    }
+    if (open < 12) return null;
+    return treesIn * 4 + ringTrees;
+  };
+  /** Meilleure clairiere de l'anneau [dMin ; dMax] (`dirs` directions, pas de `step` cases). */
+  const search = (site: (typeof CAMP_SITES)[number], dMin: number, dMax: number, strict: boolean, dirs = 48, step = 1.5, abords = false): { cx: number; cz: number } | null => {
     let best: { cx: number; cz: number } | null = null;
     let bestScore = Infinity;
     const turn = hash2(seed + 131, 0, 0) * Math.PI * 2;
@@ -890,37 +1208,9 @@ function placeCamps(seed: number, g: CampGrid, obstacles: ObstacleDef[], piles: 
       const a = turn + (i / dirs) * Math.PI * 2;
       for (let d = dMin; d <= dMax; d += step) {
         const cx = Math.round(Math.cos(a) * d), cz = Math.round(Math.sin(a) * d);
-        // Site strict : jamais dans l'axe d'une porte du camp de depart (G48).
-        if (strict && Math.min(Math.abs(cx), Math.abs(cz)) < CAMP_RADIUS + GATE_APPROACH_HALF_WIDTH) continue;
-        // Centres de case des deux cotes (2026-11-04 : la comparaison coin / centre
-        // laissait deux camps a 19,6 cases).
-        if (camps.some((c) => Math.hypot(c.x - (cx + 0.5), c.z - (cz + 0.5)) < CAMP_SPACING)) continue;
-        let treesIn = 0;
-        let ok = true;
-        for (const k of disc(cx, cz, -1, CAMP_RADIUS)) {
-          if (!g.inMap.has(k) || g.water.has(k) || g.hill.has(k) || g.ramps.has(k) || g.rampClear.has(k) || g.pileCells.has(k) || (g.occupied.has(k) && !g.trees.has(k))) {
-            ok = false;
-            break;
-          }
-          if (g.trees.has(k)) treesIn++;
-        }
-        if (!ok || treesIn > 4) continue;
-        // Abords (2026-11-04, KI-65) : ni eau, ni colline, ni rampe a moins de
-        // 2,5 cases de la clairiere ; un baril du camp (bloquant) y laisserait
-        // un passage d'une case contre une falaise.
-        // 2026-11-05 (G46) : site strict sans gisement ni tas non plus a moins
-        // de 2,5 cases de la clairiere (un rocher 2 x 2 contre la clairiere et
-        // un baril du camp laissent un passage d'une case) ; le Heros, plus
-        // large qu'une case, evite de toute facon ces passages (A* large).
-        if (strict && disc(cx, cz, CAMP_RADIUS, CAMP_RADIUS + 2.5).some((k) => !g.inMap.has(k) || g.water.has(k) || g.hill.has(k) || g.ramps.has(k) || g.rampClear.has(k) || g.pileCells.has(k) || (g.occupied.has(k) && !g.trees.has(k)))) continue;
-        let open = 0;
-        let ringTrees = 0;
-        for (const k of disc(cx, cz, CAMP_RADIUS, CAMP_RADIUS + 2)) {
-          if (g.trees.has(k)) ringTrees++;
-          if (g.reached.has(k)) open++;
-        }
-        if (open < 12) continue;
-        const score = treesIn * 4 + ringTrees + Math.abs(d - (site.dMin + site.dMax) / 2) * 0.3 + hash2(seed + 137, cx, cz) * 0.5;
+        const base = clearing(cx, cz, strict, true, abords);
+        if (base === null) continue;
+        const score = base + Math.abs(d - (site.dMin + site.dMax) / 2) * 0.3 + hash2(seed + 137, cx, cz) * 0.5;
         if (score < bestScore) {
           bestScore = score;
           best = { cx, cz };
@@ -929,41 +1219,53 @@ function placeCamps(seed: number, g: CampGrid, obstacles: ObstacleDef[], piles: 
     }
     return best;
   };
+  /** Meilleure clairiere a moins de OUTER_CAMP_SEARCH cases du point (px, pz) (cases parcourues
+   *  dans un ordre fixe ; score : base, ecart au point, departage par hachage). */
+  const searchNear = (px: number, pz: number, strict: boolean, abords = false): { cx: number; cz: number } | null => {
+    let best: { cx: number; cz: number } | null = null;
+    let bestScore = Infinity;
+    for (let cz = Math.floor(pz - OUTER_CAMP_SEARCH); cz <= Math.ceil(pz + OUTER_CAMP_SEARCH); cz++) {
+      for (let cx = Math.floor(px - OUTER_CAMP_SEARCH); cx <= Math.ceil(px + OUTER_CAMP_SEARCH); cx++) {
+        const off = Math.hypot(cx + 0.5 - px, cz + 0.5 - pz);
+        if (off > OUTER_CAMP_SEARCH) continue;
+        const base = clearing(cx, cz, strict, false, abords);
+        if (base === null) continue;
+        const score = base + off * 0.3 + hash2(seed + 137, cx, cz) * 0.5;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { cx, cz };
+        }
+      }
+    }
+    return best;
+  };
+  // Dos du camp vers l'exterieur de la carte (on arrive par l'avant, cote
+  // Baliste) : meme repere que le decor derive (data/campLayout.ts).
+  const commit = (kind: string, level: number, best: { cx: number; cz: number }): void => {
+    const C = { x: best.cx + 0.5, z: best.cz + 0.5 };
+    camps.push({ kind, x: C.x, z: C.z, level, facing: Math.atan2(C.z, C.x) });
+  };
+  // Site strict, puis anneau elargi vers l'exterieur seulement (jamais dans la zone exploree au
+  // depart, jamais a moins de 4 cases du bord), puis replis (meme nombre de camps).
   for (const site of CAMP_SITES) {
-    const best = search(site, site.dMin, site.dMax, true) ?? search(site, site.dMin, Math.min(site.dMax + 3, MAP_RADIUS - CAMP_RADIUS - 5), true, 96, 0.75) ?? search(site, site.dMin, site.dMax, false);
-    if (!best) continue;
-    const { cx, cz } = best;
-    const C = { x: cx + 0.5, z: cz + 0.5 };
-    // Clairiere : arbres retires, petits decors aleatoires retires.
-    for (let i = obstacles.length - 1; i >= 0; i--) {
-      const o = obstacles[i]!;
-      const ox = o.x ?? 0, oz = o.z ?? 0;
-      // Arbres retires jusqu'a 2 cases au-dela de la clairiere (2026-11-04,
-      // KI-65) : jamais un passage d'une case entre un baril et un arbre.
-      if ((o.kind === 'tree' && Math.hypot(Math.floor(ox) + 0.5 - C.x, Math.floor(oz) + 0.5 - C.z) <= CAMP_RADIUS + 2) || (o.kind === 'prop' && Math.hypot(ox - C.x, oz - C.z) <= CAMP_RADIUS + 1)) obstacles.splice(i, 1);
-    }
-    for (const k of disc(cx, cz, -1, CAMP_RADIUS + 2)) g.trees.delete(k);
-    // Dos du camp vers l'exterieur de la carte (on arrive par l'avant, cote
-    // Baliste) : meme repere que le decor derive (data/campLayout.ts).
-    camps.push({
-      kind: site.kind,
-      x: C.x,
-      z: C.z,
-      level: generatedCampLevel(site),
-      facing: Math.atan2(C.z, C.x),
-    });
-    // Un tas a cote (PROVISOIRE ; un de chaque par camp avant G50), bois puis pierre
-    // d'un camp a l'autre : cases reliees, libres, celle de l'autre reste reservee.
-    const ring = disc(cx, cz, CAMP_RADIUS + 0.5, CAMP_RADIUS + 3)
-      .filter((k) => g.reached.has(k) && !g.occupied.has(k) && !g.pileCells.has(k) && !g.ramps.has(k) && !g.hill.has(k))
-      .sort((u, v) => hash2(seed + 149, ...(u.split(',').map(Number) as [number, number])) - hash2(seed + 149, ...(v.split(',').map(Number) as [number, number])));
-    for (const [resource, amount] of [['wood', 3], ['stone', 2]] as const) {
-      const k = ring.shift();
-      if (!k) break;
-      const [x, z] = k.split(',').map(Number) as [number, number];
-      if (resource === (camps.length % 2 === 1 ? 'wood' : 'stone')) piles.push({ x: x + 0.5, z: z + 0.5, resource, amount });
-      g.pileCells.add(k);
-    }
+    const best = search(site, site.dMin, site.dMax, true) ?? search(site, site.dMin, Math.min(site.dMax + 3, mapRadius - CAMP_RADIUS - 5), true, 96, 0.75) ?? search(site, site.dMin, site.dMax, false, 48, 1.5, true) ?? search(site, site.dMin, site.dMax, false);
+    if (best) commit(site.kind, generatedCampLevel(site), best);
+  }
+  // Grand monde (2026-11-18, PROVISOIRE) : camps supplementaires des deux types existants, en
+  // alternance, au-dela du disque de reference ; nombre total = meme densite que la reference
+  // (2 camps pour son disque). Points repartis uniformement sur l'anneau (spirale a angle d'or,
+  // depart tourne par la graine), chacun pris dans la meilleure clairiere a OUTER_CAMP_SEARCH
+  // cases, memes regles que les camps de reference (stricte, puis repli) ; un point sans clairiere
+  // est abandonne. Niveau 1 comme les camps de reference : aucune difficulte par distance.
+  const outer = outerCampCount(mapRadius);
+  const rIn = MAP_RADIUS, rOut = mapRadius - CAMP_RADIUS - 5;
+  const outerTurn = hash2(seed + 151, 0, 0) * Math.PI * 2;
+  for (let i = 0; i < outer; i++) {
+    const r = Math.sqrt(rIn * rIn + ((i + 0.5) / outer) * (rOut * rOut - rIn * rIn));
+    const a = outerTurn + i * 2.399963;
+    const px = Math.cos(a) * r, pz = Math.sin(a) * r;
+    const best = searchNear(px, pz, true) ?? searchNear(px, pz, false, true) ?? searchNear(px, pz, false);
+    if (best) commit(OUTER_CAMP_KINDS[i % OUTER_CAMP_KINDS.length]!, OUTER_CAMP_LEVEL, best);
   }
   return camps;
 }

@@ -27,6 +27,7 @@ départ, ni les bâtiments, ni les vagues d'une run.
 
 1. Ouvrir, quitter, nouvelle carte
 1 bis. Carte procédurale, vue globale, éléments de Survie
+1 ter. Aperçu de la survie (lecture seule, toute taille de monde)
 2. L'interface
 3. Carte : taille et cases de terrain
 4. Territoire
@@ -108,6 +109,20 @@ le brouillard et l'or de départ **ne sont pas** dans la carte : ils naissent
 au lancement d'une partie. La graine est gardée comme métadonnée
 (`generator.seed`) ; la carte enregistrée contient son **état concret**,
 jamais une simple graine à régénérer.
+
+**Richesse du monde** (2026-11-18, `DESIGN_DECISIONS.md` G56, paliers validés par Antoine) : le bouton
+**« Richesse B3 P3 O3 »** de la barre du haut (B bois, P pierre, O or, palier de 1 à 5) ouvre ou
+ferme un panneau compact à **trois curseurs à crans** : Très faible, Faible, Moyenne (défaut),
+Forte, Très forte, valeur écrite à droite de chaque curseur ; « Tout à Moyenne » les remet à 3.
+Les curseurs servent à **« Générer »** (carte de référence éditable) et à **« Aperçu survie »**.
+Déplacer un curseur ne génère rien. Pendant l'aperçu, le panneau indique « Monde affiché : ces
+réglages. » ou « Réglages modifiés : cliquer « Aperçu survie » pour régénérer. ». Le **bandeau de
+l'aperçu** affiche les paliers du monde présenté et un champ **« Lien de partie »**
+(`?seed=…&worldArea=…&wood=…&stone=…&gold=…`, surface toujours écrite depuis le 2026-11-19, paliers moyens omis) : ce lien lance une partie
+dans le même monde. À l'enregistrement, `generator` garde `wood`, `stone`, `gold` (absents au
+palier moyen) ; charger une carte générée remet les curseurs sur ses paliers ; une carte d'avant,
+sans palier, les met à Moyenne. En fenêtre de 1 440 px ou moins, la barre du haut se resserre pour
+rester entière (vérifié à 1 280 px).
 
 **Panneau d'informations** (haut de la vue, **toujours affiché** depuis le
 2026-11-04) : graine (— sans générateur) et Départ Survie (position ou
@@ -193,6 +208,88 @@ coffre, tente, feu, baril, bannière…) : sélection (jaune) ; **clic au sol** 
 déplacement (§8) ; **Suppr** : suppression (§10) ; Ctrl+Z rétablit. Les
 camps du **générateur** sont les mêmes objets : sélectionnables,
 déplaçables, supprimables, niveau modifiable.
+
+## 1 ter. Aperçu de la survie (2026-11-18, lecture seule)
+
+**À quoi il sert** : examiner en entier la géographie du monde que joue une
+partie de Survie, à **toute taille de monde** (`?worldArea` en jeu,
+`DESIGN_DECISIONS.md` G55), sans rien éditer. Validé par Antoine le
+2026-11-18. Même générateur que la partie : les règles « monde naturel » du
+même jour (relief en massifs, forêts à plusieurs densités, couloirs,
+gisements partout) s'y voient telles quelles, comme dans « Générer » à la
+taille de référence.
+
+**Ouvrir** : champs **Graine** et **Surface ×** (multiplicateur de surface,
+**20 par défaut** depuis le 2026-11-19 : format standard des mondes de
+Survie, G55 ; 1 : carte de référence ; borné à [1 ; 32]) de la barre du
+haut, puis bouton **Aperçu survie**. Rien ne se génère pendant la saisie : seulement au clic
+(ouvrir l'éditeur ne prépare aucun monde : depuis le 2026-11-19, l'ouverture du jeu non plus). Si la
+carte éditée n'est pas enregistrée, la même confirmation que « Générer »
+ou « Charger une carte » protège le brouillon. L'**écran de chargement**
+commun au jeu (2026-11-19, `CURRENT_STATE.md`) reste affiché pendant la
+génération (hors du fil principal) et la construction : titre « Aperçu de
+la survie », graine, surface, dimensions et paliers, barre et étape en
+cours (génération détaillée, sol, décors, marqueurs, premières images) ;
+en cas d'échec, message et bouton « Fermer ». Environ **1 s** à la taille
+de référence, **17 à 19 s** à ×20 (mesuré le 2026-11-18, Edge, RTX 2070). La graine et le multiplicateur
+**effectivement utilisés** (surface bornée, graine entière) sont affichés
+dans les champs, le bandeau en haut à gauche (« Aperçu de la survie
+(lecture seule) · graine · surface · dimensions · cases ») et le panneau
+d'informations (arbres, gisements, tas, camps, barils, temps de
+préparation). Redemander la même graine et la même surface ne régénère
+rien : la vue entière revient.
+
+**Ce qui est montré : le monde exact de la partie** : même carte que la
+Survie (`survivalWorldMap` : générateur, camps et camp de départ étendus
+comme au lancement ; vérifié par test, JSON identique à celui de la partie
+lancée ensuite avec les mêmes paramètres) et **même plateau que le jeu**
+(`createBoard` : sol, relief et parois, eau, sols, forêts, gisements,
+petits décors, décor des camps, touffes, ombre de contact). Ce que la
+partie crée en entités est dessiné par les marqueurs de l'éditeur : camp de
+départ (bâtiments, palissade et portes, Héros et Villageois, contour bleu
+de l'emprise), camps neutres (bannière, coffre, gardes), barils, petits tas
+(**disques** brun et gris, pas les modèles de tas du jeu). Pas de feux de
+camp allumés ni de lumières des portes (vues du jeu).
+
+**Tout est révélé** : aucun brouillard de guerre (jamais dans l'éditeur),
+tous les décors visibles jusqu'au bord, ni voile de brume au sol ni brume
+atmosphérique, lumières officielles de l'éditeur. Ces réglages
+n'appartiennent qu'à l'aperçu : une partie lancée ensuite retrouve sa
+découverte normale (vérifié par test : brouillard, décors cachés).
+**Lecture seule** : panneaux latéraux, « Vue globale », « Enregistrer » et
+« Tester le scénario » masqués ; aucun outil, aucune sélection, aucun
+historique. **Simulation suspendue** pendant l'aperçu.
+
+**Caméra** :
+
+- **Vue entière** (bouton du bandeau, ou Espace) : toute la carte dans la
+  zone libre, marge de 24 pixels, vue haute (inclinaison 70°, orientation
+  de la Survie). À ×20, la caméra recule et ses plans de coupe s'étendent
+  (`Renderer.setDepthReach`) : rien n'est coupé, même incliné ;
+- **Centrer sur le camp** : le village, à hauteur et inclinaison de jeu
+  (hauteur de vue 28, 28°) ;
+- **molette** : zoom proportionnel (×1,15 par cran) ; tant qu'aucune
+  inclinaison n'a été choisie à la main, l'inclinaison suit le zoom (70°
+  au-dessus d'une hauteur de vue de 140, 28° à hauteur de jeu) ;
+  **clic gauche + droit** : déplacer ; **Maj + clic droit** : tourner,
+  incliner ; aucune limite de déplacement ;
+- au-dessus d'une hauteur de vue de 160, gardes, coffres, barils et tas
+  (moins d'un pixel) laissent place à un **disque par camp neutre** (rouge :
+  grand, orange : petit).
+
+**Fluidité mesurée** (×20, Edge, RTX 2070, 1600 × 900) : vue entière ~17 à
+18 ms par image (paquets de décors de 128 cases et morceaux de sol de 64
+cases pour l'aperçu : ~4 100 appels de dessin), région éloignée à hauteur
+de jeu ~11 à 12 ms ; à la référence, ~4 ms.
+
+**Quitter l'aperçu** (bouton du bandeau) : carte vierge éditable. **Générer**,
+**Nouvelle carte**, **Charger une carte** et **Retour au menu** ferment
+aussi l'aperçu (plateau libéré, réglages du jeu rendus).
+
+**Limites** (`KNOWN_ISSUES.md` KI-79) : l'aperçu ne s'édite ni ne
+s'enregistre ; **Générer** (carte éditable) reste à la taille de référence ;
+un monde ×20 ouvert depuis une page déjà lancée avec `?worldArea=20`
+construit un second grand plateau (mémoire).
 
 ## 2. L'interface
 

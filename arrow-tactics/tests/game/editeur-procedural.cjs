@@ -18,7 +18,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   page.on('dialog', (d) => d.accept());
   const wait = (ms) => page.waitForTimeout(ms);
   const ev = (fn, a) => page.evaluate(fn, a);
-  await page.goto(BASE);
+  // Carte de reference demandee explicitement (2026-11-18 : la page s'ouvre a ×20 sans parametre).
+  await page.goto(BASE + '?worldArea=1');
   await page.getByRole('button', { name: 'Mode survie', exact: true }).waitFor({ timeout: 120000 });
   await ev(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
@@ -61,7 +62,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   check('generer graine 12345 : carte = vrai generateur de la Survie (cases, decors, relief, sols, tas, camps, barils, territoire, Baliste) ; regeneree : identique ; graine 777 : differente',
     concrete(m1) === concrete(ref) && concrete(m1b) === concrete(m1) && concrete(m2) !== concrete(m1) && m1.generator?.seed === 12345 && m1.survivalRules === 'hero-rts' && s1.camps === ref.camps.length && s1.piles === ref.resourcePiles.length && s1.barrels === (ref.destructibles ?? []).length,
     { s1, ref: { obstacles: ref.obstacles.length, camps: ref.camps.length, piles: ref.resourcePiles.length, barrels: (ref.destructibles ?? []).length } });
-  check('panneau d informations : graine, arbres, gisements pierre / or, tas, camps, relief', /Graine 12345/.test(info1 ?? '') && /Arbres \d+ · gisements : pierre 26, or 7/.test(info1 ?? '') && /Camps \d+ \(petits \d+, grands \d+\)/.test(info1 ?? '') && /Relief/.test(info1 ?? ''), info1);
+  // 2026-11-18 (G56) : 10 gisements de pierre au palier moyen (26 avant), 6 d'or et l'or proche.
+  check('panneau d informations : graine, arbres, gisements pierre / or, tas, camps, relief', /Graine 12345/.test(info1 ?? '') && /Arbres \d+ · gisements : pierre 10, or 7/.test(info1 ?? '') && /Camps \d+ \(petits \d+, grands \d+\)/.test(info1 ?? '') && /Relief/.test(info1 ?? ''), info1);
   check('aucun etat de partie dans la carte (ni Heros, ni unites, ni vague, ni minuteur) : seulement le monde ; la Baliste n y est qu une position', m1.playerUnits.length === 0 && m1.enemyUnits.length === 0 && !('hero' in m1) && !('waves' in m1) && !('timers' in m1) && m1.ballista?.x === 0.5, Object.keys(m1));
 
   // 1 bis. Gisements et bosquet garantis du camp de depart (2026-11-05) : visibles dans l'apercu (2 rochers et >= 6
@@ -137,7 +139,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const before = await state();
   // Camera sur le camp (carte plus grande depuis G46) avant de cliquer son mat.
   await page.getByRole('button', { name: 'Vue globale' }).click(); await wait(400);
-  const mast = await ev((c) => window.__toScreen(c.x, c.z, 2.0), camp);
+  // Milieu du mat (2,4 cases de haut ; 2026-11-18, G56 : le haut du mat, vise jusque-la, passait a cote sur le camp deplace).
+  const mast = await ev((c) => window.__toScreen(c.x, c.z, 1.0), camp);
   await page.mouse.click(mast.x, mast.y); await wait(300);
   const picked = await ev(() => window.__ed.selection);
   await page.keyboard.press('Delete'); await wait(300);
@@ -179,8 +182,10 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await ev(() => { for (const e of window.__world.entities) if (!e.isBuilding) { e.stats.maxHp = 1e6; e.hp = 1e6; e.stats.moveSpeed = 0; e.stats.damage = 0; } }); await wait(1500);
   const inTest = await ev(() => { const w = window.__world; const b = w.entities.find((e) => e.unitId === 'townhall' && e.team === 'player'); const inCamp = (n) => Math.hypot(n.x - b.x, n.z - b.z) < 15; return { camps: w.camps.length, piles: w.resourcePiles.length, barrels: w.entities.filter((e) => e.destructible).length, gold: [...w.resourceNodes.values()].filter((n) => n.resource === 'gold').length, campSources: [...w.resourceNodes.values()].filter(inCamp).map((n) => n.resource).sort(), ticks: w.tick }; });
   await page.screenshot({ path: OUT + 'editeur-test-scenario.png' });
-  const testGates = await ev(() => window.__world.entities.filter((e) => e.alive && e.wall?.door).map((e) => e.wall.door.open));
-  check('« Tester le scénario » : les memes 4 portes, ouvertes ; carte enregistree sans mur ajoute (aucun doublon au rechargement)', J(testGates) === '[true,true,true,true]' && (sv.walls ?? []).length === 0, { testGates, walls: (sv.walls ?? []).length });
+  // Recale le 2026-11-18 (KI-80) sur G53 (2026-11-08, regle validee) : les portes du camp de depart sont posees FERMEES
+  // en mode automatique (ni ouvertes ni verrouillees), comme en run (depart-jeu) ; avant G53 elles etaient posees ouvertes.
+  const testGates = await ev(() => window.__world.entities.filter((e) => e.alive && e.wall?.door).map((e) => [e.wall.door.open, e.wall.door.locked]));
+  check('« Tester le scénario » : les memes 4 portes, posees fermees en mode automatique (G53) ; carte enregistree sans mur ajoute (aucun doublon au rechargement)', J(testGates) === J([[false, false], [false, false], [false, false], [false, false]]) && (sv.walls ?? []).length === 0, { testGates, walls: (sv.walls ?? []).length });
   check(`« Tester le scénario » sur la carte generee puis modifiee : camps, tas, barils et gisements (6 d or de la carte dont l or proche garanti + 1 du camp de depart, 2026-11-05) en jeu ; meme bosquet que la run (${NB_TREES} arbres + pierre + or dans l enceinte)`, inTest.camps === sv.camps.length && inTest.piles === sv.resourcePiles.length && (() => { const exp = sv.camps.reduce((n, c) => n + (c.kind === 'raiders_large' ? 3 : 2), 0) + (sv.destructibles ?? []).length; return inTest.barrels <= exp && inTest.barrels >= exp - 1; })() && inTest.gold === 7 && J(inTest.campSources) === J(['gold', 'stone', ...Array(NB_TREES).fill('wood')]) && inTest.ticks > 0, inTest);
 
   if (errors.length) { failures++; console.log('ERREURS', errors.join(' / ').slice(0, 1500)); }

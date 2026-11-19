@@ -84,7 +84,12 @@ Depuis `arrow-tactics/` :
 npm run dev       # serveur de développement Vite
 npm run build     # tsc --noEmit puis vite build : vérification de référence
 npm run preview   # sert le build localement (facultatif)
+npm run desktop:dev    # fenetre Windows (Tauri 2) branchee sur le serveur Vite
+npm run desktop:build  # executable de test : src-tauri\target\release\arrow-tactics.exe
 ```
+
+Fenetre Windows : prerequis (Rust MSVC, Visual Studio C++ avec SDK Windows,
+WebView2) dans `arrow-tactics/README.md`.
 
 Tests (détails, prérequis et liste des scripts : `arrow-tactics/tests/README.md`) :
 

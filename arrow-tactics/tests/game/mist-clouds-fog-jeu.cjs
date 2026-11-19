@@ -11,7 +11,7 @@
 // une zone exploree la rend visible et la couverture y chute d'au moins moitie, puis revient (a
 // 25 % pres) quand il repart ; idem avec un Fantassin. Le disque explore est elargi par
 // FogOfWar.exploreDisc (rendu seul, aucune regle de jeu).
-// Captures : out/mist-clouds-fog-{trois-niveaux,villageois-present,villageois-parti}.png (graine 12345).
+// Captures : out/mist-clouds-fog-{trois-niveaux,villageois-present,villageois-parti}.png (graine 26 ; 12345 avant le 2026-11-18).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/mist-clouds-fog-jeu.cjs)
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
@@ -38,7 +38,9 @@ const teleport = (p, id, x, z) => p.evaluate(({ id, x, z }) => { const e = windo
 (async () => {
   const { browser, ctx } = await L.launch();
   const errors = [];
-  const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // Graine 26 depuis le 2026-11-18 (G56) : meme rotation du camp que 12345, dont le nord est desormais trop boise pour y
+  // trouver un point de mesure degage (aucun arbre a 6 cases).
+  const p = await L.openSurvival(ctx, '?seed=26', errors);
   // Unites figees (Garde, immobiles, sans combat) : seules les teleportations changent la vision.
   await p.evaluate(() => { for (const e of window.__world.entities) if (!e.isBuilding) { e.order = { type: 'guard' }; e.stats.aggroRange = 0; if (!e.hero) e.stats.moveSpeed = 0; } });
   const mode = await p.evaluate(async () => { const mc = await import('/src/render/mistClouds.ts'); const fp = window.__R.fogPass; return { mode: mc.mistCloudsMode(), half: mc.mistCloudsHalfRes(), passHalf: fp?.cloudsHalfRes, cloudMat: !!fp?.cloudMaterial }; });
@@ -50,7 +52,40 @@ const teleport = (p, id, x, z) => p.evaluate(({ id, x, z }) => { const e = windo
   // `visible` : zone visible SANS batiment a moins de 5,5 cases (niveau de la grille seule) ;
   // `built` : centre de l'Hotel de ville, visible ET dans la clairiere des batiments construits
   // (render/mistClearance.ts, niveau cible 0,08 sous le niveau visible : mist-clearance-jeu.cjs).
-  const PTS = { visible: [13.5, 0.5], built: [0.5, 0.5], explored: [0.5, -32], unexplored: [0.5, -40] };
+  // Points explore et inexplore. Recales le 2026-11-18 (DESIGN_DECISIONS.md G56, richesse du monde : arbres et gisements
+  // replaces) : les anciens points fixes (0,5 ; -32), (0,5 ; -40) et (-14 ; -30) tombent dans un bois (cimes devant les
+  // nappes, couverture ~0,36 au lieu de ~0,90). Regle : sol degage (aucun gisement, relief ni eau a 3 cases, aucun arbre a 6 cases : une cime proche passe devant les nappes), au
+  // nord du camp (|x| <= 30), a 30-34 cases du centre (explore, disque de 36, loin de la lisiere de la zone visible) ou a
+  // 39-44 cases (inexplore), le plus proche de l'ancien point ; pour les deux points explores, une nappe doit y etre
+  // presente aux seuils reels (couverture >= 0,15) ; second point explore (Fantassin) a 12 cases au moins du premier.
+  const open = await p.evaluate(() => {
+    const m = window.__maps.at(-1);
+    const busy = new Set();
+    const tall = new Set();
+    for (const o of m.obstacles) {
+      if (o.kind === 'tree') tall.add(`${Math.floor(o.x)},${Math.floor(o.z)}`);
+      else if (o.kind === 'rock' && o.cornerX !== undefined) for (let dz = 0; dz < 2; dz++) for (let dx = 0; dx < 2; dx++) busy.add(`${o.cornerX + dx},${o.cornerZ + dz}`);
+    }
+    for (const e of m.elevationCells ?? []) busy.add(`${e.x},${e.z}`);
+    for (const w of m.surfaceCells ?? []) busy.add(`${w.x},${w.z}`);
+    const pick = (dMin, dMax, old) => {
+      const cand = [];
+      for (let z = -46; z <= -8; z++) for (let x = -30; x <= 30; x++) {
+        const d = Math.hypot(x + 0.5, z + 0.5);
+        if (d < dMin || d > dMax) continue;
+        let ok = true;
+        for (let dz = -6; dz <= 6 && ok; dz++) for (let dx = -6; dx <= 6 && ok; dx++) if (tall.has(`${x + dx},${z + dz}`) || (Math.max(Math.abs(dx), Math.abs(dz)) <= 3 && busy.has(`${x + dx},${z + dz}`))) ok = false;
+        if (ok) cand.push([x + 0.5, z + 0.5]);
+      }
+      return cand.sort((a, b) => Math.hypot(a[0] - old[0], a[1] - old[1]) - Math.hypot(b[0] - old[0], b[1] - old[1]));
+    };
+    return { explored: pick(30, 34, [0.5, -32]), unexplored: pick(39, 44, [0.5, -40])[0] ?? [0.5, -40], second: pick(30, 34, [-14, -30]) };
+  });
+  const withCloud = async (list, away) => { const c = (await coverage(p, list)) ?? []; return list.find((q, i) => c[i] >= 0.15 && (!away || Math.hypot(q[0] - away[0], q[1] - away[1]) >= 12)) ?? null; };
+  const EXPLORED = (await withCloud(open.explored)) ?? [0.5, -32];
+  const Q = (await withCloud(open.second, EXPLORED)) ?? [-14, -30];
+  console.log('POINTS', J({ explore: EXPLORED, inexplore: open.unexplored, second: Q, candidats: [open.explored.length, open.second.length] }));
+  const PTS = { visible: [13.5, 0.5], built: [0.5, 0.5], explored: EXPLORED, unexplored: open.unexplored };
   const pts = [PTS.visible, PTS.explored, PTS.unexplored, PTS.built];
   const st = await states(p, pts);
   check('etats de la grille aux quatre points (visible 2, explore 1, inexplore 0, Hotel de ville 2)', J(st) === J([2, 1, 0, 2]), st);
@@ -84,7 +119,6 @@ const teleport = (p, id, x, z) => p.evaluate(({ id, x, z }) => { const e = windo
   check('Villageois reparti : la case redevient exploree et la couverture revient (a 25 % pres)', stAfter === 1 && Math.abs(after - before) <= 0.25 * before + 0.02, { before, after, stAfter });
 
   // Idem avec une unite militaire (Fantassin), autre point explore.
-  const Q = [-14, -30];
   const stQ = (await states(p, [Q]))[0];
   const beforeQ = (await coverage(p, [Q]))[0];
   const fid = await p.evaluate(([x, z]) => { const w = window.__world; const f = w.spawn('fantassin', 'player', x, z); f.order = { type: 'guard' }; f.stats.aggroRange = 0; f.stats.moveSpeed = 0; return f.id; }, Q);

@@ -4,6 +4,7 @@ import { surfaceY } from './terrainSurface';
 import { loadVfxTexture } from './vfxTextures';
 import { applyContactShading } from './contactMap';
 import { markGameplayOverlay } from './fogOfWar';
+import { skipMatrixUpdatesWhileHidden } from './meshHelpers';
 
 /**
  * Petits tas de ressources au sol (2026-11-01, Hero RTS) : fagot de planches
@@ -209,6 +210,8 @@ export class ResourcePileViews {
         ring.position.y = 0.03;
         ring.raycast = () => {};
         object.add(model, sparkles, ring);
+        // Tas jamais explore (cache) : matrices non recalculees (2026-11-18, grand monde).
+        skipMatrixUpdatesWhileHidden(object);
         this.group.add(object);
         view = { object, resource: pile.resource, pieces, x: pile.x, z: pile.z, sparkles, glints, nextGlint: this.time + 0.3 + Math.random() * GLINT_DELAY_MAX, ring, pulse: view?.pulse ?? 0 };
         this.views.set(pile.id, view);
