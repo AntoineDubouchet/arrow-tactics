@@ -9,7 +9,8 @@ import type { Entity, Team } from './entity';
  * acquisitions automatiques de cible (Baliste en mode AUTO).
  */
 export function visionRadiusOf(e: Entity): number {
-  if (e.hero) return VISION_RADIUS.hero;
+  // Heros : rayon resolu de son kit (Paladin 11,7 depuis le 2026-11-20, data/heroes.ts).
+  if (e.hero) return e.hero.visionRadius;
   if (e.unitId === 'ballista') return VISION_RADIUS.ballista;
   if (e.unitId === 'townhall') return VISION_RADIUS.townhall;
   if (e.isBuilding && e.construction) return VISION_RADIUS.site;

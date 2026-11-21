@@ -46,7 +46,7 @@ import { loadCameraSpeed, loadHudGrid, loadHudLayout, loadHudUnlocked, loadInven
 import { officialHudLayout } from './ui/hudDefaultLayout';
 import { HudLayout, type HudResize } from './ui/hudLayout';
 import { ISLAND_ARENA_MAP } from './config/maps/islandArena';
-import { generateSurvivalMap, richnessQuery, ringSpawnSectors, RICHNESS_LABELS, SURVIVAL_STANDARD_AREA, survivalRichness, survivalWorldDims, type SurvivalRichness } from './config/maps/proceduralSurvival';
+import { generateSurvivalMap, richnessQuery, waveSpawnZones, RICHNESS_LABELS, SURVIVAL_STANDARD_AREA, survivalRichness, survivalWorldDims, type SurvivalRichness } from './config/maps/proceduralSurvival';
 import { generateSurvivalWorld, SURVIVAL_GEN_LABELS } from './run/survivalWorld';
 import { LoadingScreen, nextPaint, paintSlicer, type LoadingStage } from './ui/loadingScreen';
 import type { TerritoryCell } from './config/territory';
@@ -202,7 +202,6 @@ import {
 } from './run/entityInfo';
 import {
   applyWaveVictory,
-  takeWaveReward,
   computeEnemyWaveComposition,
   createNewRun,
   formatGold,
@@ -237,6 +236,8 @@ import { EQUIPMENT, type EquipmentSlot } from './data/equipment';
 import { applyHeroEquipmentVisual } from './render/heroEquipmentView';
 import { ItemDropViews } from './render/itemDropViews';
 import { BuildMenu, type BuildChoice } from './ui/buildMenu';
+import { KeyHighlights } from './ui/keyHighlight';
+import { buildMinimapTerrain, Minimap, type MinimapDot, type MinimapFrame, type MinimapTerrain } from './ui/minimap';
 import { WorldLabel } from './ui/worldLabel';
 import { DEFAULT_HERO_ID, getHero, heroKit, HEROES, type HeroDef } from './data/heroes';
 import { getSpell } from './data/spells';
@@ -259,9 +260,6 @@ import { DebugPanel } from './ui/debug';
 import { Screens } from './ui/screens';
 import { SelectionBox } from './ui/selectionBox';
 import { TalentPointToast } from './ui/talentPointToast';
-import { WaveRewardPanel } from './ui/waveRewardPanel';
-import { waveRewardChoices } from './run/waveRewards';
-import { acquisitionPlan, freeSlotCount } from './sim/inventory';
 import { WaveTransition } from './ui/waveTransition';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -296,6 +294,8 @@ renderer.scene.add(battleEnemyInspection.group);
 /** HUD du Heros : encart haut a gauche (portrait, PV, mana, sort en cours,
  *  sorts, inventaire), barre d'XP en bas, sac et stocks (ui/heroHud.ts). */
 const heroHud = new HeroHud(() => selectPlayerHero(), (spellId) => armSpellTargeting(spellId), () => toggleHeroInventory());
+/** Surbrillance clavier des boutons du HUD (sorts, Inventaire, Construire ; ui/keyHighlight.ts). */
+const keyHighlights = new KeyHighlights();
 /** Inventaire du Heros (touche I, bouton du HUD) : statistiques, sorts,
  *  equipement ; remplace sa fiche (ui/heroInventory.ts). */
 const heroInventory = new HeroInventoryPanel(
@@ -305,21 +305,6 @@ const heroInventory = new HeroInventoryPanel(
   saveInventoryWindowPosition,
   (message) => waveIndicator.flash(message),
 );
-/** Recompense de vague (2026-11-05, G46) : choix d'un equipement parmi deux,
- *  au niveau de la vague ; la partie continue pendant le choix ; plusieurs
- *  vagues : file, une a la fois. Acquisition (G47) : la regle commune
- *  (acquisitionPlan / acquireItem) ; piece sans place : la recompense attend. */
-const waveRewardPanel = new WaveRewardPanel((choice, wave) => {
-  if (!inBattlePhase() || inTestMode) return;
-  const plan = acquisitionPlan(heroInventoryState(), choice.itemId, currentRun.hero.heroId);
-  if (plan === null) {
-    waveIndicator.flash('Inventaire plein : libérez une case pour choisir la récompense');
-    return;
-  }
-  if (!takeWaveReward(currentRun, wave)) return;
-  heroInventoryAction({ type: 'acquire', itemId: choice.itemId, level: choice.level });
-  waveIndicator.flash(`Récompense de vague ${wave} : ${choice.def.name} (niveau ${choice.level}) ${plan === 'equip' ? 'équipé' : 'dans le sac'}`);
-});
 /** Ligne economique permanente (stock utilisable, population), en haut a droite. */
 const economyHud = new EconomyHud();
 /** Barre d'action globale, centree au-dessus de la barre d'XP. */
@@ -1257,7 +1242,7 @@ function computeEnemyWavePlan(waveNumber: number, map: MapDef): EnemyReinforceme
   // voir layoutFormation) ; la simulation decale une unite sur la case libre
   // la plus proche si sa place est prise (sim/systems/enemyReinforcements.ts).
   const groups = splitEnemyWaveComposition(computeEnemyWaveComposition(waveNumber));
-  if (usesHeroRtsRules(map) && map.ballista) return ringEnemyWavePlan(waveNumber, groups, map.ballista);
+  if (usesHeroRtsRules(map) && map.ballista) return ringEnemyWavePlan(waveNumber, groups, map.ballista, map);
   const halfW = (map.width * TILE) / 2;
   const halfH = (map.height * TILE) / 2;
   // Arenes de debogage : bande historique de PLACEMENT_ROWS rangees.
@@ -1276,12 +1261,17 @@ function computeEnemyWavePlan(waveNumber: number, map: MapDef): EnemyReinforceme
 }
 
 /** Vagues de la carte procedurale (choix d'Antoine, 2026-11-01) : un secteur
- *  de l'anneau autour de la Baliste, dont la direction tourne a chaque vague
- *  (angle d'or, deterministe) ; groupes en carre autour du centre du
- *  secteur, la simulation les decale sur les cases libres RELIEES au camp de
- *  la zone, ou d'un secteur de repli (2026-11-02, ringSpawnSectors). */
-function ringEnemyWavePlan(waveNumber: number, groups: string[][], center: { x: number; z: number }): EnemyReinforcementPlan {
-  const [main, ...alternates] = ringSpawnSectors(waveNumber, center);
+ *  autour du camp, dont la direction tourne a chaque vague (angle d'or,
+ *  deterministe) ; groupes en carre autour du centre du secteur, la
+ *  simulation les decale sur les cases libres RELIEES au camp.
+ *  2026-11-20 (demande d'Antoine) : chaque ennemi nait sur une case JAMAIS
+ *  EXPLOREE (`unexploredOnly`, memoire d'exploration de la simulation,
+ *  controlee case par case au tick reel de l'apparition) ; les zones
+ *  candidates partent de l'ancien anneau et s'eloignent du camp
+ *  (waveSpawnZones) : la premiere qui convient est gardee. Aucune : le
+ *  groupe reste en attente (World.blockedReinforcementGroup). */
+function ringEnemyWavePlan(waveNumber: number, groups: string[][], center: { x: number; z: number }, map: MapDef): EnemyReinforcementPlan {
+  const [main, ...alternates] = waveSpawnZones(waveNumber, center, (map.width * TILE) / 2, (map.height * TILE) / 2);
   const { x: cx, z: cz } = main!;
   return {
     groups: groups.map((unitIds) => unitIds.map((unitId, i) => ({ unitId, x: cx + (i % 3) - 1, z: cz + Math.floor(i / 3) - 1 }))),
@@ -1289,6 +1279,7 @@ function ringEnemyWavePlan(waveNumber: number, groups: string[][], center: { x: 
     emptyFieldTicks: enemyEmptyFieldSpawnTicks(),
     zone: main!.zone,
     alternateZones: alternates.map((s) => s.zone),
+    unexploredOnly: true,
   };
 }
 
@@ -1303,8 +1294,10 @@ function logPathDiagnostics(): void {
   }
   const blocked = world.blockedReinforcementGroup;
   if (blocked !== null && blocked !== loggedBlockedReinforcementGroup) {
-    console.warn(`[vagues] vague ${currentRun.waveNumber}, groupe ${blocked + 1} : aucune case libre reliee au camp dans les secteurs d'apparition.`);
+    console.warn(`[vagues] vague ${currentRun.waveNumber}, groupe ${blocked + 1} : aucune case jamais exploree, libre et reliee au camp dans les zones d'apparition ; le groupe reste en attente.`);
   }
+  // Passage en attente (ou fin de l'attente) : l'indicateur de vague le dit aussitot.
+  if (blocked !== loggedBlockedReinforcementGroup && survivalWaveActive) refreshWaveIndicator();
   loggedBlockedReinforcementGroup = blocked;
 }
 
@@ -1340,6 +1333,11 @@ function refreshWaveIndicator(): void {
     return;
   }
   const pending = world.pendingEnemyGroups();
+  // Groupe en attente faute de case jamais exploree (2026-11-20) : dit au joueur, la vague n'est pas finie.
+  if (pending > 0 && world.blockedReinforcementGroup !== null) {
+    waveIndicator.update(currentRun.waveNumber, `en attente : aucune zone inexplorée accessible (${pending} groupe${pending > 1 ? 's' : ''})`);
+    return;
+  }
   waveIndicator.update(currentRun.waveNumber, pending > 0 ? `Renforts : ${pending} groupe${pending > 1 ? 's' : ''}` : undefined);
 }
 
@@ -1425,6 +1423,11 @@ function startSurvivalWorld(): void {
   // s'en charge, ce qui lui permet de la retirer automatiquement des que le
   // batiment meurt (World.releaseDeadBuildingFootprints).
   world.setMap(currentMap);
+  // Abords du camp explores d'avance, meme disque que le brouillard du rendu (startNewRun) : memoire
+  // d'exploration de la simulation, lue par l'apparition des vagues (2026-11-20).
+  const exploredCentre = usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined;
+  if (exploredCentre && !inTestMode) world.exploreDisc(exploredCentre.x, exploredCentre.z, INITIAL_EXPLORED_RADIUS);
+  minimap.setTerrain(usesHeroRtsRules(currentMap) && !inTestMode ? minimapTerrainOf(currentMap) : null);
   // Tas au sol deja entames (toujours vides au lancement, conserve pour une
   // future reprise de run).
   world.applyResourcePileAmounts(currentRun.resourcePileAmounts);
@@ -1627,6 +1630,15 @@ async function launchNewRun(heroId: string): Promise<void> {
     const restoreDecor = board.decor?.exposeForShaderWarmup();
     await nextPaint();
     await nextPaint();
+    // Shaders des objets encore caches (camps, unites sous le brouillard) : prepares ici plutot qu'au
+    // premier camp decouvert en pleine partie (KI-81, Renderer.compileHiddenShaders) ; avec eux, un
+    // carreau de Baliste et un butin caches (aucun tir ni butin n'existe encore : leur premiere
+    // apparition figeait l'image, 2026-11-19 ; rendu seulement, rien dans la simulation).
+    const restoreArrow = playerArrowView.exposeForShaderWarmup();
+    const restoreDrop = await itemDropViews.exposeForShaderWarmup();
+    await renderer.compileHiddenShaders();
+    restoreDrop();
+    restoreArrow();
     restoreDecor?.();
     loadingScreen.hide();
     loop.stop();
@@ -1690,7 +1702,7 @@ async function prepareNewRun(heroId: string, boardProgress?: BoardOptions['onPro
   followHero();
 }
 
-/** Cadrage de la carte en jeu (debut de run, Espace) : angle par defaut,
+/** Cadrage de la carte en jeu (debut de run) : angle par defaut,
  *  carte courante entiere dans la zone visible, entre les marges du HUD
  *  (l'arene du Mode survie, 21 × 36, depasse le zoom par defaut). */
 function frameRunCamera(): void {
@@ -1877,22 +1889,13 @@ function heroPortrait(def: HeroDef): Promise<string> | null {
   return toonUnitPortrait(def.model.kind as ToonUnitKind, def.model.palette as ToonPaletteId);
 }
 
-const formatPoints = (internal: number): string => String(Math.round((internal / HP_PER_PIP) * 10) / 10).replace('.', ',');
-
+/** Carte de l'ecran de choix : portrait, nom, courte presentation (2026-11-20 : sans statistiques ni
+ *  sorts, voir ui/heroSelect.ts). */
 function heroChoice(def: HeroDef): HeroChoice {
-  const stats = getUnit(def.unitId).stats;
   return {
     id: def.id,
     name: def.name,
     description: def.description,
-    details: [
-      `PV ${formatPoints(stats.maxHp)} · Dégâts ${formatPoints(stats.damage)}`,
-      `Mana ${def.mana.max} (+${def.mana.regenPerSecond} / s)`,
-      ...def.spells.map((id) => {
-        const spell = getSpell(id);
-        return `${spell.name} : ${spell.description} (${spell.manaCost} mana)`;
-      }),
-    ],
     portrait: heroPortrait(def),
   };
 }
@@ -1933,7 +1936,7 @@ function selectPlayerHero(): void {
     return;
   }
   // Selection explicite, camera recentree sur le Heros et suivi (portrait,
-  // meme geste qu'Espace).
+  // seul geste de retour au Heros depuis le 2026-11-20).
   followHero();
 }
 
@@ -2048,6 +2051,51 @@ const buildMenu = new BuildMenu(toggleBuildMenu, (buildingId) => {
   requestPlaceBuilding(buildingId);
 });
 
+/** Minimap (2026-11-20, ui/minimap.ts) : bas a droite, Survie seulement. Elle lit la visibilite de jeu
+ *  (FogOfWar.state, la meme que l'affichage et la selection des ennemis), jamais le brouillard affiche. */
+const minimap = new Minimap(minimapFrame, (x, z) => {
+  // Clic ou glisser : la camera va au point, zoom et orientation conserves ; le suivi du Heros est
+  // lache ; la selection n'est jamais touchee.
+  heroCameraLock = false;
+  heroCameraLastTarget = null;
+  renderer.setViewState({ ...renderer.getViewState(), targetX: x, targetZ: z });
+});
+const minimapTerrains = new WeakMap<MapDef, MinimapTerrain>();
+/** Terrain de la minimap pour `map`, calcule une fois par carte. */
+function minimapTerrainOf(map: MapDef): MinimapTerrain {
+  let terrain = minimapTerrains.get(map);
+  if (!terrain) {
+    terrain = buildMinimapTerrain(map);
+    minimapTerrains.set(map, terrain);
+  }
+  return terrain;
+}
+const minimapCorner = new THREE.Vector3();
+const minimapForward = new THREE.Vector3();
+/** Contenu de la minimap a cet instant (appele par elle quand un dessin est du, ~10 fois par
+ *  seconde) : reperes du joueur, ennemis sur une case VISIBLE seulement (hiddenByFog : etat de la
+ *  grille a l'instant, sans le delai du brouillard affiche), sol vu par la camera. */
+function minimapFrame(): MinimapFrame {
+  const dots: MinimapDot[] = [];
+  for (const e of world.entities) {
+    if (!e.alive || !e.unitId || e.destructible) continue;
+    if (e.team === 'player') dots.push({ x: e.x, z: e.z, kind: e.hero ? 'hero' : e.unitId === 'townhall' ? 'townhall' : e.wall ? 'wall' : e.isBuilding ? 'building' : 'unit' });
+    else if (!hiddenByFog(e)) dots.push({ x: e.x, z: e.z, kind: e.isBuilding ? 'enemyBuilding' : 'enemy' });
+  }
+  // Quatre coins de l'ecran projetes sur le sol (y = 0) le long de la direction de vue.
+  const camera = renderer.camera;
+  camera.getWorldDirection(minimapForward);
+  const view: { x: number; z: number }[] = [];
+  if (Math.abs(minimapForward.y) > 1e-4) {
+    for (const [nx, ny] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) {
+      minimapCorner.set(nx, ny, -1).unproject(camera);
+      const t = -minimapCorner.y / minimapForward.y;
+      view.push({ x: minimapCorner.x + minimapForward.x * t, z: minimapCorner.z + minimapForward.z * t });
+    }
+  }
+  return { fog: fogActive() ? fogOfWar : null, dots, view: view.length === 4 ? view : null };
+}
+
 /** HUD (ui/hudLayout.ts) : un bloc par element du HUD ; layout officiel
  *  (ui/hudDefaultLayout.ts), reglages locaux eventuels, outil de calibration
  *  (MAJ + glisser) seulement une fois deverrouille dans les Parametres. */
@@ -2059,6 +2107,7 @@ const hudLayout = new HudLayout(
       ['action', 'Action', '.action-progress'],
       ['inventory', 'Inventaire', '.hud-inventory-button', '.hud-inventory-button'],
       ['build', 'Construire', '.build-menu', '.build-menu-button'],
+      ['minimap', 'Minimap', '.minimap'],
       ['economy', 'Économie', '.economy-hud'],
       ['wave', 'Vague', '.wave-indicator'],
       ['xp', 'XP', '.hero-xp'],
@@ -2131,14 +2180,11 @@ function equipHeroItem(itemId: string): boolean {
 /** Acces developpeur (console, tests) : stock utilisable de la run
  *  (`arrowEconomy.stock()`, `arrowEconomy.set({ gold: 0 })`) ; ce que le
  *  Heros porte reste dans son inventaire (`arrowItems.list()`). */
-/** Acces developpeur (console, tests) : recompenses de vague et groupe de
- *  batiments inspecte (2026-11-05, G46). `arrowRewards.grant()` ajoute la
- *  recompense de la vague en cours comme une vague repoussee (sans toucher
- *  aux vagues). */
-(window as unknown as Record<string, unknown>)['arrowRewards'] = {
-  grant: () => applyWaveVictory(currentRun, currentRun.mapSeed),
-  pending: () => currentRun.pendingRewards.map((r) => ({ ...r, choices: waveRewardChoices(r).map((c) => ({ itemId: c.itemId, level: c.level, stats: c.stats })) })),
-  panelVisible: () => waveRewardPanel.isVisible(),
+/** Acces developpeur (console, tests) : etat des vagues de la Survie. `arrowWaves.hurry()` ramene le
+ *  compte a rebours de la prochaine vague a zero (elle part au prochain pas, par le chemin normal). */
+(window as unknown as Record<string, unknown>)['arrowWaves'] = {
+  state: () => ({ wave: currentRun.waveNumber, active: survivalWaveActive, nextInTicks: survivalNextWaveTick === null ? null : survivalNextWaveTick - world.tick, pendingGroups: world.pendingEnemyGroups(), blockedGroup: world.blockedReinforcementGroup }),
+  hurry: () => { if (survivalNextWaveTick !== null) survivalNextWaveTick = world.tick; },
 };
 // Apercu de la survie dans l'editeur (2026-11-18) : etat et carte apercue, lecture seule (tests).
 (window as unknown as Record<string, unknown>)['arrowPreview'] = {
@@ -2238,18 +2284,6 @@ function updateHeroUi(): void {
   if (heroView && hero?.hero) applyHeroEquipmentVisual(heroView, equippedHandVisuals(hero.hero.inventory));
   // L'inventaire en jeu (simulation) est recopie dans la run.
   if (hero?.hero && !inTestMode) currentRun.hero.inventory = hero.hero.inventory;
-  // Recompense de vague en attente (G46) : la premiere de la file.
-  const pendingReward = survival ? currentRun.pendingRewards[0] : undefined;
-  waveRewardPanel.sync(pendingReward ? {
-    wave: pendingReward.wave,
-    // Mention et disponibilite : la regle meme de l'acquisition (G47).
-    cards: waveRewardChoices(pendingReward).map((choice) => {
-      const plan = acquisitionPlan(heroInventoryState(), choice.itemId, currentRun.hero.heroId);
-      return { choice, autoEquip: plan === 'equip', disabled: plan === null };
-    }),
-    queued: currentRun.pendingRewards.length - 1,
-    inventoryFull: freeSlotCount(heroInventoryState()) === 0,
-  } : null);
   if (heroInventory.isOpen() && performance.now() >= heroInventoryRefreshAt) {
     heroInventoryRefreshAt = performance.now() + 250;
     const sheet = heroSheet();
@@ -2293,8 +2327,8 @@ function resourceRingRadius(source: ResourceNode): number {
 /** Camera suivant le Heros, et dernier point vise par ce suivi. Actif des le
  *  lancement d'une run (le Heros est l'avatar du joueur) ; un deplacement
  *  MANUEL de la camera (bords, glisser : cible differente de celle posee par
- *  le suivi) le lache, la camera reste alors libre ; Espace et le portrait le
- *  rendent (followHero). 2026-11-02 : Espace ne bascule plus vers la Baliste. */
+ *  le suivi) le lache, la camera reste alors libre ; le portrait le rend
+ *  (followHero). 2026-11-20 : Espace centre sur l'Hotel de ville et lache le suivi. */
 let heroCameraLock = false;
 let heroCameraLastTarget: { x: number; z: number } | null = null;
 
@@ -2305,9 +2339,21 @@ function heroCameraPoint(): { x: number; z: number } | null {
   return hero ? (unitViews.getPosition(hero.id) ?? { x: hero.x, z: hero.z }) : null;
 }
 
+/** Espace en partie (2026-11-20) : camera centree sur l'Hotel de ville vivant du joueur, sinon sur le
+ *  centre initial du camp (point « Baliste » de la carte). Zoom, pivot et inclinaison conserves ;
+ *  selection inchangee ; le suivi du Heros est lache (aucun suivi permanent de la ville). */
+function centerCameraOnTown(): void {
+  const hall = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall');
+  const point = hall ?? (usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined) ?? currentRun.ballistaPosition;
+  if (!point) return;
+  heroCameraLock = false;
+  heroCameraLastTarget = null;
+  renderer.setViewState({ ...renderer.getViewState(), targetX: point.x, targetZ: point.z });
+}
+
 /** Retour au Heros : camera centree sur lui et suivi actif, et le Heros devient
- *  la selection (lancement, Espace, portrait). La selection reste ensuite libre
- *  (2026-11-05, G47) : rien ne la lui rend apres une commande. */
+ *  la selection (lancement, portrait ; plus Espace depuis le 2026-11-20). La selection
+ *  reste ensuite libre (2026-11-05, G47) : rien ne la lui rend apres une commande. */
 function followHero(): void {
   // Sans Heros encore en jeu (lancement) : le suivi s'accroche des qu'il apparait.
   const hero = world.entities.find((e) => e.hero && e.team === 'player');
@@ -2355,6 +2401,7 @@ function startSurvivalRealtime(): void {
   economyHud.setVisible(true);
   buildMenu.setVisible(true);
   startSurvivalWorld();
+  minimap.setVisible(usesHeroRtsRules(currentMap));
   // `?loot=demo` : les items de demonstration au sol autour de la Baliste (test du butin).
   const ballista = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'ballista');
   if (demoLoot && ballista) Object.keys(EQUIPMENT).forEach((itemId, i, all) => {
@@ -2383,14 +2430,14 @@ function completeSurvivalWave(): void {
   survivalWaveActive = false;
   const cleared = currentRun.waveNumber;
   const talentPointsBefore = metaProgress.talentPoints;
-  // Recompense d'equipement (2026-11-05, G46) a la place de l'ancien +5 or :
-  // deux propositions au niveau de la vague, en attente du choix du joueur.
-  applyWaveVictory(currentRun, currentRun.mapSeed);
+  // Aucun gain de fin de vague (2026-11-20, decision d'Antoine) : ni equipement, ni or, ni autre
+  // distribution ; seule la vague suivante est preparee. Butin, or et experience viennent des combats.
+  applyWaveVictory(currentRun);
   if (registerWaveReached(metaProgress, currentRun.waveNumber)) saveMetaProgress(metaProgress);
   if (metaProgress.talentPoints > talentPointsBefore) talentPointToast.show(metaProgress.talentPoints - talentPointsBefore);
   survivalNextWaveTick = world.tick + Math.round(SURVIVAL_NEXT_WAVE_DELAY_SECONDS * SIM_HZ);
   refreshWaveIndicator();
-  waveIndicator.flash(`Vague ${cleared} repoussée ! Récompense : choisissez un équipement`);
+  waveIndicator.flash(`Vague ${cleared} repoussée !`);
 }
 
 /** Batiment possede `index` de la run, cree en jeu (chantier pose en temps
@@ -2673,7 +2720,7 @@ function produceAtInspectedBuilding(unitId: string): void {
 function activateProductionHotkey(event: KeyboardEvent): boolean {
   const key = event.key.toUpperCase();
   if (!PRODUCTION_HOTKEYS.includes(key) || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return false;
-  if (inEditorMode || !inBattlePhase() || pauseMenuOpen || screens.hasVisibleOverlay() || heroInventory.isOpen() || waveRewardPanel.isVisible()) return false;
+  if (inEditorMode || !inBattlePhase() || pauseMenuOpen || screens.hasVisibleOverlay() || heroInventory.isOpen()) return false;
   if (buildingPlacementMode || wallPlacement || rallyTargeting || spellTargeting) return false;
   const action = currentEntityInfo()?.actions?.find((a) => a.id === 'produceUnit' && a.hotkey === key);
   if (!action) return false;
@@ -6677,6 +6724,11 @@ function heroHudState(): HeroHudState {
           : whirl?.spellId === spell.id ? Math.min(1, whirl.elapsed / whirl.durationSeconds)
           : cooldown > 0 && spell.cooldownSeconds ? Math.max(0, 1 - cooldown / spell.cooldownSeconds) : null,
         cooldown: cooldown > 0 ? Math.ceil(cooldown) : null,
+        // Surbrillance du sort actif (2026-11-20) : etat reel de la simulation, jamais une minuterie de
+        // l'interface. Soin : incantation (HeroState.spellCast, de son debut a portee jusqu'a son effet ou
+        // son annulation) ; Tourbillon : effet canalise (HeroState.whirlwind, du lancement a sa fin ou a
+        // la mort). Un lancement refuse ne cree aucun de ces etats.
+        active: !!hero?.alive && (casting || whirl?.spellId === spell.id),
       };
     }),
     respawnIn: h && hero && !hero.alive && h.respawnTimer > 0 ? h.respawnTimer : null,
@@ -7503,7 +7555,8 @@ const loop = new Loop(
       if (result.command.kind !== 'move' || result.rejection !== null || !result.destinations) continue;
       const owner = result.acceptedEntityIds.map((id) => world.getById(id)).find((e) => e !== undefined);
       if (!owner) continue;
-      moveOrderFeedback.spawn(result.command.x, result.command.z, result.destinations, owner.team);
+      // Visible dans le brouillard (2026-11-20) : repere prioritaire ; terrain inexplore jamais trahi.
+      moveOrderFeedback.spawn(result.command.x, result.command.z, result.destinations, owner.team, fogActive() ? (x, z) => fogOfWar!.isExplored(x, z) : null);
     }
     // Tir automatique en maintien de clic (2026-08-13, "Tir rapide") — DANS
     // le pas de simulation FIXE, jamais dans le rendu (variable) : le rythme
@@ -7764,6 +7817,10 @@ const loop = new Loop(
     const hudState = heroHudState();
     heroHud.update(hudState);
     actionProgressBar.update(hudState.action);
+    // Touches tenues : surbrillance retiree des que le contexte ne permet plus les raccourcis du HUD
+    // (pause, ecran par-dessus, editeur, fin de partie) ; le focus perdu est traite par KeyHighlights.
+    minimap.update(now);
+    if (keyHighlights.any() && (inEditorMode || inTestMode || pauseMenuOpen || !inBattlePhase() || screens.hasVisibleOverlay())) keyHighlights.releaseAll();
     // Ligne economique : stock utilisable (jamais le sac), population des
     // entites vivantes (unite morte, Maison detruite...).
     const economyPop = populationOfEntities(world.entities);
@@ -8128,6 +8185,7 @@ function hideGameHud(): void {
   waveIndicator.setVisible(false);
   heroHud.setVisible(false); actionProgressBar.setVisible(false);
   buildMenu.setVisible(false);
+  minimap.setVisible(false);
   economyHud.setVisible(false);
 }
 
@@ -8294,6 +8352,9 @@ window.addEventListener('keydown', (event) => {
   const actionSlot = heroActionShortcutSlot(event.code);
   if (actionSlot !== null && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !inEditorMode && !screens.hasVisibleOverlay() && inBattlePhase() && !inTestMode) {
     if (!event.repeat) heroHud.activateSlot(actionSlot);
+    // Surbrillance du survol tant que la touche est tenue (2026-11-20, ui/keyHighlight.ts).
+    const slot = heroHud.slotButton(actionSlot);
+    if (slot) keyHighlights.press(event.code, slot);
     return;
   }
 
@@ -8396,12 +8457,11 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
       if (inEditorMode || inTestMode) resetEditorCamera();
-      // Espace (2026-11-02) : retour au Heros (selection, centrage, suivi), sur le
-      // cadrage de la Survie (2026-11-06 : pivot, inclinaison et zoom par defaut).
-      else {
-        frameRunCamera();
-        followHero();
-      }
+      // Espace en partie (2026-11-20, demande d'Antoine) : centre la camera sur l'Hotel de ville, et
+      // rien d'autre (ni selection, ni suivi, ni zoom, ni orientation). Avant : retour au Heros
+      // (selection, centrage, suivi, cadrage par defaut) ; le portrait du Heros garde ce role.
+      // Jamais hors d'une partie ni sous un ecran (pause, parametres).
+      else if (inBattlePhase() && !screens.hasVisibleOverlay()) centerCameraOnTown();
       break;
     case 'Delete':
     case 'Backspace':
@@ -8468,6 +8528,24 @@ window.addEventListener('keydown', (event) => {
     case 'I':
       // Inventaire du Heros (Survie en cours).
       if (!event.repeat && !inEditorMode && !screens.hasVisibleOverlay()) toggleHeroInventory();
+      // Surbrillance du bouton Inventaire tant que I est tenue (2026-11-20) ; le maintien ne rouvre rien.
+      if (!inEditorMode && !screens.hasVisibleOverlay() && inBattlePhase() && !inTestMode) {
+        const button = heroHud.shownInventoryButton();
+        if (button) keyHighlights.press(event.code, button);
+      }
+      break;
+    case 'b':
+    case 'B':
+      // Construire (2026-11-20, demande d'Antoine) : exactement le clic du bouton, donc les memes
+      // conditions (bouton actif : Heros ou Villageois selectionne, Survie en cours) ; sans modificateur
+      // (Maj sert au calage du HUD, Ctrl/Alt au navigateur), jamais dans l'editeur ni sous un ecran. Un
+      // appui maintenu n'agit qu'une fois ; surbrillance du bouton tant que B est tenue. Aucune autre
+      // commande n'utilise B (production : A Z E R ; camera : A E R, fleches, Espace ; tir : Q ; stop : S).
+      if (!event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !inEditorMode && !screens.hasVisibleOverlay() && inBattlePhase() && !inTestMode) {
+        if (!event.repeat) buildMenu.pressFromKey();
+        const button = buildMenu.shownButton();
+        if (button) keyHighlights.press(event.code, button);
+      }
       break;
     case 'x':
     case 'X':

@@ -1,6 +1,7 @@
 import { HERO_UNIT_ID } from './hero';
 import { getSpell, type SpellDef, type SpellId } from './spells';
 import type { EquipmentDef } from './equipment';
+import { VISION_RADIUS } from './vision';
 
 /**
  * Heros jouables (2026-11-02, ecran « Choisir votre Heros ») : donnees pures.
@@ -27,6 +28,9 @@ export interface HeroDef {
    *  identifiants simples : la couche donnees ne depend pas du rendu. */
   model: { kind: string; palette: string };
   mana: HeroManaDef;
+  /** Rayon de vision (cases) : vision gameplay (sim/vision.ts) et brouillard
+   *  du rendu. Absent : VISION_RADIUS.hero (data/vision.ts). */
+  visionRadiusTiles?: number;
   spells: readonly SpellId[];
   /** Objets de depart (data/items.ts), aucun pour l'instant. */
   startingEquipment: readonly string[];
@@ -42,6 +46,9 @@ export const HEROES: readonly HeroDef[] = [
     // Niveau 1 : 20 (2026-11-02, demande d'Antoine ; 100 avant). Les niveaux
     // suivants ne changent pas encore le mana (decision ouverte).
     mana: { max: 20, initial: 20, regenPerSecond: 2 },
+    // Vision (2026-11-20, demande d'Antoine) : rayon de 9 cases (VISION_RADIUS.hero) x 1,30 = 11,7,
+    // valeur exacte, sans arrondi ; le Paladin seul, portees d'attaque, de sorts et d'aggro inchangees.
+    visionRadiusTiles: 11.7,
     // Tourbillon (2026-11-03) : deuxieme case de la barre des sorts.
     spells: ['heal', 'whirlwind'],
     startingEquipment: [],
@@ -67,10 +74,12 @@ export interface HeroKit {
   heroId: string;
   maxMana: number;
   manaRegen: number;
+  /** Rayon de vision (cases), resolu (HeroDef.visionRadiusTiles). */
+  visionRadius: number;
   spells: readonly SpellDef[];
 }
 
 export function heroKit(id: string): HeroKit {
   const def = getHero(id);
-  return { heroId: def.id, maxMana: def.mana.max, manaRegen: def.mana.regenPerSecond, spells: def.spells.map(getSpell) };
+  return { heroId: def.id, maxMana: def.mana.max, manaRegen: def.mana.regenPerSecond, visionRadius: def.visionRadiusTiles ?? VISION_RADIUS.hero, spells: def.spells.map(getSpell) };
 }

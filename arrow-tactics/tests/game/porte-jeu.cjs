@@ -84,7 +84,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // 2026-11-08 (G53) : deux modes seulement, AUTO ou verrouillee fermee ; en AUTO, un seul bouton « Fermer et verrouiller »,
   // aucun Ouvrir / Fermer / Maintenir ; ligne « Porte : Automatique — ... ».
   check('fiche de la porte (AUTO) : un seul bouton « Fermer et verrouiller », ni Ouvrir ni Fermer seul, ligne « Porte : Automatique »', /Porte/.test(doorPanel.title ?? '') && doorPanel.actions.length === 1 && doorPanel.actions[0] === 'Fermer et verrouiller' && !/Ouvrir|Maintenir/.test(doorPanel.actions.join(' ')) && /Automatique/.test(doorPanel.text), doorPanel);
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 250);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
 
   // Portes automatiques (2026-11-06) : hostile proche -> fermee ; allie qui approche -> ouverte ; puis refermee.
   await p.evaluate((a) => { const w = window.__world; for (const e of w.entities) if (e.worker) { e.worker.autoRetryIn = 1e9; w.issueCommand({ kind: 'stop', entityIds: [e.id] }); } const d = w.entities.find((e) => e.wall?.door); const f = w.spawn('maraudeur', 'enemy', d.x + a.x * 3.5, d.z + a.z * 3.5); f.order = { type: 'guard' }; f.stats.moveSpeed = 0; f.stats.damage = 0; const h = w.entities.find((e) => e.hero); h.x = h.prevX = d.x - a.x * 7; h.z = h.prevZ = d.z - a.z * 7; h.path = null; h.order = { type: 'guard' }; }, dir);

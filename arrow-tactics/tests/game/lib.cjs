@@ -107,4 +107,9 @@ async function shot(p, name) {
 /** Retire le focus clavier (KI-24 : Espace reactive le bouton qui a garde le focus). */
 const blur = (p) => p.evaluate(() => document.activeElement?.blur?.());
 
-module.exports = { launch, openPage, openSurvival, mapStats, overlays, gridVisible, view, setView, shot, texturesReady, blur, wait, OUT, BASE, J, fs };
+/** Selectionne le Heros par son portrait (selection, centrage, suivi). Depuis le 2026-11-20, Espace ne le fait
+ *  plus (il centre la camera sur l'Hotel de ville) : les tests qui s'en servaient passent par ici. Le zoom et
+ *  l'orientation ne sont plus remis au cadrage par defaut (R le fait). */
+const selectHero = async (p) => { await p.locator('.hero-panel-portrait').click(); await blur(p); };
+
+module.exports = { launch, openPage, openSurvival, mapStats, overlays, gridVisible, view, setView, shot, texturesReady, blur, selectHero, wait, OUT, BASE, J, fs };

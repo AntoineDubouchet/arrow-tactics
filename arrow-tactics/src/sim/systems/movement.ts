@@ -1,8 +1,18 @@
 import {
   COLLISION_ITERATIONS,
+  FIRING_STAND_RANGE_MARGIN,
+  GROUP_COHESION_ACCEL,
+  GROUP_COHESION_GAP_MAX,
+  GROUP_COHESION_GAP_MIN,
+  GROUP_COHESION_LEASH,
+  GROUP_COHESION_MIN_FACTOR,
+  GROUP_COHESION_STALL_SECONDS,
   MAX_PATH_SEARCHES_PER_STEP,
   NEUTRAL_STUCK_CHECK_DURATION,
   PATH_SEARCH_COOLDOWN,
+  RANGED_TARGET_RETRY_SECONDS,
+  FIRING_STAND_FAIL_WAIT,
+  UNREACHABLE_TARGETS_MAX,
   STUCK_CHECK_SECONDS,
   STUCK_CROWD_FACTOR,
   STUCK_GOAL_MARGIN,
@@ -27,12 +37,15 @@ import {
 import { HARVEST_RESERVE_RANGE } from '../../data/hero';
 import { clamp } from '../../core/math';
 import { closestOnSegment } from '../../core/wallLine';
-import { bodyPathNearStructure, bodyPathNearTerrainCliff, boundsInBox, crossesTerrainCliff, findBlockingObstacle, getObstacleBoundsList, getShrunkObstacleBoundsList, isMeleeAttack, obstaclesForUnit, segmentIntersectsBox, targetDistance, terrainObstacles } from '../geometry';
+import { bodyPathNearStructure, bodyPathNearTerrainCliff, boundsInBox, boundsNearSegment, crossesTerrainCliff, findBlockingObstacle, getObstacleBoundsList, getShrunkObstacleBoundsList, isMeleeAttack, obstaclesForUnit, segmentIntersectsBox, targetDistance, terrainObstacles } from '../geometry';
 import { forwardDir, type Entity } from '../entity';
+import { inBasicAttackRange, meleeCliffBetween, shotBlocker } from '../attackRules';
+import type { AreaBlastAbility } from '../../data/abilities';
+import { areaBlastHasTarget, areaBlastOf, inAreaBlastRange } from './abilities';
 import { finishOrder, isWorkOrder, orderMadeNoProgress, type OrderEndEvent, type UnitOrder } from '../orders';
 import { distanceToBox, workGoal, type HeroWorkContext } from './hero';
 import { pushCircleOutOfOrientedBox } from '../../core/orientedBox';
-import { cachedPathGrid, findPath, isTileBlockedAt, nearestFreeTileAt, nearestReachableTile, pathSearchStats, sameWalkRegion, type PathGrid } from '../pathfinding';
+import { cachedPathGrid, findPath, isTileBlockedAt, nearestFreeTileAt, nearestReachableTile, pathSearchStats, sameWalkRegion, tileAt, tileToWorldX, tileToWorldZ, type PathGrid } from '../pathfinding';
 import { findRedirectHarvestSource, harvestReservationOf, harvestStandSlots, isHarvestAnchored, releaseHarvestStand, reserveHarvestStand, syncHarvestReservations } from '../harvestStands';
 import { bodyFitsAt, chooseWorkStand, freeTileNear, type WorkStand } from '../workStand';
 import { SpatialGrid } from '../spatialGrid';
@@ -122,6 +135,56 @@ interface NavState {
    *  blocage, donc une hesitation entre deux routes finit toujours. */
   orderBest: number;
   stuckCount: number;
+  /** Derniere destination vers laquelle l'unite a marche en ligne droite (followMoveOrder), null des qu'un
+   *  chemin est calcule : marche provisoire quand cette ligne se referme (KI-82). */
+  straight: { x: number; z: number } | null;
+  /** Chemin abandonne parce que la ligne droite venait de se degager (followMoveOrder), repris si elle se
+   *  referme avant qu'une nouvelle recherche soit permise ; null des qu'une recherche a lieu. */
+  dropped: { x: number; z: number }[] | null;
+  /** Allure du deplacement commun en cours (updateGroupCohesion), null hors groupe. */
+  pace: GroupPace | null;
+  /** Longueur du chemin en cache (groupRemaining) : recalculee quand il change. */
+  routeRef: { x: number; z: number }[] | null;
+  routeLen: number;
+  routeSum: number;
+  /** Repositionnement d'une unite a distance vers un point de tir (pursueRanged, KI-87), null hors de ce cas. */
+  fire: FireState | null;
+  /** Delai avant la prochaine recherche de point de tir de cette unite (s). */
+  fireWait: number;
+  /** L'unite a distance attend sur place par choix (recherche differee, echec recent) : pas un blocage. */
+  fireHold: boolean;
+}
+
+/** Examen en cours pour UNE cible, UNE case de cette cible et UNE liste d'obstacles : tout changement le
+ *  remet a zero (cible deplacee, porte verrouillee ou rouverte, obstacle pose ou detruit). */
+interface FireState {
+  targetId: number;
+  obstacles: ObstacleDef[];
+  tileX: number;
+  tileZ: number;
+  /** Aucune route vers la cible elle-meme (A*). */
+  noRoute: boolean;
+  /** Point de tir retenu ; null : aucun ; undefined : pas encore cherche. */
+  stand: { x: number; z: number } | null | undefined;
+  /** Echec constate : secondes restantes pendant lesquelles l'unite tient sa position sans chercher. */
+  failed: number;
+  /** Position au debut de la fenetre de progression vers le point de tir, et duree de cette fenetre : une
+   *  unite qui n'a presque pas bouge sur une fenetre entiere n'y arrivera pas (corps d'une autre unite,
+   *  bord d'obstacle). Le trajet reel compte, pas la distance au point : un detour peut l'en eloigner. */
+  refX: number;
+  refZ: number;
+  stall: number;
+}
+
+/** Allure d'une unite dans un deplacement commun (2026-11-19, KI-82). */
+interface GroupPace {
+  /** Ordre auquel cette allure s'applique : un autre ordre l'ignore. */
+  order: UnitOrder;
+  /** Allure actuelle (cases/s), jamais au-dessus de la vitesse de l'unite. */
+  speed: number;
+  /** Meilleure route restante de l'ordre et temps sans progres (unite immobilisee). */
+  best: number;
+  stall: number;
 }
 
 const navStates = new WeakMap<Entity, NavState>();
@@ -129,16 +192,17 @@ const navStates = new WeakMap<Entity, NavState>();
 function navOf(e: Entity): NavState {
   let st = navStates.get(e);
   if (!st) {
-    st = { stand: null, standKey: null, standChoices: 0, standRetry: 0, failedStands: [], standObstacles: null, searchCooldown: 0, order: null, watchTimer: 0, watchX: e.x, watchZ: e.z, bestRemaining: Infinity, noGainSeconds: 0, orderBest: Infinity, stuckCount: 0 };
+    st = { stand: null, standKey: null, standChoices: 0, standRetry: 0, failedStands: [], standObstacles: null, searchCooldown: 0, order: null, watchTimer: 0, watchX: e.x, watchZ: e.z, bestRemaining: Infinity, noGainSeconds: 0, orderBest: Infinity, stuckCount: 0, straight: null, dropped: null, pace: null, routeRef: null, routeLen: 0, routeSum: 0, fire: null, fireWait: 0, fireHold: false };
     navStates.set(e, st);
   }
   return st;
 }
 
-/** Lecture pour les tests et le debug : blocages de l'ordre courant, point garde. */
-export function navigationState(e: Entity): { stuckCount: number; stand: WorkStand | null } {
+/** Lecture pour les tests et le debug : blocages de l'ordre courant, point garde, allure du deplacement
+ *  commun en cours (cases/s, null hors groupe). */
+export function navigationState(e: Entity): { stuckCount: number; stand: WorkStand | null; pace: number | null } {
   const st = navOf(e);
-  return { stuckCount: st.stuckCount, stand: st.stand };
+  return { stuckCount: st.stuckCount, stand: st.stand, pace: st.pace !== null && st.pace.order === e.order ? st.pace.speed : null };
 }
 
 /** Recherches A* encore permises pendant ce pas, toutes unites confondues. */
@@ -205,7 +269,7 @@ function workStandKey(order: UnitOrder, goal: { box?: ObstacleBounds; target?: E
 /** But vers lequel l'unite est REELLEMENT censee avancer, ou null : Garde, assaut,
  *  action au contact (construction, recolte, incantation, attaque a portee),
  *  Provocation, Root, ruee, Tourbillon. */
-function movementGoal(e: Entity, st: NavState, byId: Map<number, Entity>, heroWork: HeroWorkContext, obstacles: ObstacleDef[]): { x: number; z: number } | null {
+function movementGoal(e: Entity, st: NavState, byId: Map<number, Entity>, heroWork: HeroWorkContext, engage: EngageContext): { x: number; z: number } | null {
   if (e.tauntSourceId !== null || e.rootTimer > 0 || e.dash || e.hero?.whirlwind) return null;
   const order = e.order;
   if (order.type === 'move') return { x: order.x, z: order.z };
@@ -214,7 +278,7 @@ function movementGoal(e: Entity, st: NavState, byId: Map<number, Entity>, heroWo
   if (order.type === 'defend') return e.targetId === null ? { x: order.x, z: order.z } : null;
   if (order.type === 'attack') {
     const target = byId.get(order.targetEntityId);
-    return !target || isEngaged(e, target, obstacles) ? null : target;
+    return !target || isEngaged(e, target, engage) ? null : target;
   }
   if (!isWorkOrder(order)) return null;
   const goal = workGoal(e, heroWork, byId);
@@ -233,10 +297,12 @@ function movementGoal(e: Entity, st: NavState, byId: Map<number, Entity>, heroWo
  * lui-meme aucune recherche. Se termine toujours : seule une route plus courte
  * que la meilleure de l'ordre annule un blocage.
  */
-function navigationWatchdog(e: Entity, byId: Map<number, Entity>, dt: number, inCrowd: boolean, heroWork: HeroWorkContext, obstacles: ObstacleDef[], orderEvents: OrderEndEvent[]): void {
+function navigationWatchdog(e: Entity, byId: Map<number, Entity>, dt: number, inCrowd: boolean, heroWork: HeroWorkContext, engage: EngageContext, orderEvents: OrderEndEvent[]): void {
   const st = navOf(e);
   st.searchCooldown = Math.max(0, st.searchCooldown - dt);
   st.standRetry = Math.max(0, st.standRetry - dt);
+  st.fireWait = Math.max(0, st.fireWait - dt);
+  if (st.fire && st.fire.failed > 0) st.fire.failed -= dt;
   const resetWindow = (): void => {
     st.watchTimer = 0;
     st.watchX = e.x;
@@ -251,8 +317,11 @@ function navigationWatchdog(e: Entity, byId: Map<number, Entity>, dt: number, in
     st.standChoices = 0;
     st.failedStands = [];
     resetWindow();
+    // Nouvel ordre de deplacement dans une autre direction (KI-82) : sa recherche n'attend pas le delai
+    // de l'unite (la limite par pas reste). Meme direction : route provisoire en attendant (routeCarry).
+    if (e.order.type === 'move' && e.routeCarry?.order !== e.order) st.searchCooldown = 0;
   }
-  const goal = movementGoal(e, st, byId, heroWork, obstacles);
+  const goal = movementGoal(e, st, byId, heroWork, engage);
   if (!goal) {
     st.noGainSeconds = 0;
     resetWindow();
@@ -411,7 +480,9 @@ export function movementSystem(
 
   pathSearchBudget = MAX_PATH_SEARCHES_PER_STEP;
   syncHarvestReservations(entities, heroWork);
-  updateStuckState(movable, byId, dt, teamObstacles, teamGrid, orderEvents, march);
+  // Regles d'attaque du pas (sim/attackRules.ts) : obstacles du MONDE, comme combatSystem, et unites vivantes.
+  const engage: EngageContext = { obstacles, alive };
+  updateStuckState(movable, byId, dt, teamObstacles, teamGrid, orderEvents, march, engage);
 
   // Rayon max une seule fois (les rayons ne changent pas pendant la
   // resolution) : taille de cellule de la grille de separation — voir
@@ -425,7 +496,8 @@ export function movementSystem(
   // Relief : unites au contact d'une autre au debut du tick (voir
   // bodyClearanceFor). Une fois par tick, ordre deterministe.
   const touching = touchingEntityIds(movable, separationCellSize);
-  for (const e of movable) navigationWatchdog(e, byId, dt, touching.has(e.id), heroWork, teamObstacles(e), orderEvents);
+  for (const e of movable) navigationWatchdog(e, byId, dt, touching.has(e.id), heroWork, engage, orderEvents);
+  updateGroupCohesion(movable, dt);
   /** Marge de corps pres des falaises (bodyPathNearTerrainCliff) : seulement
    *  pour une unite SEULE. Une unite au contact d'une autre garde la ligne
    *  droite des qu'elle est degagee entre centres : sinon, deux unites cote
@@ -437,6 +509,8 @@ export function movementSystem(
   for (let iter = 0; iter < COLLISION_ITERATIONS; iter++) {
     // 1. Degagement, sidestep, poursuite (un petit pas) ou marche neutre
     for (const e of movable) {
+      // Point de tir vise (KI-87) : repose par pursueRanged a chaque sous-pas ou il sert encore.
+      e.fireStand = null;
       // Une ruee de capacite (Charge...) controle entierement x/z ce tick,
       // deja resolu par abilitySystem AVANT movementSystem (voir World.step) —
       // ne jamais superposer une pousuite normale par-dessus, sous peine de
@@ -619,22 +693,38 @@ export function movementSystem(
         continue;
       }
 
-      const inAttackRange = isEngaged(e, target, teamObstacles(e));
+      // Arret : l'unite peut legalement attaquer d'ou elle est (memes regles que combatSystem et
+      // abilitySystem), pas seulement « assez pres » (KI-87).
+      const inAttackRange = isEngaged(e, target, engage);
 
       if (inAttackRange) {
         e.steerX = null;
         e.steerZ = null;
         e.path = null;
+        const st = navStates.get(e);
+        if (st) {
+          st.fire = null;
+          st.fireHold = false;
+        }
         continue;
       }
 
-      const routeFound = pursueTargetWithPathfinding(e, target, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e));
+      // Unite a distance (tir de base ou Boule de feu) : route vers la cible, sinon point de tir accessible,
+      // sinon echec propre. Corps a corps et unites de retrait (Oracle) : poursuite d'avant, inchangee.
+      const blast = areaBlastOf(e);
+      const ranged = blast !== undefined || (e.stats.engageRange === undefined && !isMeleeAttack(e.stats));
+      const routeFound = ranged
+        ? pursueRanged(e, target, blast, obstacles, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e))
+        : pursueTargetWithPathfinding(e, target, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e));
       // Attaque ciblee vers une cible sans aucune route (A* ne trouve rien,
-      // plateau deconnecte) : l'ordre echoue au lieu de laisser l'unite
-      // tourner indefiniment avec l'evitement local. Une poursuite autonome
-      // garde son comportement d'avant (repli sur l'evitement local).
-      if (!routeFound && e.order.type === 'attack' && e.tauntSourceId === null && e.order.targetEntityId === target.id) {
-        finishOrder(e, orderEvents, 'failed', 'unreachable');
+      // plateau deconnecte) ni, pour une unite a distance, aucun point de tir :
+      // l'ordre echoue au lieu de laisser l'unite tourner indefiniment avec
+      // l'evitement local. Poursuite autonome : une unite a distance ecarte la
+      // cible un moment (targetingSystem) et tient sa position ; un corps a
+      // corps garde son comportement d'avant (repli sur l'evitement local).
+      if (!routeFound && e.tauntSourceId === null) {
+        if (e.order.type === 'attack' && e.order.targetEntityId === target.id) finishOrder(e, orderEvents, 'failed', 'unreachable');
+        else if (ranged) setTargetAside(e, target.id);
       }
     }
 
@@ -804,9 +894,35 @@ function settleOnHarvestStand(e: Entity, subDt: number): void {
  *  corps a corps (sans engageRange), aucune falaise ne les separe — sinon
  *  elle continue de chercher un passage (pente) au lieu de s'arreter au pied
  *  de la falaise sans pouvoir frapper (voir combatSystem). */
-function isEngaged(e: Entity, target: Entity, obstacles: ObstacleDef[]): boolean {
+/** Regles d'attaque lues par l'arret du deplacement : obstacles du monde (ligne de tir, falaises : la liste
+ *  que lit combatSystem) et unites vivantes (cibles de la Boule de feu). */
+interface EngageContext {
+  obstacles: ObstacleDef[];
+  alive: readonly Entity[];
+}
+
+/**
+ * Arret harmonise avec le combat (2026-11-20, KI-87) : a distance d'arret ET capable d'attaquer d'ici.
+ *  - Boule de feu (Mage) : la cible est entre ses portees minimale et maximale, OU au contact du baton,
+ *    OU une autre cible valide existe (il lance sur elle sans bouger). Avant : arret a moins de la portee
+ *    maximale, donc immobile sans attaque entre le contact et la portee minimale, et devant une piece de
+ *    mur dont le centre restait hors de portee.
+ *  - Unite de retrait sans attaque a distance (Oracle, engageRange seul) : distance seule, inchange.
+ *  - Corps a corps : pas de falaise entre les deux, inchange.
+ *  - Tir de base (Archer) : ligne de tir degagee, le test meme de combatSystem. Avant : arret a portee,
+ *    puis tirs perdus dans l'obstacle a chaque cadence.
+ */
+function isEngaged(e: Entity, target: Entity, ctx: EngageContext): boolean {
   if (targetDistance(e.x, e.z, target) > engagementStopDistance(e, target)) return false;
-  return e.stats.engageRange !== undefined || !isMeleeAttack(e.stats) || !crossesTerrainCliff(e.x, e.z, target.x, target.z, obstacles);
+  const blast = areaBlastOf(e);
+  if (blast) {
+    if (inAreaBlastRange(e, blast, e.x, e.z, target)) return true;
+    if (inBasicAttackRange(e, e.x, e.z, target) && !meleeCliffBetween(e, e.x, e.z, target, ctx.obstacles)) return true;
+    return areaBlastHasTarget(e, blast, ctx.alive);
+  }
+  if (e.stats.engageRange !== undefined) return true;
+  if (isMeleeAttack(e.stats)) return !crossesTerrainCliff(e.x, e.z, target.x, target.z, ctx.obstacles);
+  return shotBlocker(e.x, e.z, target, ctx.obstacles) === null;
 }
 
 function engagementStopDistance(e: Entity, target: Entity): number {
@@ -838,6 +954,7 @@ function updateStuckState(
   gridFor: (e: Entity) => PathGrid,
   orderEvents: OrderEndEvent[],
   march: MarchContext | null,
+  engage: EngageContext,
 ): void {
   for (const e of movable) {
     const obstacles = obstaclesFor(e);
@@ -984,7 +1101,9 @@ function updateStuckState(
     // pendant le suivi d'un chemin A*. Echec : Garde.
     if (e.order.type === 'attack' && e.tauntSourceId === null && e.order.targetEntityId === target.id) {
       const distToTarget = Math.hypot(target.x - e.x, target.z - e.z);
-      if (isEngaged(e, target, obstacles)) {
+      // En route vers un point de tir (fireStand, pose au pas precedent) : la distance a la cible n'a pas a
+      // diminuer (recul du Mage, decalage de l'Archer), comme a portee.
+      if (isEngaged(e, target, engage) || e.fireStand !== null) {
         e.orderProgressTimer = 0;
         e.orderProgressRef = distToTarget;
       } else if (orderMadeNoProgress(e, distToTarget, dt, NEUTRAL_STUCK_CHECK_DURATION, ORBIT_PROGRESS_THRESHOLD)) {
@@ -996,7 +1115,10 @@ function updateStuckState(
     const wantsToMove =
       e.sidestepTimer <= 0 &&
       e.unstickTimer <= 0 &&
-      !isEngaged(e, target, obstacles);
+      !isEngaged(e, target, engage) &&
+      // Unite a distance qui attend sur place (pursueRanged : recherche differee, aucun point de tir) :
+      // immobile par choix, aucun degagement.
+      navStates.get(e)?.fireHold !== true;
 
     if (!wantsToMove) {
       e.stuckTimer = 0;
@@ -1051,7 +1173,8 @@ function updateStuckState(
       // cible) reste actif sans changement et continue d'attraper une unite
       // vraiment coincee (ex. genee par des allies) meme en train de suivre
       // un chemin.
-      const pathFollowing = e.path !== null && e.path.length > 0;
+      // Meme confiance pour un point de tir (fireStand) : s'y rendre peut eloigner de la cible.
+      const pathFollowing = (e.path !== null && e.path.length > 0) || e.fireStand !== null;
       if (!unstuck && !pathFollowing && progressed < ORBIT_PROGRESS_THRESHOLD) triggerUnstick(e, target, movable, obstacles);
       e.orbitTimer = 0;
       e.orbitCheckDist = currentDist;
@@ -1174,13 +1297,166 @@ function reachableHarvestStand(e: Entity, box: ObstacleBounds, obstacles: Obstac
   return null;
 }
 
-function moveStraightTowards(e: Entity, aimX: number, aimZ: number, subDt: number): void {
+function moveStraightTowards(e: Entity, aimX: number, aimZ: number, subDt: number, speed: number = e.stats.moveSpeed): void {
   const dx = aimX - e.x;
   const dz = aimZ - e.z;
   const d = Math.hypot(dx, dz);
   if (d > 1e-4) {
-    e.x += (dx / d) * e.stats.moveSpeed * subDt;
-    e.z += (dz / d) * e.stats.moveSpeed * subDt;
+    e.x += (dx / d) * speed * subDt;
+    e.z += (dz / d) * speed * subDt;
+  }
+}
+
+/** Distance sur une grille a 8 directions : longueur d'un chemin A* en terrain libre. */
+function octile(dx: number, dz: number): number {
+  const ax = Math.abs(dx);
+  const az = Math.abs(dz);
+  return ax > az ? ax + az * (Math.SQRT2 - 1) : az + ax * (Math.SQRT2 - 1);
+}
+
+/** Route restante d'un deplacement commun, pour COMPARER les unites d'un groupe : le long du chemin en cache
+ *  s'il y en a un, et en distance de grille (octile) pour les troncons en ligne droite. Une unite en ligne
+ *  droite et sa voisine sur un chemin A* donnent ainsi des valeurs comparables (la distance a vol d'oiseau
+ *  est jusqu'a 8 % plus courte que le meme trajet en cases). */
+function groupRemaining(e: Entity, st: NavState, x: number, z: number): number {
+  const path = e.path;
+  if (!path || path.length === 0) return octile(x - e.x, z - e.z);
+  if (st.routeRef !== path || st.routeLen !== path.length) {
+    let sum = 0;
+    for (let i = 1; i < path.length; i++) sum += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.z - path[i - 1]!.z);
+    st.routeRef = path;
+    st.routeLen = path.length;
+    st.routeSum = sum;
+  }
+  const last = path[path.length - 1]!;
+  return octile(path[0]!.x - e.x, path[0]!.z - e.z) + st.routeSum + octile(x - last.x, z - last.z);
+}
+
+/** Progres minimal (cases de route) qui remet a zero le temps sans progres d'une unite du groupe. */
+const GROUP_STALL_PROGRESS = 0.25;
+/** File serree : une unite est « poussee » quand une unite du groupe placee derriere elle dans la colonne (au
+ *  plus PUSH_ROUTE cases de route) la touche (somme des rayons x PUSH_CONTACT). */
+const GROUP_PUSH_ROUTE = 2.5;
+const GROUP_PUSH_CONTACT = 1.05;
+
+/**
+ * Cohesion souple des deplacements communs (2026-11-19, KI-82), une fois par pas. Un groupe = les unites
+ * vivantes dont l'ordre de deplacement porte le meme numero (UnitOrder.group, donne par applyCommands a une
+ * commande de deplacement d'au moins deux unites). Aucun etat de groupe n'est garde : une unite qui recoit
+ * un autre ordre, arrive ou meurt n'en fait plus partie au pas suivant ; seule, elle reprend sa vitesse.
+ *
+ * Les unites sont rangees par route restante (groupRemaining) : c'est la colonne du groupe, de la tete a la
+ * queue, quel que soit le chemin de chacune. Regles (constantes GROUP_COHESION_*, config/constants.ts) :
+ *  1. Allure commune : la vitesse de l'unite la plus lente du groupe. Personne ne depasse sa propre
+ *     vitesse ; une unite lente ne va jamais plus vite qu'avant.
+ *  2. Colonne sans trou (deux unites qui se suivent a moins de GAP_MIN cases de route) : tout le monde marche
+ *     a l'allure commune, sans aucun ajustement. Une file serree dans une porte ou un couloir n'est donc
+ *     jamais ralentie, quelle que soit sa longueur.
+ *  3. Trou dans la colonne : toutes les unites placees DEVANT le trou ralentissent ensemble (jusqu'a
+ *     MIN_FACTOR x l'allure commune pour un trou de GAP_MAX cases, jamais l'arret) ; les unites placees
+ *     DERRIERE marchent a leur propre vitesse pour le refermer.
+ *  3 bis. File serree (porte, couloir) : une unite que touche l'unite du groupe qui la suit marche a sa propre
+ *     vitesse, meme devant un trou : elle degage le passage au lieu de retenir la file (mesure sans cette
+ *     regle : le groupe, arrive d'un bloc a une porte, y attendait jusqu'a 2,8 s). Elle reprend l'allure
+ *     commune des que celle qui la suit ne la touche plus : la colonne s'etire dans le passage, pas au-dela.
+ *     Essayee puis retiree : limiter cette unite a l'allure de celle qu'elle touche devant elle (15 trajets
+ *     mesures : file plus lente, 1,9 % du temps a l'arret au lieu de 0,8 %, sans gain pour les unites lentes).
+ *  4. Retardataires : une unite sans progression depuis STALL_SECONDS, ou separee du groupe par un trou de
+ *     plus de LEASH cases, n'est plus attendue. Elle garde son ordre et sa vitesse propre, et compte de
+ *     nouveau des qu'elle revient a moins de LEASH cases. Le « groupe » est alors la partie de la colonne
+ *     qui contient son milieu ; une unite deja loin devant quand l'ordre est donne n'est pas retenue non plus.
+ *  5. L'allure varie d'au plus ACCEL cases/s par seconde.
+ * Deterministe : route restante, puis id.
+ */
+function updateGroupCohesion(movable: Entity[], dt: number): void {
+  let groups: Map<number, Entity[]> | null = null;
+  for (const e of movable) {
+    const order = e.order;
+    if (order.type === 'move' && order.group !== undefined && e.tauntSourceId === null) {
+      groups ??= new Map();
+      const list = groups.get(order.group);
+      if (list) list.push(e);
+      else groups.set(order.group, [e]);
+    } else {
+      const st = navStates.get(e);
+      if (st?.pace) st.pace = null;
+    }
+  }
+  if (!groups) return;
+  for (const members of groups.values()) {
+    if (members.length < 2) navOf(members[0]!).pace = null;
+    else paceGroup(members, dt);
+  }
+}
+
+function paceGroup(members: Entity[], dt: number): void {
+  const n = members.length;
+  const paces: GroupPace[] = [];
+  const rem: number[] = [];
+  // Colonne : unites qui progressent, de la tete (route la plus courte) a la queue ; a egalite, id croissant.
+  const column: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const e = members[i]!;
+    const st = navOf(e);
+    const order = e.order as Extract<UnitOrder, { type: 'move' }>;
+    const r = groupRemaining(e, st, order.x, order.z);
+    let p = st.pace;
+    if (!p || p.order !== order) p = st.pace = { order, speed: p ? p.speed : Number.NaN, best: r, stall: 0 };
+    else if (r < p.best - GROUP_STALL_PROGRESS) {
+      p.best = r;
+      p.stall = 0;
+    } else p.stall += dt;
+    paces.push(p);
+    rem.push(r);
+    if (p.stall < GROUP_COHESION_STALL_SECONDS) column.push(i);
+  }
+  column.sort((a, b) => rem[a]! - rem[b]! || members[a]!.id - members[b]!.id);
+
+  // Vitesse propre par defaut : unite immobilisee, retardataire, isolee.
+  const targets: number[] = members.map((e) => e.stats.moveSpeed);
+  if (column.length >= 2) {
+    // Le groupe : la partie de la colonne qui contient son milieu, coupee aux trous de plus de LEASH cases.
+    const hole = (k: number): number => rem[column[k + 1]!]! - rem[column[k]!]!;
+    let head = column.length >> 1;
+    let tail = head;
+    while (head > 0 && hole(head - 1) <= GROUP_COHESION_LEASH) head--;
+    while (tail < column.length - 1 && hole(tail) <= GROUP_COHESION_LEASH) tail++;
+    if (tail > head) {
+      let common = Infinity;
+      for (let k = head; k <= tail; k++) common = Math.min(common, members[column[k]!]!.stats.moveSpeed);
+      const weight = (gap: number): number => clamp((gap - GROUP_COHESION_GAP_MIN) / (GROUP_COHESION_GAP_MAX - GROUP_COHESION_GAP_MIN), 0, 1);
+      // De la queue vers la tete : plus grand trou derriere chaque unite (elle attend).
+      const wait: number[] = [];
+      let w = 0;
+      for (let k = tail; k >= head; k--) {
+        if (k < tail) w = Math.max(w, weight(hole(k)));
+        wait[k] = w;
+      }
+      // De la tete vers la queue : plus grand trou devant chaque unite (elle rattrape).
+      let c = 0;
+      for (let k = head; k <= tail; k++) {
+        if (k > head) c = Math.max(c, weight(hole(k - 1)));
+        const i = column[k]!;
+        const own = members[i]!.stats.moveSpeed;
+        targets[i] = c > wait[k]! ? common + (own - common) * c : common * (1 - (1 - GROUP_COHESION_MIN_FACTOR) * wait[k]!);
+        // File serree : touchee par celle qui la suit, elle degage le passage a sa propre vitesse.
+        const e = members[i]!;
+        const touches = (j: number): boolean => { const f = members[j]!; return Math.hypot(f.x - e.x, f.z - e.z) <= (f.stats.radius + e.stats.radius) * GROUP_PUSH_CONTACT; };
+        for (let m = k + 1; m <= tail && rem[column[m]!]! - rem[i]! <= GROUP_PUSH_ROUTE; m++) {
+          if (touches(column[m]!)) {
+            targets[i] = own;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const maxChange = GROUP_COHESION_ACCEL * dt;
+  for (let i = 0; i < n; i++) {
+    const p = paces[i]!;
+    const target = targets[i]!;
+    p.speed = Number.isNaN(p.speed) ? target : Math.min(members[i]!.stats.moveSpeed, p.speed + clamp(target - p.speed, -maxChange, maxChange));
   }
 }
 
@@ -1205,7 +1481,7 @@ function moveStraightTowards(e: Entity, aimX: number, aimZ: number, subDt: numbe
 /** Renvoie false uniquement quand A* ne trouve AUCUNE route vers la cible
  *  (plateau deconnecte) — utilise pour faire echouer une attaque ciblee. Le
  *  deplacement de repli de ce cas reste celui d'avant. */
-function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: ObstacleDef[], grid: PathGrid, subDt: number, bodyClearance: number, route?: { x: number; z: number }): boolean {
+function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: ObstacleDef[], grid: PathGrid, subDt: number, bodyClearance: number, route?: { x: number; z: number }, reactive = true): boolean {
   // Piece de mur V2 (2026-11-02) : on vise le point du mur le plus proche, du
   // cote de l'unite, au contact. Viser son centre (case bloquee par la ligne)
   // laissait A* choisir une case libre quelconque, parfois de l'autre cote.
@@ -1255,7 +1531,8 @@ function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: Obsta
     // faire — moins bon qu'un vrai chemin, mais jamais pire qu'avant.
     // `[]` (deja sur la case de la cible) n'est pas une absence de route, pas
     // plus qu'une recherche simplement differee.
-    pursueTowards(e, aim.x, aim.z, obstacles, subDt);
+    // `reactive` faux (unite a distance, pursueRanged) : elle attend sur place, sans pousser contre l'obstacle.
+    if (reactive) pursueTowards(e, aim.x, aim.z, obstacles, subDt);
     return !noRoute;
   }
 
@@ -1272,6 +1549,181 @@ function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: Obsta
   moveStraightTowards(e, next.x, next.z, subDt);
   return true;
 }
+
+/** Point de tir tenu pour atteint a cette distance (cases) : un sous-pas parcourt ~0,013 case. */
+const FIRING_STAND_REACHED = 0.12;
+/** Avancees (cases) essayees depuis le centre d'une case libre vers la cible, dans l'ordre. */
+const FIRING_STAND_ADVANCE = [0.3, 0.6, 0.9];
+/** Trajet vers un point de tir abandonne quand l'unite a bouge de moins de STALL_PROGRESS cases en
+ *  STALL_SECONDS : plus court que STUCK_DURATION, pour finir par un arret propre plutot que par un degagement. */
+const FIRING_STAND_STALL_SECONDS = 0.4;
+const FIRING_STAND_STALL_PROGRESS = 0.05;
+
+/** L'attaque a distance de `e` serait permise depuis (x, z), avec la marge de portee d'un point de tir :
+ *  Boule de feu entre ses deux portees ; tir de base a portee, ligne degagee. Memes tests que le combat. */
+function canFireFrom(e: Entity, blast: AreaBlastAbility | undefined, x: number, z: number, target: Entity, world: ObstacleDef[]): boolean {
+  if (blast) {
+    const d = Math.hypot(target.x - x, target.z - z);
+    return d >= blast.minRangeTiles + FIRING_STAND_RANGE_MARGIN && d <= blast.maxRangeTiles - FIRING_STAND_RANGE_MARGIN;
+  }
+  if (targetDistance(x, z, target) > e.stats.attackRange + target.stats.radius - FIRING_STAND_RANGE_MARGIN) return false;
+  return shotBlocker(x, z, target, world) === null;
+}
+
+/**
+ * Point de tir (2026-11-20, KI-87) : centre de la case libre la plus proche de l'unite (a vol d'oiseau),
+ * reliee a pied a sa position, d'ou son attaque a distance est permise (canFireFrom). Recherche BORNEE au
+ * carre de cases qui couvre la portee autour de la cible (au plus ~17 x 17), sans A* : la liaison se lit
+ * dans les regions de la grille, deja en cache. Deterministe : parcours fixe, egalite au premier trouve.
+ * Null : aucune case ne convient.
+ */
+function findFiringStand(e: Entity, blast: AreaBlastAbility | undefined, target: Entity, grid: PathGrid, obstacles: ObstacleDef[], world: ObstacleDef[]): { x: number; z: number } | null {
+  const from = freeTileNear(grid, obstacles, e.x, e.z);
+  if (!from) return null;
+  const reach = Math.ceil(blast ? blast.maxRangeTiles : e.stats.attackRange + target.stats.radius) + 1;
+  // Piece de mur : la portee se mesure a sa ligne, la recherche couvre donc sa demi-longueur en plus.
+  const extra = target.wall ? Math.ceil(Math.hypot(target.wall.bx - target.wall.ax, target.wall.bz - target.wall.az) / 2) : 0;
+  const span = reach + (blast ? 0 : extra);
+  const c = tileAt(grid, target.x, target.z);
+  let best: { x: number; z: number } | null = null;
+  let bestD = Infinity;
+  const consider = (x: number, z: number): void => {
+    const d = Math.hypot(x - e.x, z - e.z);
+    if (d >= bestD || !canFireFrom(e, blast, x, z, target, world)) return;
+    best = { x, z };
+    bestD = d;
+  };
+  for (let tz = Math.max(0, c.z - span); tz <= Math.min(grid.height - 1, c.z + span); tz++) {
+    for (let tx = Math.max(0, c.x - span); tx <= Math.min(grid.width - 1, c.x + span); tx++) {
+      const x = tileToWorldX(grid, tx);
+      const z = tileToWorldZ(grid, tz);
+      if (isTileBlockedAt(grid, x, z) || !sameWalkRegion(grid, from.x, from.z, x, z)) continue;
+      consider(x, z);
+      // Entre le centre de la case et la cible, tant que le corps tient : la case voisine d'une palissade
+      // ou d'un batiment est fermee a la navigation, mais l'unite peut s'avancer jusqu'a leur bord.
+      const dx = target.x - x;
+      const dz = target.z - z;
+      const len = Math.hypot(dx, dz);
+      for (const step of FIRING_STAND_ADVANCE) {
+        if (step >= len) break;
+        const px = x + (dx / len) * step;
+        const pz = z + (dz / len) * step;
+        if (!bodyFitsAt(px, pz, e.stats.radius, obstacles)) break;
+        consider(px, pz);
+      }
+    }
+  }
+  return best;
+}
+
+/** La ligne droite jusqu'au point vise est libre pour le CORPS de l'unite : le test qui ouvre la marche
+ *  directe dans pursueTargetWithPathfinding. */
+function straightPathClear(e: Entity, aim: { x: number; z: number }, target: Entity, obstacles: ObstacleDef[], bodyClearance: number): boolean {
+  return findBlockingObstacle(e.x, e.z, aim.x, aim.z, obstacles, target.footprintObstacle) === null && !bodyPathNearTerrainCliff(e.x, e.z, aim.x, aim.z, bodyClearance, obstacles) && !bodyPathNearStructure(e.x, e.z, aim.x, aim.z, bodyClearance, obstacles, target.footprintObstacle);
+}
+
+function holdPosition(e: Entity): void {
+  e.path = null;
+  e.steerX = null;
+  e.steerZ = null;
+  navOf(e).fireHold = true;
+}
+
+/** Ecarte la cible `id` de la poursuite automatique de `e` (Entity.unreachableTargets). */
+function setTargetAside(e: Entity, id: number): void {
+  const known = e.unreachableTargets.find((u) => u.id === id);
+  if (known) {
+    known.timer = RANGED_TARGET_RETRY_SECONDS;
+    return;
+  }
+  if (e.unreachableTargets.length >= UNREACHABLE_TARGETS_MAX) e.unreachableTargets.shift();
+  e.unreachableTargets.push({ id, timer: RANGED_TARGET_RETRY_SECONDS });
+}
+
+/**
+ * Poursuite d'une cible par une unite A DISTANCE qui ne peut pas attaquer d'ou elle est (2026-11-20, KI-87).
+ * Renvoie false quand ni route ni point de tir n'existent : l'unite tient alors sa position (aucune poussee
+ * contre l'obstacle, aucun degagement) et l'appelant applique l'echec (attaque ciblee : ordre en echec ;
+ * poursuite autonome : cible ecartee RANGED_TARGET_RETRY_SECONDS).
+ *
+ *  1. Trop loin, ou assez pres avec la voie libre jusqu'a la cible (Mage sous sa portee minimale : il finit
+ *     l'approche jusqu'au contact du baton, comme avant) : poursuite habituelle, par A* s'il le faut.
+ *  2. Assez pres mais attaque impossible et voie coupee (tir coupe par un batiment ; Mage sous sa portee
+ *     minimale derriere une palissade), ou aucune route vers la cible (camp ferme) : point de tir
+ *     (findFiringStand), puis trajet habituel jusqu'a lui. L'unite s'arrete des qu'elle peut attaquer.
+ *  3. Aucun point de tir : assez pres et route existante, approche de la cible comme avant ; sinon echec.
+ *
+ * Cout : au plus une recherche de point de tir par PATH_SEARCH_COOLDOWN et par unite, et une seule par
+ * RANGED_TARGET_RETRY_SECONDS tant que rien ne change apres un echec.
+ */
+function pursueRanged(e: Entity, target: Entity, blast: AreaBlastAbility | undefined, world: ObstacleDef[], obstacles: ObstacleDef[], grid: PathGrid, subDt: number, bodyClearance: number): boolean {
+  const st = navOf(e);
+  st.fireHold = false;
+  const tile = tileAt(grid, target.x, target.z);
+  let f = st.fire;
+  if (f && (f.targetId !== target.id || f.obstacles !== obstacles || f.tileX !== tile.x || f.tileZ !== tile.z)) f = st.fire = null;
+  if (f && f.failed > 0) {
+    holdPosition(e);
+    return false;
+  }
+  const fresh = (noRoute: boolean): FireState => ({ targetId: target.id, obstacles, tileX: tile.x, tileZ: tile.z, noRoute, stand: undefined, failed: 0, refX: e.x, refZ: e.z, stall: 0 });
+
+  const aim = target.wall ? wallApproachPoint(e, target.wall, target.footprintObstacle?.line?.halfWidth ?? 0) : target;
+  const within = targetDistance(e.x, e.z, target) <= engagementStopDistance(e, target);
+  // Un point de tir deja choisi est garde jusqu'au bout : y aller peut faire sortir un instant de la portee.
+  if (!f?.noRoute && !f?.stand && !(within && !straightPathClear(e, aim, target, obstacles, bodyClearance))) {
+    if (pursueTargetWithPathfinding(e, target, obstacles, grid, subDt, bodyClearance, undefined, false)) return true;
+    // Aucune route : point de tir au sous-pas suivant.
+    st.fire = fresh(true);
+    return true;
+  }
+
+  if (!f) f = st.fire = fresh(false);
+  if (f.stand === undefined) {
+    if (st.fireWait > 0) {
+      holdPosition(e);
+      return true;
+    }
+    st.fireWait = PATH_SEARCH_COOLDOWN;
+    f.stand = findFiringStand(e, blast, target, grid, obstacles, world);
+    f.refX = e.x;
+    f.refZ = e.z;
+    f.stall = 0;
+    e.path = null;
+  }
+  if (f.stand) {
+    const left = Math.hypot(f.stand.x - e.x, f.stand.z - e.z);
+    let stalled = false;
+    f.stall += subDt;
+    if (f.stall >= FIRING_STAND_STALL_SECONDS) {
+      stalled = Math.hypot(e.x - f.refX, e.z - f.refZ) < FIRING_STAND_STALL_PROGRESS;
+      f.refX = e.x;
+      f.refZ = e.z;
+      f.stall = 0;
+    }
+    if (left >= FIRING_STAND_REACHED && !stalled) {
+      e.fireStand = f.stand;
+      const point = { x: f.stand.x, z: f.stand.z, footprintObstacle: null, wall: null } as unknown as Entity;
+      if (pursueTargetWithPathfinding(e, point, obstacles, grid, subDt, bodyClearance, undefined, false)) return true;
+    }
+    // Arrivee sans pouvoir attaquer (la cible a bouge dans sa case), point sans route ou sans progres : echec.
+  } else if (within && !f.noRoute) {
+    if (pursueTargetWithPathfinding(e, target, obstacles, grid, subDt, bodyClearance, undefined, false)) return true;
+    f.noRoute = true;
+  }
+  f.failed = RANGED_TARGET_RETRY_SECONDS;
+  f.stand = undefined;
+  st.fireWait = Math.max(st.fireWait, FIRING_STAND_FAIL_WAIT);
+  e.fireStand = null;
+  holdPosition(e);
+  return false;
+}
+
+/** Marche provisoire en ligne droite (KI-82) : longueur (cases) du troncon verifie devant l'unite. Elle
+ *  parcourt au plus ~0,6 case pendant l'attente d'une recherche (PATH_SEARCH_COOLDOWN). */
+const PROVISIONAL_STRAIGHT_PROBE = 1.5;
+/** Un chemin abandonne n'est repris que si son prochain point est encore a cette distance (cases) au plus. */
+const DROPPED_PATH_RESUME_DIST = 1.5;
 
 /**
  * Ordre de deplacement manuel (sim/orders.ts) : meme logique que la poursuite
@@ -1306,9 +1758,18 @@ function followMoveOrder(
     return;
   }
 
-  if (findBlockingObstacle(e.x, e.z, order.x, order.z, obstacles) === null && !bodyPathNearTerrainCliff(e.x, e.z, order.x, order.z, bodyClearance, obstacles) && !bodyPathNearStructure(e.x, e.z, order.x, order.z, bodyClearance, obstacles)) {
+  // Deplacement commun (KI-82) : allure du groupe ; sinon vitesse propre.
+  const nav = navOf(e);
+  const pace = nav.pace;
+  const speed = pace !== null && pace.order === order ? pace.speed : e.stats.moveSpeed;
+  const lineClear = (x: number, z: number): boolean => findBlockingObstacle(e.x, e.z, x, z, obstacles) === null && !bodyPathNearTerrainCliff(e.x, e.z, x, z, bodyClearance, obstacles) && !bodyPathNearStructure(e.x, e.z, x, z, bodyClearance, obstacles);
+
+  if (lineClear(order.x, order.z)) {
+    if (e.path !== null && e.path.length > 0) nav.dropped = e.path;
     e.path = null;
-    moveStraightTowards(e, order.x, order.z, subDt);
+    e.routeCarry = null;
+    nav.straight = order;
+    moveStraightTowards(e, order.x, order.z, subDt, speed);
     return;
   }
 
@@ -1316,6 +1777,9 @@ function followMoveOrder(
   const goalTileZ = Math.floor(order.z + grid.halfH);
   if (e.path === null || e.pathGoalTileX !== goalTileX || e.pathGoalTileZ !== goalTileZ || cachedPathBlocked(e, grid)) {
     if (mayRepath(e)) {
+      e.routeCarry = null;
+      nav.straight = null;
+      nav.dropped = null;
       e.path = routedPath(e, grid, obstacles, order.x, order.z);
       e.pathGoalTileX = goalTileX;
       e.pathGoalTileZ = goalTileZ;
@@ -1323,13 +1787,51 @@ function followMoveOrder(
         finishOrder(e, orderEvents, 'failed', 'unreachable');
         return;
       }
-    } else if (e.path === null) return;
-  }
+    } else {
+      // Recherche differee (delai de l'unite, limite du pas). Avant le 2026-11-19, une unite sans chemin
+      // attendait sur place : 33 a 200 ms d'arret a chaque ordre repete et chaque fois que sa ligne droite se
+      // refermait (KI-82). La marche continue desormais tant qu'une route PRATICABLE existe :
+      //  - ordre remplace par un autre dans la meme direction (routeCarry) : chemin de l'ordre precedent, suivi
+      //    seulement si aucune de ses cases n'est devenue bloquee (batiment pose, porte verrouillee) ;
+      //  - unite qui marchait en ligne droite vers cette destination (ou celle de l'ordre precedent) : meme
+      //    direction, tant que le troncon devant elle (PROVISIONAL_STRAIGHT_PROBE) reste degage ;
+      //  - ligne droite refermee juste apres s'etre degagee (unite qui longe un arbre) : le chemin qu'elle
+      //    venait d'abandonner est repris tel quel, si son prochain point est encore tout proche ;
+      //  - sinon elle attend sa recherche, comme avant (premier ordre, autre direction).
+      const carry = e.routeCarry !== null && e.routeCarry.order === order ? e.routeCarry : null;
+      if (e.path === null && nav.dropped !== null) {
+        const first = nav.dropped[0];
+        if (first && (carry !== null || (e.pathGoalTileX === goalTileX && e.pathGoalTileZ === goalTileZ)) && Math.hypot(first.x - e.x, first.z - e.z) <= DROPPED_PATH_RESUME_DIST) {
+          e.path = nav.dropped;
+          if (cachedPathBlocked(e, grid)) e.path = null;
+        }
+        nav.dropped = null;
+      }
+      if (carry !== null) {
+        if (e.path !== null && cachedPathBlocked(e, grid)) e.path = null;
+        if (e.path !== null && e.path.length > 0 && Math.hypot(e.path[0]!.x - e.x, e.path[0]!.z - e.z) < waypointReachDist(e)) e.path.shift();
+        if (e.path !== null && e.path.length > 0) {
+          moveStraightTowards(e, e.path[0]!.x, e.path[0]!.z, subDt, speed);
+          return;
+        }
+        e.path = null;
+      }
+      if (e.path === null) {
+        const aim = carry ?? order;
+        const d = Math.hypot(aim.x - e.x, aim.z - e.z);
+        if (nav.straight !== null && nav.straight.x === aim.x && nav.straight.z === aim.z && d > e.stats.radius) {
+          const t = Math.min(1, PROVISIONAL_STRAIGHT_PROBE / d);
+          if (lineClear(e.x + (aim.x - e.x) * t, e.z + (aim.z - e.z) * t)) moveStraightTowards(e, aim.x, aim.z, subDt, speed);
+        }
+        return;
+      }
+    }
+  } else e.routeCarry = null;
 
   // Chemin epuise : approche finale en ligne droite (la destination peut se
   // trouver dans un obstacle : le watchdog de navigation l'arrete alors).
   if (e.path.length === 0) {
-    moveStraightTowards(e, order.x, order.z, subDt);
+    moveStraightTowards(e, order.x, order.z, subDt, speed);
     return;
   }
 
@@ -1337,12 +1839,12 @@ function followMoveOrder(
   if (Math.hypot(next.x - e.x, next.z - e.z) < waypointReachDist(e)) {
     e.path.shift();
     if (e.path.length === 0) {
-      moveStraightTowards(e, order.x, order.z, subDt);
+      moveStraightTowards(e, order.x, order.z, subDt, speed);
       return;
     }
     next = e.path[0]!;
   }
-  moveStraightTowards(e, next.x, next.z, subDt);
+  moveStraightTowards(e, next.x, next.z, subDt, speed);
 }
 
 /**
@@ -1594,8 +2096,9 @@ function findSteeringPoint(
   // CETTE entite) doit vraiment etre recalcule a chaque appel.
   const rawBoxes = getObstacleBoundsList(obstacles);
   // Grand monde (2026-11-18) : seuls les obstacles proches du segment (elargi de la marge) peuvent le
-  // bloquer (geometry.ts boundsInBox, ordre de la liste conserve : memes coins, meme choix).
-  const near = boundsInBox(rawBoxes, Math.min(e.x, targetX) - clearance, Math.min(e.z, targetZ) - clearance, Math.max(e.x, targetX) + clearance, Math.max(e.z, targetZ) + clearance);
+  // bloquer (geometry.ts boundsNearSegment depuis le 2026-11-19, boundsInBox avant ; ordre de la liste
+  // conserve : memes coins, meme choix).
+  const near = boundsNearSegment(rawBoxes, e.x, e.z, targetX, targetZ, clearance);
   const grow = (bounds: { minX: number; maxX: number; minZ: number; maxZ: number }) => ({
     minX: bounds.minX - clearance,
     maxX: bounds.maxX + clearance,

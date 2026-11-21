@@ -110,7 +110,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   check('R hors placement, producteur a 4 unites : l unite 4', rOrder === R[3], rOrder);
   // R en mode placement (Construire demande le Heros ou un Villageois) : rotation, jamais production.
   const q3 = await queueLen(tavern.id);
-  await clearSelection(); await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 250);
+  await clearSelection(); await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
   await setView(tavern.x + 3, tavern.z + 2, 16); await L.wait(p, 300);
   await p.locator('.build-menu-button').click({ timeout: 4000 }); await L.wait(p, 200);
   await p.locator('.build-menu-item', { hasText: 'Maison' }).first().click({ timeout: 4000 }); await L.wait(p, 200);
@@ -126,7 +126,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await p.waitForTimeout(100);
 
   // Vrai batiment a deux unites (Eglise) : Z produit la seconde.
-  await clearSelection(); await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 250);
+  await clearSelection(); await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
   // Place libre a cote de l'Auberge reelle (le producteur teste plus haut est l'Hotel de ville, au centre du camp).
   const realTavern = (await byId('tavern'))[0];
   const cSpot = { x: realTavern.x + 5, z: realTavern.z + 4 };

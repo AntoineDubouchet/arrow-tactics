@@ -122,6 +122,29 @@ const UNSEEN_CLOUD = 0.22;
  *  essaye et n'avait aucun effet dans le camp, entierement vu par ses propres batiments. */
 const CLEARANCE_LEVEL = 0.08;
 
+/** Part de la hauteur de la surface gardee pour l'epaisseur de nappe traversee en zone EXPLOREE HORS
+ *  VISION (2026-11-20, retour d'Antoine : grandes trouees hors vision). Les couches sont a hauteur
+ *  ABSOLUE et seule l'epaisseur DEVANT la surface compte : une cime d'arbre (au-dessus de 2,8) ou un
+ *  plateau (sol a 1 ou 1,5) n'y recevaient presque rien, alors que le sol bas voisin etait couvert
+ *  (mesure, bruit gele : couverture moyenne 0,20 a 0,25 en zone exploree avec les arbres, 0,57 a 0,66
+ *  sans ; 0,23 sur un plateau de niveau 1 contre 0,49 au niveau 0). 0 : hors vision, la surface est
+ *  ramenee au sol comme en zone inexploree, cimes et plateaux recoivent le voile du sol bas (memes
+ *  variations du bruit). En zone visible, la hauteur reste entiere (troncs fondus, cimes nettes) ; la
+ *  bascule suit le fondu de l'assombrissement (FOG_EDGE_DARK_FADE) : une surface n'est voilee ainsi que
+ *  dans la mesure ou elle est deja assombrie (essai avec le fondu de densite, plus large de 3,5 cases :
+ *  cimes pales, comme fantomatiques, dans la bande visible). Rendu VALIDE visuellement par Antoine le
+ *  2026-11-20 (KNOWN_ISSUES.md KI-84). */
+const HIDDEN_SURFACE_KEEP = 0;
+
+/** Plancher de la forme du bruit (part 0..1 de chaque couche) en zone EXPLOREE HORS VISION (2026-11-20,
+ *  meme retour) : le bruit seul laissait par moments de grandes trouees presque transparentes (mesure
+ *  apres la correction de hauteur, 11 instants : plus grande zone connexe sous 0,15 de couverture
+ *  jusqu'a 168 cases). Chaque couche garde au moins cette part ; au-dessus, les variations du bruit
+ *  sont intactes (couverture d'environ 0,27 a 0,90 au lieu de 0 a 0,90). Pondere par la part hors
+ *  vision (jamais en zone visible, jamais sur le noir de l'inexplore) ; le niveau de densite (et donc
+ *  la clairiere des batiments, 0,08) s'applique apres. Rendu VALIDE visuellement par Antoine le 2026-11-20. */
+const HIDDEN_NOISE_FLOOR = 0.2;
+
 /** Couches : bas, haut (unites monde au-dessus du sol), taille de la grande forme (cases), alpha.
  *  (Passe 2 : une couche haute a 0,19 ou 0,176 a ete mesuree sans effet sur la lisibilite d'une
  *  unite au coeur d'une nappe, qui vient du cumul des couches basse et moyenne ; 0,22 conserve.) */
@@ -171,6 +194,10 @@ export const mistCloudUniforms = {
   /** Facteur de densite : visible, explore hors vision, inexplore (FOG_LEVELS). */
   uCloudFogLevel: { value: new THREE.Vector3(FOG_LEVELS.visible, FOG_LEVELS.explored, FOG_LEVELS.unexplored) },
   uCloudUnseen: { value: UNSEEN_CLOUD },
+  /** Part de la hauteur de la surface gardee hors vision (HIDDEN_SURFACE_KEEP). */
+  uCloudHiddenKeep: { value: HIDDEN_SURFACE_KEEP },
+  /** Plancher du bruit hors vision (HIDDEN_NOISE_FLOOR). */
+  uCloudHiddenFloor: { value: HIDDEN_NOISE_FLOOR },
   /** Carte de clairiere des batiments construits (render/mistClearance.ts : R 0..1) et son rectangle
    *  monde (coin x, z, taille en cases), fournis par main.ts (setMistClearanceMap) ; (x) facteur
    *  actif 0/1, (y) niveau cible CLEARANCE_LEVEL. */
@@ -246,6 +273,8 @@ uniform sampler2D tCloudFog;
 uniform vec4 uCloudFogRect;
 uniform vec3 uCloudFogLevel;
 uniform float uCloudUnseen;
+uniform float uCloudHiddenKeep;
+uniform float uCloudHiddenFloor;
 uniform sampler2D tCloudClear;
 uniform vec4 uCloudClearRect;
 uniform vec2 uCloudClear;
@@ -296,13 +325,18 @@ float cloudClearance(vec2 xz) {
 // Second facteur : la clairiere des batiments construits (cloudClearance) ramene le niveau vers
 // uCloudClear.y (sous le niveau visible), SEULEMENT la ou la case est connue (\`explored\` : nul au
 // coeur de l'inexplore, rien n'est revele) et jamais au-dessus du niveau deja atteint (min).
-float cloudFogLevel(vec2 xz, out float known) {
+// \`seen\` (2026-11-20) : part VISIBLE du point, exactement le fondu de l'ASSOMBRISSEMENT de la
+// composition (uFogEdgeFade, render/fogOfWar.ts) : une surface n'est ramenee au sol (uCloudHiddenKeep)
+// que dans la mesure ou elle est deja assombrie comme terrain hors vision ; le terrain visible, bande
+// de densite de la lisiere comprise, garde ses cimes nettes.
+float cloudFogLevel(vec2 xz, out float known, out float seen) {
   vec2 uv = (xz - uCloudFogRect.xy) / uCloudFogRect.zw;
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { known = 0.0; return uCloudFogLevel.z; }
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { known = 0.0; seen = 0.0; return uCloudFogLevel.z; }
   vec2 fd = fogEdgeDistances(texture2D(tCloudFog, uv)) + fogEdgeShift(xz);
   known = smoothstep(-1.0, 0.5, fd.y);
   float explored = smoothstep(-uFogEdge.z, uFogEdge.z, fd.y);
   float visible = smoothstep(0.0, uFogEdge.w, fd.x);
+  seen = smoothstep(-uFogEdgeFade.x, uFogEdgeFade.y, fd.x);
   float level = mix(mix(uCloudFogLevel.z, uCloudFogLevel.y, explored), uCloudFogLevel.x, visible);
   float clear = cloudClearance(xz) * explored;
   return mix(level, min(level, uCloudClear.y), clear);
@@ -329,10 +363,16 @@ vec4 mistCloudsLayers(vec3 world, vec3 forward) {
   vec4 acc = vec4(0.0);
   if (uCloudGain <= 0.0) return acc;
   float known;
-  float level = cloudFogLevel(world.xz, known);
+  float seen;
+  float level = cloudFogLevel(world.xz, known, seen);
   // Inexplore : la surface n'existe pas pour les nappes (hauteur ramenee au sol) : ni silhouette, ni
-  // toit, ni relief ne modifie l'epaisseur traversee, rien n'est devine sous le noir.
-  float ys = world.y * known;
+  // toit, ni relief ne modifie l'epaisseur traversee, rien n'est devine sous le noir. Explore HORS
+  // VISION (2026-11-20) : de meme, a uCloudHiddenKeep pres : une cime ou un plateau recoit le voile du
+  // sol bas au lieu de percer les couches (grandes trouees). Visible : hauteur entiere.
+  float ys = world.y * known * mix(uCloudHiddenKeep, 1.0, seen);
+  // Part exploree HORS VISION (plancher du bruit, uCloudHiddenFloor) : nulle en zone visible et sur
+  // l'inexplore.
+  float hidden = known * (1.0 - seen);
   if (ys >= uCloudLayer[2].y) return acc;
   // Masque local (debug, force 0 en rendu normal : boucle sautee) : corps des unites visibles
   // proches (surfaces au-dessus de leur sol, dans un rayon court), jamais le terrain autour.
@@ -363,6 +403,9 @@ vec4 mistCloudsLayers(vec3 world, vec3 forward) {
     // de vrais trous (masses et vides, pas une couronne uniforme).
     float n = (cloudFbm(q) - 0.5) * 1.9 + 0.5;
     float s = smoothstep(uCloudLow, uCloudHigh, n);
+    // Hors vision : plancher de la forme (aucune grande trouee presque transparente), variations
+    // au-dessus intactes.
+    s = mix(s, uCloudHiddenFloor + (1.0 - uCloudHiddenFloor) * s, hidden);
     float a = s * Lr.w * uCloudGain * level * through * keep;
     if (a <= 0.002) continue;
     vec3 c = cloudLit(P.xz, hm, uCloudColor, a, known);

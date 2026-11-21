@@ -108,7 +108,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const pause5 = await pausePanel();
   if (pause5) { await p.keyboard.press('Escape'); await L.wait(p, 250); }
   check('Echap sans selection : la pause s ouvre (comportement historique)', pause5);
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 300);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   const s5 = await st();
   check('Espace : Heros selectionne de nouveau', s5.builders.includes(s5.heroId), s5);
   await p.evaluate(() => { const h = window.__hero(); window.__world.issueCommand({ kind: 'stop', entityIds: [h.id] }); }); await L.wait(p, 200);
@@ -185,7 +185,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // Deuxieme Auberge batie par le Heros, puis double-clic : meme point pour les deux.
   await L.blur(p); await p.keyboard.press('Escape'); await L.wait(p, 150);
   if (await pausePanel()) { await p.keyboard.press('Escape'); await L.wait(p, 200); }
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 300);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await setView(tav0.x, tav0.z, 18); await L.wait(p, 300);
   let tav1 = null;
   await p.click('.build-menu-button'); await L.wait(p, 300);
@@ -247,7 +247,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // ==== 4. INVENTAIRE AU CLIC DROIT.
   await L.blur(p); await p.keyboard.press('Escape'); await L.wait(p, 150);
   if (await pausePanel()) { await p.keyboard.press('Escape'); await L.wait(p, 200); }
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 300);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(() => {
     document.addEventListener('contextmenu', (e) => { window.__ctx = e; }, true);
     window.arrowItems.give('swift_leggings');

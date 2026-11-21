@@ -30,9 +30,16 @@
    `outline: none` pour ne jamais empiler l'anneau natif par-dessus.
    Exception explicite : .danger-button, dont le rouge EST l'identite
    visuelle complete (bordure + fond, action irreversible) — un halo dore
-   par-dessus brouillerait ce signal, voir plus bas. */
+   par-dessus brouillerait ce signal, voir plus bas.
+   2026-11-20 (demande d'Antoine) : meme surbrillance pour deux autres sources,
+   independantes du survol : la touche du raccourci enfoncee (.hud-key-held,
+   ui/keyHighlight.ts) et le sort en cours d'incantation ou de canalisation
+   (.hero-action-slot--active, lu sur la simulation). Retirer l'une ne retire
+   jamais les autres. */
 button:not(:disabled):hover,
-button:not(:disabled):focus-visible {
+button:not(:disabled):focus-visible,
+button:not(:disabled).hud-key-held,
+button:not(:disabled).hero-action-slot--active {
   border-color: var(--accent-gold);
   box-shadow: 0 0 0 1px var(--accent-gold), 0 0 10px rgba(232, 193, 92, 0.55);
   outline: none;
@@ -2627,15 +2634,8 @@ body.no-world .hero-select {
 
 .hero-select-description {
   font-size: 12px;
+  line-height: 1.45;
   color: var(--ink-dim);
-}
-
-.hero-select-details {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
-  line-height: 1.5;
 }
 
 .hero-select-actions {
@@ -2673,6 +2673,11 @@ body.no-world .hero-select {
 }
 
 .build-menu-button {
+  /* Raccourci B (2026-11-20) affiche comme le I de l'Inventaire. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   width: var(--shop-panel-width);
   padding: 10px 0;
   font-family: inherit;
@@ -3412,6 +3417,24 @@ canvas.canvas--spell-target { cursor: default; }
   cursor: pointer;
   z-index: 6;
 }
+/* Minimap (2026-11-20, ui/minimap.ts) : bas a droite, au-dessus de la barre d'XP ; taille fixee par
+   le script selon la fenetre (place libre a droite du bouton Construire). Sous le menu Construire
+   (z 6) quand il s'ouvre par-dessus en fenetre etroite. */
+.minimap {
+  position: fixed;
+  right: 12px;
+  bottom: var(--hud-bottom-row);
+  padding: 3px;
+  line-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+  z-index: 5;
+}
+.minimap[hidden] { display: none; }
+.minimap-canvas { display: block; border-radius: 3px; }
 .hud-inventory-button[hidden] { display: none; }
 .hud-inventory-button:hover { border-color: var(--accent-gold); }
 .hud-inventory-icon {
@@ -3421,7 +3444,8 @@ canvas.canvas--spell-target { cursor: default; }
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 3h6l-1 3h2c3 0 5 3 5 7v5c0 2-1 3-3 3H6c-2 0-3-1-3-3v-5c0-4 2-7 5-7h2z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 3h6l-1 3h2c3 0 5 3 5 7v5c0 2-1 3-3 3H6c-2 0-3-1-3-3v-5c0-4 2-7 5-7h2z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.hud-inventory-button kbd {
+.hud-inventory-button kbd,
+.build-menu-button kbd {
   padding: 0 4px;
   font-family: inherit;
   font-size: 10px;
@@ -3528,81 +3552,6 @@ canvas.canvas--spell-target { cursor: default; }
 .hero-inventory-close { cursor: pointer; }
 .hero-inventory--moving { cursor: move; user-select: none; }
 
-/* Recompense de vague (2026-11-05, G46) : panneau non bloquant, deux cartes. */
-.wave-reward {
-  position: fixed;
-  left: 50%;
-  top: 56px;
-  transform: translateX(-50%);
-  width: 440px;
-  padding: 10px 12px 12px;
-  font-size: 12px;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-top: 3px solid var(--accent-gold);
-  border-radius: 6px;
-  z-index: 6;
-}
-.wave-reward-title {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 12px;
-  margin-bottom: 8px;
-}
-.wave-reward-cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.wave-reward-card {
-  text-align: left;
-  font: inherit;
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--rarity, var(--edge));
-  border-radius: 5px;
-  padding: 8px 10px;
-  cursor: pointer;
-}
-.wave-reward-card:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-}
-.wave-reward-card:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.wave-reward-card-name {
-  font-weight: 700;
-  margin-bottom: 2px;
-}
-.wave-reward-card-meta {
-  color: var(--ink-dim);
-  margin-bottom: 6px;
-}
-.wave-reward-card-stats {
-  margin: 0;
-  padding-left: 14px;
-}
-.wave-reward-card .inventory-icon {
-  float: right;
-  width: 22px;
-  height: 22px;
-  margin: 0 0 2px 6px;
-}
-.wave-reward-card-auto {
-  margin-top: 6px;
-  font-weight: 700;
-  color: #f4d03f;
-}
-.wave-reward-foot {
-  margin-top: 8px;
-  color: var(--ink-dim);
-}
-.wave-reward-foot--full {
-  color: #e39a6c;
-}
 
 /* Richesse du monde genere (2026-11-18, G56) : panneau compact a trois curseurs a crans, sous la
    barre du haut, ouvert par le bouton « Richesse » ; reste ouvert pendant l'apercu. */

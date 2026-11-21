@@ -56,7 +56,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // Heros au loin, Villageois ecartes : une ligne de palissade refuse de traverser une unite.
   await p.evaluate(() => { const w = window.__world; const h = window.__hero(); w.issueCommand({ kind: 'stop', entityIds: [h.id] }); h.x = h.prevX = -3.5; h.z = h.prevZ = 0.5; let i = 0; for (const e of w.entities) if (e.worker && e.alive) { e.x = e.prevX = -3 + i; e.z = e.prevZ = 10; e.path = null; i += 2; } });
   await L.wait(p, 200);
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 250);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
   await setView(9, 3, 16); await L.wait(p, 300);
   const before = await searches();
   await p.evaluate(() => { window.__frames.max = 0; window.__frames.on = true; });
@@ -107,7 +107,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await p.evaluate(() => { window.__flashes.length = 0; });
   await L.wait(p, 3200);
   await setView(c.x, c.z, 16); await L.wait(p, 300);
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 250);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
   await setView(c.x, c.z, 16); await L.wait(p, 300);
   await p.evaluate(() => { window.__flashes.length = 0; });
   const inside = await screen(c.x + 1.8, c.z + 1.8);

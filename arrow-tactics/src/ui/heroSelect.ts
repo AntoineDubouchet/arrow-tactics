@@ -8,8 +8,6 @@ export interface HeroChoice {
   id: string;
   name: string;
   description: string;
-  /** Lignes courtes (PV, degats, mana, sorts). */
-  details: string[];
   /** Portrait (data URL), absent si le modele manque. */
   portrait: Promise<string> | null;
 }
@@ -80,14 +78,9 @@ export class HeroSelectScreen {
       const description = document.createElement('div');
       description.className = 'hero-select-description';
       description.textContent = choice.description;
-      const details = document.createElement('ul');
-      details.className = 'hero-select-details';
-      for (const line of choice.details) {
-        const li = document.createElement('li');
-        li.textContent = line;
-        details.appendChild(li);
-      }
-      card.append(portrait, name, description, details);
+      // Carte allegee (2026-11-20, demande d'Antoine) : plus de statistiques (PV, degats, mana) ni de
+      // description des sorts ici ; elles restent dans le jeu (inventaire, info-bulles des sorts).
+      card.append(portrait, name, description);
       card.addEventListener('click', () => this.select(choice.id));
       card.addEventListener('dblclick', () => {
         this.select(choice.id);

@@ -309,6 +309,28 @@ function tryTriggerAreaBlast(e: Entity, ability: AreaBlastAbility, entities: Ent
   e.abilityCooldowns['area-blast'] = ability.cooldown;
 }
 
+/** Boule de feu de l'unite (data/units.ts), ou undefined : aucun batiment n'en a. */
+export function areaBlastOf(e: Entity): AreaBlastAbility | undefined {
+  return e.isBuilding ? undefined : findAbility(getUnit(e.unitId).abilities, 'area-blast');
+}
+
+/** `o` est une cible valide de la Boule de feu d'un lanceur du camp de `e` place en (x, z) : adversaire
+ *  vivant, entre la portee minimale et la portee maximale, de centre a centre. SEUL test de portee de la
+ *  capacite : findBestAreaImpact (lancement) et movementSystem (arret, point de tir) le partagent
+ *  (2026-11-20, KI-87). */
+export function inAreaBlastRange(e: Pick<Entity, 'team'>, ability: AreaBlastAbility, x: number, z: number, o: Entity): boolean {
+  if (o.team === e.team || !o.alive) return false;
+  const d = dist(x, z, o.x, o.z);
+  return d >= ability.minRangeTiles && d <= ability.maxRangeTiles;
+}
+
+/** Vrai si une Boule de feu peut etre lancee depuis la position de `e` (au moins une cible valide),
+ *  delai de recharge mis a part. */
+export function areaBlastHasTarget(e: Entity, ability: AreaBlastAbility, entities: readonly Entity[]): boolean {
+  for (const o of entities) if (inAreaBlastRange(e, ability, e.x, e.z, o)) return true;
+  return false;
+}
+
 /**
  * Choisit la MEILLEURE position d'impact parmi les ennemis a portee valide
  * (min <= distance <= max) du lanceur : pour chaque candidat, compte combien
@@ -319,11 +341,7 @@ function tryTriggerAreaBlast(e: Entity, ability: AreaBlastAbility, entities: Ent
  * Renvoie null si aucun ennemi n'est a portee valide.
  */
 function findBestAreaImpact(e: Entity, ability: AreaBlastAbility, entities: Entity[]): { x: number; z: number } | null {
-  const candidates = entities.filter((o) => {
-    if (o.team === e.team || !o.alive) return false;
-    const d = dist(e.x, e.z, o.x, o.z);
-    return d >= ability.minRangeTiles && d <= ability.maxRangeTiles;
-  });
+  const candidates = entities.filter((o) => inAreaBlastRange(e, ability, e.x, e.z, o));
   if (candidates.length === 0) return null;
 
   let best: Entity | null = null;

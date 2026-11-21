@@ -37,7 +37,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   /** Pose un chantier `name` par le menu Construire autour de la Baliste, attend que le Heros le batisse. */
   const build = async (name, unitId, spots) => {
     await L.setView(p, { targetX: b.x, targetZ: b.z + 3, viewHeight: 16, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 400);
-    await p.keyboard.press('Space'); await L.wait(p, 300);
+    await L.selectHero(p); await L.wait(p, 300);
     await p.click('.build-menu-button'); await L.wait(p, 400);
     await p.click(`.build-menu-item:has-text("${name}")`); await L.wait(p, 300);
     let e = null;

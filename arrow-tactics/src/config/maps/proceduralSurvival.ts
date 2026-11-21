@@ -176,6 +176,37 @@ export function ringSpawnSectors(waveNumber: number, center: { x: number; z: num
   });
 }
 
+/** Pas (cases) entre deux anneaux de zones candidates (waveSpawnZones) : plus petit qu'une zone
+ *  (9 cases), deux anneaux voisins se recouvrent. */
+export const WAVE_SPAWN_RADIUS_STEP = 3;
+
+/**
+ * Zones candidates d'apparition d'une vague quand les ennemis ne doivent naitre que sur des cases
+ * JAMAIS EXPLOREES (2026-11-20, demande d'Antoine ; sim/systems/enemyReinforcements.ts,
+ * `unexploredOnly`) : les 12 secteurs de ringSpawnSectors, repris sur des anneaux de plus en plus
+ * larges autour du camp, de ENEMY_SPAWN_RING_RADIUS au coin le plus lointain de la carte
+ * (`halfW`, `halfH` : demi-dimensions du plateau), par pas de WAVE_SPAWN_RADIUS_STEP. Ordre : anneau
+ * par anneau (le plus proche d'abord), et sur un anneau la direction de la vague puis ses voisines.
+ * La simulation garde la premiere zone qui offre assez de cases jamais explorees et reliees au camp :
+ * la zone noire accessible la plus proche du camp, de preference dans la direction de la vague.
+ * Liste bornee (centres hors de la carte ecartes), deterministe.
+ */
+export function waveSpawnZones(waveNumber: number, center: { x: number; z: number }, halfW: number, halfH: number): { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] {
+  const base = (waveNumber - 1) * 2.399963 - Math.PI / 2;
+  const maxRadius = Math.hypot(halfW + Math.abs(center.x), halfH + Math.abs(center.z));
+  const out: { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] = [];
+  for (let radius = ENEMY_SPAWN_RING_RADIUS; radius <= maxRadius; radius += WAVE_SPAWN_RADIUS_STEP) {
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) {
+      const angle = base + (k * Math.PI * 2) / 12;
+      const x = Math.floor(center.x + Math.cos(angle) * radius) + 0.5;
+      const z = Math.floor(center.z + Math.sin(angle) * radius) + 0.5;
+      if (Math.abs(x) > halfW || Math.abs(z) > halfH) continue;
+      out.push({ x, z, zone: { minX: x - 4.5, maxX: x + 4.5, minZ: z - 4.5, maxZ: z + 4.5 } });
+    }
+  }
+  return out;
+}
+
 /** Arbres Kenney (meme melange que le pinceau Foret « Mixte » de l'editeur). */
 const TREE_MODELS = ['tree_default', 'tree_oak', 'tree_detailed', 'tree_fat', 'tree_pineDefaultA', 'tree_pineRoundA', 'tree_pineTallA', 'tree_cone'];
 /** Petits decors (echelles de l'arene officielle). */

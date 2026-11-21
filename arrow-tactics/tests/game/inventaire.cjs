@@ -14,7 +14,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const inv = () => p.evaluate(() => { const el = document.querySelector('.hero-inventory'); return el && !el.hidden ? { titre: el.querySelector('.hero-inventory-title').textContent, texte: el.innerText } : null; });
 
   // ---- Heros seul : pas de fiche ; HUD avec Soin et Inventaire.
-  await p.keyboard.press('Space'); await L.wait(p, 600);
+  await L.selectHero(p); await L.wait(p, 600);
   const heroSel = await p.evaluate(() => ({ sel: [...document.querySelectorAll('.selection-ring')].length, hud: [...document.querySelectorAll('.hud-inventory-button')].map((b) => ({ t: b.textContent, off: b.disabled })) }));
   const ficheHeros = await fiche();
   // Une unite alliee, puis un groupe Heros + unite (rectangle), puis la Baliste.
@@ -32,7 +32,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     J({ ficheHeros, ficheUnite, ficheGroupe, hud: heroSel.hud }));
 
   // ---- Inventaire : touche I, contenu, mise a jour en direct, partie qui continue, I / Echap / bouton.
-  await p.keyboard.press('Space'); await L.wait(p, 200); await p.keyboard.press('Space'); await L.wait(p, 300);
+  await L.selectHero(p); await L.wait(p, 200); await L.selectHero(p); await L.wait(p, 300);
   await p.keyboard.press('i'); await L.wait(p, 400);
   const ouvert = await inv();
   const tick0 = await p.evaluate(() => window.__world.tick);

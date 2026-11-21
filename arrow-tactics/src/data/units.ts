@@ -271,11 +271,12 @@ export const UNITS: Record<string, UnitDef> = {
       // la Boule de feu (6) : le Mage arrete de s'approcher des qu'un ennemi
       // entre dans sa portee principale, independamment de sa portee de
       // repli au contact (0.95 ci-dessus) qui ne sert qu'une fois immobilise
-      // et rattrape. Limite honnete assumee (pas de vraie IA de kiting pour
-      // cette V1, comme demande) : entre 0.95 et 2 cases (sous la portee
-      // MINIMALE de la Boule de feu), le Mage reste immobile sans pouvoir
-      // utiliser ni attaque — une "zone morte" rare en pratique (les ennemis
-      // traversent generalement cet intervalle en un tick), non traitee ici.
+      // et rattrape. Pas de vraie IA de kiting pour cette V1, comme demande.
+      // Sous la portee MINIMALE de la Boule de feu et hors d'atteinte du
+      // baton, le Mage ne restait immobile sans attaquer ("zone morte") que
+      // jusqu'au 2026-11-20 (KI-87, G60) : il ne s'arrete plus que s'il peut
+      // attaquer d'ou il est (movementSystem, isEngaged) ; sinon il finit
+      // l'approche au baton, ou recule a portee de tir derriere un obstacle.
       engageRange: 6,
     },
     visual: { kit: 'mage' },

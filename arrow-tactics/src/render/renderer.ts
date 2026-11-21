@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FogOfWarPass, GAMEPLAY_OVERLAY_LAYER, type FogOfWar } from './fogOfWar';
-import { BOARD_H, BOARD_W, CAMERA } from '../config/constants';
+import { CAMERA } from '../config/constants';
 import { clamp, degToRad } from '../core/math';
 import { createBackgroundVeil, type AtmosphereSettings, type LookSettings } from './look';
 import type { VisualPresetSettings } from './visualPreset';
@@ -11,6 +11,31 @@ const CAMERA_DISTANCE = 120;
 /** Brume neutralisee : debut hors de portee du plan lointain. L'objet Fog reste en place, pour ne
  *  recompiler aucun shader en entrant dans l'editeur ou en en sortant. */
 const ATMOSPHERE_OFF_NEAR = 1e6;
+
+// Ombres portees du soleil (Renderer.fitShadow, 2026-11-20). Valeurs PROVISOIRES, rendu a juger par Antoine.
+/** Cote de la carte d'ombre (texels), inchange. Avant : boite fixe de ± 20,8 cases (49 texels par case) ;
+ *  la boite couvre maintenant toute la vue (a hauteur de jeu : ~± 28 x ± 38 cases). 3072 essaye : +2 ms
+ *  de GPU par image et 42 Mo de plus, pour un gain peu visible a cette hauteur. */
+const SHADOW_MAP_SIZE = 2048;
+/** Tranche de hauteurs (cases) qui recoit des ombres : sol le plus bas, cime la plus haute (mesure, graine
+ *  12345 x20 : -1,1 et 5,6). */
+const SHADOW_RECEIVER_MIN_Y = -1.5;
+const SHADOW_RECEIVER_MAX_Y = 6;
+/** Plus haut point d'un objet qui porte une ombre (cases), avec de la marge. */
+const SHADOW_CASTER_MAX_Y = 9;
+/** Marge autour du sol visible (cases) et de part et d'autre de la profondeur (cases). */
+const SHADOW_MARGIN = 1;
+const SHADOW_DEPTH_PAD = 2;
+/** Rapport entre deux tailles successives de la boite d'ombre. */
+const SHADOW_SIZE_STEP = 1.1;
+/** Biais de profondeur, en texels de la carte d'ombre (0,0012 x 79 cases de profondeur pour des texels de
+ *  0,0203 case : le reglage d'avant). */
+const SHADOW_BIAS_TEXELS = 4.7;
+/** Vue eloignee : ombres entieres au-dessus de START pixels d'ecran par case, absentes sous END ; sous
+ *  SHADOW_FADE_CUTOFF d'intensite, la carte d'ombre n'est plus calculee (ecart invisible, passe entiere economisee). */
+const SHADOW_FADE_START_PX = 11;
+const SHADOW_FADE_END_PX = 7;
+const SHADOW_FADE_CUTOFF = 0.04;
 
 /** Marges en pixels CSS entre les bords de la fenetre et la zone libre. */
 export interface ViewportInsets {
@@ -148,27 +173,14 @@ export class Renderer {
     this.sun = new THREE.DirectionalLight(0xfff2d6, 1.7 * Renderer.LIGHT_LEVEL);
     this.sun.position.set(-12, 20, 10);
     this.sun.castShadow = true;
-    // Resolution doublee (1024 -> 2048) : des ombres de contact plus nettes
-    // entre les blocs empiles d'un meme rocher/arbre, plutot qu'un flou qui
-    // les fait presque disparaitre a cette echelle.
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const s = this.sun.shadow.camera;
-    const span = Math.max(BOARD_W, BOARD_H) * 0.8;
-    s.left = -span;
-    s.right = span;
-    s.top = span;
-    s.bottom = -span;
-    s.near = 1;
-    s.far = 80;
-    this.sun.shadow.bias = -0.0012;
+    // Carte d'ombre : 1024 -> 2048 (ombres de contact plus nettes entre les blocs empiles d'un meme
+    // rocher ou arbre), puis SHADOW_MAP_SIZE le 2026-11-20 avec l'emprise ajustee a la vue (fitShadow),
+    // qui regle aussi les limites de la camera d'ombre et le biais a chaque image.
+    this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
-    // Axes de la carte d'ombre (camera d'ombre : du soleil vers sa cible, haut = +Y), pour caler son
-    // centre sur un texel (followShadow).
-    const back = this.sun.position.clone().normalize();
-    this.sunOffset.copy(this.sun.position);
-    this.sunRight.crossVectors(new THREE.Vector3(0, 1, 0), back).normalize();
-    this.sunUp.crossVectors(back, this.sunRight).normalize();
+    // Direction du soleil (fixe) : du sol vers lui.
+    this.sunBack.copy(this.sun.position).normalize();
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -492,25 +504,131 @@ export class Renderer {
     (this.scene.background as THREE.Color).set(active ? settings.background ?? settings.color : 0x000000);
   }
 
-  /** Ombres portees qui suivent la vue (2026-11-18, KI-43 : la camera d'ombre etait fixe autour de
-   *  l'origine, sans ombre portee au-dela d'environ 21 cases ; sur le grand monde, presque toute la
-   *  carte). Meme etendue et meme direction du soleil, centrees sur le point vise par la camera ;
-   *  centre cale sur un texel de la carte d'ombre (aucun scintillement quand la vue glisse). */
-  private readonly sunOffset = new THREE.Vector3();
-  private readonly sunRight = new THREE.Vector3();
-  private readonly sunUp = new THREE.Vector3();
+  /**
+   * Ombres portees ajustees a la vue (2026-11-20, KI-43). Avant : camera d'ombre de taille fixe
+   * (± 20,8 cases, reglee pour l'ancienne arene), d'abord autour de l'origine puis centree sur le point
+   * vise (2026-11-18). Des que la vue montrait plus que cette boite (deja a hauteur de jeu : ~50 x 60
+   * cases de sol visibles), son bord se voyait : ombres a l'interieur, aucune a l'exterieur.
+   *
+   * A chaque image, la boite de la camera d'ombre couvre tout ce que la vue montre :
+   *  - volume visible : les quatre coins de la vue (camera orthographique) projetes sur les plans
+   *    y = SHADOW_RECEIVER_MIN_Y et SHADOW_RECEIVER_MAX_Y (sol le plus bas, cime la plus haute qui recoit
+   *    une ombre) ;
+   *  - boite alignee sur la vue : la carte d'ombre tourne autour de la direction du soleil pour que son
+   *    axe horizontal suive la droite de l'ecran ; la boite serre alors le volume visible quel que soit
+   *    le pivot (un carre aligne sur le monde, ou un cercle, couvrait 2,5 fois plus de terrain : autant
+   *    d'objets en plus dans la passe d'ombre et des texels plus gros) ;
+   *  - tailles prises sur une echelle de pas (SHADOW_SIZE_STEP) et gardees tant qu'elles conviennent : le
+   *    zoom, l'inclinaison et le pivot changent la taille des texels par crans, pas a chaque image ;
+   *  - centre cale sur un texel : aucun scintillement quand la vue glisse (les texels ne se redessinent
+   *    que si la vue tourne, s'incline ou change de cran de zoom) ;
+   *  - profondeur : du plus haut objet qui porte une ombre (SHADOW_CASTER_MAX_Y) au sol le plus bas, sur
+   *    toute la boite ; le soleil recule en consequence, sa DIRECTION ne change jamais ;
+   *  - biais proportionnel au texel (SHADOW_BIAS_TEXELS, le rapport d'avant) ;
+   *  - vue tres eloignee (apercu de l'editeur) : une ombre ne fait plus que quelques pixels et la boite
+   *    couvrirait tout le monde (3,7 millions de triangles de plus par image) ; l'intensite des ombres
+   *    baisse progressivement entre SHADOW_FADE_START_PX et SHADOW_FADE_END_PX pixels par case, puis la
+   *    carte d'ombre n'est plus calculee. Jamais atteint en jeu (au moins 29 pixels par case).
+   */
+  private readonly sunBack = new THREE.Vector3();
+  /** Axes de la carte d'ombre de l'image (droite, haut), perpendiculaires au soleil. */
+  private readonly shadowX = new THREE.Vector3();
+  private readonly shadowY = new THREE.Vector3();
+  /** Demi-tailles courantes de la boite d'ombre (cases), 0 avant le premier ajustement. */
+  private shadowHalfX = 0;
+  private shadowHalfY = 0;
 
-  private followShadow(): void {
-    const cam = this.sun.shadow.camera;
-    const texel = (cam.right - cam.left) / this.sun.shadow.mapSize.x;
-    const t = this.target;
-    const a = t.dot(this.sunRight), b = t.dot(this.sunUp);
-    this.sun.target.position.copy(t).addScaledVector(this.sunRight, Math.round(a / texel) * texel - a).addScaledVector(this.sunUp, Math.round(b / texel) * texel - b);
-    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+  private fitShadow(): void {
+    const shadow = this.sun.shadow;
+    // Vue eloignee : fondu puis arret des ombres.
+    const pixelsPerTile = this.viewportSize().height / this.viewHeight;
+    const k = clamp((pixelsPerTile - SHADOW_FADE_END_PX) / (SHADOW_FADE_START_PX - SHADOW_FADE_END_PX), 0, 1);
+    const fade = k * k * (3 - 2 * k);
+    shadow.intensity = fade > SHADOW_FADE_CUTOFF ? fade : 0;
+    shadow.autoUpdate = shadow.intensity > 0;
+    if (!shadow.autoUpdate) {
+      // Carte jamais calculee (vue eloignee des la premiere image) : une fois, pour qu'elle existe.
+      if (shadow.map === null) shadow.needsUpdate = true;
+      return;
+    }
+
+    const view = this.camera;
+    view.updateMatrixWorld();
+    const m = view.matrixWorld.elements;
+    const dx = -m[8]!, dy = -m[9]!, dz = -m[10]!;
+    if (dy > -0.05) return;
+    // Axes de la carte : droite de l'ecran projetee perpendiculairement au soleil, puis le troisieme axe.
+    const back = this.sunBack, ax = this.shadowX, ay = this.shadowY;
+    ax.set(m[0]!, m[1]!, m[2]!);
+    ax.addScaledVector(back, -ax.dot(back)).normalize();
+    ay.crossVectors(back, ax);
+    // Volume visible : coins de la vue sur les deux plans de hauteur, dans ces axes.
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const sx of [view.left, view.right]) {
+      for (const sy of [view.bottom, view.top]) {
+        const ox = m[12]! + m[0]! * sx + m[4]! * sy, oy = m[13]! + m[1]! * sx + m[5]! * sy, oz = m[14]! + m[2]! * sx + m[6]! * sy;
+        for (const h of [SHADOW_RECEIVER_MIN_Y, SHADOW_RECEIVER_MAX_Y]) {
+          const t = (h - oy) / dy;
+          const px = ox + dx * t, pz = oz + dz * t;
+          const u = px * ax.x + h * ax.y + pz * ax.z, v = px * ay.x + h * ay.y + pz * ay.z;
+          minX = Math.min(minX, u); maxX = Math.max(maxX, u); minY = Math.min(minY, v); maxY = Math.max(maxY, v);
+        }
+      }
+    }
+    // Demi-tailles sur l'echelle de pas, gardees tant qu'elles couvrent la vue sans depasser d'un pas entier.
+    const step = (current: number, needed: number): number =>
+      needed > current || needed < current / (SHADOW_SIZE_STEP * 1.02) ? SHADOW_SIZE_STEP ** Math.ceil(Math.log(needed) / Math.log(SHADOW_SIZE_STEP)) : current;
+    const halfX = (this.shadowHalfX = step(this.shadowHalfX, (maxX - minX) / 2 + SHADOW_MARGIN));
+    const halfY = (this.shadowHalfY = step(this.shadowHalfY, (maxY - minY) / 2 + SHADOW_MARGIN));
+    const texelX = (2 * halfX) / shadow.mapSize.x, texelY = (2 * halfY) / shadow.mapSize.y;
+    const u = Math.round((minX + maxX) / 2 / texelX) * texelX;
+    const v = Math.round((minY + maxY) / 2 / texelY) * texelY;
+    // Profondeur le long du soleil : le point (u, v) de hauteur y est a c = (y - u.ax.y - v.ay.y) / back.y.
+    const tilt = Math.abs(ax.y) * halfX + Math.abs(ay.y) * halfY;
+    const base = u * ax.y + v * ay.y;
+    const cNear = (SHADOW_CASTER_MAX_Y + tilt - base) / back.y + SHADOW_DEPTH_PAD;
+    const cFar = (SHADOW_RECEIVER_MIN_Y - tilt - base) / back.y - SHADOW_DEPTH_PAD;
+    this.sun.target.position.set(0, 0, 0).addScaledVector(ax, u).addScaledVector(ay, v).addScaledVector(back, (cNear + cFar) / 2);
+    this.sun.position.set(0, 0, 0).addScaledVector(ax, u).addScaledVector(ay, v).addScaledVector(back, cNear);
+    const cam = shadow.camera;
+    cam.up.copy(ay);
+    const far = cNear - cFar;
+    if (cam.right !== halfX || cam.top !== halfY || cam.far !== far) {
+      cam.left = -halfX;
+      cam.right = halfX;
+      cam.top = halfY;
+      cam.bottom = -halfY;
+      cam.near = 0;
+      cam.far = far;
+      cam.updateProjectionMatrix();
+    }
+    shadow.bias = (-SHADOW_BIAS_TEXELS * Math.max(texelX, texelY)) / far;
+  }
+
+  /** Lecture pour les tests et le debug : boite d'ombre courante (demi-tailles en cases, plus gros texel,
+   *  intensite, carte calculee ou non). */
+  shadowState(): { halfX: number; halfY: number; texel: number; mapSize: number; intensity: number; active: boolean } {
+    const shadow = this.sun.shadow;
+    return { halfX: this.shadowHalfX, halfY: this.shadowHalfY, texel: Math.max((2 * this.shadowHalfX) / shadow.mapSize.x, (2 * this.shadowHalfY) / shadow.mapSize.y), mapSize: shadow.mapSize.x, intensity: shadow.intensity, active: shadow.autoUpdate };
+  }
+
+  /** Prechauffage des shaders (2026-11-19, KI-81) : prepare le programme de CHAQUE materiau de la scene,
+   *  objets caches compris (camps, unites et decors encore sous le brouillard ; WebGLRenderer.compile
+   *  parcourt toute la scene), pour la cible ou la scene est dessinee (passe du brouillard : sortie
+   *  lineaire). Sans lui, le premier camp decouvert figeait l'image 1,1 a 2,9 s (navigateur sans cache
+   *  des shaders). Asynchrone : la compilation parallele du navigateur, quand elle existe, laisse
+   *  l'ecran de chargement s'animer. A appeler apres un premier rendu (cible du brouillard creee). */
+  compileHiddenShaders(): Promise<void> {
+    const target = this.fog && this.fogPass ? this.fogPass.sceneTarget() : null;
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(target);
+    const ready = this.renderer.compileAsync(this.scene, this.camera);
+    this.renderer.setRenderTarget(previous);
+    return ready.then(() => undefined);
   }
 
   render(): void {
-    this.followShadow();
+    this.fitShadow();
     if (this.fog && this.fogPass) this.fogPass.render(this.renderer, this.scene, this.camera, this.fog, this.atmosphereActive);
     else this.renderer.render(this.scene, this.camera);
   }

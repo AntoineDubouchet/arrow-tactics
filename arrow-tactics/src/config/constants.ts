@@ -725,6 +725,38 @@ export const STUCK_GOAL_MARGIN = 1;
  *  confondues. PROVISOIRE. */
 export const PATH_SEARCH_COOLDOWN = 0.2;
 export const MAX_PATH_SEARCHES_PER_STEP = 6;
+/** Combat a distance (2026-11-20, KI-87). Une unite a distance qui n'a ni route ni point de tir vers sa
+ *  cible l'ecarte pendant cette duree (s), sans bouger ni chercher, puis la reconsidere (porte rouverte,
+ *  obstacle detruit, cible deplacee). PROVISOIRE. */
+export const RANGED_TARGET_RETRY_SECONDS = 2;
+/** Nombre maximal de cibles ecartees en meme temps par unite (Entity.unreachableTargets). */
+export const UNREACHABLE_TARGETS_MAX = 8;
+/** Delai (s) avant la prochaine recherche de point de tir d'une unite qui vient d'echouer : plusieurs
+ *  cibles inaccessibles ne se testent pas plus de deux fois par seconde. PROVISOIRE. */
+export const FIRING_STAND_FAIL_WAIT = 0.5;
+/** Marge (cases) gardee a l'interieur de la portee pour choisir un point de tir : l'unite s'y arrete a
+ *  portee franche, pas sur la limite. PROVISOIRE. */
+export const FIRING_STAND_RANGE_MARGIN = 0.25;
+/** Ordres de deplacement successifs (2026-11-19, KI-82) : un nouvel ordre de deplacement dont la destination
+ *  s'ecarte de l'ancienne d'au plus cette part de la distance restante (~19 degres) garde l'ancien trajet
+ *  comme route provisoire jusqu'a sa propre recherche, au lieu d'arreter l'unite (sim/orders.ts,
+ *  sim/systems/movement.ts followMoveOrder). PROVISOIRE. */
+export const ROUTE_CARRY_MAX_DEVIATION = 0.35;
+
+/** Cohesion souple d'un deplacement commun (2026-11-19, KI-82, sim/systems/movement.ts updateGroupCohesion) :
+ *  unites ayant recu ENSEMBLE le meme ordre de deplacement. Tout est PROVISOIRE (ressenti a valider).
+ *  - GAP_MIN, GAP_MAX : trou dans la colonne (cases de route entre deux unites qui se suivent) a partir
+ *    duquel les unites placees devant ralentissent, et trou du ralentissement maximal ;
+ *  - MIN_FACTOR : ralentissement maximal, en part de l'allure commune (jamais l'arret) ;
+ *  - LEASH : trou au-dela duquel le groupe n'attend plus (retardataire, ou unite deja loin au depart) ;
+ *  - STALL_SECONDS : duree sans progression apres laquelle une unite n'est plus attendue ;
+ *  - ACCEL : variation maximale de l'allure (cases/s par seconde), sans a-coup. */
+export const GROUP_COHESION_GAP_MIN = 2;
+export const GROUP_COHESION_GAP_MAX = 6;
+export const GROUP_COHESION_MIN_FACTOR = 0.6;
+export const GROUP_COHESION_LEASH = 12;
+export const GROUP_COHESION_STALL_SECONDS = 3;
+export const GROUP_COHESION_ACCEL = 3;
 /** Nouveau choix de point de travail : delai (s) et nombre maximal par ordre. */
 export const WORK_STAND_RETRY_SECONDS = 0.5;
 export const WORK_STAND_MAX_CHOICES = 4;

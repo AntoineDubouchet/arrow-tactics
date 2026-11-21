@@ -113,7 +113,7 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G43 | Passe corrective après l'autonomie : autonomie limitée aux ressources visibles, récolte au contact visuellement crédible, Villageois regardant sa source, animation worker descendante (plus d'estoc), arbre = 75 bois, gisements = 250 pierre / 250 or, camp de départ = bosquet garanti d'au moins 6 arbres + pierre + or | Active (2026-11-05, valeurs provisoires) |
 | G44 | Passe économie : cargo Villageois 10, temps par unité par ressource (bois 2 s, pierre 2,5 s, or 3 s), Héros ×1,25 plus lent, cadence visuelle depuis les données ; Mine et coûts inchangés | Active (2026-11-05, valeurs provisoires) |
 | G45 | Coûts des bâtiments et technologies recalés autour d'un cargo Villageois de 10 (Maison 10 bois sans or, économique 1 à 2 cargaisons, militaire 2 à 4, avancé 3 à 6 ; bois léger / pierre lourd / mixte militaire) ; Mine 10 bois + 5 pierre ; Palissade inchangée | Active (2026-11-05, valeurs provisoires) |
-| G46 | XP du Héros à 12 cases ; camp de départ de rayon 15 ; 2 gisements d'or visibles au départ ; Villageois constructeurs ; Maj = pose répétée ; double-clic = bâtiments du même type visibles ; DamageType physique / magique (Tourbillon physique) ; banque d'items curated (2 par emplacement, niveaux, tank / physique / magique) ; fin de vague = choix entre 2 items du niveau de la vague ; +5 or de vague supprimé | Active (2026-11-05, valeurs provisoires) |
+| G46 | XP du Héros à 12 cases ; camp de départ de rayon 15 ; 2 gisements d'or visibles au départ ; Villageois constructeurs ; Maj = pose répétée ; double-clic = bâtiments du même type visibles ; DamageType physique / magique (Tourbillon physique) ; banque d'items curated (2 par emplacement, niveaux, tank / physique / magique) ; fin de vague = choix entre 2 items du niveau de la vague ; +5 or de vague supprimé | Active (2026-11-05, valeurs provisoires) ; **récompense de fin de vague retirée le 2026-11-20 (G59)** |
 | G47 | Loot portable + slot vide = auto-équipement ; clic droit inventaire = équiper / déséquiper ; une icône par EquipmentSlot ; Héros désélectionnable, HUD RPG indépendant de la sélection RTS ; ProductionOrders affiche une barre commune à celle des actions ; bâtiment producteur + clic droit terrain = ralliement ; DamageType reste physical / magic, DamageSchool magique ; effet d'arme = toutes les N attaques réussies, K déclenchements déterministes ; Feu à chaque coup devient N = 1 / K = 1 / fire | Active (2026-11-05, valeurs provisoires) |
 | G48 | Map, navigation et génération restent en grille ; placement joueur des bâtiments continu ; navigation dérivée de l'empreinte continue ; rotation par pas de 15° ; fin d'un chantier : le constructeur cherche un autre chantier allié proche ; camp de départ à 4 portes ouvertes, une par côté ; mort du Héros : VFX blanc héroïque montant vers le ciel | Active (2026-11-06, valeurs provisoires) |
 | G49 | Aucune unité ne reste indéfiniment dans une boucle de navigation : point de travail verrouillé, watchdog (1,5 s, 0,2 case ; premier blocage : récupération, second : abandon), A* limité ; rejet sans recherche d'une destination sans route | Active (2026-11-06, valeurs provisoires) |
@@ -124,6 +124,10 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G54 | Version fenêtre Windows (Tauri 2) et confinement du curseur pendant une partie | Active (2026-11-14) ; version Windows **reportée** le même jour, développement dans le navigateur ; choix de la passe à valider à la reprise |
 | G55 | Grand monde : `?worldArea=20`, ~20 fois la surface de la carte procédurale, camp de départ inchangé, monde à découvrir sous le brouillard ; aperçu en lecture seule dans l'éditeur ; règles de génération « monde naturel » (relief en massifs, forêts à plusieurs densités, couloirs, gisements partout) | Active (2026-11-18), partiellement validée : **×20 format standard des nouveaux mondes de Survie depuis le 2026-11-19** (adresse normale du jeu, aperçu de l'éditeur ; `?worldArea=1` reste possible) ; taille ×20, ressenti des déplacements et aperçu de survie de l'éditeur validés par Antoine ; ressources réglées par les curseurs validés de G56 ; couloirs en bonne voie (travail à poursuivre) ; relief, passages et camps lointains PROVISOIRES, à affiner ; équilibrage des camps à examiner |
 | G56 | Richesse du monde : trois réglages indépendants (bois, pierre, or) à cinq paliers, dans l'aperçu de l'éditeur et le lien de partie ; pierre « Moyenne » nettement allégée | Active (2026-11-18) : paliers et coefficients validés par Antoine après essai dans l'aperçu, valeurs de référence ; équilibrage économique d'une partie complète à évaluer |
+| G57 | Cohésion souple des déplacements communs : les unités qui reçoivent ensemble un ordre de déplacement voyagent à l'allure de la plus lente, referment les trous de la colonne et n'attendent pas indéfiniment un retardataire | Active (2026-11-19), demandée par Antoine ; **règles et valeurs PROVISOIRES, ressenti à valider** ; regroupement en bloc après un passage étroit : **Ouverte** |
+| G58 | Retours de jeu du 2026-11-20 : vision du Paladin × 1,30 (11,7 cases), touche B pour Construire, surbrillance du survol pour les touches tenues et les sorts actifs, carte du Paladin allégée | Active (2026-11-20), demandée par Antoine ; ressenti à valider |
+| G59 | Vagues créées seulement sur des cases jamais explorées ; minimap (première version) ; plus aucun gain de fin de vague ; Espace centre sur l'Hôtel de ville | Active (2026-11-20), demandée par Antoine ; choix de la passe PROVISOIRES ; **Ouverte** : vagues quand toute la carte est explorée, points de talent au record de vague, cadrage de la minimap |
+| G60 | Combat à distance près des obstacles : arrêt seulement si l'attaque est permise, repositionnement vers un point de tir, échec propre (cible écartée 2 s) | Active (2026-11-20), demandée par Antoine ; **comportement implémenté validé par Antoine après essai en jeu (2026-11-21)** ; valeurs numériques PROVISOIRES ; **Ouverte** : unités de mêlée derrière une porte verrouillée, unités en Garde qui sortent par une porte automatique |
 | H1 | Atelier de personnage : outil interne, export vers `units.json` | Active |
 
 Les choix d'architecture (séparation simulation / rendu, pas de temps fixe,
@@ -554,6 +558,26 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   `FOG_EDGE_TIMING` : `open` 0,5 s pour l'ouverture, `hold` 2 s d'attente
   après la perte de la dernière source de vision, `close` 1,5 s pour le
   retour progressif à la brume grise.
+- **Complément du 2026-11-20 (retour d'Antoine sur de grandes trouées hors
+  vision ; correction de la passe, rendu **validé visuellement par Antoine**
+  le même jour après essai en jeu)** : en zone
+  **explorée hors vision**, des endroits paraissaient très peu masqués à
+  côté de nappes denses. Causes mesurées (bruit gelé, même cadrage,
+  `KNOWN_ISSUES.md` KI-84) : les couches sont à hauteur absolue et seule
+  l'épaisseur devant la surface compte, donc les **cimes** (au-dessus de
+  2,8) et les **plateaux** n'y recevaient presque rien ; et le **bruit**
+  laissait par moments de grandes zones sans nappe. Deux règles, limitées à
+  la part hors vision (le fondu de l'assombrissement de la lisière) :
+  - la hauteur de la surface n'entre plus dans l'épaisseur traversée
+    (comme déjà en zone inexplorée) : cimes et plateaux reçoivent le voile du
+    sol bas ;
+  - la forme du bruit garde au moins **0,2** par couche : couverture
+    d'environ 0,27 à 0,90 au lieu de 0 à 0,90, variations organiques
+    intactes au-dessus.
+  Ce n'est ni un niveau « moyen » (la densité explorée reste 1,0), ni un
+  plafond, ni une baisse de densité. Zone visible (cimes nettes, troncs
+  fondus), inexploré, clairière à 0,08 et ses exclusions, dégradés et
+  animation inchangés.
 - **À ne pas faire** : ne pas réintroduire le relief interne ni une poche
   claire centrée sur le camp à rayon fixe, ni une liste d'unités comme
   source de clarté (la grille du brouillard et la clairière des bâtiments
@@ -3848,6 +3872,222 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   `editor/editorUI.ts` (panneau), `main.ts` (`survivalWorldRichness`, `survivalGameLink`),
   `ui/style.css` ; `tests/sim/richesse-monde.mts`, `tests/sim/monde-naturel.mts`,
   `tests/game/apercu-survie-jeu.cjs` ; `EDITOR.md` §1 ter.
+
+### G57 — Cohésion souple des déplacements communs
+
+- **Statut** : Active (2026-11-19). Comportement demandé par Antoine après son essai du groupe de 20 ; les
+  règles ci-dessous sont celles proposées par la passe, **PROVISOIRES : ressenti à valider par Antoine**.
+  Un volet reste **Ouvert** (regroupement en bloc, plus bas).
+- **Contexte** : sur le monde ×20, les unités rapides distancent les lentes et le groupe se disperse
+  pendant le trajet (`KNOWN_ISSUES.md` KI-82 : Fantassins 2,90 cases/s contre 2,30 pour les Sentinelles,
+  10,7 s entre la première et la dernière arrivée).
+- **Demande d'Antoine** : un groupe qui voyage ensemble ; aucune augmentation de la vitesse des unités
+  lentes ; ajustements progressifs, sans arrêts et redémarrages permanents ; étirement admis dans les portes
+  et passages étroits, regroupement à la sortie ; aucune formation rigide ; aucun blocage indéfini de
+  l'armée à cause d'une unité coincée ; limité aux déplacements communs ; vitesses individuelles, combat et
+  récolte préservés ; une unité qui reçoit un autre ordre ou meurt ne contraint plus le groupe.
+- **Règles retenues** (`sim/systems/movement.ts`, `updateGroupCohesion`) :
+  - **groupe** : les unités acceptées par une même commande de déplacement d'au moins deux unités
+    (`UnitOrder.group`). Attaque, récolte, construction, sort, ralliement, ordre à une unité seule : jamais.
+    Rien n'est mémorisé : une unité qui arrive, meurt ou reçoit un autre ordre quitte le groupe au pas
+    suivant ; restée seule, elle reprend sa vitesse ;
+  - **colonne** : les unités sont rangées par route restante jusqu'à leur destination, de la tête à la
+    queue, quel que soit le chemin de chacune ;
+  - **1. allure commune** : la vitesse de l'unité la plus lente du groupe. Personne ne dépasse sa propre
+    vitesse ;
+  - **2. colonne sans trou** : tant que deux unités qui se suivent sont à moins de 2 cases de route,
+    aucun ajustement ;
+  - **3. trou dans la colonne** : toutes les unités placées devant le trou ralentissent ensemble, jusqu'à
+    60 % de l'allure commune pour un trou de 6 cases, jamais jusqu'à l'arrêt ; celles placées derrière
+    marchent à leur propre vitesse pour le refermer ;
+  - **3 bis. file serrée** (porte, couloir) : une unité que touche celle qui la suit marche à sa propre
+    vitesse, même devant un trou : elle dégage le passage ; elle reprend l'allure commune dès qu'elle
+    n'est plus touchée ;
+  - **4. retardataires** : une unité qui ne progresse plus depuis 3 s, ou séparée du groupe par un trou de
+    plus de 12 cases, n'est plus attendue ; elle garde son ordre et sa vitesse propre, et compte de nouveau
+    dès qu'elle revient à moins de 12 cases. Le groupe est la partie de la colonne qui contient son
+    milieu ; une unité déjà loin devant quand l'ordre est donné n'est pas retenue non plus ;
+  - **5. progressivité** : l'allure d'une unité varie d'au plus 3 cases/s par seconde.
+- **Raison connue** : essais mesurés de la passe (KI-82). Une première règle, « la tête ralentit dès que
+  le groupe s'étire de plus de 4 cases », allongeait les trajets de 30 % et créait des bouchons : en forêt
+  et aux portes, 20 unités forment une file de 12 à 20 cases qui ne peut pas se raccourcir. Sans la règle
+  3 bis, le groupe arrivé d'un bloc à une porte y attendait jusqu'à 2,8 s (3,6 % du temps à l'arrêt contre
+  0,8 %). Limiter une unité à l'allure de celle qu'elle touche devant elle a été essayé puis retiré (file
+  plus lente).
+- **Aujourd'hui** : effets mesurés et limites dans `KNOWN_ISSUES.md` KI-82. Conséquences à connaître :
+  les unités rapides d'un groupe mixte mettent plus de temps qu'avant (elles n'arrivent plus en avance) ;
+  l'unité la plus lente perd ~5 % ; le Héros sélectionné avec une armée marche à l'allure de l'armée (le
+  sélectionner seul lui rend sa vitesse).
+- **Ouverte** : regroupement en **bloc** après une porte ou un sentier. Aujourd'hui la file se referme mais
+  reste une file, chaque unité suivant le même chemin de cases. L'obtenir demanderait des trajets décalés
+  par unité (chacune garde sa place dans le groupe le long du chemin, à côté de ses voisines quand le
+  terrain le permet) : changement de navigation plus profond, à décider par Antoine.
+- **À ne pas faire** : ne pas augmenter la vitesse d'une unité lente pour suivre ; ne pas arrêter une unité
+  pour en attendre une autre (plancher à 60 %) ; ne pas étendre l'allure commune au combat, à la récolte
+  ou aux ordres individuels ; ne pas mémoriser d'état de groupe hors des ordres.
+- **Sources** : `sim/orders.ts` (`UnitOrder.group`, `applyCommands`), `sim/systems/movement.ts`
+  (`updateGroupCohesion`, `paceGroup`, `groupRemaining`), `config/constants.ts`
+  (`GROUP_COHESION_*`), `render/unitViews.ts` (cadence de marche) ; `tests/sim/deplacement-cohesion.mts` ;
+  `KNOWN_ISSUES.md` KI-82.
+
+### G58 — Retours de jeu du 2026-11-20 : vision du Paladin, touche B, surbrillance des raccourcis
+
+- **Statut** : Active (2026-11-20), demandée par Antoine ; **ressenti à valider en jeu**.
+- **Décisions d'Antoine** :
+  - **vision du Paladin** : rayon × 1,30, soit **11,7 cases** (9 avant). Le rayon, pas la surface (qui
+    passe à ~1,69 fois l'ancienne), valeur exacte sans arrondi. Paladin seul : les autres sources (unités 6,
+    Baliste et Hôtel de ville 21, Tour 18, bâtiments 4, chantiers 3) et les portées d'attaque (1), d'aggro
+    (9) et de sorts (Soin 5, Tourbillon 2,25) ne changent pas ;
+  - **touche B** = bouton Construire, mêmes conditions, raccourci affiché sur le bouton ;
+  - **surbrillance** : les boutons à raccourci (Inventaire, Construire, sorts) prennent la surbrillance du
+    survol quand leur touche est tenue ; un sort reste éclairé pendant toute son incantation ou sa
+    canalisation (Tourbillon), quel que soit le lancement ;
+  - **carte du Paladin allégée** à l'écran de choix (ni statistiques, ni mana, ni sorts).
+- **Effet de jeu à connaître (signalé)** : la vision est aussi celle de la simulation (`sim/vision.ts`,
+  même rayon que le brouillard). La Baliste en mode AUTO peut donc viser un ennemi vu par le Paladin entre 9
+  et 11,7 cases de lui, s'il est à sa portée ; le joueur découvre plus de terrain, de camps et de butin en
+  marchant. Aucune portée de combat ne change.
+- **Choix de la passe** (à contester) : rayon propre à chaque Héros (`HeroDef.visionRadiusTiles`, résolu
+  dans `heroKit`), 9 par défaut, plutôt que de changer la constante commune `VISION_RADIUS.hero` ; appui
+  bref affiché au moins 150 ms ; B sans modificateur (Maj sert au calage du HUD) ; un bouton grisé ne
+  s'allume pas plus au clavier qu'au survol.
+- **À ne pas faire** : piloter l'éclairage d'un sort par une minuterie de l'interface (seul l'état de la
+  simulation fait foi) ; laisser la répétition du clavier relancer une action.
+- **Sources** : `data/heroes.ts`, `data/vision.ts`, `sim/vision.ts`, `ui/keyHighlight.ts`,
+  `ui/heroHud.ts`, `ui/buildMenu.ts`, `ui/heroSelect.ts`, `ui/style.css`, `main.ts` ;
+  `tests/sim/vision-paladin.mts`, `tests/game/raccourcis-hud-jeu.cjs`,
+  `tests/game/brouillard-ordre-vision-jeu.cjs`.
+
+### G60 — Passe du 2026-11-20 : combat à distance près des obstacles
+
+- **Statut** : Active (2026-11-20), demandée par Antoine après un blocage observé en partie (KI-87).
+  Le comportement attendu est le sien ; les modalités sont des choix de la passe.
+- **Validation** : le 2026-11-21, après essai en jeu, Antoine valide le correctif **tel qu'il est
+  implémenté** (arrêt harmonisé, point de tir, échec propre, tir retenu, cible gardée, approche au
+  bâton du Mage en terrain ouvert, même règle pour les deux camps). Les valeurs numériques
+  (`RANGED_TARGET_RETRY_SECONDS`, `FIRING_STAND_RANGE_MARGIN`, `FIRING_STAND_FAIL_WAIT`,
+  `UNREACHABLE_TARGETS_MAX`) restent marquées PROVISOIRES dans le code. Les propositions
+  supplémentaires sur la **mêlée** et la **Garde** (points 2 et 3 plus bas) restent **Ouvertes** ; les
+  limites connues (KI-87) ne sont pas validées comme voulues.
+- **Décisions d'Antoine** :
+  - une unité qui peut légalement attaquer d'où elle est attaque à sa cadence normale ;
+  - si elle ne le peut pas et qu'une position de tir accessible existe, elle continue de se
+    repositionner ; elle ne reste pas immobile parce qu'elle est seulement assez proche ;
+  - elle réagit au déplacement de la cible, à l'ouverture ou à la fermeture d'une porte, à la
+    destruction d'un obstacle ; un ordre du joueur reste prioritaire ;
+  - portées, visibilité, tir, collisions et incantation inchangés ; aucun obstacle rendu traversable ;
+    heuristique A* inchangée ;
+  - sans position de tir accessible : échec, sans boucle permanente ni recherche coûteuse à chaque pas.
+- **Choix de la passe (PROVISOIRES)** :
+  - **arrêt** : à distance d'arrêt et attaque permise d'ici, par les tests du combat lui-même
+    (`sim/attackRules.ts`, `inAreaBlastRange`) ;
+  - **Mage sous sa portée minimale** : il finit l'approche jusqu'au contact du bâton quand la voie est
+    libre (repli au corps à corps déjà prévu), et recule à portée de tir seulement quand un obstacle
+    l'en empêche. Raison : ne pas introduire une fuite devant chaque ennemi qui le charge (l'archive
+    écartait le *kiting* pour la première version) ; en terrain ouvert, rien ne change ;
+  - **point de tir** : case libre reliée à pied la plus proche de l'unité, à vol d'oiseau, avec
+    0,25 case de marge sur la portée ;
+  - **échec** : cible écartée 2 s pour une poursuite automatique, puis reconsidérée ; huit cibles au
+    plus ; une cible revenue à distance d'arrêt n'est plus écartée ; attaque ciblée : ordre en échec
+    « inaccessible », comme avant ;
+  - **tir retenu** : une unité en route vers un point de tir ne tire pas dans l'obstacle (avant : un tir
+    perdu à chaque cadence) ; hors de ce cas, le tir bloqué et son pas de côté restent ;
+  - **cible gardée** pendant le trajet vers un point de tir, même au-delà de l'aggro ;
+  - **même règle pour les deux camps** : Traqueurs et Féticheurs ennemis partagent le code ; un
+    Féticheur se place désormais à portée réelle d'une palissade (KI-87, cas 4).
+- **Questions posées par la passe** (points 1 et 4 : comportement actuel compris dans la validation du
+  2026-11-21 ; points 2 et 3 : **Ouverts, à trancher par Antoine**) :
+  1. **Mage sous sa portée minimale en terrain ouvert** : garder l'approche au bâton (choix actuel), ou
+     le faire toujours reculer pour lancer ? Le recul rend le Mage plus fort et plus vivant, mais il
+     fuirait une à deux cases devant chaque ennemi isolé qui le charge avant d'être rattrapé.
+     Recommandation : garder l'approche tant que le *kiting* n'est pas voulu pour toutes les unités.
+     **Comportement actuel (approche) validé à l'essai le 2026-11-21** ; le recul systématique n'a pas
+     été demandé ;
+  2. **Ouvert — unités de mêlée derrière une porte verrouillée** : elles piétinent toujours contre la palissade
+     (KI-87). Les arrêter net les empêcherait de frapper à travers la palissade un ennemi collé de
+     l'autre côté. Recommandation : leur donner l'équivalent d'un point de tir (« position de
+     contact » le long du mur), dans une passe dédiée ;
+  3. **Ouvert — porte automatique (Garde)** : une unité à distance sort du camp pour se mettre à
+     portée, parce que sa route passe par la porte. Faut-il qu'elle préfère une position de tir à l'intérieur quand il en
+     existe une ? Recommandation : oui pour les unités en Garde, à décider avec le rôle voulu des portes ;
+  4. **tir retenu pendant le repositionnement** : garder (choix actuel) ou revenir au tir perdu visible
+     (flèche plantée dans l'obstacle) ? **Comportement actuel (tir retenu) validé à l'essai le
+     2026-11-21.**
+- **Écartés** : augmenter une portée ; laisser tirer à travers les bâtiments ; traverser un obstacle ;
+  modifier l'heuristique A* ; étendre la correction aux unités de mêlée sans décision.
+- **Sources** : `sim/attackRules.ts`, `sim/systems/movement.ts` (`isEngaged`, `pursueRanged`,
+  `findFiringStand`), `sim/systems/combat.ts`, `sim/systems/abilities.ts` (`inAreaBlastRange`),
+  `sim/systems/targeting.ts` (`isSetAside`), `sim/entity.ts` (`fireStand`, `unreachableTargets`),
+  `config/constants.ts` (`RANGED_TARGET_RETRY_SECONDS`, `FIRING_STAND_RANGE_MARGIN`,
+  `FIRING_STAND_FAIL_WAIT`, `UNREACHABLE_TARGETS_MAX`).
+
+### G59 — Passe du 2026-11-20 : vagues en zone noire, minimap, fin de vague sans gain, Espace sur la ville
+
+- **Statut** : Active (2026-11-20), demandée par Antoine. Les règles sont les siennes ; les modalités
+  marquées « choix de la passe » sont PROVISOIRES. Trois points restent **Ouverts** (plus bas).
+- **Décisions d'Antoine** :
+  - **vagues** : chaque ennemi créé par une vague naît dans une zone **non visible et jamais explorée** ;
+    une zone explorée grise n'est pas admise ; la position effective est contrôlée au moment réel de
+    l'apparition ; sans emplacement noir accessible, aucun ennemi n'est créé et la vague reste en attente,
+    sans être terminée ni gagnée. Effectifs, vitesses et cadence inchangés ;
+  - **minimap** en bas à droite : nord en haut, terrain découvert, trois états du brouillard, bâtiments et
+    unités du joueur, Paladin et Hôtel de ville distincts, ennemis seulement s'ils sont réellement visibles,
+    zone cadrée par la caméra, clic gauche et glisser pour déplacer la caméra sans changer la sélection ;
+  - **fin de vague** : plus d'équipement ni d'autre gain du seul fait qu'une vague est terminée (la
+    récompense de G46 est retirée, avec son panneau et ses annonces) ; butin et expérience des combats,
+    coffres des camps et autres récompenses indépendantes des vagues conservés ;
+  - **Espace** en partie : centre la caméra sur l'Hôtel de ville, sans rien sélectionner, sans suivi, zoom
+    et orientation conservés ; centre initial du camp si l'Hôtel de ville n'existe plus ; « Vue entière »
+    conservée dans l'éditeur.
+- **Cause établie pour les vagues** (`KNOWN_ISSUES.md` KI-85) : création réelle, pas un affichage tardif.
+  Les groupes naissaient sur un anneau à 22 cases du centre du camp, dans le disque exploré de départ (25)
+  et à portée de vue de la Baliste (21) : relevé en jeu, deux Maraudeurs créés à 23 cases sur des cases
+  visibles.
+- **Choix de la passe** (à contester) :
+  - la règle est tenue par une **mémoire d'exploration de la simulation** (`sim/exploration.ts`), calculée
+    depuis les positions simulées avec les rayons du brouillard, et non par le brouillard du rendu : la
+    simulation reste déterministe et ne lit pas le rendu (`CLAUDE.md` §5). Une **marge de 2 cases** couvre
+    l'écart d'une frange de case entre les deux grilles ;
+  - recherche **par anneaux** autour du camp, de l'ancien anneau (22) vers le bord, par pas de 3 cases ; sur
+    un anneau, la direction de la vague d'abord, puis ses voisines. Conséquence : la vague vient de la zone
+    noire accessible **la plus proche du camp**, de préférence dans sa direction. L'autre ordre possible
+    (s'éloigner d'abord dans la direction de la vague) gardait mieux la direction mais faisait arriver les
+    vagues très tard quand le joueur a exploré loin dans cette direction ;
+  - une tentative par seconde tant qu'un groupe est bloqué ; indicateur « en attente : aucune zone
+    inexplorée accessible » ;
+  - minimap du **monde entier** à échelle fixe (repères de taille fixe), rafraîchie 10 fois par seconde au
+    plus (brouillard 5 fois) ; taille : la place libre à droite du bouton Construire, 96 à 240 px ; bloc du
+    HUD déplaçable ; terrain de la carte à sa création ;
+  - modules de la récompense de vague **supprimés** (pas seulement débranchés).
+- **Effets à connaître (signalés)** :
+  - les vagues naissent plus loin : 28 à 31 cases du centre au départ (22 à 23 avant), soit environ 3 s de
+    marche de plus ; la distance grandit avec l'exploration. **Explorer retarde donc l'arrivée des vagues**
+    (et tout explorer les suspend) : effet direct de la règle demandée, exploitable par le joueur ;
+  - une vague dont la direction a été explorée vient d'une direction voisine ;
+  - sans récompense de vague, l'équipement ne vient plus que du butin des ennemis et des coffres des
+    camps : la progression d'équipement du Héros ralentit (équilibrage non revu) ;
+  - Espace ne remet plus le cadrage par défaut (R le fait) et ne sélectionne plus le Héros (portrait).
+- **Ouverte** (à trancher par Antoine) :
+  - **carte entièrement explorée** : aujourd'hui la vague attend indéfiniment (cas **non résolu**).
+    Comportements possibles : (a) naissance au bord du monde, sur la case non visible la plus éloignée de
+    toute source de vision ; (b) naissance en zone explorée grise la plus éloignée, hors de toute vision
+    (assouplit la règle) ; (c) une zone explorée non revue depuis un certain temps redevient inexplorée
+    (change la règle du brouillard) ; (d) des entrées fixes au bord de la carte. Recommandation de la
+    passe : (a), qui garde « jamais sous les yeux du joueur » sans toucher au brouillard ;
+  - **points de talent** : ils sont accordés quand une vague est repoussée pour la première fois
+    (`registerWaveReached`, méta-progression permanente, record de vague). Ce déclencheur est distinct de
+    la récompense d'équipement ; la passe ne l'a **pas** retiré. À dire s'il doit l'être aussi ;
+  - **cadrage de la minimap** : le monde ×20 entier tient en ~0,56 px par case, le camp de départ y fait
+    ~28 px. Un cadrage sur la zone explorée, élargi par paliers, serait plus lisible en début de partie mais
+    changerait d'échelle en cours de jeu.
+- **À ne pas faire** : faire lire le brouillard du rendu par la simulation ; créer un ennemi de vague sur
+  une case explorée « faute de mieux » ; afficher un ennemi sur la minimap d'après le brouillard affiché
+  (son délai de 2 s) au lieu de la visibilité de jeu ; redonner un gain à la fin d'une vague sans décision.
+- **Sources** : `sim/exploration.ts`, `sim/systems/enemyReinforcements.ts`, `sim/world.ts`,
+  `config/maps/proceduralSurvival.ts` (`waveSpawnZones`), `ui/minimap.ts`, `run/runState.ts`
+  (`applyWaveVictory`), `main.ts` (`ringEnemyWavePlan`, `minimapFrame`, `centerCameraOnTown`,
+  `completeSurvivalWave`) ; `tests/sim/vagues-inexplore.mts`, `tests/sim/fin-de-vague.mts`,
+  `tests/game/vagues-inexplore-jeu.cjs`, `tests/game/minimap-espace-jeu.cjs`.
 
 ## H. Outils internes
 

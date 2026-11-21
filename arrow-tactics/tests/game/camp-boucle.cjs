@@ -37,7 +37,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     /Camp de pillards découvert/.test(decouvert.flash) && decouvert.chest === true && decouvert.light > 3 && decouvert.guardsShown >= 1 && decouvert.camp === 'active' && decouvert.hero.order === 'guard', decouvert);
 
   // 3. Coffre verrouille : clic droit -> refus, le Heros ne bouge pas.
-  await p.keyboard.press('Space'); await L.wait(p, 200); await p.keyboard.press('Space'); await L.wait(p, 300);
+  await L.selectHero(p); await L.wait(p, 200); await L.selectHero(p); await L.wait(p, 300);
   await L.setView(p, { targetX: c.chest.x, targetZ: c.chest.z, viewHeight: 11, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 400);
   let pt = await p.evaluate((ch) => window.__toScreen(ch.x, ch.z), c.chest);
   await p.mouse.click(pt.x, pt.y, { button: 'right' }); await L.wait(p, 200);

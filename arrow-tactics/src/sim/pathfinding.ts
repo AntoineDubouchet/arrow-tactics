@@ -226,9 +226,9 @@ const NEIGHBORS: readonly [number, number, number][] = [
   [-1, -1, Math.SQRT2],
 ];
 
-/** Recherches A* lancees et rejetees d'emblee depuis le demarrage (mesure et
- *  tests de charge ; aucune regle du jeu ne le lit). */
-export const pathSearchStats = { searches: 0, rejected: 0 };
+/** Recherches A* lancees et rejetees d'emblee depuis le demarrage, cases
+ *  developpees (mesure et tests de charge ; aucune regle du jeu ne le lit). */
+export const pathSearchStats = { searches: 0, rejected: 0, expanded: 0 };
 
 /** Regions connexes de la grille (4 directions : une diagonale n'ouvre jamais un
  *  passage que deux pas orthogonaux n'ouvrent pas), en cache sur la grille. */
@@ -308,6 +308,33 @@ export function walkDistances(grid: PathGrid, tx: number, tz: number): Int32Arra
   return dist;
 }
 
+/** Tampons de findPath reutilises d'une recherche a l'autre (2026-11-19, KI-81) :
+ *  sur le monde x20 (418 x 418 cases), allouer et remplir trois tableaux par
+ *  recherche coutait autant que la recherche elle-meme. Une case n'est lue que si
+ *  son estampille est celle de la recherche en cours : meme resultat qu'avec des
+ *  tableaux neufs. Un seul jeu par module (simulation mono-fil). */
+interface SearchBuffers {
+  size: number;
+  gScore: Float64Array;
+  cameFrom: Int32Array;
+  /** Estampille de la recherche qui a ecrit gScore / cameFrom. */
+  seen: Uint32Array;
+  /** Estampille de la recherche qui a ferme la case. */
+  closed: Uint32Array;
+  stamp: number;
+}
+let searchBuffers: SearchBuffers | null = null;
+
+function buffersFor(cells: number): SearchBuffers {
+  let b = searchBuffers;
+  if (!b || b.size !== cells || b.stamp >= 0xfffffffe) {
+    b = { size: cells, gScore: new Float64Array(cells), cameFrom: new Int32Array(cells), seen: new Uint32Array(cells), closed: new Uint32Array(cells), stamp: 0 };
+    searchBuffers = b;
+  }
+  b.stamp++;
+  return b;
+}
+
 /**
  * A* case par case (8 directions, cout euclidien) de (fromX, fromZ) vers
  * (toX, toZ) — renvoie une liste de POINTS MONDE (centres de case), du
@@ -316,6 +343,13 @@ export function walkDistances(grid: PathGrid, tx: number, tz: number): Int32Arra
  * n'est autorisee que si les DEUX cases orthogonales adjacentes sont
  * libres — sans ce garde-fou, la trajectoire "coupe le coin" et traverse
  * visuellement l'angle d'un obstacle.
+ *
+ * Heuristique euclidienne, ordre (f, rang d'insertion) : chemins identiques a
+ * ceux d'avant les tampons reutilises (2026-11-19, KI-81, verifie). Une
+ * heuristique octile developpe 2 a 3 fois moins de cases sur le monde x20, mais
+ * choisit autrement entre deux chemins de meme longueur : essayee le 2026-11-19,
+ * non retenue par Antoine (attente supplementaire observee dans un passage de
+ * foret, KNOWN_ISSUES.md KI-81).
  */
 export function findPath(grid: PathGrid, fromX: number, fromZ: number, toX: number, toZ: number): { x: number; z: number }[] | null {
   const startX = worldToTileX(grid, fromX);
@@ -342,58 +376,60 @@ export function findPath(grid: PathGrid, fromX: number, fromZ: number, toX: numb
   pathSearchStats.searches++;
 
   const width = grid.width;
-  const key = (x: number, z: number) => z * width + x;
-  const cells = width * grid.height;
-  const gScore = new Float64Array(cells).fill(Infinity);
-  const cameFrom = new Int32Array(cells).fill(-1);
-  const startKey = key(startX, startZ);
+  const buf = buffersFor(width * grid.height);
+  const { gScore, cameFrom, seen, closed, stamp } = buf;
+  const startKey = startZ * width + startX;
   gScore[startKey] = 0;
-
-  const heuristic = (x: number, z: number) => Math.hypot(x - goalX, z - goalZ);
+  cameFrom[startKey] = -1;
+  seen[startKey] = stamp;
 
   // File de priorite : tas binaire (2026-11-02, cartes de 96 x 96 avec forets
   // bloquantes : l'ancien tableau trie a chaque pas devenait quadratique).
-  // Ordre IDENTIQUE a l'ancien tri stable : plus petit f, puis premier insere.
-  const open = new OpenHeap();
-  open.push({ k: startKey, x: startX, z: startZ, f: heuristic(startX, startZ), seq: 0 });
+  // Ordre : plus petit f, puis premier insere. Tableaux plats reutilises (KI-81).
+  const open = openHeap;
+  open.clear();
+  open.push(startKey, Math.hypot(startX - goalX, startZ - goalZ), 0);
   let seq = 1;
-  const closed = new Uint8Array(cells);
 
   while (open.size > 0) {
-    const current = open.pop();
-    if (current.x === goalX && current.z === goalZ) {
+    const k = open.pop();
+    const x = k % width;
+    const z = (k - x) / width;
+    if (x === goalX && z === goalZ) {
       const path: { x: number; z: number }[] = [];
-      let k = current.k;
-      while (k !== startKey) {
-        const cx = k % width;
-        const cz = Math.floor(k / width);
+      let c = k;
+      while (c !== startKey) {
+        const cx = c % width;
+        const cz = (c - cx) / width;
         path.push({ x: tileToWorldX(grid, cx), z: tileToWorldZ(grid, cz) });
-        k = cameFrom[k]!;
+        c = cameFrom[c]!;
       }
       path.reverse();
       return path;
     }
-    if (closed[current.k]) continue;
-    closed[current.k] = 1;
+    if (closed[k] === stamp) continue;
+    closed[k] = stamp;
+    pathSearchStats.expanded++;
 
     for (const [dx, dz, cost] of NEIGHBORS) {
-      const nx = current.x + dx;
-      const nz = current.z + dz;
+      const nx = x + dx;
+      const nz = z + dz;
       if (isBlocked(grid, nx, nz)) continue;
       // Anti-coupe-de-coin : une diagonale exige que les deux cases
       // orthogonales adjacentes soient libres aussi.
-      if (dx !== 0 && dz !== 0 && (isBlocked(grid, current.x + dx, current.z) || isBlocked(grid, current.x, current.z + dz))) continue;
+      if (dx !== 0 && dz !== 0 && (isBlocked(grid, x + dx, z) || isBlocked(grid, x, z + dz))) continue;
       // Relief : jamais a travers une falaise (une pente n'a aucune arete
       // bloquee dans le sens de la montee).
-      if (stepCrossesCliff(grid, current.x, current.z, dx, dz)) continue;
+      if (stepCrossesCliff(grid, x, z, dx, dz)) continue;
 
-      const nk = key(nx, nz);
-      if (closed[nk]) continue;
-      const tentativeG = gScore[current.k]! + cost;
-      if (tentativeG < gScore[nk]!) {
+      const nk = nz * width + nx;
+      if (closed[nk] === stamp) continue;
+      const tentativeG = gScore[k]! + cost;
+      if (seen[nk] !== stamp || tentativeG < gScore[nk]!) {
+        seen[nk] = stamp;
         gScore[nk] = tentativeG;
-        cameFrom[nk] = current.k;
-        open.push({ k: nk, x: nx, z: nz, f: tentativeG + heuristic(nx, nz), seq: seq++ });
+        cameFrom[nk] = k;
+        open.push(nk, tentativeG + Math.hypot(nx - goalX, nz - goalZ), seq++);
       }
     }
   }
@@ -401,60 +437,87 @@ export function findPath(grid: PathGrid, fromX: number, fromZ: number, toX: numb
   return null;
 }
 
-interface OpenNode {
-  k: number;
-  x: number;
-  z: number;
-  f: number;
-  /** Rang d'insertion : departage les f egaux (premier insere d'abord). */
-  seq: number;
-}
-
-/** Tas binaire minimal de findPath, ordonne par (f, seq). */
+/** Tas binaire minimal de findPath, ordonne par (f, seq) : case, f et rang
+ *  d'insertion (departage les f egaux, premier insere d'abord) dans des
+ *  tableaux plats agrandis au besoin et reutilises (aucun objet par noeud). */
 class OpenHeap {
-  private readonly items: OpenNode[] = [];
+  private keys = new Int32Array(1024);
+  private fs = new Float64Array(1024);
+  private seqs = new Float64Array(1024);
+  size = 0;
 
-  get size(): number {
-    return this.items.length;
+  clear(): void {
+    this.size = 0;
   }
 
-  private static before(a: OpenNode, b: OpenNode): boolean {
-    return a.f < b.f || (a.f === b.f && a.seq < b.seq);
+  private before(i: number, j: number): boolean {
+    const fi = this.fs[i]!;
+    const fj = this.fs[j]!;
+    return fi < fj || (fi === fj && this.seqs[i]! < this.seqs[j]!);
   }
 
-  push(node: OpenNode): void {
-    const items = this.items;
-    items.push(node);
-    let i = items.length - 1;
+  private swap(i: number, j: number): void {
+    const k = this.keys[i]!;
+    this.keys[i] = this.keys[j]!;
+    this.keys[j] = k;
+    let v = this.fs[i]!;
+    this.fs[i] = this.fs[j]!;
+    this.fs[j] = v;
+    v = this.seqs[i]!;
+    this.seqs[i] = this.seqs[j]!;
+    this.seqs[j] = v;
+  }
+
+  push(key: number, f: number, seq: number): void {
+    if (this.size === this.keys.length) {
+      const n = this.size * 2;
+      const keys = new Int32Array(n);
+      keys.set(this.keys);
+      this.keys = keys;
+      const fs = new Float64Array(n);
+      fs.set(this.fs);
+      this.fs = fs;
+      const seqs = new Float64Array(n);
+      seqs.set(this.seqs);
+      this.seqs = seqs;
+    }
+    let i = this.size++;
+    this.keys[i] = key;
+    this.fs[i] = f;
+    this.seqs[i] = seq;
     while (i > 0) {
       const parent = (i - 1) >> 1;
-      if (!OpenHeap.before(items[i]!, items[parent]!)) break;
-      [items[i], items[parent]] = [items[parent]!, items[i]!];
+      if (!this.before(i, parent)) break;
+      this.swap(i, parent);
       i = parent;
     }
   }
 
-  pop(): OpenNode {
-    const items = this.items;
-    const top = items[0]!;
-    const last = items.pop()!;
-    if (items.length > 0) {
-      items[0] = last;
+  pop(): number {
+    const top = this.keys[0]!;
+    const last = --this.size;
+    if (last > 0) {
+      this.keys[0] = this.keys[last]!;
+      this.fs[0] = this.fs[last]!;
+      this.seqs[0] = this.seqs[last]!;
       let i = 0;
       for (;;) {
         const l = 2 * i + 1;
         const r = l + 1;
         let best = i;
-        if (l < items.length && OpenHeap.before(items[l]!, items[best]!)) best = l;
-        if (r < items.length && OpenHeap.before(items[r]!, items[best]!)) best = r;
+        if (l < last && this.before(l, best)) best = l;
+        if (r < last && this.before(r, best)) best = r;
         if (best === i) break;
-        [items[i], items[best]] = [items[best]!, items[i]!];
+        this.swap(i, best);
         i = best;
       }
     }
     return top;
   }
 }
+
+/** File de findPath, partagee (une recherche a la fois). */
+const openHeap = new OpenHeap();
 
 /**
  * Cases atteignables a pied depuis (fromX, fromZ) (2026-11-02, apparitions

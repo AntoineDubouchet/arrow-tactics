@@ -1,7 +1,8 @@
 import { SIDESTEP_DURATION, type ObstacleDef } from '../../config/constants';
 import type { Rng } from '../../core/rng';
 import { applyDamageToEntity, type DamageSchool, type DamageType } from '../damage';
-import { crossesTerrainCliff, findBlockingObstacle, isMeleeAttack, targetDistance } from '../geometry';
+import { inBasicAttackRange, meleeCliffBetween, shotBlocker } from '../attackRules';
+import { targetDistance } from '../geometry';
 import type { Entity } from '../entity';
 
 export type CombatEvent =
@@ -30,7 +31,12 @@ const WINDUP_REACH_TOLERANCE = 0.2;
  *
  * Un tir bloque consomme quand meme le cooldown (l'unite a essaye, la fleche
  * a fini dans le rocher) et declenche un contournement lateral, gere par
- * movementSystem via sidestepTimer/X/Z.
+ * movementSystem via sidestepTimer/X/Z. Exception (2026-11-20, KI-87) : une
+ * unite en route vers un point de tir (Entity.fireStand) ne tire pas dans
+ * l'obstacle ; son attaque reste prete et part des que la ligne est degagee.
+ *
+ * Portee, falaise et ligne de tir : sim/attackRules.ts, les memes tests que
+ * ceux qui arretent le deplacement (movementSystem, isEngaged).
  *
  * Retourne les evenements du tick pour que le rendu affiche un retour visuel
  * sans avoir a deviner un changement d'etat : un miss ou un tir bloque ne
@@ -68,16 +74,17 @@ export function combatSystem(entities: Entity[], dt: number, rng: Rng, obstacles
     const target = byId.get(e.targetId);
     if (!target || !target.alive) continue;
 
-    const inRange = targetDistance(e.x, e.z, target) <= e.stats.attackRange + target.stats.radius;
-    if (!inRange) continue;
+    if (!inBasicAttackRange(e, e.x, e.z, target)) continue;
     // Relief : aucun contact de corps a corps a travers une falaise (arete
     // dont les hauteurs ne se raccordent pas). L'attaque reste prete ; le
     // deplacement continue de chercher un passage (movementSystem).
-    if (isMeleeAttack(e.stats) && crossesTerrainCliff(e.x, e.z, target.x, target.z, obstacles)) continue;
+    if (meleeCliffBetween(e, e.x, e.z, target, obstacles)) continue;
 
     // target.footprintObstacle (2026-08-16) : un batiment ne doit jamais
     // bloquer sa PROPRE ligne de tir vers lui-meme, voir geometry.ts.
-    const blocked = findBlockingObstacle(e.x, e.z, target.x, target.z, obstacles, target.footprintObstacle, true);
+    const blocked = shotBlocker(e.x, e.z, target, obstacles);
+    // En route vers un point de tir : pas de tir dans l'obstacle, l'attaque reste prete.
+    if (blocked && e.fireStand) continue;
     e.attackTimer = e.stats.attackCooldown;
 
     if (blocked) {

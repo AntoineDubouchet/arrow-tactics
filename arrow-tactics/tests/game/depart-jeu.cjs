@@ -99,7 +99,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // Clic droit sur un gisement d'or (Heros selectionne) : recolte directe, sans Forge ni message (2026-11-05, G37).
   // Heros pose a 3 cases du gisement (vue degagee : le plus proche du camp peut etre masque par des arbres).
   const gold = await p.evaluate(() => { const w = window.__world; const h = window.__hero(); const g = [...w.resourceNodes.values()].filter((n) => n.resource === 'gold').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; w.issueCommand({ kind: 'stop', entityIds: [h.id] }); h.x = h.prevX = g.x + 3; h.z = h.prevZ = g.z; return { x: g.x, z: g.z, id: g.id, reste: w.resourceNodeAmounts.get(g.id) }; });
-  await p.keyboard.press('Space'); await L.wait(p, 300);
+  await L.selectHero(p); await L.wait(p, 300);
   await L.setView(p, { targetX: gold.x, targetZ: gold.z, viewHeight: 12, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 500);
   const gs = await p.evaluate((g) => window.__toScreen(g.x, g.z, window.__S.surfaceY(g.x, g.z) + 0.6), gold);
   const noticesBefore = await p.evaluate(() => document.querySelector('.wave-indicator-notice')?.textContent ?? '');

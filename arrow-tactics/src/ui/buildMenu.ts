@@ -35,7 +35,10 @@ export class BuildMenu {
     this.panel.hidden = true;
     this.button = document.createElement('button');
     this.button.className = 'build-menu-button';
-    this.button.textContent = 'Construire';
+    // Raccourci B (2026-11-20), presente comme le I de l'Inventaire.
+    const key = document.createElement('kbd');
+    key.textContent = 'B';
+    this.button.append('Construire', key);
     this.button.addEventListener('click', () => this.onToggle());
     this.root.append(this.panel, this.button);
     document.body.appendChild(this.root);
@@ -50,8 +53,19 @@ export class BuildMenu {
   /** Bouton actif (Heros selectionne et vivant) ; inactif, le panneau se ferme. */
   setEnabled(enabled: boolean, hint: string): void {
     this.button.disabled = !enabled;
-    this.button.title = enabled ? 'Choisir un bâtiment à construire' : hint;
+    this.button.title = enabled ? 'Choisir un bâtiment à construire (touche B)' : hint;
     if (!enabled) this.close();
+  }
+
+  /** Bouton Construire affiche (Survie en cours), actif ou non : cible de la surbrillance clavier. */
+  shownButton(): HTMLButtonElement | null {
+    return this.root.hidden ? null : this.button;
+  }
+
+  /** Touche B (2026-11-20) : exactement le clic du bouton, donc les memes conditions (sans effet sur un
+   *  bouton grise ou masque). */
+  pressFromKey(): void {
+    if (!this.root.hidden) this.button.click();
   }
 
   isOpen(): boolean {

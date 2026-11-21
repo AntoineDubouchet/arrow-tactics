@@ -179,6 +179,57 @@ export function boundsInBox(bounds: ObstacleBounds[], minX: number, minZ: number
   return out.sort((a, b) => a - b);
 }
 
+/** Indices croissants des bornes de `bounds` qui peuvent toucher le segment (ax, az) -> (bx, bz) elargi
+ *  de `pad` (somme du segment et d'un carre de demi-cote `pad`), ou null si la liste n'est pas indexee
+ *  (parcours complet attendu de l'appelant). 2026-11-19, KI-81 : boundsInBox prend tout le rectangle du
+ *  segment, des milliers d'obstacles pour un trajet de 180 cases teste a chaque sous-pas par chaque
+ *  unite ; ici, seuls les seaux traverses par la bande du segment. Sur-ensemble des bornes que le segment
+ *  coupe (bornes elargies de `pad` au plus comprises), dans l'ordre de la liste : meme premier obstacle
+ *  touche, memes obstacles bloquants qu'avec boundsInBox. */
+export function boundsNearSegment(bounds: ObstacleBounds[], ax: number, az: number, bx: number, bz: number, pad = 0): number[] | null {
+  const index = boundsIndexOf(bounds);
+  if (!index) return null;
+  const C = BOUNDS_INDEX_CELL;
+  // Marge infime contre les arrondis du calcul des intervalles de rangee.
+  const p = pad + 1e-6;
+  const minX = Math.min(ax, bx) - p, maxX = Math.max(ax, bx) + p, minZ = Math.min(az, bz) - p, maxZ = Math.max(az, bz) + p;
+  const z0 = Math.max(0, Math.floor((minZ - index.minZ) / C)), z1 = Math.min(index.rows - 1, Math.floor((maxZ - index.minZ) / C));
+  const out: number[] = [];
+  if (z0 > z1 || Math.min(index.cols - 1, Math.floor((maxX - index.minX) / C)) < Math.max(0, Math.floor((minX - index.minX) / C))) return out;
+  index.gen = (index.gen + 1) >>> 0;
+  if (index.gen === 0) { index.stamp.fill(0); index.gen = 1; }
+  const { starts, items, stamp, gen } = index;
+  const dz = bz - az;
+  for (let z = z0; z <= z1; z++) {
+    // Partie du segment dont z tombe dans la rangee elargie de la marge, puis ses x elargis.
+    const rowMin = index.minZ + z * C - p, rowMax = index.minZ + (z + 1) * C + p;
+    let t0 = 0, t1 = 1;
+    if (Math.abs(dz) < 1e-12) {
+      if (az < rowMin || az > rowMax) continue;
+    } else {
+      let ta = (rowMin - az) / dz, tb = (rowMax - az) / dz;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(0, ta);
+      t1 = Math.min(1, tb);
+      if (t0 > t1) continue;
+    }
+    const xa = ax + (bx - ax) * t0, xb = ax + (bx - ax) * t1;
+    const x0 = Math.max(0, Math.floor((Math.min(xa, xb) - p - index.minX) / C)), x1 = Math.min(index.cols - 1, Math.floor((Math.max(xa, xb) + p - index.minX) / C));
+    for (let x = x0; x <= x1; x++) {
+      const s: number = z * index.cols + x;
+      for (let k: number = starts[s]!; k < starts[s + 1]!; k++) {
+        const i = items[k]!;
+        if (stamp[i] === gen) continue;
+        stamp[i] = gen;
+        const b = bounds[i]!;
+        if (Math.max(b.minX, b.maxX) < minX || Math.min(b.minX, b.maxX) > maxX || Math.max(b.minZ, b.maxZ) < minZ || Math.min(b.minZ, b.maxZ) > maxZ) continue;
+        out.push(i);
+      }
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+
 /** Marge de tolerance (cases) pour un test de visibilite degagee — retrecit
  *  legerement chaque obstacle pour qu'un rayon qui l'effleure a peine ne soit
  *  pas compte comme bloque. Deplacee ici (2026-08-13, chantier optimisation)
@@ -228,7 +279,7 @@ export function crossesTerrainCliff(ax: number, az: number, bx: number, bz: numb
     cliffs = obstacles.filter((o) => o.terrainCliff === true).map(obstacleBounds);
     cliffBoundsCache.set(obstacles, cliffs);
   }
-  const near = boundsInBox(cliffs, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+  const near = boundsNearSegment(cliffs, ax, az, bx, bz);
   for (const b of near ? near.map((i) => cliffs![i]!) : cliffs) if (segmentIntersectsBox(ax, az, bx - ax, bz - az, b) !== null) return true;
   return false;
 }
@@ -252,8 +303,8 @@ export function bodyPathNearTerrainCliff(ax: number, az: number, bx: number, bz:
     cliffBoundsCache.set(obstacles, cliffs);
   }
   const m = Math.max(0, radius - CLIFF_BODY_CLEARANCE_SLACK);
-  // Grand monde : falaises proches du rectangle du segment (elargi de la marge) seulement.
-  const near = boundsInBox(cliffs, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m);
+  // Grand monde : falaises proches de la bande du segment (elargie de la marge) seulement.
+  const near = boundsNearSegment(cliffs, ax, az, bx, bz, m);
   for (const b of near ? near.map((i) => cliffs![i]!) : cliffs) {
     const grown = { minX: b.minX - m, maxX: b.maxX + m, minZ: b.minZ - m, maxZ: b.maxZ + m };
     if (segmentIntersectsBox(ax, az, bx - ax, bz - az, grown) !== null) return true;
@@ -379,9 +430,9 @@ export function findBlockingObstacle(
   const dz = bz - az;
 
   const boundsList = getObstacleBoundsList(obstacles);
-  // Grand monde : seuls les obstacles qui coupent le rectangle du segment peuvent le couper ; parcourus
-  // dans l'ordre de la liste, le premier touche est le meme (boundsInBox).
-  const near = boundsInBox(boundsList, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz));
+  // Grand monde : seuls les obstacles proches du segment peuvent le couper ; parcourus dans l'ordre de
+  // la liste, le premier touche est le meme (boundsNearSegment, 2026-11-19 ; boundsInBox avant).
+  const near = boundsNearSegment(boundsList, ax, az, bx, bz);
   const count = near ? near.length : obstacles.length;
   for (let k = 0; k < count; k++) {
     const i = near ? near[k]! : k;

@@ -49,8 +49,10 @@ mots possibles).
 `loot-bank.mts` (G46 : banque de 18 items, 2 par emplacement, stats
 déterministes par niveau, orientations, tables de butin, éditeur d'items),
 `degats-types.mts` (G46 : physique / magique par source, bonus
-d'équipement physique et magique séparés), `recompense.mts` (G46 :
-récompense de vague, file, inventaire plein, niveaux)
+d'équipement physique et magique séparés), `fin-de-vague.mts` (2026-11-20, G59 : une
+vague repoussée ne donne plus rien ; niveaux d'item de l'inventaire ; remplace `recompense.mts`, G46),
+`vagues-inexplore.mts` (2026-11-20, G59 : apparition des vagues sur des cases jamais explorées),
+`tir-repositionnement.mts` (2026-11-20, G60 : combat à distance près des obstacles, détail plus bas)
 (G45 : échelle des coûts, débit exact, refus sans ressources), `economie.mts`
 (G44 : mesure légère sur le camp de départ, temps à la source, cycle,
 rendement, Héros plus lent, répartition à 3 Villageois),
@@ -108,8 +110,8 @@ fermeture, captures extérieur / intérieur / ouverte / trois-quarts) et
 `tourbillon-jeu.cjs` (G42 : flash de dégâts par cible à chaque tic,
 lancement pendant un déplacement), `construction-jeu.cjs` (G46 : Villageois
 constructeur, Maj + pose répétée, double-clic sur les bâtiments du même
-type visibles), `recompense-jeu.cjs` (G46 : panneau de récompense de vague,
-choix, sac plein, file) et `recolte-jeu.cjs` (G43 : récolte au
+type visibles), `tir-palissade-jeu.cjs` (2026-11-20, G60, détail plus bas), `vagues-inexplore-jeu.cjs` et `minimap-espace-jeu.cjs` (2026-11-20, G59, détail plus bas ;
+`recompense-jeu.cjs`, G46, supprimé avec la récompense de vague) et `recolte-jeu.cjs` (G43 : récolte au
 contact depuis plusieurs côtés, Villageois face à sa source, clips
 `workingA` / `workingB`, outils, cadence, captures hache / pioche pierre /
 pioche or), `ergonomie-jeu.cjs` (G47 : sélection et désélection du Héros, HUD,
@@ -237,6 +239,121 @@ Boucle à pas fixe (2026-11-19) : `tests/sim/boucle-horloge.mts`, horloge et ima
 seconde, image de 5 s plafonnée (7 pas), pause sans accumulation et reprise sans rattrapage après `start()`,
 horodatage d'image antérieur de 300 ms à la reprise sans partie figée (l'ancienne boucle : 28 pas au lieu de
 30, ECHEC).
+
+Déplacements de groupe (2026-11-19, KI-81) : `tests/sim/deplacement-groupe.mts` (~6 s, graine 12345 ×20). Il
+vérifie :
+- A* : coût optimal (Dijkstra de référence), case d'arrivée exacte et **chemin identique** à une copie de
+  l'algorithme d'avant (tableaux neufs, tas d'objets), sur 34 paires et pour les 20 unités d'un ordre lointain ;
+  même chemin en alternant deux grilles de tailles différentes (×20 puis ×1 : tampons réutilisés) ;
+- `boundsNearSegment` : aucun obstacle touché oublié (600 segments, marges 0 à 0,95) ; segment village → lointain :
+  au plus le quart des candidats du rectangle (`boundsInBox`) ;
+- groupe de 20 unités : ordre lointain changé à 8 s puis retour au village, tous arrivés, aucun ordre abandonné,
+  nouvelle destination prise en compte par chaque unité en moins de 0,5 s (chemin calculé vers elle, ou ligne
+  droite dégagée) et 2 cases parcourues à pied vers elle en moins de 5 s, au plus 6 recherches par pas.
+  Attente adaptée le 2026-11-19 (KI-82) : avant, « 2 cases en moins de 1,5 s » ; le groupe voyage désormais
+  à une allure commune et arrive ensemble à la porte du village, où il fait la queue (2,8 s mesurées).
+Contre le commit `965aed1` : ECHEC (fonction absente) ; avec une heuristique octile : ECHEC (chemins différents).
+
+Ordres successifs et cohésion (2026-11-19, KI-82, G57) : `tests/sim/deplacement-cohesion.mts` (~5 s). Il vérifie :
+- ordres répétés à la sortie du village (graine 12345 ×20, groupe de 20, toutes les 0,5 s puis 0,1 s, même
+  point puis points voisins) : aucun pas d'attente faute de chemin après le départ, aucun ordre abandonné, au
+  plus 6 recherches par pas ; unité seule sous un ordre toutes les 0,1 s : au moins 95 % de sa vitesse ;
+- porte verrouillée pendant des ordres répétés : la route provisoire n'est jamais suivie à travers elle,
+  aucune unité ne sort ; déverrouillée : le groupe sort ;
+- cohésion sur carte plate (2 Fantassins, 2 Archers, 1 Sentinelle) : numéro de groupe commun, absent pour une
+  unité seule ; allure commune exacte (2,31 cases/s), personne au-dessus de sa vitesse, sans à-coup ;
+  arrivées en moins de 2 s (commandées une à une : plus de 8 s) ; l'unité lente garde sa vitesse ;
+- retardataire (Sentinelle immobilisée 4 s) : les autres ralentissent sans jamais s'arrêter (au moins 60 %
+  de l'allure commune), ne l'attendent plus après 3 s, puis le trou se referme ; unité coincée pour de bon :
+  les autres arrivent sans retard ;
+- sortie du groupe (autre ordre, mort, unité restée seule) ; déterminisme (600 pas identiques).
+Sur une copie d'avant la passe : ECHEC (plus de 300 pas d'unité en attente par essai, unité seule à 39 % de sa vitesse, aucun numéro de groupe).
+
+`tests/game/ombres-vue-jeu.cjs` (2026-11-20, KI-43, ~45 s) : ombres portées ajustées à la vue, sur la géométrie
+réellement utilisée par le rendu (caméra principale et caméra d'ombre lues après une image). Une grille de points
+de l'écran, projetés du sol le plus bas aux cimes, doit tomber dans la boîte d'ombre : vue de jeu par défaut, puis
+240 vues accessibles (zoom 12 à 31, inclinaison 25 à 85°, pivot complet, deux points visés) ; carte de 2048 et
+texel borné à hauteur de jeu ; déplacement : taille inchangée, centre calé sur un texel ; pivot, zoom, inclinaison
+pas à pas : direction du soleil constante, crans d'au plus 10 % ; vue éloignée : intensité décroissante puis carte
+d'ombre non calculée. Sur l'état d'avant : ECHEC (141 points visibles sur 324 hors de la boîte fixe à la vue de jeu).
+Ne juge ni la netteté à l'œil ni le rendu en mouvement.
+
+Retours de jeu du 2026-11-20 (KI-83, G58) :
+- `tests/sim/vision-paladin.mts` (< 1 s) : rayon de vision du Paladin 11,7 = 9 × 1,30 (définition et kit),
+  autres sources et rayon par défaut d'un Héros inchangés, vision de camp (`teamVision`) vue à 11,65 et non vue à
+  11,75 dans 16 directions, portées d'attaque, d'aggro et de sorts inchangées, déterminisme ;
+- `tests/game/raccourcis-hud-jeu.cjs` (~70 s) : carte du Paladin à l'écran de choix (portrait, nom, présentation,
+  sélection, Retour / Lancer ; ni statistiques ni sorts ; pas de vide sous le texte) ; surbrillance clavier de
+  l'Inventaire, de Construire et des sorts : même style calculé que le survol, appui bref visible au moins 150 ms,
+  maintien avec 8 à 10 répétitions du clavier (une seule ouverture), relâchement, perte de focus, onglet masqué,
+  pause, survol et clavier ensemble ; touche B : rien si le bouton est grisé, ouverture et fermeture comme le
+  clic, Maj+B et B sous la pause sans effet, caméra et sélection intactes ; sort actif lu sur la simulation :
+  Tourbillon (clavier puis souris, touche relâchée, souris ailleurs) éclairé pendant tout l'effet, Soin pendant
+  son incantation (finie, puis interrompue par un ordre), rien pour un lancement refusé (recharge, mana) ;
+- `tests/game/brouillard-ordre-vision-jeu.cjs` (~60 s) : marqueur d'un ordre de groupe vérifié **à l'écran**
+  (captures avec / sans marqueur) dans les zones visible, explorée et inexplorée, ancrage au monde quand la caméra
+  bouge, aucune révélation en zone noire (ennemi caché sous le point visé : aucun pixel changé ; pastilles à la
+  hauteur du clic, sans test de profondeur) ; Paladin isolé loin du camp : cases visibles exactement celles dont
+  le centre est à 11,7 cases au plus, champ affiché du brouillard à jour après ses transitions. Le marqueur est
+  figé à 0,2 s de son animation par un crochet de test.
+Ne jugent pas le ressenti en jeu.
+
+Passe du 2026-11-20 (G60, KI-87), combat à distance près des obstacles. On y compte les attaques
+PRODUITES (coup, raté, esquive, Boule de feu lancée), jamais un état « attaque » ni une animation :
+- `tests/sim/tir-repositionnement.mts` (~2 s ; 17 vérifications en échec sur l'état d'avant la correction) :
+  terrain dégagé (Archer, Mage, cadence normale) ; Mage à 1,7 case d'une cible derrière une palissade (ennemi
+  immobile, puis Maraudeur qui frappe le mur et y revient) et sans obstacle ; Archer dont le tir est coupé par
+  un bâtiment, en terrain ouvert et entre deux palissades ; porte automatique, porte verrouillée avec et sans
+  position de tir intérieure, déverrouillage, verrouillage en cours de route ; segment détruit par la voie de
+  dégâts commune ; cible qui s'approche, cible qui meurt pendant le repositionnement ; unités issues d'un
+  déplacement groupé ; déterminisme ; ordre de déplacement et attaque ciblée du joueur ; Féticheur ennemi face
+  à une palissade ; coût (douze unités sans position de tir, puis face à dix ennemis inaccessibles) ;
+- `tests/game/tir-palissade-jeu.cjs` (~45 s) : jeu réel, camp de départ, portes verrouillées, 2 Mages et
+  2 Archers derrière le segment voisin d'une porte, 2 Maraudeurs qui le frappent, un ennemi hors de portée de
+  toute position accessible ; 12 s de jeu : cadence de chacun, personne ne traverse, aucun dégagement ; ordre
+  de déplacement du joueur ; segment réellement détruit par les Maraudeurs (PV ramenés à 15), attaques qui
+  continuent. Héros immobilisé au centre (la défense locale l'appellerait au mur). Non lancé sur l'état d'avant.
+Ne jugent pas le ressenti ni l'équilibrage.
+
+Passe du 2026-11-20 (G59, KI-85) :
+- `tests/sim/vagues-inexplore.mts` (~2 s) : cause du défaut (ancienne règle : anneau de 22 cases, cases déjà
+  explorées) ; 12 vagues, chaque position effective jamais explorée (marge 2), hors vision, reliée au camp (les
+  unités créées marchent vers lui sans échec de chemin) ; exploration entre deux groupes : le groupe suivant,
+  contrôlé au pas de son apparition, naît ailleurs, cadence inchangée ; carte entièrement explorée : rien n'est
+  créé, la vague reste en attente, pas de simulation < 50 ms ; zones candidates bornées ; déterminisme ;
+- `tests/sim/fin-de-vague.mts` : une vague repoussée ne change que le numéro de vague ; modules de la récompense
+  absents des sources ;
+- `tests/game/vagues-inexplore-jeu.cjs` (~90 s) : après exploration au nord et retour du Paladin, chaque ennemi de
+  la vague 1 est créé sur une case noire (brouillard du rendu : case et 8 voisines ; simulation : marge 2) et non
+  affiché ; il est révélé en entrant en vision ; fin de vague sans mort d'ennemi entre les relevés : stock,
+  inventaire, expérience identiques, ni panneau ni annonce de récompense ; vague 2 après un déplacement du
+  Paladin ; carte entièrement explorée : vague 3 en attente, indicateur « en attente ». Le compte à rebours est
+  ramené à zéro par le crochet développeur `arrowWaves.hurry()` ;
+- `tests/game/minimap-espace-jeu.cjs` (~45 s) : emplacement de la minimap à 1600 × 900 et 1024 × 640 ; trois
+  états du brouillard ; repères du Paladin et de l'Hôtel de ville, nord en haut ; ennemi en zone noire sans
+  repère, ennemi visible avec repère, retiré en moins de 0,4 s quand sa case n'est plus visible (brouillard
+  affiché encore clair) ; clic, glisser et clic droit : caméra, sélection et ordres ; Espace : Hôtel de ville,
+  zoom, orientation et sélection conservés, sans sélection, sous la pause, sans Hôtel de ville ; coût.
+Tests adaptés à la nouvelle règle d'Espace : les tests qui sélectionnaient le Héros par Espace passent par son
+portrait (`lib.cjs`, `selectHero`) ; `townhall-face-jeu.cjs` attend le centrage sur l'Hôtel de ville, zoom conservé.
+
+`tests/game/nappes-hors-vision-jeu.cjs` (2026-11-20, KI-84, ~40 s) : graine 12345, carte de référence, anneau
+exploré élargi autour du camp (rendu seul), vue de dessus. Couverture des nappes (cible demi-résolution) sous
+chaque point du sol ; ancienne formule et correction comparées dans la même page, au même instant gelé du bruit
+(uniforms `uCloudHiddenKeep` et `uCloudHiddenFloor`). Bruit forcé : hors vision, plus aucun point percé par un décor
+et relief couvert comme le sol bas (avant : 13 % de points percés, niveau 0,5 à 0,83). Bruit naturel, 6 instants :
+couverture minimale hors vision 0,27 (avant : 0, plus de 1 600 points sous 0,15). Cœur visible et inexploré
+identiques à l'ancienne formule. Ne juge pas l'aspect à l'œil.
+
+`tests/game/prechauffage-jeu.cjs` (2026-11-19, KI-81, ~20 s) : après le lancement de la Survie (graine 12345,
+carte de référence), chaque matériau de la scène a son programme, objets cachés par le brouillard compris (camps,
+unités) : aucune compilation au premier affichage. Contre le commit `965aed1` : ECHEC (matériaux des camps, dont
+`hexagons_medieval`, sans programme). Complété le même jour (objets créés **pendant** la partie) : aucun butin
+affiché au départ (prototype de préchauffage retiré) ; deux Maraudeurs tués par le Héros (morts réelles, chance de
+butin portée à 1 dans ce test seulement) : chaque butin apparaît, visible, à sa position, avec sa pièce et la couleur
+de sa rareté, sans aucun programme compilé ; le premier est ramassé par le Héros (pris dans la simulation, vue
+retirée) ; carreaux de la Baliste en vol pendant ces combats, aucun programme compilé. Sans le préchauffage du
+carreau et du butin : ECHEC (2 programmes compilés au premier combat, image de 367 ms).
 
 Richesse du monde (2026-11-18, G56, valeurs de référence validées par Antoine) : `tests/sim/richesse-monde.mts` (~60 s). Il vérifie :
 - les valeurs par défaut (palier absent ou invalide = Moyenne), les métadonnées de génération, le lien de

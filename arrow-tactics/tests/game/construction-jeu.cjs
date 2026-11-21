@@ -89,7 +89,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // ---- 2. Maj + placement repete (Heros selectionne par Espace : plus de Heros implicite depuis G47).
   await setView(base.x, base.z - 3, 14); await L.wait(p, 300); await clickGround(base.x, base.z - 3);
   await p.evaluate(() => { const w = window.__world; const h = window.__hero(); h.x = h.prevX = w.entities.find((e) => e.unitId === 'ballista').x; h.z = h.prevZ = w.entities.find((e) => e.unitId === 'ballista').z + 8; w.issueCommand({ kind: 'stop', entityIds: [h.id] }); });
-  await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 200);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 200);
   await p.evaluate(() => window.arrowEconomy.set({ gold: 100, wood: 35, stone: 100 }));
   await setView(base.x + 6, base.z + 6, 14); await L.wait(p, 300);
   const hA = await houses();

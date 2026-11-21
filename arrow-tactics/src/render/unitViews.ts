@@ -9,6 +9,7 @@ import {
   HIT_FLASH_DURATION,
   MAGE_CAST_RELEASE_FRACTION,
   RIGGED_ANIM_FADE_SECONDS,
+  SIM_STEP,
   WALK_CYCLE_SPEED,
   WALK_MOVE_THRESHOLD,
   WALK_SWING_AMPLITUDE,
@@ -30,6 +31,10 @@ import { WHIRLWIND_SPIN_RAD_PER_S } from './whirlwindVfx';
 /** Deplacement minimal d'un pas (cases) pour compter comme un mouvement :
  *  ecarte les petites poussees de separation entre unites. */
 const MOVING_STEP_THRESHOLD = 0.012;
+/** Deplacement commun (KI-82) : cadence de marche minimale (part de la cadence normale) et vitesse de
+ *  lissage (par seconde) de la cadence d'une unite ralentie par l'allure du groupe. */
+const GROUP_WALK_RATE_MIN = 0.4;
+const GROUP_WALK_RATE_SMOOTHING = 6;
 /** Vitesse de virage du cap rendu (rad/s). */
 const FACING_TURN_SPEED = 10;
 
@@ -63,6 +68,10 @@ export class UnitViews {
    *  des que l'unite s'arrete (voir tickWalkAnim) — pas de memoire entre deux
    *  phases de marche. */
   private readonly walkPhase = new Map<number, number>();
+  /** Cadence de marche (part de la cadence normale) d'une unite en deplacement commun (2026-11-19, KI-82) :
+   *  une unite que l'allure du groupe ralentit (sim/systems/movement.ts) marche moins vite que sa vitesse
+   *  propre ; son cycle de marche suit sa vitesse reelle, lissee, sinon ses pieds glissent. Absente : 1. */
+  private readonly groupWalkRate = new Map<number, number>();
   /** Secondes restantes du flash d'impact (voir playHit/HIT_FLASH_DURATION),
    *  purement cosmetique comme attackAnim. */
   private readonly hitFlash = new Map<number, number>();
@@ -276,6 +285,7 @@ export class UnitViews {
         // (Provocation exceptee), l'attaque de base visible est coupee net,
         // lue sur l'etat de simulation. Sorts et Provocation non concernes.
         const orderedToMove = entity.order?.type === 'move' && (entity.tauntSourceId ?? null) === null;
+        const walkRate = this.tickGroupWalkRate(entity, isMoving, realDt);
         if (orderedToMove) this.interruptAttack(entity.id, view);
         if (fogHidden && (this.riggedActionState.has(entity.id) || this.attackAnim.has(entity.id) || (this.activeProceduralAttack.get(entity.id)?.isPlaying() ?? false))) {
           // Geste en cours a l'entree dans le brouillard : arrete net (jamais d'ancrage d'attaque
@@ -285,8 +295,8 @@ export class UnitViews {
           this.interruptAttack(entity.id, view);
         }
         if (!fogHidden) {
-          this.tickWalkAnim(entity.id, realDt, view, isMoving);
-          this.tickRiggedAnimation(entity, realDt, view, isMoving, orderedToMove);
+          this.tickWalkAnim(entity.id, realDt * walkRate, view, isMoving);
+          this.tickRiggedAnimation(entity, realDt, view, isMoving, orderedToMove, walkRate);
           // APRES le mixer (voir proceduralAttackAnimator.ts) : l'attaque
           // procedurale (Fantassin, 2026-08-12) s'applique par-dessus la pose
           // ecrite par AnimationMixer.update ci-dessus, jamais avant.
@@ -295,6 +305,7 @@ export class UnitViews {
         }
       } else {
         this.walkPhase.delete(entity.id);
+        this.groupWalkRate.delete(entity.id);
         this.riggedActionState.delete(entity.id);
       }
 
@@ -475,6 +486,7 @@ export class UnitViews {
     this.whirlwindSpin.clear();
     this.attackAnim.clear();
     this.walkPhase.clear();
+    this.groupWalkRate.clear();
     this.hitFlash.clear();
     this.riggedActionState.clear();
     this.attackAnchor.clear();
@@ -614,6 +626,22 @@ export class UnitViews {
    * demande d'Antoine). La phase repart de zero des l'arret, ce qui remet
    * aussi les jambes au repos (sin(0) = 0) sans a-coup a gerer separement.
    */
+  /** Cadence de marche de l'image : 1 hors deplacement commun ; sinon vitesse reelle du dernier pas
+   *  rapportee a la vitesse propre, bornee et lissee (voir groupWalkRate). */
+  private tickGroupWalkRate(entity: Entity, isMoving: boolean, realDt: number): number {
+    const grouped = entity.order?.type === 'move' && entity.order.group !== undefined && entity.stats.moveSpeed > 0;
+    if (!grouped || !isMoving) {
+      this.groupWalkRate.delete(entity.id);
+      return 1;
+    }
+    const speed = dist(entity.x, entity.z, entity.prevX, entity.prevZ) / SIM_STEP;
+    const target = clamp(speed / entity.stats.moveSpeed, GROUP_WALK_RATE_MIN, 1);
+    const previous = this.groupWalkRate.get(entity.id) ?? target;
+    const rate = previous + (target - previous) * Math.min(1, realDt * GROUP_WALK_RATE_SMOOTHING);
+    this.groupWalkRate.set(entity.id, rate);
+    return rate;
+  }
+
   private tickWalkAnim(entityId: number, realDt: number, view: THREE.Group, isMoving: boolean): void {
     const leftLeg = view.userData.leftLeg as THREE.Object3D | undefined;
     const rightLeg = view.userData.rightLeg as THREE.Object3D | undefined;
@@ -706,10 +734,13 @@ export class UnitViews {
    *      `actions.cast.isRunning()` (meme mecanisme que 'attack') — le clip
    *      termine donc sa retombee avant de ceder la main a marche/repos.
    */
-  private tickRiggedAnimation(entity: Entity, realDt: number, view: THREE.Group, isMoving: boolean, attackInterrupted = false): void {
+  private tickRiggedAnimation(entity: Entity, realDt: number, view: THREE.Group, isMoving: boolean, attackInterrupted = false, walkRate = 1): void {
     const mixer = view.userData['riggedMixer'] as THREE.AnimationMixer | undefined;
     const actions = view.userData['riggedActions'] as RiggedActions | undefined;
     if (!mixer || !actions) return;
+    // Cadence du clip de marche : celle de la vue (createView), ralentie avec l'allure du groupe (KI-82).
+    const walkBase = view.userData['walkBaseTimeScale'] as number | undefined;
+    if (actions['walk'] && walkBase !== undefined) actions['walk'].timeScale = walkBase * walkRate;
 
     const previous = this.riggedActionState.get(entity.id) ?? null;
     const cast = actions['cast'];
@@ -867,7 +898,10 @@ export class UnitViews {
     // (x1,4, data/units.ts) : les pieds ne glissent pas. Generique (tous les
     // kits rigges exposent `walk`) ; attaque, travail, sort, chute intacts.
     const walk = (view.userData['riggedActions'] as RiggedActions | undefined)?.['walk'];
-    if (walk) walk.timeScale *= UNIT_MOVE_SPEED_MULTIPLIER;
+    if (walk) {
+      walk.timeScale *= UNIT_MOVE_SPEED_MULTIPLIER;
+      view.userData['walkBaseTimeScale'] = walk.timeScale;
+    }
     // Permet de retrouver l'entite depuis un raycast (voir main.ts, ciblage
     // d'objet d'inventaire en temps reel pendant la bataille) — meme motif
     // que findSlotIndex/findEditorObstacleId ailleurs dans le projet.

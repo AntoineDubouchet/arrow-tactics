@@ -1,4 +1,5 @@
 import type { Entity } from './entity';
+import { ROUTE_CARRY_MAX_DEVIATION } from '../config/constants';
 
 /**
  * Ordres manuels des unites (controle RTS pendant la bataille).
@@ -24,8 +25,12 @@ import type { Entity } from './entity';
 export type UnitOrder =
   | { type: 'assault' }
   /** `exact` : arrivee au point pres (voir followMoveOrder), sans la
-   *  tolerance du rayon de l'unite d'un ordre de deplacement ordinaire. */
-  | { type: 'move'; x: number; z: number; exact?: boolean }
+   *  tolerance du rayon de l'unite d'un ordre de deplacement ordinaire.
+   *  `group` (2026-11-19, KI-82) : deplacement COMMUN, numero partage par les
+   *  unites qui ont recu ensemble la meme commande de deplacement (au moins
+   *  deux) ; elles voyagent a une allure commune (movementSystem,
+   *  updateGroupCohesion). Absent : deplacement individuel, vitesse propre. */
+  | { type: 'move'; x: number; z: number; exact?: boolean; group?: number }
   /** `targetEntityId` designe n'importe quelle entite hostile : une unite
    *  aujourd'hui, un batiment ennemi plus tard, sans changer le modele. */
   | { type: 'attack'; targetEntityId: number }
@@ -262,6 +267,7 @@ export function finishOrder(entity: Entity, events: OrderEndEvent[], outcome: Or
   }
   entity.order = { type: 'guard' };
   entity.path = null;
+  entity.routeCarry = null;
   entity.steerX = null;
   entity.steerZ = null;
   resetOrderProgress(entity);
@@ -273,15 +279,26 @@ export function finishOrder(entity: Entity, events: OrderEndEvent[], outcome: Or
  * de mesure de progres. Sans ca, un chemin calcule pour l'ancien
  * comportement serait suivi vers la mauvaise destination, et la premiere
  * mesure de progres comparerait une distance perimee.
+ *
+ * `carry` (2026-11-19, KI-82) : destination de l'ordre de deplacement remplace
+ * par un autre dans la meme direction (continuesRoute). Le chemin est alors
+ * GARDE comme route provisoire (Entity.routeCarry) : l'unite continue de
+ * marcher jusqu'a la recherche de son nouveau trajet, au lieu de s'arreter
+ * (mesure : 33 a 200 ms d'arret par ordre et par unite, recherche en attente).
  */
-export function resetNavigation(entity: Entity): void {
+export function resetNavigation(entity: Entity, carry: { x: number; z: number } | null = null): void {
   entity.targetId = null;
-  entity.path = null;
-  entity.pathGoalTileX = null;
-  entity.pathGoalTileZ = null;
+  entity.routeCarry = carry ? { order: entity.order, x: carry.x, z: carry.z } : null;
+  if (!carry) {
+    entity.path = null;
+    entity.pathGoalTileX = null;
+    entity.pathGoalTileZ = null;
+  }
   entity.steerX = null;
   entity.steerZ = null;
   entity.sidestepTimer = 0;
+  entity.fireStand = null;
+  entity.unreachableTargets = [];
   entity.unstickTimer = 0;
   entity.stuckTimer = 0;
   entity.stuckCheckX = entity.x;
@@ -291,6 +308,19 @@ export function resetNavigation(entity: Entity): void {
   entity.orbitCheckTargetId = null;
   resetOrderProgress(entity);
 }
+
+/** Vrai si un nouvel ordre de deplacement vers (x, z) prolonge le deplacement en cours de l'unite : meme
+ *  direction, a ROUTE_CARRY_MAX_DEVIATION pres (ecart entre les deux destinations rapporte a la distance
+ *  restante). Jamais pendant une Provocation (le chemin en cache sert alors la poursuite) ni pour une
+ *  arrivee au point pres. */
+function continuesRoute(entity: Entity, previous: UnitOrder, next: UnitOrder): boolean {
+  if (previous.type !== 'move' || next.type !== 'move' || previous.exact || next.exact || entity.tauntSourceId !== null) return false;
+  const shift = Math.hypot(next.x - previous.x, next.z - previous.z);
+  return shift <= ROUTE_CARRY_MAX_DEVIATION * Math.hypot(next.x - entity.x, next.z - entity.z);
+}
+
+/** Numeros de deplacement commun par defaut (appel direct, hors World). */
+let fallbackMoveGroup = 0;
 
 /** Ecart libre entre deux destinations voisines d'un groupe, en plus du
  *  diametre de la plus grosse unite : sans lui, la separation entre corps
@@ -372,7 +402,7 @@ export function assignGroupDestinations(
  * point vise etant sec, est ramenee au point sec le plus proche
  * (nearestDryPoint), a defaut au point vise.
  */
-export function applyCommands(commands: readonly PlayerCommand[], lookup: EntityLookup, board: BoardHalfExtents, isWater: WaterLookup = () => false, work: WorkLookups = NO_WORK): CommandResult[] {
+export function applyCommands(commands: readonly PlayerCommand[], lookup: EntityLookup, board: BoardHalfExtents, isWater: WaterLookup = () => false, work: WorkLookups = NO_WORK, nextMoveGroup: () => number = () => ++fallbackMoveGroup): CommandResult[] {
   const results: CommandResult[] = [];
 
   for (const command of commands) {
@@ -517,21 +547,24 @@ export function applyCommands(commands: readonly PlayerCommand[], lookup: Entity
 
     const groupDestinations = command.kind === 'move' && accepted.length > 1 ? assignGroupDestinations(accepted, command.x, command.z, board) : null;
     const moveDestinations: MoveDestination[] | null = command.kind === 'move' ? [] : null;
+    // Deplacement commun (KI-82) : un numero par commande de deplacement de plusieurs unites.
+    const moveGroup = groupDestinations ? nextMoveGroup() : null;
 
     for (const entity of accepted) {
+      const previous = entity.order;
       // Objet neuf par entite : aucun ordre n'est partage entre deux unites.
       let destination = groupDestinations?.get(entity.id);
       if (destination && command.kind === 'move' && !crossesWater(entity) && isWater(destination.x, destination.z)) {
         destination = nearestDryPoint(destination.x, destination.z, entity.stats.radius, board, isWater) ?? { x: command.x, z: command.z };
       }
-      entity.order = destination ? { type: 'move', x: destination.x, z: destination.z } : { ...order };
+      entity.order = destination ? { type: 'move', x: destination.x, z: destination.z, group: moveGroup! } : { ...order };
       // Ordre manuel : la boucle de cargo (tache a reprendre, chainage des
       // depots) est annulee, le cargo garde (sim/systems/cargo.ts).
       if (entity.cargo) {
         entity.cargo.returnTo = null;
         entity.cargo.auto = false;
       }
-      resetNavigation(entity);
+      resetNavigation(entity, continuesRoute(entity, previous, entity.order) && previous.type === 'move' ? { x: previous.x, z: previous.z } : null);
       result.acceptedEntityIds.push(entity.id);
       if (moveDestinations && entity.order.type === 'move') moveDestinations.push({ entityId: entity.id, x: entity.order.x, z: entity.order.z });
     }

@@ -117,6 +117,12 @@ export function targetingSystem(entities: Entity[], dt: number): void {
       if (e.order.type === 'move' || e.order.type === 'attack') resetOrderProgress(e);
     }
 
+    // Cibles ecartees (2026-11-20, KI-87, Entity.unreachableTargets) : leur delai court ici, une fois par pas.
+    if (e.unreachableTargets.length > 0) {
+      for (const u of e.unreachableTargets) u.timer -= dt;
+      e.unreachableTargets = e.unreachableTargets.filter((u) => u.timer > 0);
+    }
+
     // Ordres manuels (sim/orders.ts), APRES la Provocation, qui reste
     // prioritaire et suspend l'ordre sans l'effacer.
     // Deplacement : aucune cible, donc ni combat ni capacite en chemin.
@@ -149,9 +155,14 @@ export function targetingSystem(entities: Entity[], dt: number): void {
       continue;
     }
 
-    const current = e.targetId !== null ? byId.get(e.targetId) : undefined;
+    // Une cible ecartee n'est ni gardee ni reprise ci-dessous (isSetAside) ; deja a portee d'attaque, elle
+    // vient d'etre choisie par findAttackableEnemy, qui ne l'ecarte jamais.
+    const held = e.targetId !== null ? byId.get(e.targetId) : undefined;
+    const current = held && (attackable?.id === held.id || !isSetAside(e, held)) ? held : undefined;
 
-    if (current && (e.huntZone ? inHuntZone(e, current) : isInAggro(e, current))) continue;
+    // En route vers un point de tir (Entity.fireStand, pose par le deplacement du pas precedent) : la cible
+    // est gardee meme si le detour sort un instant de l'aggro ; le point, lui, est a portee de la cible.
+    if (current && (e.huntZone ? inHuntZone(e, current) : isInAggro(e, current) || e.fireStand !== null)) continue;
 
     e.targetId = findNearestEnemy(e, candidates)?.id ?? null;
   }
@@ -168,6 +179,15 @@ function inHuntZone(self: Entity, other: Entity): boolean {
   if (other.campGuard?.calm || other.destructible !== null) return false;
   const zone = self.huntZone;
   return !zone || dist(zone.x, zone.z, other.x, other.z) <= zone.radius;
+}
+
+/** `other` est une cible ecartee de `self` (Entity.unreachableTargets, KI-87) : ni route ni point de tir
+ *  constates il y a peu, et toujours au-dela de la distance d'arret de `self` (portee d'engagement, sinon
+ *  portee d'attaque : la regle de movementSystem). Revenue en deca, elle redevient une cible ordinaire tout
+ *  de suite, sans attendre la fin du delai. */
+function isSetAside(self: Entity, other: Entity): boolean {
+  if (self.unreachableTargets.length === 0 || !self.unreachableTargets.some((u) => u.id === other.id)) return false;
+  return targetDistance(self.x, self.z, other) > (self.stats.engageRange ?? self.stats.attackRange + other.stats.radius);
 }
 
 /** Ennemi le plus proche deja a portee d'attaque (pas seulement d'aggro). */
@@ -192,7 +212,7 @@ export function findNearestEnemy(self: Entity, pool: Entity[]): Entity | null {
   let bestDist = self.huntZone ? Infinity : self.stats.aggroRange;
 
   for (const other of pool) {
-    if (other.team === self.team || !other.alive || !inHuntZone(self, other)) continue;
+    if (other.team === self.team || !other.alive || !inHuntZone(self, other) || isSetAside(self, other)) continue;
     const d = targetDistance(self.x, self.z, other);
     if (d < bestDist) {
       bestDist = d;

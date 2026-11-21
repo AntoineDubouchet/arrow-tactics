@@ -45,8 +45,10 @@ export interface HeroHudState {
   /** Sorts du Heros, emplacement par emplacement (barre d'action) : nom,
    *  cout, icone, utilisable ou non, info-bulle, avancement de l'incantation
    *  en cours (0..1) ou null. */
-  /** `cooldown` : secondes de recharge restantes (arrondies), null = aucune. */
-  spells: { id: string; name: string; cost: number; icon?: string; enabled: boolean; hint: string; castProgress: number | null; cooldown?: number | null }[];
+  /** `cooldown` : secondes de recharge restantes (arrondies), null = aucune.
+   *  `active` (2026-11-20) : sort en cours d'incantation ou de canalisation (Tourbillon), lu sur
+   *  l'etat de la simulation ; l'emplacement reste en surbrillance tant qu'il est vrai. */
+  spells: { id: string; name: string; cost: number; icon?: string; enabled: boolean; hint: string; castProgress: number | null; cooldown?: number | null; active?: boolean }[];
   /** Action en cours du Heros : avancement (0..1) et secondes restantes,
    *  sinon null (barre masquee). */
   action: { progress: number; remaining: number } | null;
@@ -228,6 +230,8 @@ export class HeroHud {
       slot.enabled = spell?.enabled ?? false;
       slot.root.classList.toggle('hero-action-slot--empty', !spell);
       slot.root.classList.toggle('hero-action-slot--off', !!spell && !spell.enabled);
+      // Sort actif : meme surbrillance que le survol, independante de la souris et du clavier.
+      slot.root.classList.toggle('hero-action-slot--active', !!spell?.active);
       slot.root.title = spell ? `${spell.hint} — touche ${i + 1}` : `Emplacement ${i + 1} (vide)`;
       slot.cost.textContent = spell ? String(spell.cost) : '';
       slot.cast.style.height = spell?.castProgress != null ? `${Math.round((1 - spell.castProgress) * 100)}%` : '0';
@@ -287,6 +291,17 @@ export class HeroHud {
     const slot = this.slots[index];
     if (!slot || this.actionBar.hidden || !slot.spellId || !slot.enabled) return;
     this.onSpell(slot.spellId);
+  }
+
+  /** Bouton de l'emplacement `index` (touches 1 a 6) affiche, null sinon : cible de la surbrillance
+   *  clavier (ui/keyHighlight.ts). */
+  slotButton(index: number): HTMLButtonElement | null {
+    return this.actionBar.hidden ? null : this.slots[index]?.root ?? null;
+  }
+
+  /** Bouton Inventaire affiche (touche I), null sinon. */
+  shownInventoryButton(): HTMLButtonElement | null {
+    return this.inventoryButton.hidden ? null : this.inventoryButton;
   }
 
   setVisible(visible: boolean): void {

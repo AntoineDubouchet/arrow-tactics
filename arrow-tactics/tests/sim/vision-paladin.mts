@@ -1,0 +1,78 @@
+// Tests cibles SANS NAVIGATEUR : vision du Paladin (2026-11-20, demande d'Antoine). Le RAYON de vision du Paladin
+// passe de 9 a 9 x 1,30 = 11,7 cases (valeur exacte, sans arrondi), par sa definition (data/heroes.ts) et son kit
+// resolu ; la simulation le lit sur le Heros (sim/vision.ts), le brouillard du rendu par la meme fonction. Verifie :
+// valeur avant/apres, limite au Paladin (autres sources et rayon par defaut d'un Heros inchanges), vision de camp
+// reelle (teamVision) au bord du nouveau rayon, portees d'attaque, d'aggro et de sorts inchangees, determinisme.
+// Usage : node tests/run-sim.mjs vision-paladin (ou npm run test:sim)
+const SRC = new URL('../../src/', import.meta.url).href;
+const { World } = await import(SRC + 'sim/world.ts');
+const { heroKit, getHero } = await import(SRC + 'data/heroes.ts');
+const { VISION_RADIUS } = await import(SRC + 'data/vision.ts');
+const { visionRadiusOf, teamVision } = await import(SRC + 'sim/vision.ts');
+const { getUnit } = await import(SRC + 'data/units.ts');
+const { getBuilding } = await import(SRC + 'data/buildings.ts');
+const DT = 1 / 30;
+let failures = 0;
+const check = (label: string, ok: boolean, extra: unknown = '') => { if (!ok) failures++; console.log(`${ok ? 'OK   ' : 'ECHEC'} ${label}${extra !== '' ? ' — ' + JSON.stringify(extra).slice(0, 900) : ''}`); };
+
+// ---- 1. Valeurs : avant 9 (VISION_RADIUS.hero), apres 9 x 1,30.
+const kit = heroKit('paladin');
+check('Paladin : rayon de vision 11,7 cases = 9 x 1,30 (rayon, pas surface ; aucun arrondi), declare par sa definition et resolu dans son kit',
+  getHero('paladin').visionRadiusTiles === 11.7 && kit.visionRadius === 11.7 && Math.abs(kit.visionRadius - VISION_RADIUS.hero * 1.3) < 1e-9 && VISION_RADIUS.hero === 9,
+  { definition: getHero('paladin').visionRadiusTiles, kit: kit.visionRadius, defautHeros: VISION_RADIUS.hero, surface: +((11.7 / 9) ** 2).toFixed(3) });
+
+// ---- 2. Limite au Paladin : autres sources inchangees.
+{
+  const w = new World(7);
+  const hero = w.spawnHero('player', 0.5, 0.5, { xp: 0, level: 1, deaths: 0 });
+  const heroDefault = w.spawnHero('player', 40.5, 0.5, { xp: 0, level: 1, deaths: 0 }, undefined, { ...kit, heroId: 'autre', visionRadius: VISION_RADIUS.hero });
+  const unit = w.spawn('fantassin', 'player', 10.5, 10.5);
+  const archer = w.spawn('archer', 'player', 12.5, 10.5);
+  const ballista = w.spawnBuilding(getBuilding('ballista'), 'player', -10.5, -10.5, { kind: 'rock', x: -11, z: -11, w: 1, d: 1 } as any);
+  const tower = w.spawnBuilding(getBuilding('tower'), 'player', 20.5, -10.5, { kind: 'rock', x: 20, z: -11, w: 1, d: 1 } as any);
+  check('vision des autres sources inchangee : unite 6, Baliste 21, Tour 18 ; constantes : Hotel de ville 21, Tour 18, batiment 4, chantier 3 ; un Heros sans rayon propre garde 9',
+    visionRadiusOf(hero) === 11.7 && visionRadiusOf(unit) === 6 && visionRadiusOf(archer) === 6 && visionRadiusOf(ballista) === 21 && visionRadiusOf(tower) === 18
+      && VISION_RADIUS.unit === 6 && VISION_RADIUS.ballista === 21 && VISION_RADIUS.townhall === 21 && VISION_RADIUS.tower === 18 && VISION_RADIUS.building === 4 && VISION_RADIUS.site === 3
+      && visionRadiusOf(heroDefault) === 9,
+    { paladin: visionRadiusOf(hero), unite: visionRadiusOf(unit), baliste: visionRadiusOf(ballista), tour: visionRadiusOf(tower), herosParDefaut: visionRadiusOf(heroDefault) });
+}
+
+// ---- 3. Vision de camp reelle (teamVision) : Paladin seul, isole.
+{
+  const w = new World(7);
+  const hero = w.spawnHero('player', 0.5, 0.5, { xp: 0, level: 1, deaths: 0 });
+  const seen = teamVision(w.entities, 'player');
+  const dirs = Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2);
+  const at = (d: number) => dirs.every((a) => seen(hero.x + Math.cos(a) * d, hero.z + Math.sin(a) * d));
+  const none = (d: number) => dirs.every((a) => !seen(hero.x + Math.cos(a) * d, hero.z + Math.sin(a) * d));
+  check('vision de camp du Paladin seul : vu a 9,5 et 11,65 cases dans 16 directions (hors vision avant : rayon 9) ; non vu a 11,75',
+    at(9.5) && at(11.65) && none(11.75), { a95: at(9.5), a1165: at(11.65), horsA1175: none(11.75) });
+}
+
+// ---- 4. Portees inchangees (attaque, aggro, sorts).
+{
+  const w = new World(7);
+  const hero = w.spawnHero('player', 0.5, 0.5, { xp: 0, level: 1, deaths: 0 });
+  const base = getUnit('hero').stats;
+  const heal = kit.spells.find((s: any) => s.id === 'heal')!;
+  const ww = kit.spells.find((s: any) => s.id === 'whirlwind')!;
+  check('portees du Paladin inchangees : attaque 1, aggro 9 (fiche et entite), Soin portee 5, Tourbillon rayon 2,25',
+    base.attackRange === 1 && base.aggroRange === 9 && hero.stats.attackRange === 1 && hero.stats.aggroRange === 9 && heal.rangeTiles === 5 && ww.whirlwind.radiusTiles === 2.25,
+    { attaque: hero.stats.attackRange, aggro: hero.stats.aggroRange, soin: heal.rangeTiles, tourbillon: ww.whirlwind.radiusTiles });
+}
+
+// ---- 5. Determinisme : deux mondes identiques, meme trace.
+{
+  const run = () => {
+    const w = new World(11);
+    const hero = w.spawnHero('player', 0.5, 0.5, { xp: 0, level: 1, deaths: 0 });
+    w.spawn('fantassin', 'enemy', 10.5, 0.5);
+    w.issueCommand({ kind: 'move', entityIds: [hero.id], x: 6.5, z: 2.5 });
+    for (let i = 0; i < 120; i++) w.step(DT);
+    return JSON.stringify(w.entities.map((e: any) => [e.id, +e.x.toFixed(6), +e.z.toFixed(6), +e.hp.toFixed(4)]));
+  };
+  check('determinisme : deux executions identiques', run() === run());
+}
+
+console.log(failures ? `${failures} ECHEC(S)` : 'tout OK');
+process.exit(failures ? 1 : 0);

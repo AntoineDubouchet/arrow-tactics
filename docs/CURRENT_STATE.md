@@ -224,11 +224,11 @@ Fonctions concernées dans `main.ts` : `startNewRun`, `createFreshRun`,
    pas.
 5. **Vague repoussée** (`completeSurvivalWave`) : quand tous les groupes
    de la vague sont apparus et qu'aucun ennemi ne reste, la run
-   **continue sans écran** : une **récompense d'équipement** mise en attente
-   (2026-11-05, G46 : deux propositions de la banque d'items au niveau de la
-   vague, panneau non bloquant, §6 ter ; l'ancien +5 or est supprimé),
-   record de vague et point de talent éventuels enregistrés, bannière
-   « Vague N repoussée ! Récompense : choisissez un équipement », compte à
+   **continue sans écran** et **sans aucun gain** (2026-11-20, G59 : la
+   récompense d'équipement de G46 est retirée ; ni or, ni ressource, ni
+   expérience, ni item ; l'ancien +5 or avait déjà disparu), record de
+   vague et point de talent éventuels enregistrés (méta-progression, autre
+   déclencheur : voir G59), bannière « Vague N repoussée ! », compte à
    rebours de la vague suivante (§10). Aucun
    agrandissement de la carte, aucun bilan de manche (retirés le
    2026-11-04, `DESIGN_DECISIONS.md` G40).
@@ -409,9 +409,27 @@ bestiaire et l'éditeur.
 | Cavalier léger (Écurie, 2026-11-03) | 15 | 18 | 3 | 1,2 / 10 | 1,3 s | 10 % |
 
 - **Mage** :
-  - s'arrête à 6 cases de sa cible (`engageRange`) ;
+  - s'arrête à 6 cases de sa cible (`engageRange`) **s'il peut attaquer
+    d'où il est** (2026-11-20, G60) : cible entre 2 et 6 cases, ou au contact
+    du bâton, ou une autre cible valide de la Boule de feu ;
   - capacité **Boule de feu** : 4 dégâts à chaque ennemi touché, rayon 2,
     portée 2 à 6, recharge 5,5 s, incantation 0,6 s, recul d'une case.
+- **Unités à distance près d'un obstacle** (Archer, Mage ; Traqueur et
+  Féticheur ennemis, même code ; 2026-11-20, G60, KI-87 ; **validé par
+  Antoine après essai en jeu le 2026-11-21**) :
+  - une unité à distance s'arrête seulement si son attaque est permise d'où
+    elle est (portée, et ligne de tir dégagée pour l'Archer) ;
+  - sinon elle rejoint le **point de tir** accessible le plus proche (Archer
+    dont le tir est coupé par un bâtiment ; Mage à moins de 2 cases d'une
+    cible derrière une palissade, qui recule ; cible sans aucune route) ;
+    pendant ce trajet, elle ne tire pas dans l'obstacle et garde sa cible ;
+  - Mage à moins de 2 cases d'une cible sans obstacle entre eux : il finit
+    l'approche et frappe au bâton (repli au corps à corps) ;
+  - sans route ni point de tir (porte verrouillée, cible hors de portée de
+    tout l'intérieur) : elle ne bouge plus et écarte cette cible 2 s, puis
+    la reconsidère ; une attaque ciblée échoue (« inaccessible ») ;
+  - palissades et portes ne coupent toujours pas les tirs ; les unités de
+    mêlée gardent leur poursuite d'avant (limites : `KNOWN_ISSUES.md` KI-87).
 - **Sentinelle**, capacité **Provocation** :
   - force les ennemis proches à la cibler (rayon dérivé de celui de la
     Boule de feu, environ 4,6 cases) ;
@@ -641,7 +659,21 @@ réel (§6 bis) ; la Boutique et son onglet « Bâtiments » n'existent plus
   Tourbillon. Message discret et unique pour un ordre manuel : « Impossible d'atteindre
   le chantier », « la destination » ou « la cible » ; rien pour un ordre automatique.
   **A* limité** : 1 recherche par unité toutes les 0,2 s, 6 par pas de simulation au total ;
-  une destination sans route est rejetée sans recherche.
+  une destination sans route est rejetée sans recherche. **Coût sur le monde ×20** (2026-11-19,
+  KI-81, comportement des unités inchangé) : recherches et tests de ligne droite moins chers ;
+  groupe de 20 unités mesuré en jeu : pas à l'ordre lointain ~20 ms au lieu de ~28, pas en
+  marche p95 ~1,5 ms au lieu de ~5 ; le premier ordre d'une session reste à ~40 ms.
+  **Ordres de déplacement successifs** (2026-11-19, KI-82) : un ordre redonné dans la même direction ne
+  fait plus s'arrêter l'unité en attendant son nouveau trajet ; elle continue sur le trajet précédent,
+  jamais à travers une case devenue bloquée (bâtiment posé, porte verrouillée). Dans une autre direction,
+  la recherche part au premier pas disponible.
+  **Déplacement commun** (2026-11-19, G57, PROVISOIRE, ressenti à valider) : les unités qui reçoivent
+  ensemble un ordre de déplacement (clic droit au sol avec plusieurs unités sélectionnées) voyagent à
+  l'allure de la plus lente ; un trou dans la colonne se referme (la tête ralentit jusqu'à 60 %, les
+  suivantes rattrapent à leur vitesse) ; une file serrée n'est jamais ralentie ; une unité immobile depuis
+  3 s ou à plus de 12 cases n'est plus attendue ; une unité qui arrive, meurt ou reçoit un autre ordre
+  quitte le groupe. Le Héros sélectionné avec une armée marche à l'allure de l'armée. Le groupe ne se
+  reforme pas en bloc après un passage étroit (file de 12 à 20 cases pour 20 unités en forêt).
 - **Déplacement** : aucun ; un bâtiment posé ne se déplace plus (le
   glisser de l'ancienne préparation a disparu avec elle).
 - **Persistance** : les bâtiments restent toute la run, avec leurs PV ; un
@@ -873,6 +905,10 @@ Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md`
 - **Héros joué** (2026-11-02) : choisi sur l'écran « Choisir votre Héros »
   avant chaque partie Survie (`ui/heroSelect.ts`, données `data/heroes.ts`) ;
   un seul aujourd'hui, le **Paladin** (le Héros ci-dessus), présélectionné ;
+  carte allégée le 2026-11-20 (demande d'Antoine) : portrait, nom, courte
+  présentation et indication de sélection seulement ; ni PV, dégâts, mana
+  ni description des sorts (toujours dans l'inventaire et les info-bulles
+  des sorts) ;
 - **mana** (2026-11-02, PROVISOIRE) : Paladin **20** au niveau 1 (100 le
   matin même), 20 au départ, **+2 / s** de simulation (figé en pause), plein
   au retour après une mort ; les niveaux 2 et 3 ne le changent pas encore ;
@@ -1122,8 +1158,22 @@ peuvent choisir le même chantier, sans bonus nouveau.
   pas. Tas à 9–18 cases du centre visés jusqu'à 5 bois et 3 pierres, mais cette garantie
   est faible (KI-76) ; le reste dispersé, un peu plus fourni au loin ;
 - pas de débris de planches décoratifs (on les confondrait avec les tas) ;
-- **vagues** : sur un anneau à 22 cases du centre, gardé sans relief ni eau ;
-  la direction tourne à chaque vague (angle d'or), zone de 9 × 9 cases.
+- **vagues** : la direction tourne à chaque vague (angle d'or), zone de
+  9 × 9 cases. **Depuis le 2026-11-20 (G59, KI-85)** chaque ennemi d'une
+  vague naît sur une case **jamais explorée** (ni visible, ni grise), reliée
+  au camp, contrôlée case par case au pas réel de l'apparition : la
+  simulation tient sa propre mémoire d'exploration (`sim/exploration.ts`,
+  mêmes sources et rayons que le brouillard, abords du camp explorés
+  d'avance) et exige une marge de 2 cases ; les zones candidates partent de
+  l'ancien anneau de 22 cases et s'éloignent du camp par pas de 3 (anneau
+  par anneau, la direction de la vague d'abord, puis ses voisines) : la zone
+  noire accessible la plus proche est gardée. Au départ, les vagues naissent
+  ainsi à 28 à 31 cases du centre (22 à 23 avant, sous les yeux de la
+  Baliste), plus loin à mesure que le joueur explore. **Aucune case noire
+  accessible** : aucun ennemi n'est créé, la vague reste active et en
+  attente (indicateur « en attente : aucune zone inexplorée accessible »),
+  une tentative par seconde ; **cas non résolu**, voir KI-85. Avant : un
+  anneau à 22 cases du centre, gardé sans relief ni eau.
   2026-11-02 : une unité n'apparaît que sur une case **reliée au camp** à
   pied ; sinon le groupe prend le secteur de repli suivant (11 autour de
   l'anneau). Sans cible, un ennemi **marche vers la Baliste** par le plus
@@ -1187,7 +1237,13 @@ peuvent choisir le même chantier, sans bonus nouveau.
   modèles, mise en place de la partie, premières images) : bande animée et intitulé. La barre ne
   recule jamais ; la page se rafraîchit pendant la construction (pause d'affichage toutes les ~60 ms)
   et l'animation continue pendant un calcul. La scène n'est pas dessinée derrière l'écran avant
-  l'étape « Préparation de l'affichage ». **Temps de partie** (2026-11-19) : la partie mise en place
+  l'étape « Préparation de l'affichage ». **Préchauffage des shaders** (2026-11-19, KI-81) : pendant
+  cette étape, les shaders de tous les objets de la scène, y compris ceux encore cachés par le
+  brouillard (camps, unités), sont préparés ; avant, le premier camp découvert figeait l'image 1,1 à
+  2,9 s (navigateur sans cache des shaders). Mesuré : étape inchangée (22,6 à 24,2 s à froid).
+  Même jour : un carreau de Baliste et un butin cachés, posés le temps de cette préparation, couvrent
+  le premier tir de la Baliste et le premier objet au sol (avant : 1,2 à 1,6 s d'image figée chacun ;
+  ~1 s de plus au chargement à froid). **Temps de partie** (2026-11-19) : la partie mise en place
   reste en pause (`loop.timeScale = 0`, comme le menu Pause) pendant ses premières images, puis
   démarre au retrait de l'écran, quand les commandes deviennent disponibles : tick 0, compte à
   rebours de la première vague complet (« dans 120 s »), unités et stock de départ ; l'horloge de la
@@ -1218,13 +1274,21 @@ lu par la simulation) :
 
 - trois états par case : **jamais explorée** (noire), **explorée hors
   vision** (terrain mémorisé, assombri et désaturé), **visible** ;
-- vision (cases) : unité 6, **Baliste 18**, **Tour terminée 18**
-  (2026-11-02 ; 36 à la passe précédente ; portées d'attaque inchangées),
-  **Héros 9** (+50 %), autre bâtiment 4, chantier 3 (`data/vision.ts`). En
+- vision (cases) : unité 6, **Baliste 21** (18 le 2026-11-02, 36 à la
+  passe précédente ; 21 depuis le 2026-11-05, G46), **Hôtel de ville 21**
+  (G50), **Tour terminée 18** (portées d'attaque inchangées),
+  **Héros** : rayon propre au Héros joué (`HeroDef.visionRadiusTiles`,
+  résolu dans son kit), **Paladin 11,7** depuis le 2026-11-20 (9 × 1,30 ;
+  9 avant, +50 % d'une unité), 9 par défaut pour un Héros sans rayon
+  propre ; autre bâtiment 4, chantier 3 (`data/vision.ts`). En
   préparation : Baliste, emplacements de l'armée, bâtiments ;
-- **abords du camp** : au lancement, un disque de **22 cases** autour de la
-  Baliste est déjà **exploré** (terrain mémorisé, assombri), sans être
-  visible (`INITIAL_EXPLORED_RADIUS`, `FogOfWar.exploreDisc`) ;
+- **abords du camp** : au lancement, un disque de **25 cases** (22 avant
+  le 2026-11-05) autour du point « Baliste » de la carte, c'est-à-dire
+  l'origine du camp (la Baliste elle-même en est décalée depuis G50), est
+  déjà **exploré** (terrain mémorisé, assombri), sans être visible
+  (`INITIAL_EXPLORED_RADIUS`, `FogOfWar.exploreDisc`). Valeurs 21 et 25
+  vérifiées dans `data/vision.ts` et `main.ts` le 2026-11-20 ; le
+  paragraphe indiquait encore 18 et 22 ;
 - une unité adverse hors vision n'est ni affichée, ni sélectionnable, ni
   dotée de barre de vie ; un tas jamais exploré n'est pas affiché ;
 - rendu par une passe plein écran qui relit la profondeur (tout le décor,
@@ -1296,20 +1360,29 @@ lu par la simulation) :
   lancement de la partie (~1,5 s de simulation en moins au départ) ; une unité
   adverse masquée par le brouillard n'est plus animée (elle repart du repos
   une fois visible) ;
-- **ombres portées** (2026-11-18, KI-43 corrigé) : la caméra d'ombre du
-  soleil suit le point visé par la caméra de jeu (même étendue, même
-  direction, centre calé sur un texel) ; avant, aucune ombre portée
-  au-delà d'environ 21 cases du centre.
+- **ombres portées** (KI-43) : depuis le 2026-11-20, la boîte de la caméra
+  d'ombre du soleil est ajustée à chaque image à ce que la vue montre
+  (alignée sur la vue, centre calé sur un texel, même direction du soleil,
+  carte de 2048²) : plus de carré visible en dézoomant. À hauteur de jeu,
+  texels de ~0,03 case (0,02 avant). En vue très éloignée (aperçu de
+  l'éditeur), les ombres s'estompent entre 11 et 7 pixels d'écran par case
+  puis ne sont plus calculées. Avant : boîte fixe de ± 20,8 cases, autour du
+  centre de la carte puis du point visé (2026-11-18). Rendu à juger par
+  Antoine.
 
 **Caméra centrée sur le Héros** (2026-11-02, demande d'Antoine) : dès le
 lancement d'une run, la caméra est centrée sur le Héros et le **suit**
 (position affichée interpolée : fluide, sans à-coup). Un déplacement manuel
 de la caméra (défilement aux bords, glisser) lâche le suivi : la caméra
-reste libre. **Espace** (en jeu) : retour au Héros — sélection, centrage et
-suivi repris ; il ne bascule plus vers la Baliste (ancien comportement
-retiré). Le **portrait** du HUD fait de même. Le bouton qui gardait le focus
-le perd d'abord (KI-24). Dans l'éditeur et « Tester le scénario », Espace
-recadre comme avant ; R garde la caméra par défaut.
+reste libre. Le **portrait** du HUD rend le Héros : sélection, centrage et
+suivi repris. **Espace** (en jeu, depuis le 2026-11-20, G59) : centre la
+caméra sur l'**Hôtel de ville** du joueur et rien d'autre : zoom, pivot,
+inclinaison et sélection (ou absence de sélection) conservés, aucun suivi
+(le suivi du Héros est lâché) ; sans Hôtel de ville vivant, sur le centre
+initial du camp ; sans effet hors d'une partie et sous un écran (pause,
+paramètres). Avant : retour au Héros avec le cadrage par défaut. Le bouton
+qui gardait le focus le perd d'abord (KI-24). Dans l'éditeur et « Tester le
+scénario », Espace recadre comme avant ; R garde la caméra par défaut.
 
 **Orientation des unités** (rendu) : une unité regarde dans le sens réel de
 son déplacement (virage progressif), garde ce cap à l'arrêt, se tourne vers
@@ -1389,15 +1462,16 @@ horizon) derrière la carte ronde ; même rendu dans l'éditeur.
   par le camp du joueur (vision gameplay `sim/vision.ts`, mêmes rayons que
   le brouillard, positions simulées). Sa vision (18) égale sa portée (18).
   Un carreau déjà tiré poursuit sa course ;
-- **Espace** : retour au Héros et suivi (2026-11-02 ; plus de bascule vers la Baliste) ;
+- **Espace** : centre sur l'Hôtel de ville (2026-11-20, G59 ; retour au Héros et suivi avant) ;
 - **décors instanciés** (KI-34) : sur la carte générée, arbres, rochers et
   petits décors sont regroupés par modèle et par morceau de 32 cases.
 
 ## 6 ter. Équipement, items et butin du Héros
 
 Depuis le 2026-11-02 (valeurs PROVISOIRES) ; **banque d'items unique,
-niveaux d'item, deux types de dégâts et récompense de vague** depuis le
-2026-11-05 (G46) :
+niveaux d'item et deux types de dégâts** depuis le 2026-11-05 (G46) ; la
+récompense de vague de la même passe est **retirée** depuis le 2026-11-20
+(G59) :
 
 - **banque d'items** (`data/equipment.ts`, `EQUIPMENT`) : tout le loot vient
   d'un catalogue conçu à la main, **exactement 2 items par emplacement**
@@ -1423,20 +1497,12 @@ niveaux d'item, deux types de dégâts et récompense de vague** depuis le
   fige) et `magicDamage` (jamais à l'attaque de base ni au Tourbillon ;
   s'ajoute à chaque déclenchement d'un effet d'arme, G47, PROVISOIRE ; aucun
   sort offensif du Héros ne la lit encore). Le Soin n'est pas un dégât ;
-- **récompense de vague** (`run/waveRewards.ts`, `RunState.pendingRewards`) :
-  à chaque vague repoussée, **choix entre 2 items** distincts de la banque,
-  **niveau = numéro de la vague**, tirage déterministe (graine de carte +
-  vague) ; panneau « Récompense de vague N » (`ui/waveRewardPanel.ts`) avec
-  deux cartes (icône d'emplacement, nom, niveau, emplacement, orientation,
-  stats), **sans pause** : la partie continue, le joueur choisit quand il
-  veut ; clic → item au niveau de la vague, selon la règle d'acquisition
-  ci-dessous, panneau fermé. **Mention jaune** « Emplacement vide — sera
-  équipé automatiquement » sur la carte quand cette règle l'équipera, visible
-  avant de choisir (G47, même fonction que l'acquisition). **Sac plein** :
-  seule une carte qui remplit un emplacement vide reste active (PROVISOIRE) ;
-  les autres sont désactivées, « Inventaire plein », rien n'est perdu ;
-  plusieurs vagues sans choix : **file**, une récompense à la fois. L'ancien +5 or de
-  fin de vague est supprimé (loot des ennemis, Mine et camps inchangés).
+- **récompense de vague : retirée** (2026-11-20, G59, décision d'Antoine).
+  Une vague repoussée ne donne plus rien : ni choix entre deux items, ni
+  panneau, ni annonce de gain (`run/waveRewards.ts`, `ui/waveRewardPanel.ts`
+  et `RunState.pendingRewards` supprimés ; `applyWaveVictory` ne fait plus
+  que passer à la vague suivante). Butin et or lâchés par les ennemis,
+  expérience des combats, coffres des camps, Mine : inchangés.
   Console : `arrowRewards.grant / pending`.
 
 - **items** (`data/equipment.ts`) : id, nom, description, **rareté**
@@ -1468,8 +1534,8 @@ niveaux d'item, deux types de dégâts et récompense de vague** depuis le
   mêmes cases, items équipés par emplacement ; équiper, remplacer (l'ancien
   revient au sac), retirer ; jamais d'item perdu ni dupliqué ;
 - **acquisition** (2026-11-05, G47, une seule règle : `acquireItem`,
-  `acquisitionPlan`, `sim/inventory.ts`) : récompense de vague et butin ramassé
-  (coffre compris) passent par elle. Pièce **portable** (`canHeroEquipItem`)
+  `acquisitionPlan`, `sim/inventory.ts`) : le butin ramassé
+  (coffre compris) passe par elle (la récompense de vague aussi, jusqu'à son retrait le 2026-11-20). Pièce **portable** (`canHeroEquipItem`)
   et **emplacement vide** : équipée directement, sans passer par le sac.
   Emplacement occupé (ou main gauche prise par l'autre type) ou pièce non
   portable : **sac**, sans jamais remplacer une pièce portée ni comparer les
@@ -1527,8 +1593,7 @@ niveaux d'item, deux types de dégâts et récompense de vague** depuis le
   une fois par mort) ; l'item tombe au sol et se ramasse comme ci-dessus ;
 - **items de coffre** : tables de `data/loot.ts` (Épée du débutant,
   Épaulières de garde, Bouclier robuste, Lame des braises, Cuirasse de
-  plates en rare) ; un item lâché ou donné par la console est de niveau 1,
-  une récompense de vague du niveau de la vague.
+  plates en rare) ; un item lâché ou donné par la console est de niveau 1.
 
 ## 6 quater. Camps neutres et coffres
 
@@ -1617,8 +1682,20 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   Héros en bas à gauche** juste au-dessus de la barre d'XP (portrait rond
   avec **médaillon du niveau** à cheval sur son bord bas droit, PV, mana) ;
   en bas, bouton **Inventaire** (sac, touche I), **barre des 6 sorts**
-  centrée, bouton **Construire**, à 12 px les uns des autres, boutons
-  centrés sur la barre des sorts ; **barre d'action globale**
+  centrée, bouton **Construire** (touche **B** depuis le 2026-11-20, affichée
+  sur le bouton comme le I de l'Inventaire ; exactement l'action du bouton,
+  sans effet s'il est grisé, sans modificateur, jamais sous un écran ni dans
+  l'éditeur ; aucune autre commande n'utilisait B), à 12 px les uns des autres, boutons
+  centrés sur la barre des sorts ; **surbrillance** (2026-11-20) : la
+  surbrillance dorée du survol (contour et halo, règle commune des boutons)
+  vient aussi de la **touche du raccourci** tenue (I, B, 1 à 6 ; au moins
+  150 ms pour un appui bref, jusqu'au relâchement en maintien, la
+  répétition du clavier ne relance aucune action ; retirée à la perte de
+  focus, onglet masqué, pause, écran, éditeur ; `ui/keyHighlight.ts`) et du
+  **sort actif** : emplacement éclairé pendant toute l'incantation du Soin
+  et tout l'effet du Tourbillon, d'où que vienne le lancement, lu sur
+  l'état de la simulation (`spellCast`, `whirlwind`), rien pour un
+  lancement refusé ; les trois sources se cumulent ; **barre d'action globale**
   (`ui/actionProgress.ts`) juste au-dessus des sorts, même largeur,
   absente sans action ; **barre d'XP** presque pleine largeur tout en bas
   (niveau à gauche, progression à droite). Sous 1 200 px de large,
@@ -1627,6 +1704,25 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   **Construire** s'ouvre au-dessus du bouton, aligné sur son bord gauche
   (sur son bord droit près du bord de l'écran) : il ne recouvre plus la
   barre des sorts ;
+- **minimap** (2026-11-20, G59, première version ; `ui/minimap.ts`) : en
+  bas à droite, au-dessus de la barre d'XP, à droite du bouton Construire ;
+  carré de 96 à 240 px selon la fenêtre (234 px à 1600 × 900, 114 px à
+  1024 × 640). Le **monde entier**, nord en haut, orientation fixe. Terrain
+  (herbe, terre, eau, relief plus clair, arbres, pierre, or) dessiné une
+  fois par carte, un pixel par case ; **inexploré noir** (rien du terrain),
+  **exploré hors vision** assombri, **visible** en clair, lus sur la grille
+  de visibilité de jeu ; repères : unités (points clairs) et bâtiments
+  (carrés bleus) du joueur, **Hôtel de ville** (grand carré bleu cerné de
+  blanc), **Paladin** (losange doré), ennemis en rouge **seulement sur une
+  case visible à l'instant** (ils disparaissent dès la perte de vision, sans
+  attendre le retour de la brume affichée) ; cadre blanc de la zone vue par
+  la caméra. **Clic gauche ou glisser** : la caméra va au point (zoom et
+  orientation conservés, suivi du Héros lâché) ; ni sélection, ni ordre ;
+  clic droit sans effet ; rien n'atteint le terrain derrière elle. Bloc du
+  HUD déplaçable par l'outil de calibration. Coût mesuré sur le monde ×20
+  (173 889 cases) : relecture du brouillard ~1,1 ms 5 fois par seconde au
+  plus, dessin ~0,06 ms 10 fois par seconde au plus, soit ~5 ms de travail
+  par seconde. Limites : KI-86 ;
 - **disposition du HUD verrouillée** par défaut (2026-11-02) : MAJ ne
   fait rien, ni poignée ni guide. Paramètres > **HUD** > « Disposition du
   HUD » : « **Déverrouiller la disposition du HUD** » (décochée par défaut,
@@ -1678,8 +1774,8 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   un ciblage, sinon vide la sélection, sinon ouvre la pause. Sans sélection, un
   clic droit ne commande personne ; les ordres ne vont qu'aux unités
   sélectionnées ; rien ne resélectionne le Héros après un ordre. Il est
-  sélectionné au lancement (PROVISOIRE), puis par clic sur lui, Espace ou le
-  portrait (qui recentre aussi la caméra et reprend le suivi). Le **HUD RPG**
+  sélectionné au lancement (PROVISOIRE), puis par clic sur lui ou sur le
+  portrait (qui recentre aussi la caméra et reprend le suivi ; plus par Espace depuis le 2026-11-20). Le **HUD RPG**
   (portrait, PV, mana, niveau, sorts, inventaire) ne dépend pas de sa
   sélection. Construire exige un constructeur sélectionné (Héros ou
   Villageois) ; « Réparer » d'une fiche ordonne toujours au Héros (PROVISOIRE).
@@ -2291,8 +2387,8 @@ valeurs **provisoires**) :
   la destruction de la **Baliste** (décision ouverte). Sans Hôtel de ville, plus aucun
   dépôt universel (les porteurs gardent leur cargo) et plus de Villageois produits.
 - **Caméra de la Survie** (2026-11-06, décision d'Antoine) : pivot 18° (`CAMERA.survivalYawDeg`, 45° avant),
-  inclinaison 28°, hauteur de vue 28 (`CAMERA.survivalViewHeight`, environ 18 avant), au lancement, à Espace
-  (qui garde le suivi du Héros) et à R. Le clic sur le portrait recentre sans changer le zoom. L'éditeur
+  inclinaison 28°, hauteur de vue 28 (`CAMERA.survivalViewHeight`, environ 18 avant), au lancement
+  et à R (Espace ne touche plus au cadrage depuis le 2026-11-20 : il centre seulement sur l'Hôtel de ville). Le clic sur le portrait recentre sans changer le zoom. L'éditeur
   garde 45° et 20.
 - **Écarts dus au déplacement de la Baliste** (mesurés, graine 12345, un Villageois, cycle
   complet avant → après) : bois 23,8 → 22,8 s, pierre 29,5 → 31,2 s, or 34,4 → 36,5 s.
@@ -2325,8 +2421,8 @@ Gains :
   guerre ;
 - **Mines** : une tranche toutes les 60 s de simulation par Mine terminée,
   sans plafond (§6) ;
-- **vague repoussée** : plus d'or depuis le 2026-11-05 (G46 : une
-  récompense d'équipement à la place, §6 ter) ; rien à la défaite ;
+- **vague repoussée** : aucun gain (plus d'or depuis le 2026-11-05 ; plus
+  de récompense d'équipement depuis le 2026-11-20, G59) ; rien à la défaite ;
 - **or de gisement** extrait et déposé au Camp de mineur (§6 undecies) ;
 - **annulation** d'une production en file : or rendu (§6 sexies).
 
@@ -2811,7 +2907,12 @@ Sources : `config/terrainElevation.ts`, `sim/world.ts` (`setMap`),
       ses sources de vision reste clair ;
     - case **explorée hors vision** : nappes **fortes**, **1,0** de
       REFERENCE, la bande atmosphérique principale entre la vision réelle et
-      le noir, assombrie avec le terrain qu'elle couvre (×0,55) ;
+      le noir, assombrie avec le terrain qu'elle couvre (×0,55). Depuis le
+      2026-11-20 (KI-84, rendu validé par Antoine) : la hauteur de la surface n'y compte
+      plus (cimes d'arbres et plateaux voilés comme le sol bas, au lieu de
+      percer les couches) et le bruit garde au moins 0,2 par couche
+      (couverture d'environ 0,27 à 0,90, plus de grande ouverture presque
+      transparente) ; bascule au rythme du fondu de l'assombrissement ;
     - case **jamais explorée** : le noir du brouillard reste souverain ; des
       nappes atténuées (couleur ×0,22) sont posées dessus comme matière
       atmosphérique, jamais plus présentes que la bande explorée, et la
@@ -2909,7 +3010,13 @@ Sources : `config/terrainElevation.ts`, `sim/world.ts` (`setMap`),
     environ 15 draw calls et 1 100 triangles ;
   - **repères gameplay depth-aware** (`GAMEPLAY_OVERLAY_LAYER`,
     `render/fogOfWar.ts`) : plaque de placement, anneaux de sélection,
-    anneau de dépôt des ressources et marqueurs de ralliement sont rendus
+    anneau de dépôt des ressources, marqueurs de ralliement et, depuis le
+    2026-11-20, **marqueur d'ordre de déplacement** (pulsation et pastilles
+    d'un groupe, même aspect et même animation ; visible dans le gris et
+    dans le noir ; sur une case jamais explorée, ni test de profondeur ni
+    hauteur de son propre sol, pour ne rien montrer du relief caché ; les
+    pastilles sont une grille autour du clic, aucun obstacle ni ennemi n'y
+    entre) sont rendus
     **après** la composition brouillard + nappes (jamais voilés ni
     assombris) **mais** testés contre la DepthTexture de la scène déjà
     rendue (`makeOverlayDepthAware`) : un anneau derrière l'Hôtel de ville

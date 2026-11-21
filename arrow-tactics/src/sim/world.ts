@@ -1,4 +1,6 @@
 import { BOARD_H, BOARD_W, isBlockingMapObstacle, obstacleBounds, OBSTACLES, TILE, type ObstacleDef } from '../config/constants';
+import { ExplorationGrid, WAVE_SPAWN_UNEXPLORED_MARGIN } from './exploration';
+import { visionRadiusOf } from './vision';
 import { buildCellIndex, cellKey, computeMapCellBounds, resolveMapCells, type MapBounds, type MapDef } from '../config/mapDef';
 import { waterCellKeys } from '../config/groundSurfaces';
 import { resourceNodeCellKeys, resourceNodeCells, resourceNodesOf, type ResourceNode } from '../config/resourceNodes';
@@ -253,6 +255,11 @@ export class World {
    *  vers le camp, groupe de renfort sans case reliee au camp. */
   pathFailures: PathFailure[] = [];
   blockedReinforcementGroup: number | null = null;
+  /** Memoire d'exploration du camp du joueur (sim/exploration.ts, 2026-11-20) : cases deja vues par
+   *  une de ses entites, ou explorees d'avance (exploreDisc). Remise a zero par setMap et clear. */
+  exploration: ExplorationGrid = new ExplorationGrid(BOARD_W, BOARD_H);
+  /** Derniere marque d'exploration par entite (case et rayon). */
+  private readonly exploredFrom = new Map<number, string>();
   /** Cases reliees au but (en cache par liste d'obstacles et but). */
   private reachCache: { obstacles: ObstacleDef[]; goal: string; test: (x: number, z: number) => boolean } | null = null;
   /** Ordres manuels termines pendant le dernier step (arrivee, cible perdue,
@@ -302,6 +309,8 @@ export class World {
 
   /** Commandes du joueur en attente, appliquees au debut du prochain step. */
   private commandQueue: PlayerCommand[] = [];
+  /** Dernier numero de deplacement commun attribue (sim/orders.ts, UnitOrder.group). */
+  private moveGroupSeq = 0;
   /** Changements d'equipement des Heros, appliques au debut du prochain pas. */
   private equipmentQueue: { entityId: number; bonus: HeroEquipmentBonus }[] = [];
   private inventoryQueue: { entityId: number; action: InventoryAction }[] = [];
@@ -353,6 +362,9 @@ export class World {
     const paddedHalfH = Math.max(Math.abs(bounds.minZ), Math.abs(bounds.maxZ), 1);
     this.boardWidth = paddedHalfW * 2;
     this.boardHeight = paddedHalfH * 2;
+    // Memoire d'exploration a la taille de la carte (remise a zero : nouvelle carte).
+    this.exploration = new ExplorationGrid(this.boardWidth, this.boardHeight);
+    this.exploredFrom.clear();
 
     const paddedBounds: MapBounds = { minX: -paddedHalfW, maxX: paddedHalfW, minZ: -paddedHalfH, maxZ: paddedHalfH };
     // Relief (config/terrainElevation.ts) : chaque arete entre deux niveaux
@@ -471,11 +483,14 @@ export class World {
       sidestepTimer: 0,
       sidestepX: 0,
       sidestepZ: 0,
+      fireStand: null,
+      unreachableTargets: [],
       steerX: null,
       steerZ: null,
       path: null,
       pathGoalTileX: null,
       pathGoalTileZ: null,
+      routeCarry: null,
       stuckCheckX: x,
       stuckCheckZ: z,
       stuckTimer: 0,
@@ -609,11 +624,14 @@ export class World {
       sidestepTimer: 0,
       sidestepX: 0,
       sidestepZ: 0,
+      fireStand: null,
+      unreachableTargets: [],
       steerX: null,
       steerZ: null,
       path: null,
       pathGoalTileX: null,
       pathGoalTileZ: null,
+      routeCarry: null,
       stuckCheckX: x,
       stuckCheckZ: z,
       stuckTimer: 0,
@@ -851,6 +869,7 @@ export class World {
       mana: Math.min(kit.maxMana, progress.mana ?? kit.maxMana),
       maxMana: kit.maxMana,
       manaRegen: kit.manaRegen,
+      visionRadius: kit.visionRadius,
       spells: kit.spells,
       spellCast: null,
       whirlwind: null,
@@ -1146,7 +1165,29 @@ export class World {
    *  steps (enemyReinforcementSpawns). */
   startEnemyReinforcements(plan: EnemyReinforcementPlan): EnemyReinforcementSpawn[] {
     this.enemyReinforcements = createEnemyReinforcementState(plan, this.tick);
-    return stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal());
+    return stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal(), this.neverExplored);
+  }
+
+  /** Explore d'avance un disque pour le camp du joueur (abords du camp au lancement d'une run, meme
+   *  disque que le brouillard du rendu) : memoire d'exploration de la simulation (sim/exploration.ts). */
+  exploreDisc(x: number, z: number, radius: number): void {
+    this.exploration.markDisc(x, z, radius);
+  }
+
+  /** Case jamais exploree par le joueur, marge comprise (apparition des vagues). */
+  private readonly neverExplored = (x: number, z: number): boolean => this.exploration.isUnexploredAround(x, z, WAVE_SPAWN_UNEXPLORED_MARGIN);
+
+  /** Un pas d'exploration : chaque entite vivante du joueur explore son disque de vision, seulement
+   *  quand sa case ou son rayon a change depuis sa derniere marque. */
+  private updateExploration(): void {
+    for (const e of this.entities) {
+      if (!e.alive || e.team !== 'player') continue;
+      const radius = visionRadiusOf(e);
+      const key = `${Math.floor(e.x)},${Math.floor(e.z)},${radius}`;
+      if (this.exploredFrom.get(e.id) === key) continue;
+      this.exploredFrom.set(e.id, key);
+      this.exploration.markDisc(e.x, e.z, radius);
+    }
   }
 
   /** Groupes ennemis pas encore apparus (0 sans renforts). */
@@ -1190,7 +1231,10 @@ export class World {
     this.campEvents = [];
     this.lootEvents = [];
     this.reachCache = null;
+    this.exploration = new ExplorationGrid(this.boardWidth, this.boardHeight);
+    this.exploredFrom.clear();
     this.commandQueue = [];
+    this.moveGroupSeq = 0;
     this.commandResults = [];
     this.orderEvents = [];
     this.defenseAlerts.clear();
@@ -1263,6 +1307,7 @@ export class World {
         // Point de collecte bati (BuildingDef.dropOff, 2026-11-03).
         isDepot: (entity) => entity.isBuilding && entity.construction === null && (getBuilding(entity.unitId).dropOff?.length ?? 0) > 0,
       },
+      () => ++this.moveGroupSeq,
     );
     this.commandQueue = [];
     this.orderEvents = [];
@@ -1357,9 +1402,12 @@ export class World {
       heroRespawnSystem(this.entities, dt, (hero) => this.heroSpawnPoint(hero), this.heroEvents);
     }
     this.releaseDeadBuildingFootprints();
+    // Exploration du pas (positions finales), avant les apparitions : une case vue a ce pas n'est plus
+    // admissible pour un renfort.
+    this.updateExploration();
     // Apres les morts du tick : un terrain vide se constate ici.
     this.enemyReinforcementSpawns = this.enemyReinforcements
-      ? stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal())
+      ? stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal(), this.neverExplored)
       : [];
     this.blockedReinforcementGroup = this.enemyReinforcements?.blockedGroupIndex ?? null;
 

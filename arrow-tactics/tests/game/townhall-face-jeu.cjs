@@ -81,10 +81,13 @@ const measure = (p) => p.evaluate(() => {
       // Gros plan de l'Hotel de ville, meme pivot et meme inclinaison que la camera de depart.
       await L.setView(p, { targetX: m.hallCentre[0], targetZ: m.hallCentre[1], viewHeight: 13 }); await L.wait(p, 500);
       await p.screenshot({ path: OUT + 'townhall-angle-27.png' });
-      // Zoom manuel puis Espace : retour au cadrage de la Survie, suivi du Heros.
+      // Zoom manuel puis Espace (regle du 2026-11-20) : centre sur l'Hotel de ville, zoom et orientation conserves
+      // (avant : retour au cadrage de la Survie et suivi du Heros). Le cadrage par defaut reste sur R, ci-dessous.
+      await L.setView(p, { targetX: m.hallCentre[0] + 9, targetZ: m.hallCentre[1] - 6, viewHeight: 13 }); await L.wait(p, 200);
+      const beforeSpace = await view();
       await L.blur(p); await p.keyboard.press('Space'); await L.wait(p, 300);
-      const afterSpace = await view(); const hero = await heroAt();
-      check('Espace apres un zoom manuel : hauteur 28, pivot 18, inclinaison 28, centre sur le Heros', afterSpace.viewHeight === 28 && afterSpace.yawDeg === 18 && afterSpace.pitchDeg === 28 && Math.hypot(afterSpace.targetX - hero.x, afterSpace.targetZ - hero.z) < 0.3, { afterSpace, hero });
+      const afterSpace = await view(); const hall = await p.evaluate(() => { const e = window.__world.entities.find((x) => x.alive && x.unitId === 'townhall' && x.team === 'player'); return { x: e.x, z: e.z }; });
+      check('Espace apres un zoom manuel : centre sur l Hotel de ville, hauteur de vue, pivot et inclinaison conserves', afterSpace.viewHeight === beforeSpace.viewHeight && afterSpace.yawDeg === beforeSpace.yawDeg && afterSpace.pitchDeg === beforeSpace.pitchDeg && Math.hypot(afterSpace.targetX - hall.x, afterSpace.targetZ - hall.z) < 0.3, { beforeSpace, afterSpace, hall });
       await p.keyboard.press('a'); await L.wait(p, 150);
       const zoomedIn = await view();
       check('zoom manuel toujours possible', zoomedIn.viewHeight < 28, zoomedIn.viewHeight);

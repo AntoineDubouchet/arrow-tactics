@@ -124,6 +124,20 @@ export class PlayerArrowView {
     mesh.rotateX(pitch);
   }
 
+  /** Prechauffage des shaders (2026-11-19, KI-81) : un carreau CACHE, du meme modele que les tirs, pose
+   *  le temps de la preparation de l'ecran de chargement (Renderer.compileHiddenShaders parcourt aussi
+   *  les objets caches). Aucun tir n'existe au lancement : sans lui, le premier carreau de la Baliste
+   *  compilait son shader en pleine partie (image figee 1,2 a 1,4 s, navigateur sans cache). Rendu
+   *  seulement, aucun vol dans la simulation. Renvoie la fonction qui le retire. */
+  exposeForShaderWarmup(): () => void {
+    const arrow = buildArrow();
+    arrow.visible = false;
+    this.group.add(arrow);
+    return () => {
+      this.group.remove(arrow);
+    };
+  }
+
   clear(): void {
     for (const mesh of this.flyingMeshesByFlight.values()) this.group.remove(mesh);
     this.flyingMeshesByFlight.clear();

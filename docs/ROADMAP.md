@@ -413,7 +413,26 @@ construire avant une décision explicite d'Antoine :
   par zones et plateau gardé d'une run à l'autre (KI-78), édition d'un grand
   monde (KI-79), nouveaux ennemis (Orcs, Squelettes : passe prévue) ;
   lisibilité du relief en vue haute, relief à la taille de référence (1 ou
-  2 plateaux), passage d'un grand groupe par les portes du camp (KI-81) ;
+  2 plateaux), passage d'un grand groupe par les portes du camp (KI-81 :
+  attente de 8 s non reproduite le 2026-11-19, coût des déplacements réduit ;
+  restent le premier ordre d'une session et le faux échec d'arrivée au centre
+  du village ; heuristique octile non retenue par Antoine ; passage dans les
+  bois validé par Antoine le 2026-11-19 ; ordres répétés et cohésion de
+  groupe : KI-82 et G57, ressenti à valider ; regroupement en bloc après un
+  passage étroit : décision ouverte, G57) ;
+  à trancher après la passe du 2026-11-20 (G59) : comportement des vagues
+  quand plus aucune case noire n'est accessible (KI-85, non résolu), sort
+  des points de talent gagnés au record de vague, cadrage de la minimap
+  (monde entier ou zoom sur la zone explorée, KI-86) ;
+  combat à distance près des obstacles (G60, KI-87) **validé par Antoine
+  après essai en jeu le 2026-11-21** ; restent à trancher : unités de mêlée
+  qui piétinent derrière une porte verrouillée (position de contact le long
+  du mur), unités en Garde qui sortent par une porte automatique (position
+  de tir intérieure) ;
+  **prochain chantier performance des grandes cartes** (prochaine étape, à
+  traiter séparément ; non engagé par les passes du 2026-11-20) : diagnostic en production
+  (build servi, mesures sur la vraie partie), affichage par régions et niveaux
+  de détail ;
 
 - les **capacités du Héros** au-delà du Soin (autres sorts, objets,
   équipement de départ), **d'autres héros** à l'écran de choix (structure

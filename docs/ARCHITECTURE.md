@@ -377,6 +377,14 @@ voir §9.
     obstacles, même ordre : même résultat qu'un parcours complet (vérifié
     par `tests/sim/grande-carte.mts`). Sans lui, ~35 000 obstacles
     coûtaient ~25 s de simulation pour 3 s de jeu.
+  - **le long d'un segment** (2026-11-19, KI-81) : `boundsNearSegment(bounds,
+    ax, az, bx, bz, pad)` ne parcourt que les seaux traversés par la bande du
+    segment élargie de `pad` (au lieu de tout son rectangle) ; sur-ensemble
+    trié des bornes que le segment peut toucher : même premier obstacle,
+    mêmes obstacles bloquants. Utilisé par `findBlockingObstacle`,
+    `crossesTerrainCliff`, `bodyPathNearTerrainCliff` et la première requête
+    de `findSteeringPoint`. Un ordre lointain refaisait, par unité et par
+    sous-pas, le test de ligne droite sur des milliers d'obstacles.
 
 ### Arbres bloquants, marche des vagues (2026-11-02)
 
@@ -391,7 +399,12 @@ voir §9.
 - `sim/pathfinding.ts` : A* à tas binaire (même ordre que l'ancien tableau
   trié : f puis rang d'insertion, chemins identiques, mesuré), grilles en
   cache par référence de tableau d'obstacles (`cachedPathGrid`),
-  accessibilité par inondation (`reachableTiles`).
+  accessibilité par inondation (`reachableTiles`). Depuis le 2026-11-19
+  (KI-81) : tableaux de recherche réutilisés d'une recherche à l'autre
+  (estampille par recherche, un jeu par module) et tas à tableaux plats ;
+  heuristique euclidienne et ordre inchangés, chemins identiques (vérifié
+  par `tests/sim/deplacement-groupe.mts` contre une copie de l'ancien
+  algorithme). `pathSearchStats.expanded` compte les cases développées.
 - `World.assaultGoal` (posé par `main.ts` en Survie : la Baliste) : un
   ennemi en assaut sans cible marche vers ce point
   (`sim/systems/movement.ts`, `marchToGoal`) sur le terrain seul
@@ -399,8 +412,18 @@ voir §9.
   recalculé dès qu'une de ses cases devient bloquée ; la tolérance d'un
   point de cheminement grandit avec le rayon au-delà de 0,5.
 - Renforts (`sim/systems/enemyReinforcements.ts`) : seules les cases reliées
-  au but comptent ; zones de repli fournies par `main.ts`
-  (`ringSpawnSectors`). Diagnostics du pas : `World.pathFailures`,
+  au but comptent ; zones candidates fournies par `main.ts`
+  (`waveSpawnZones`, `config/maps/proceduralSurvival.ts` : anneaux de plus en
+  plus larges autour du camp ; `ringSpawnSectors`, l'ancien anneau unique,
+  n'est plus appelé). **Apparition en zone jamais explorée** (2026-11-20) :
+  `EnemyReinforcementPlan.unexploredOnly` ; `World` passe le prédicat
+  `neverExplored` (mémoire d'exploration `sim/exploration.ts`,
+  `ExplorationGrid` : disques de vision des entités vivantes du joueur
+  marqués à chaque pas quand leur case change, `World.exploreDisc` pour les
+  abords du camp, marge `WAVE_SPAWN_UNEXPLORED_MARGIN`), appliqué case par
+  case au pas de l'apparition ; groupe sans case admissible : rien, nouvel
+  essai `BLOCKED_GROUP_RETRY_TICKS` plus tard. La simulation ne lit jamais
+  le brouillard du rendu. Diagnostics du pas : `World.pathFailures`,
   `World.blockedReinforcementGroup`, écrits en console par `main.ts`.
 - Générateur (`config/maps/proceduralSurvival.ts`, `shapeForests`) :
   goulets, poches et couloirs sur une grille typée ; règles de pas lues sur
@@ -466,15 +489,29 @@ voir §9.
     et la reprend (tick 0 à la première image jouable) ;
     `InstancedDecor.exposeForShaderWarmup` fait compiler,
     derrière l'écran, les shaders des décors encore cachés par le
-    brouillard.
+    brouillard ; depuis le 2026-11-19 (KI-81),
+    `Renderer.compileHiddenShaders` prépare en plus le programme de chaque
+    matériau de la scène, objets cachés compris (camps, unités),
+    pour la cible de la passe du brouillard (`FogOfWarPass.sceneTarget` :
+    sortie linéaire), par `WebGLRenderer.compileAsync`. Objets qui
+    n'existent qu'en cours de partie : pendant cette préparation, un
+    carreau de Baliste caché (`PlayerArrowView.exposeForShaderWarmup`) et
+    une vue de butin cachée construite comme un vrai butin
+    (`ItemDropViews.exposeForShaderWarmup`) sont posés puis retirés (rendu
+    seulement, rien dans la simulation). Un autre objet créé plus tard et de
+    matériau inédit compilerait encore à son premier affichage.
 
 ### Héros : mana et sorts (2026-11-02)
 
 - Données : `data/heroes.ts` (`HeroDef` : unité, modèle et portrait, mana,
-  sorts, équipement de départ ; `heroKit` résout mana et sorts) et
-  `data/spells.ts` (`SpellDef`). `World.spawnHero` reçoit le kit résolu et
-  le copie dans `Entity.hero` (`heroId`, `mana`, `maxMana`, `manaRegen`,
-  `spells`, `spellCast`) : la simulation ne relit jamais `HEROES`.
+  rayon de vision facultatif `visionRadiusTiles`, sorts, équipement de
+  départ ; `heroKit` résout mana, vision (défaut `VISION_RADIUS.hero`) et
+  sorts) et `data/spells.ts` (`SpellDef`). `World.spawnHero` reçoit le kit
+  résolu et le copie dans `Entity.hero` (`heroId`, `mana`, `maxMana`,
+  `manaRegen`, `visionRadius`, `spells`, `spellCast`) : la simulation ne
+  relit jamais `HEROES`. Vision (2026-11-20) : `sim/vision.ts`
+  (`visionRadiusOf`) lit `Entity.hero.visionRadius` ; le brouillard du rendu
+  passe par la même fonction (`visionSources`, `main.ts`).
 - Ordre `cast` (`sim/orders.ts`) : ordre de travail (ni ciblage ni
   combat), validé à l'application (sort connu, mana — en comptant celui
   d'une incantation en cours, rendu par ce nouvel ordre —, cible alliée
@@ -492,9 +529,17 @@ voir §9.
   `Entity.cast`), rôle `cast` du Héros (`render/toonUnitRig.ts`),
   `ui/heroHud.ts` (portrait `render/toonThumbnail.ts`,
   `toonUnitPortrait` ; barre d'action, touches 1 à 6 via
-  `inventoryShortcutSlot`), `ui/heroInventory.ts` (feuille
+  `heroActionShortcutSlot` — le nom `inventoryShortcutSlot` écrit ici
+  jusqu'au 2026-11-20 n'existait plus dans le code ; sort actif :
+  `HeroHudState.spells[].active`, calculé dans `main.ts` depuis
+  `spellCast` et `whirlwind`, classe `hero-action-slot--active`),
+  `ui/keyHighlight.ts` (2026-11-20 : surbrillance des boutons dont le
+  raccourci est tenu, classe `hud-key-held`, suivie par
+  `KeyboardEvent.code` ; `main.ts` appelle `press` dans son `keydown` et
+  `releaseAll` quand le contexte change), `ui/heroInventory.ts` (feuille
   `run/entityInfo.ts`, `heroSheetInfo`), `ui/heroSelect.ts`,
-  `ui/buildMenu.ts`, `ui/worldLabel.ts`, anneau du dépôt
+  `ui/buildMenu.ts` (touche B : `pressFromKey`, le clic même du bouton),
+  `ui/worldLabel.ts`, anneau du dépôt
   (`render/resourcePiles.ts`, `DepotTargetRing`) ; orchestration dans
   `main.ts` (ciblage du sort, bouton Construire, tas sélectionné, Héros
   sans fiche).
@@ -522,6 +567,26 @@ Le bouclier absorbe d'abord, puis les PV baissent. Les appelants :
 - **Combat** : le raté et l'esquive passent par la RNG. La ligne de tir est
   testée par `findBlockingObstacle` ; un tir bloqué provoque un petit
   déplacement latéral (*sidestep*).
+- **Règles d'attaque partagées** (2026-11-20, G60, KI-87) : `sim/attackRules.ts`
+  (`inBasicAttackRange`, `meleeCliffBetween`, `shotBlocker`) et
+  `inAreaBlastRange` (`sim/systems/abilities.ts`) sont la source unique des
+  conditions d'attaque, lues par `combatSystem`, `abilitySystem` **et**
+  `movementSystem` :
+  - `isEngaged` (arrêt de la poursuite) = à distance d'arrêt et attaque
+    permise d'ici. Ne jamais y remettre un critère de distance seule : l'unité
+    s'arrêterait là où le combat refuse de frapper ;
+  - `pursueRanged` (unités à distance) : poursuite habituelle, sinon point de
+    tir (`findFiringStand` : recherche bornée autour de la cible, liaison lue
+    dans les régions de la grille, sans A*), sinon échec : l'unité tient sa
+    position et la cible rejoint `Entity.unreachableTargets`
+    (`targetingSystem` l'écarte `RANGED_TARGET_RETRY_SECONDS`) ;
+  - `Entity.fireStand` (point de tir visé pendant le pas) : `combatSystem`
+    retient le tir bloqué, `targetingSystem` garde la cible, les filets
+    anti-blocage ne jugent pas ce trajet à la distance qui le sépare de la
+    cible ;
+  - l'état du repositionnement (`NavState.fire`) est remis à zéro quand la
+    cible change de case ou que la liste d'obstacles du camp est remplacée
+    (porte verrouillée ou rouverte, obstacle posé ou détruit).
 - **Élan** (`UnitStats.attackWindup`, opt-in) : au départ du coup,
   `Entity.pendingAttack` verrouille la cible ; le jet et les dégâts arrivent
   à la fin de l'élan. Sans cible (ordre de déplacement), l'élan est annulé
@@ -1175,6 +1240,11 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     `OVERLAY_DEPTH_BIAS` converti en profondeur normalisée et multiplié par
     le facteur du matériau, uniform `uOverlayBiasScale` : 1 par défaut, 0,1
     pour les anneaux d'unité ; un matériau cloné doit être re-marqué).
+    Marqueur d'ordre de déplacement (`render/moveOrderFeedback.ts`,
+    2026-11-20) : sur cette couche, deux matériaux par marqueur, choisis à
+    l'ordre selon la case (`spawn(..., explored)`) : terrain connu,
+    depth-aware ; case jamais explorée, `depthTest: false` et pastilles à la
+    hauteur du point cliqué (rien du relief inexploré ne transparaît).
     `FogOfWarPass.render` rend la couche 0 dans sa cible, compose, puis rend
     la couche 1 par-dessus avec la DepthTexture de la cible, et coupe le test
     ensuite. Sans passe (éditeur, test de scénario), la caméra a la couche 1
@@ -1491,12 +1561,11 @@ Outil interne (CURRENT_STATE.md §16 bis), indépendant d'une run.
   au niveau 1 + `scaling` par niveau, `statsAtLevel`, `ItemInstance` ;
   2026-11-05, G46), `data/loot.ts` (sources et tables de butin, tirage
   déterministe).
-- Récompense de vague : `run/waveRewards.ts` (`rollWaveReward(seed, wave)`
-  déterministe, `waveRewardChoices`), `RunState.pendingRewards` (file),
-  `applyWaveVictory(run, seed)` / `takeWaveReward` ; interface
-  `ui/waveRewardPanel.ts` synchronisée chaque image par `main.ts`
-  (`updateHeroUi`), choix → `InventoryAction` `acquire` avec `level` (règle
-  unique d'acquisition, §13 octodecies).
+- Récompense de vague : **retirée le 2026-11-20** (`run/waveRewards.ts`,
+  `ui/waveRewardPanel.ts`, `RunState.pendingRewards`, `takeWaveReward`
+  supprimés) ; `applyWaveVictory(run)` ne fait plus qu'incrémenter la vague.
+  L'action d'inventaire `acquire` (règle unique d'acquisition, §13
+  octodecies) reste, sans appelant côté vagues.
 - Run : `run/heroEquipment.ts` (inventaire pur et sérialisable,
   `resolveEquipmentBonus` → `HeroEquipmentBonus` en unités internes,
   visuels tenus, description des items).
@@ -1708,6 +1777,7 @@ restent comme décors (« Obstacles / structures »).
 | `sim/world.ts` | `spawnWallLine` (une entité par segment, `Entity.wall` : ligne, rang, A, B, porte), `replaceWallSegmentWithGate`, `setDoorWanted` (camp demandeur allié du propriétaire), `refreshDoorPassages` (nouveau tableau d'obstacles, même contenu). |
 | `sim/systems/doors.ts` | portes au pas fixe, avant le mouvement : ouverture immédiate ; fermeture différée tant qu'un corps allié touche la capsule ; chaque changement remplace `World.obstacles` (caches par camp) ; `doorDemandSystem` (automatisme) ignore une porte verrouillée (`door.locked`, 2026-11-08). |
 | `sim/systems/localDefense.ts` | défense locale des bâtiments (2026-11-08) : consomme `Entity.damageTaken`, alerte au plus une fois par seconde par bâtiment, ordre `defend` aux unités militaires libres à moins de `LOCAL_DEFENSE_RADIUS` (22 cases), fin d'intervention (bâtiment perdu, temps mort, éloignement). Après toutes les sources de dégâts du pas, avant les morts. |
+| `sim/attackRules.ts` | Conditions de l'attaque de base (portée, falaise en mêlée, ligne de tir), partagées par le combat et le déplacement (G60). |
 | `sim/relations.ts` | `areAllied` (relation entre camps, extensible) et `canUnitPassGate` (porte ouverte et alliée). |
 | `sim/geometry.ts` | `targetDistance` (portée jusqu'à la ligne d'une pièce de mur, ciblage / combat / Tour / engagement), `bodyPathNearStructure`, capsule dans `findBlockingObstacle`. |
 | `sim/systems/movement.ts` | collision capsule ; `findPathFrom` (départ A* hors d'une case bloquée, du bon côté) ; `wallApproachPoint` (poursuite d'une pièce de mur : point du mur le plus proche, de son côté, loin des jonctions). |
@@ -2031,8 +2101,8 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
 
 - **Acquisition** : `acquisitionPlan(inv, itemId, heroId)` (`'equip' | 'bag' |
   null`) et `acquireItem` (`sim/inventory.ts`) sont la seule règle ; le plan
-  sert à la mention de la carte (`main.ts`, `ui/waveRewardPanel.ts`), qui ne
-  peut donc pas diverger. Consommateurs : action `acquire`
+  servait à la mention de la carte de récompense de vague (retirée le
+  2026-11-20). Consommateurs : action `acquire`
   (`applyInventoryAction`), ramassage (`sim/systems/hero.ts`, événement
   `itemPickup` avec `equipped`). L'action `add` reste « vers le sac ».
   Portabilité : `canHeroEquipItem(heroId, item)` (`data/heroes.ts`), contrôlée
@@ -2043,7 +2113,13 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
 - **Sélection** : `rtsCommandIds()` ne renvoie que la sélection ; plus
   d'`implicitId` dans `render/battleSelection.ts`. `hasBattleSelection()` décide
   de l'Échap. `builderIds()` n'a plus de repli sur le Héros. `followHero()`
-  sélectionne (lancement, Espace, portrait).
+  sélectionne (lancement, portrait ; Espace appelle `centerCameraOnTown()`
+  depuis le 2026-11-20 : centrage sur l'Hôtel de ville, sans sélection ni
+  suivi). Minimap (2026-11-20) : `ui/minimap.ts` (`Minimap`,
+  `buildMinimapTerrain`, `minimapSize`), canvas 2D ; `main.ts` lui fournit
+  à la demande (`minimapFrame`, ~10 fois par seconde) la grille du
+  brouillard, les repères (ennemis filtrés par `hiddenByFog`) et le sol vu
+  par la caméra, et reçoit ses navigations.
 - **Ralliement** : `issueRightClickOrder` → sans unité,
   `setRallyOfSelectedProducers` (`selectedProducerIds()` : fiche inspectée ou
   groupe du double-clic, même règle que le bouton), qui passe par
@@ -2134,7 +2210,8 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   (`orderBest`) annule un blocage. Il ne lance aucune recherche. `orderMadeNoProgress` ne
   sert plus qu'à l'attaque. Abandon : `abandonOrder` (silencieux pour `auto`, Villageois).
 - **Limite A*** : `mayRepath` + `routedPath`, `PATH_SEARCH_COOLDOWN`,
-  `MAX_PATH_SEARCHES_PER_STEP`. Une unité sans recherche permise garde son chemin ou attend.
+  `MAX_PATH_SEARCHES_PER_STEP`. Une unité sans recherche permise garde son chemin ou attend
+  (ordre de déplacement, depuis le 2026-11-19 : route provisoire, §13 duovicies).
 - **Feedback** : `OrderEndEvent` couvre tous les ordres de travail ; `flashUnreachableOrders`
   (`main.ts`), un message à la fois, 3 s au moins entre deux.
 
@@ -2165,6 +2242,42 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
 - **Fiche Héros** : `HeroCardInfo` (`kind: 'hero'`, `run/entityInfo.ts`), sans bloc PV au panneau.
 - **Tas** : `placePile(..., placed)`, `PILE_DRAWS` : le budget décide des tas posés, les tirages et
   `pileCells` restent ceux de l'ancien budget (camps et or proche lisent `pileCells`).
+
+## 13 duovicies. Passe du 2026-11-19 (KI-82, G57) : ordres successifs, cohésion des déplacements communs
+
+- **Cause mesurée** : `resetNavigation` effaçait le trajet à chaque ordre ; `followMoveOrder` laissait
+  l'unité sur place tant que sa recherche n'était pas permise (`mayRepath` : délai par unité, limite par
+  pas) : 33 à 200 ms d'arrêt par ordre répété, et à chaque fois que la ligne droite se refermait.
+- **Route provisoire** (`followMoveOrder`, recherche différée) : dans l'ordre,
+  - `Entity.routeCarry` (posé par `applyCommands` via `resetNavigation(entity, carry)` quand
+    `continuesRoute` : ordre `move` qui remplace un `move`, écart des destinations ≤
+    `ROUTE_CARRY_MAX_DEVIATION` × distance restante, hors Provocation et hors arrivée exacte) : `path` et
+    `pathGoalTile*` gardés ; le chemin n'est suivi que si `cachedPathBlocked` est faux ; lié à l'objet
+    `order`, donc sans effet pour un ordre suivant ou pour `defend` ;
+  - `NavState.dropped` : chemin abandonné parce que la ligne droite venait de se dégager, repris si elle
+    se referme avant la recherche suivante (prochain point à ≤ 1,5 case, même case de but ou route
+    provisoire) ;
+  - `NavState.straight` : dernière destination suivie en ligne droite ; même direction tant que le
+    tronçon de `PROVISIONAL_STRAIGHT_PROBE` cases devant l'unité passe les trois tests de ligne ;
+  - sinon l'unité attend, comme avant. Toute recherche efface ces trois états.
+  - `navigationWatchdog` : un nouvel ordre `move` sans route provisoire remet `searchCooldown` à zéro
+    (la limite par pas reste).
+- **Déplacement commun** : `UnitOrder.group` (numéro donné par `applyCommands` à une commande `move`
+  d'au moins deux unités acceptées ; compteur `World.moveGroupSeq`, remis à zéro avec le monde).
+  `updateGroupCohesion` (une fois par pas, après le watchdog) regroupe les unités mobiles par numéro, hors
+  Provocation ; `paceGroup` écrit `NavState.pace` (allure en cases/s, liée à l'objet `order`), que
+  `followMoveOrder` passe à `moveStraightTowards`. Aucun état de groupe ailleurs. Règles : G57.
+  - `groupRemaining` : route restante comparable d'une unité à l'autre (chemin en cache, distance octile
+    pour les tronçons en ligne droite ; somme du chemin en cache dans `NavState.route*`).
+  - Colonne triée par route restante puis id ; cœur du groupe = tronçon contenant le milieu, coupé aux
+    trous de plus de `GROUP_COHESION_LEASH` ; unité sans progrès depuis `GROUP_COHESION_STALL_SECONDS`
+    hors colonne. Hors cœur : vitesse propre.
+  - `navigationState(e).pace` : lecture pour les tests.
+- **Rendu** : `UnitViews.tickGroupWalkRate` : cadence du cycle de marche (clip `walk`, jambes
+  procédurales) = vitesse réelle du dernier pas / vitesse propre, bornée (0,4 à 1) et lissée, seulement
+  pour une unité en déplacement commun ; `view.userData.walkBaseTimeScale` garde la cadence normale.
+- **Déterminisme** : aucun hasard ; mêmes entrées, mêmes positions (`tests/sim/deplacement-cohesion.mts`).
+  `sim/` reste isolé (aucune lecture du rendu).
 
 ## 14. Audio
 
@@ -2215,8 +2328,18 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   sans décor révélé est masqué (en dessous, le masquer reportait la
   préparation de ses shaders au lancement de la partie). Un nouvel objet à `matrixAutoUpdate`
   faux posé directement sous la scène doit appeler lui-même
-  `updateMatrixWorld`. Ombres : `Renderer.followShadow` recentre la
-  caméra d'ombre sur le point visé à chaque image (calée sur un texel).
+  `updateMatrixWorld`. Ombres (2026-11-20, KI-43) : `Renderer.fitShadow`,
+  appelé par `render()`, ajuste à chaque image la caméra d'ombre du soleil
+  à la vue : coins de la caméra orthographique projetés sur les plans
+  `SHADOW_RECEIVER_MIN_Y` et `SHADOW_RECEIVER_MAX_Y`, boîte dans des axes
+  alignés sur la vue (`shadow.camera.up`), demi-tailles sur une échelle de
+  crans (`SHADOW_SIZE_STEP`), centre calé sur un texel, plans de profondeur
+  et position du soleil recalculés (direction fixe, `sunBack`), biais
+  proportionnel au texel ; en vue éloignée, `shadow.intensity` décroît puis
+  `shadow.autoUpdate` passe à faux (aucun shader recompilé, `castShadow`
+  ne change jamais). `shadowState()` : lecture pour les tests. Les hauteurs
+  sont des constantes de `render/renderer.ts`, à relever si un relief ou un
+  objet dépasse 6 (reçoit) ou 9 cases (porte).
 - **Sol en morceaux sur une grande carte** : au-delà de 20 000 cases
   (`MEMO_ALL_CELLS`, `render/terrainChunks.ts`), les transitions de
   surface ne sont gardées (`TerrainContext.memoizeCell`,

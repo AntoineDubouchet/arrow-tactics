@@ -53,7 +53,7 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-40 | Carte générée : ~2 000 cases vides en obstacles 1 × 1, coût par pas de simulation | Corrigé (2026-11-02, mesuré) |
 | KI-41 | Gros rochers (décors non bloquants) : un bâtiment s'y pose | Remplacé (2026-11-03 : gisements bloquants, G25) |
 | KI-42 | Héros : aucun clip d'incantation dans son GLB (Soin en garde de combat) | Limite assumée (assets) |
-| KI-43 | Carte générée : pas d'ombres portées au-delà d'environ 21 cases du centre | Corrigé (2026-11-18 : ombres qui suivent la vue) |
+| KI-43 | Ombres portées limitées à une boîte fixe : d'abord au centre de la carte, puis carré visible autour du point visé dès que la vue montre plus de terrain | Corrigé (2026-11-18 : ombres qui suivent la vue ; 2026-11-20 : boîte ajustée à la vue, mesuré) ; **rendu à juger par Antoine** (netteté à hauteur de jeu, fondu en vue très éloignée) |
 | KI-44 | Équipement : casque, épaulières, torse, bras, jambes et objets de main secondaire sans visuel en jeu (modèle du Héros fusionné ; banque de 18 items depuis le 2026-11-05, G46) | Limite assumée |
 | KI-46 | Camps neutres : état non sauvegardé si le monde était reconstruit en cours de run | Hypothèse (pas de cas aujourd'hui) |
 | KI-47 | Or au sol non ramassé : les tas restent toute la run (aucune disparition) | Voulu (Antoine) ; fusion des tas proches à envisager |
@@ -70,12 +70,18 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-64 | Villageois : coupe et minage sur les clips Worker du Héros depuis le 2026-11-05 (G43) ; ramassage et dépôt toujours sur la pose de repos, sans geste accroupi dédié | Limite assumée (assets), réduite |
 | KI-74 | Montée de niveau : particules et étincelles sous le pixel, caméra orthographique | Confirmé (lecture du code) |
 | KI-73 | Placement libre : grille prudente, un passage suffisant mais mal calé peut être fermé pour A* ; plusieurs calculs passent par la boîte englobante d'un bâtiment tourné | Limite assumée |
-| KI-72 | `camp-boucle.cjs` : 3 vérifications en échec, déjà présentes avant G47 (coffre non exploré à 8 cases, annonce de nettoyage écrasée) | Confirmé (test) |
+| KI-72 | `camp-boucle.cjs` : 3 vérifications en échec, déjà présentes avant G47 (coffre non exploré à 8 cases, annonce de nettoyage écrasée) | Confirmé (test) ; depuis la vision du Paladin à 11,7 (2026-11-20, G58), plus que l'annonce de nettoyage en échec |
 | KI-66 | Pathfinding : la grille A* ignore le rayon des corps ; un passage d'une case (posé à la main dans l'éditeur : gisement, arbre, baril contre un obstacle ou une falaise) paraît praticable et le Héros y oscille ; le générateur n'en produit plus (G39) | Limite assumée |
 | KI-77 | Barres HTML de combat (vie, mana, files) visibles devant ou à travers un bâtiment qui masque leur porteur | Confirmé (préexistant) ; parking |
 | KI-78 | Grand monde (format standard ×20 depuis le 2026-11-19) : préparation ~18 s (cache chaud), faite au lancement depuis le 2026-11-19 (menu en ~3 s) ; tas JS ~225 Mo ; chaque run régénère la carte et reconstruit tout le plateau | Confirmé (mesuré) ; atténué le 2026-11-19 (écran de chargement, préparation à la demande ; durée de préparation inchangée) |
 | KI-79 | Éditeur : la carte éditable « Générer » reste à la taille de référence ; un grand monde ne s'ouvre qu'en aperçu (lecture seule) | En partie traité (2026-11-18 : aperçu à toute taille, `generator.area` conservé) |
-| KI-81 | Groupe de 20 unités : attente de plus de 8 s dans une porte du camp ; pics de pas de simulation (57 à 89 ms) quand le groupe reçoit un ordre | Confirmé (essai en simulation) |
+| KI-81 | Groupe de 20 unités sur le monde ×20 : pics de pas de simulation quand le groupe reçoit un ordre, coût de chaque pas pendant une longue marche, images figées au premier camp découvert ; attente de 8 s aux portes non reproduite | Atténué le 2026-11-19 (mesuré : calcul réduit, comportement identique) ; **passage dans les bois validé par Antoine** dans le scénario essayé (2026-11-19) ; suites : KI-82 |
+| KI-82 | Ordres de déplacement successifs : petits arrêts quand un obstacle sépare l'unité de sa destination ; groupe qui se disperse (unités rapides devant) | Arrêts : cause établie et corrigée le 2026-11-19 (mesuré). Dispersion : cohésion souple ajoutée le 2026-11-19 (G57, PROVISOIRE). **Ressenti des deux à valider par Antoine** |
+| KI-85 | Ennemis des vagues créés sous les yeux du joueur (anneau d'apparition à 22 cases, dans la zone vue et explorée du camp) | Corrigé (2026-11-20 : cases jamais explorées seulement, mesuré) ; **carte entièrement explorée : vague en attente, cas non résolu, Ouverte (G59)** |
+| KI-86 | Minimap, première version : limites (monde entier petit en début de partie, arbres abattus toujours dessinés, pas de repère pour le butin ni les camps) | Ouverte (2026-11-20), à juger par Antoine |
+| KI-87 | Mages et Archers immobiles sans attaquer près d'un obstacle : cible sous la portée minimale de la Boule de feu, tir coupé par un bâtiment, cible hors de portée derrière une porte verrouillée ; Féticheur ennemi inactif devant une palissade | Corrigé (2026-11-20, simulation ; mesuré et testé en jeu) ; **validé par Antoine après essai en jeu (2026-11-21)** ; **limites Ouvertes (G60)** : unités de mêlée inchangées, sorties par une porte automatique (Garde) |
+| KI-84 | Brouillard hors vision : grandes trouées presque transparentes à côté de nappes denses (cimes et plateaux au-dessus des nappes, trous du bruit) | Corrigé (2026-11-20, rendu seul, mesuré) ; **rendu validé visuellement par Antoine** (2026-11-20) |
+| KI-83 | Marqueur d'un ordre de déplacement invisible dans le brouillard (assombri dans le gris, noyé dans le noir) | Corrigé (2026-11-20, rendu seul ; vérifié à l'écran par un test) ; ressenti à juger par Antoine |
 | KI-80 | `placement-jeu.cjs` : attente antérieure à G53 (Auberge sans production), en échec au commit 93e05bf ; `editeur-procedural.cjs` recalé le 2026-11-18 | Confirmé (test) ; en partie corrigé |
 
 Les identifiants ne sont pas réutilisés : une entrée traitée est retirée
@@ -743,6 +749,49 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   captures fixes (ombres des arbres à 150 cases du camp) ; l'absence de
   scintillement en mouvement n'a pas été jugée à l'œil. Reste : une vue très
   dézoomée dépasse l'étendue de la carte d'ombre (bords sans ombre portée).
+- **Carré visible** (2026-11-20, signalé par Antoine en jeu et dans l'aperçu de survie de l'éditeur,
+  graine 12345 ×20) : en dézoomant, on distinguait un carré, ombres à l'intérieur, aucune à l'extérieur.
+  - **Cause confirmée** : c'est l'emprise au sol de la caméra d'ombre, tracée en rouge sur des captures de
+    diagnostic (outil retiré) : elle coïncide avec la frontière. Sa taille était fixe (± 20,8 cases, réglée
+    pour l'ancienne arène) alors que la vue de jeu par défaut montre déjà ~50 × 60 cases de sol : 141 points
+    visibles sur 324 tombaient hors de la boîte (`tests/game/ombres-vue-jeu.cjs`). Le suivi du point visé
+    (2026-11-18) et les limites de profondeur ne sont pas en cause : la boîte était bien centrée, simplement
+    trop petite.
+  - **Correction** (`Renderer.fitShadow`, rendu seul) : à chaque image, la boîte de la caméra d'ombre couvre
+    tout ce que la vue montre (coins de la vue projetés du sol le plus bas aux cimes, − 1,5 à 6 cases de
+    haut). Elle est alignée sur la vue (la carte d'ombre tourne autour de la direction du soleil), ce qui la
+    garde serrée quel que soit le pivot. Tailles prises sur une échelle de crans de 10 %, centre calé sur un
+    texel, profondeur étendue jusqu'aux objets hauts de 9 cases, biais proportionnel au texel. La direction
+    du soleil ne change jamais. Carte d'ombre inchangée (2048²).
+  - **Vue très éloignée** (aperçu de l'éditeur) : une ombre ne fait plus que quelques pixels et la boîte
+    couvrirait tout le monde (3,7 millions de triangles de plus par image). L'intensité des ombres baisse
+    progressivement entre 11 et 7 pixels d'écran par case (hauteur de vue ~80 à ~130 sur un écran de 900
+    pixels), puis la carte d'ombre n'est plus calculée. En jeu ce seuil n'est jamais atteint (29 pixels par
+    case au dézoom maximal). **Compromis à juger par Antoine** : au-delà, plus aucune ombre portée (les
+    forêts paraissent plus claires, comme hors de l'ancien carré).
+  - **Mesuré** (Edge sans fenêtre, 1600 × 900, carte graphique partagée avec un jeu tiers, deux essais
+    alternés par version au calme) :
+    - netteté : texel de 0,020 case avant ; après, 0,030 × 0,037 à hauteur de jeu (28), 0,016 × 0,019 au
+      zoom maximal (plus net qu'avant), 0,044 au pire (dézoom 31, inclinaison 25°) ;
+    - coût en jeu : 733 → ~950 appels de dessin et 0,85 → 0,95 million de triangles par image à hauteur de
+      jeu (plus d'objets dans la passe d'ombre) ; temps GPU 10,0 → 10,1 à 10,7 ms, jusqu'à 11,6 ms au
+      dézoom maximal incliné ; temps CPU du rendu 9,5 → 10,3 ms ; au zoom maximal, moins qu'avant
+      (473 → 390 appels) ;
+    - coût dans l'aperçu (réglage final du fondu) : hauteur 28 : 13,7 → 13,6 ms GPU ; hauteur 60 :
+      16,8 → 17,2 ms (1 466 → 2 066 appels, CPU 15,5 → 17,1 ms) ; hauteur 95, fondu en cours : 16,7 →
+      20,5 ms (1 877 → 2 852 appels) : le cadrage le plus coûteux ; hauteur 130 et vue entière, sans passe
+      d'ombre : pas plus cher qu'avant (vue entière 18,3 → 16,9 ms, 6,3 → 4,8 millions de triangles) ;
+    - mémoire : inchangée (carte de 2048²). Une carte de 3072² a été essayée puis écartée : +2 ms de GPU par
+      image et ~42 Mo de plus pour un gain peu visible à hauteur de jeu.
+  - **Stabilité** (vérifiée sur la géométrie réellement utilisée par le rendu, pas à l'œil) : en déplaçant
+    la vue, la taille de la boîte ne change pas et son centre reste calé sur un texel ; au zoom (12 à 31),
+    13 changements de cran ; à l'inclinaison (25 à 85°), 11 ; sur un tour complet de pivot, 24, et la
+    grille de texels tourne avec la vue.
+  - **Limites** : ombres un peu plus douces à hauteur de jeu (texels 1,5 à 1,8 fois plus gros), décollement
+    au pied proportionnel ; petit changement de netteté à chaque cran de zoom ; pendant une rotation, les
+    bords d'ombre sont redessinés à chaque image (**non jugé en mouvement**, captures fixes seulement) ;
+    aperçu aux zooms intermédiaires plus coûteux ; hauteurs supposées (sol ≥ − 1,5, cimes ≤ 6, objets ≤ 9
+    cases) : un relief ou un objet plus haut demanderait de relever ces constantes.
 
 ### KI-33 — Chantier semi-transparent sans écriture de profondeur
 
@@ -817,6 +866,12 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   le ramassage d'or au contact (G42). Non vérifié plus avant.
 - **Piste** : placer le Héros à portée de vision du coffre, relire l'annonce
   au bon moment ; dire si l'annonce écrasée gêne le joueur.
+- **Mise à jour** (2026-11-20, vision du Paladin portée à 11,7 cases, G58) : plus
+  qu'**un** échec sur trois. Le Héros placé à 8 cases du camp voit désormais le
+  coffre : « coffre révélé » et « Camp encore défendu » passent, sans modification
+  du test (effet direct et attendu du rayon plus grand, qui confirme la cause
+  supposée ci-dessus). Reste l'annonce de nettoyage lue « +3 or » au lieu de
+  « nettoyé ! 8 or au sol » : inchangée, non diagnostiquée.
 
 ### KI-16 — Assets inutilisés copiés dans le build
 
@@ -986,7 +1041,378 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
 - **Suite** : construire le sol par zones à l'approche de l'exploration (ou en tâche de fond), et
   garder le plateau d'une run à l'autre quand la carte ne change pas ; précompiler les shaders.
 
+### KI-85 — Ennemis des vagues créés sous les yeux du joueur
+
+- **Origine** : retour d'Antoine (2026-11-20) : en Survie, après avoir exploré autour du village, des
+  unités ennemies apparaissaient directement dans son champ de vision.
+- **Diagnostic** (mesuré en jeu, graine 12345 ×20, avant correction) : **création réelle**, pas l'affichage
+  tardif d'ennemis déjà présents. À la vague 1 (pas 3600), deux Maraudeurs sont créés à 23 cases du centre
+  du camp, sur des cases à l'état **visible**. Cause dans le code : l'anneau d'apparition était à 22 cases
+  du centre, alors que la Baliste et l'Hôtel de ville voient à 21 cases et que le disque exploré de départ
+  en fait 25. Un ennemi déjà présent, lui, est bien révélé à l'instant où sa case devient visible.
+- **Correction** (2026-11-20, `DESIGN_DECISIONS.md` G59) : chaque ennemi d'une vague ne peut naître que sur
+  une case jamais explorée (mémoire d'exploration de la simulation, marge de 2 cases), reliée au camp,
+  contrôlée case par case au pas réel de l'apparition ; la zone noire accessible la plus proche du camp est
+  cherchée par anneaux (liste bornée : 128 zones sur la carte de référence, 844 sur le
+  monde ×20), de façon déterministe.
+- **Mesuré** : simulation, 12 vagues : créations à 27,2 à 30,6 cases du centre, toutes valides ; en jeu,
+  après une exploration de 30 cases au nord et le retour du Paladin : vague 1 créée à 28,7 et 29,5 cases
+  (direction voisine, le nord étant exploré), brouillard du rendu noir sur la case et ses 8 voisines, aucun
+  modèle affiché à la création ; vague 2 après un déplacement à l'est : même contrôle. Délai d'arrivée :
+  ~3 s de marche de plus au départ, davantage quand le joueur a exploré.
+- **Limite non résolue** : quand **aucune case noire accessible** n'existe (carte entièrement explorée, ou
+  zones noires toutes isolées), aucun ennemi n'est créé et la vague reste active, en attente, sans jamais
+  être gagnée : la succession des vagues s'arrête tant que rien ne redevient admissible (rien ne le
+  redevient aujourd'hui). Indicateur de vague « en attente : aucune zone inexplorée accessible ». Comportement
+  alternatif à choisir : G59 (naissance au bord du monde hors de toute vision, recommandée).
+- **Autres limites** : explorer retarde l'arrivée des vagues (effet de la règle, exploitable) ; l'écart
+  d'une frange de case entre la mémoire de la simulation et le brouillard du rendu est couvert par la
+  marge, vérifié sur deux vagues en jeu seulement ; les camps et leurs gardes ne sont pas concernés (ils
+  existent dès la génération de la carte).
+
+### KI-87 — Mages et Archers immobiles sans attaquer près d'un obstacle
+
+- **Statut** : Corrigé le 2026-11-20 dans la simulation (décision G60), mesuré, testé en simulation et en
+  jeu. **Validé par Antoine le 2026-11-21 après essai en jeu** : la validation porte sur le comportement
+  implémenté décrit ci-dessous ; les limites restantes (plus bas) ne sont pas validées comme voulues, et
+  les propositions sur la mêlée et la Garde restent **Ouvertes** (G60). La vidéo jointe au signalement
+  n'a pas été reçue : les situations ci-dessous sont celles que sa description permet de reproduire
+  (unités à distance près d'une porte, cible de l'autre côté de la palissade, segment détruit), pas
+  l'extrait lui-même.
+- **Cause commune** : le déplacement s'arrêtait sur un critère de **distance** (`isEngaged`) pendant que
+  le combat (`combatSystem`, `abilitySystem`) refusait encore l'attaque. L'unité, « à portée », ne
+  bougeait plus et ne frappait jamais. Quatre situations établies, toutes mesurées avant correction :
+  1. **Mage sous sa portée minimale** : arrêt à moins de 6 cases (`engageRange`), mais la Boule de feu
+     exige 2 à 6 cases et le bâton 0,95 case + le rayon de la cible (1,45 case pour un Maraudeur). Entre
+     1,45 et 2 cases : 0 attaque et 0 déplacement en 30 s. En terrain ouvert l'ennemi finit son approche
+     et le cas passe inaperçu ; derrière une palissade il ne peut pas approcher, le blocage est permanent
+     tant qu'aucun autre ennemi n'est entre 2 et 6 cases. La limite était écrite dans `data/units.ts`
+     (« zone morte rare ») ;
+  2. **Archer, tir coupé par un bâtiment** dans un espace resserré (entre deux palissades) : arrêt à
+     portée, 20 tirs perdus dans le bâtiment et 0 attaque en 40 s ; le pas de côté du tir bloqué butait
+     contre la palissade. En terrain ouvert, le pas de côté suffisait (2 tirs perdus, premier tir à 4 s) ;
+  3. **porte verrouillée, cible à portée d'aggro mais hors de portée d'attaque** (Archer, Mage) : aucune
+     route, repli sur l'évitement local, donc poussée contre la palissade : 50 à 55 cases parcourues sur
+     place, 13 à 14 manœuvres de dégagement et 0 attaque en 40 s, 127 demandes de chemin (toutes rejetées
+     d'emblée, donc peu coûteuses) ;
+  4. **désaccord de mesure face à une palissade** (Féticheur ennemi) : arrêt à 6 cases de la *ligne* du
+     segment, alors que la Boule de feu mesure 6 cases jusqu'à son *centre* : 0 lancement en 40 s dès
+     que le Féticheur n'était pas exactement en face du milieu du segment.
+- **Écartés** : la cohésion de groupe ne joue pas (elle ne s'applique qu'aux ordres de déplacement, plus
+  après l'arrivée) ; les palissades et les portes ne coupent pas les tirs (`blocksShots: false`) ;
+  une porte automatique reste franchissable par ses alliés, ouverte ou fermée ; aucune recherche A*
+  coûteuse répétée (rejet immédiat par régions).
+- **Correction** (`sim/attackRules.ts`, `sim/systems/movement.ts`, `combat.ts`, `abilities.ts`,
+  `targeting.ts`) :
+  - **arrêt harmonisé** : une unité s'arrête si elle est à distance d'arrêt **et** peut légalement
+    attaquer d'où elle est, avec les tests mêmes du combat (portée, ligne de tir, portées de la Boule de
+    feu, contact du bâton), désormais partagés ;
+  - **point de tir** : une unité à distance qui ne peut pas attaquer rejoint la case libre la plus
+    proche, reliée à pied, d'où son attaque est permise (recherche bornée à ~17 × 17 cases autour de la
+    cible, sans A*). Le Mage sous sa portée minimale finit son approche si la voie est libre (bâton,
+    comme avant), sinon recule à portée de tir ;
+  - **échec propre** : sans route ni point de tir, l'unité ne bouge plus et écarte la cible 2 s
+    (`RANGED_TARGET_RETRY_SECONDS`), le temps de voir si une porte s'ouvre, un obstacle tombe ou la
+    cible approche ; une attaque ciblée échoue (« inaccessible ») comme avant ;
+  - pendant le trajet vers un point de tir, l'unité ne tire plus dans l'obstacle (attaque gardée prête)
+    et garde sa cible même si le détour sort un instant de l'aggro.
+- **Mesures après correction** (mêmes scènes) : 1. le Mage recule et lance à sa cadence (4 à 8 Boules
+  de feu) ; 2. l'Archer rejoint un point de tir, 18 attaques en 40 s, 0 tir perdu ; 3. 0 case parcourue,
+  0 dégagement, 2 demandes de chemin en 40 s, et l'unité attaque dès que la cible est à portée, que la
+  porte est déverrouillée ou qu'un segment est détruit ; 4. le Féticheur lance (7 en 40 s). Détecteur de
+  blocage sur 40 graines (4 unités à distance dans une enceinte, vague mixte) : 0 blocage, porte
+  automatique comme verrouillée (avant : 11 blocages sur 12 graines porte verrouillée).
+- **Coût** (monde ×20, 40 unités à distance contre 60 ennemis, 20 s) : 0,60 à 0,63 ms par pas avant comme
+  après ; bataille en terrain ouvert strictement identique (mêmes attaques, mêmes survivants). Douze
+  unités sans position de tir : 9 demandes de chemin en 30 s (avant : 670), aucun dégagement (avant : 80).
+- **Effets à connaître (équilibrage, ressenti)** :
+  - les Archers ne perdent plus de tirs dans un bâtiment pendant qu'ils se décalent : légèrement plus
+    efficaces près des bâtiments ;
+  - les Mages reculent d'une demi-case à une case quand un ennemi est collé à une palissade : plus
+    efficaces derrière un mur ;
+  - **les Féticheurs ennemis bombardent réellement les palissades** (cas 4) : les vagues qui en comptent
+    sont un peu plus dangereuses pour un camp fortifié ;
+  - une unité à distance enfermée attend sans bouger au lieu de piétiner : elle ne se rapproche pas du
+    mur tant qu'aucune position de tir n'existe.
+- **Limites restantes** :
+  - **unités de mêlée inchangées** (Paladin, Hommes d'armes) : porte verrouillée et cible hors d'atteinte,
+    elles piétinent toujours contre la palissade (mesuré : 61 cases, 14 dégagements, 0 attaque en 40 s).
+    Non traité ici : la poussée leur sert aussi à frapper à travers la palissade un ennemi collé
+    de l'autre côté ; les arrêter demande de définir une « position de contact » (G60, Ouverte) ;
+  - **porte automatique** : la route d'une unité à distance passe par la porte, elle sort donc du camp
+    pour se mettre à portée (règle d'avant, G60 Ouverte) ; un détour ordinaire (hors point de tir) qui
+    sort de l'aggro fait toujours perdre la cible ;
+  - le point de tir est choisi à vol d'oiseau : derrière un obstacle intérieur, le trajet réel peut
+    être plus long qu'un autre point ; il est lu au centre des cases (plus trois avancées vers la cible) ;
+  - une cible écartée qui redevient accessible sans changer de case ni d'obstacle est reprise au bout
+    de 2 s au plus ; huit cibles écartées au plus par unité ;
+  - à portée, tir coupé et aucun point de tir relié (poche fermée) : tirs perdus et pas de côté d'avant ;
+  - le Mage en mouvement incante toujours en marchant (inchangé).
+- **Tests** : `tests/sim/tir-repositionnement.mts` (17 vérifications en échec sur l'état d'avant),
+  `tests/game/tir-palissade-jeu.cjs` (jeu réel, camp de départ ; non lancé sur l'état d'avant).
+
+### KI-86 — Minimap, première version : limites
+
+- **Statut** : Ouverte (2026-11-20), première version livrée (`CURRENT_STATE.md` §6 quinquies, G59).
+- **Limites connues** :
+  - le monde ×20 entier est affiché à ~0,56 px par case : en début de partie, la zone connue est une
+    tache d'environ 28 px ; les repères ont une taille fixe et se recouvrent dans le camp ; un clic vise à
+    environ 2 cases près ;
+  - le terrain est celui de la carte à sa création : un arbre abattu ou un gisement épuisé reste dessiné ;
+  - pas de repère pour le butin au sol, les tas, les coffres ni les camps découverts ; pas de signal
+    d'attaque ni de point de ralliement ; les murs sont de simples points ;
+  - le cadre de la caméra est la projection de l'écran sur le sol plat (y = 0) : légèrement décalé sur un
+    relief ;
+  - en fenêtre étroite (1024 px), le menu Construire ouvert recouvre en partie la minimap ;
+  - coût mesuré dans un navigateur sans fenêtre, carte graphique partagée : valeurs indicatives.
+
+### KI-84 — Brouillard : grandes trouées hors vision à côté de nappes denses
+
+- **Origine** : retour d'Antoine (2026-11-20, capture) : dans certaines zones le terrain paraissait très
+  peu masqué alors que les nappes voisines étaient beaucoup plus denses. La capture n'a pas été reçue par
+  la passe : relevés sur des scènes **comparables**, pas sur les zones entourées (graine 12345 ×20, Paladin
+  qui quitte le village vers le nord, et plateau proche du camp).
+- **Méthode** : serveur Vite neuf (aucun module périmé : 0 adresse `?t=`) ; couverture réelle des nappes
+  lue dans la cible demi-résolution sous chaque point du sol à l'écran ; état de la grille, état affiché,
+  source de vision, clairière, hauteur du relief ; bruit naturel à plusieurs instants, pendant la marche
+  puis après stabilisation (au moins 6 s : ouverture 0,5 s, retenue 2 s, retour 1,5 s), puis bruit gelé
+  pour comparer au même instant ; essai complémentaire à bruit forcé (nappes pleines).
+- **Ce qui n'est pas un défaut** :
+  - les cases proches du Paladin sont **réellement visibles** (rayon 11,7 depuis G58 ; relevé : case à
+    11,6 cases, état visible, vue par le Paladin). Le disque clair est 1,69 fois plus grand qu'avant ;
+  - juste après une perte de vision, les cases quittées restent affichées claires pendant le délai du
+    brouillard (relevé pendant la marche : 62 à 74 % de points sous 0,15 dans cette bande), puis
+    reviennent à la brume : **transition temporaire** normale ;
+  - aucune clairière de bâtiment dans les zones relevées ; la couche des repères prioritaires (marqueur,
+    anneaux) ne contient que des repères, aucun terrain ni décor ; l'inexploré reste couvert (médiane
+    0,58 à 0,75).
+- **Causes établies** (zone explorée hors vision stabilisée) :
+  - **décors hauts** : les couches de nappes sont à hauteur absolue (0,2 à 2,8) et seule l'épaisseur
+    devant la surface compte ; une cime d'arbre les dépasse et ne reçoit que l'assombrissement. Bruit gelé,
+    trois instants : couverture moyenne 0,20 à 0,25 avec les arbres, 0,57 à 0,66 sans ; 59 à 71 % des
+    points perdent plus de 0,25 à cause d'un arbre. Cause principale des grandes trouées en forêt ;
+  - **relief** : un plateau perd les couches basses. Bruit forcé : couverture 0,90 au niveau 0, 0,83 au
+    niveau 0,5, 0,63 au niveau 1 ; bruit naturel : 0,49, 0,38, 0,23 ;
+  - **bruit** : même sans arbre ni relief, le bruit laisse par moments de grandes zones sans nappe (sur
+    11 instants : jusqu'à 168 cases connexes sous 0,15).
+- **Correction** (`render/mistClouds.ts`, rendu seul, PROVISOIRE ; `DESIGN_DECISIONS.md` A6, complément
+  du 2026-11-20) : dans la part hors vision (fondu de l'assombrissement de la lisière), la hauteur de la
+  surface n'entre plus dans l'épaisseur traversée (`HIDDEN_SURFACE_KEEP` 0, comme l'inexploré) et la
+  forme du bruit garde au moins 0,2 par couche (`HIDDEN_NOISE_FLOOR`). Visible, inexploré, clairière,
+  dégradés, animation : inchangés.
+- **Mesuré après** (même page, même cadrage, 11 instants du bruit gelé ; la formule « avant » rend la même
+  image que l'ancien code, à 5 à 8 pixels près) :
+  - scène nord : couverture explorée 0,36 → 0,61, points sous 0,15 : 27 % → 1 %, plus grande trouée par
+    instant 16 à 63 cases → 0 à 10 ;
+  - scène du plateau : 0,34 → 0,54, sous 0,15 : 26 % → 2,6 %, trouée 30 à 185 → 0 à 20 cases ; niveau 1
+    0,27 → 0,51 (sol bas 0,55) ;
+  - inexploré : identique ; cœur visible : identique (écart maximal 0,0001 en vue de dessus,
+    `tests/game/nappes-hors-vision-jeu.cjs`) ;
+  - bande visible de lisière déjà assombrie : les cimes y sont voilées dans la mesure de leur
+    assombrissement (relevé en vue de jeu : couverture 0,12 → 0,37). Un premier essai qui suivait le
+    fondu de densité (3,5 cases) voilait aussi des cimes encore claires (aspect fantomatique) : écarté.
+- **Validation** (2026-11-20) : après essai en jeu, Antoine indique que le nouveau rendu du brouillard lui
+  convient visuellement. La correction des nappes hors vision (hauteur ignorée, plancher 0,2) est retenue.
+- **Limites** : arbres hors vision vus comme des silhouettes pâles dans la brume (plus du tout nets) ;
+  relevés faits sur des scènes comparables seulement (capture non reçue).
+
+### KI-83 — Marqueur d'ordre de déplacement invisible dans le brouillard
+
+- **Origine** : retour d'Antoine (2026-11-20) : un ordre de déplacement accepté dans le brouillard ne
+  montrait aucun marqueur.
+- **Cause** (code) : la pulsation et les pastilles (`render/moveOrderFeedback.ts`) étaient dessinées avec
+  la scène, **avant** l'assombrissement du brouillard : assombries dans la zone explorée grise, noyées dans
+  le noir de l'inexploré. Les autres repères (anneaux, ralliement) étaient déjà sur la couche des repères
+  prioritaires, dessinée après.
+- **Correction** (rendu seul, 2026-11-20) : le marqueur rejoint la couche des repères prioritaires (même
+  aspect, même animation, ancré au monde). Ce qu'il montre est l'ordre du joueur seulement : les pastilles
+  d'un groupe sont une grille autour du point cliqué (`assignGroupDestinations` ne consulte ni obstacle ni
+  unité). Sur une case **jamais explorée**, il n'est ni découpé par la scène (pas de test de profondeur) ni
+  posé à la hauteur de son propre sol (les pastilles prennent celle du point cliqué) : aucun relief caché ne
+  transparaît. Règles d'autorisation et de validation des ordres inchangées.
+- **Vérifié à l'écran** (`tests/game/brouillard-ordre-vision-jeu.cjs`, Edge sans fenêtre, 1 600 × 900,
+  marqueur figé à 0,2 s de son animation) : dans les trois états, environ 1 660 pixels changent dans son
+  emprise entre les captures avec et sans marqueur, rien de plus que le bruit d'animation ailleurs ; après un
+  déplacement de la caméra, il est à la nouvelle projection de sa destination ; en zone noire, un ennemi
+  caché sous le point visé ne change aucun pixel du marqueur (il reste masqué, la case reste inexplorée).
+- **Limites** : sur une case jamais explorée, le marqueur se dessine aussi par-dessus un relief ou un décor
+  situé devant lui (rien n'y est connu du joueur) ; une grille de groupe qui déborde du bord du monde y est
+  ramenée par la simulation, ce qui situerait ce bord s'il n'est pas encore exploré (cas non vérifié,
+  hypothèse). Non jugé en jeu par Antoine.
+
+### KI-82 — Ordres successifs : petits arrêts ; groupe qui se disperse
+
+- **Origine** : retour d'Antoine après son essai du 2026-11-19 (graine 12345 ×20, groupe de 20). Le passage
+  dans les bois lui convient (KI-81). Deux points restaient : en franchissant une porte et en cliquant
+  plusieurs fois sur une destination extérieure au village, les unités s'arrêtent une fraction de seconde,
+  surtout quand un obstacle les sépare de leur destination ; les unités rapides distancent les lentes.
+- **Statut** : arrêts : cause **confirmée** (mesure sans navigateur, puis en jeu) et corrigée ; dispersion :
+  cohésion souple ajoutée (`DESIGN_DECISIONS.md` G57). **Ressenti des deux à valider par Antoine.**
+
+#### Petits arrêts à la réception des ordres
+
+- **Diagnostic** (script ponctuel sans navigateur, 8 Fantassins, 6 Archers, 3 Piquiers, 3 Sentinelles ou
+  une unité seule ; ordre unique, puis redonné toutes les 0,5 s et toutes les 0,1 s, vers le même point puis
+  vers des points voisins ; trois cas : sortie du village par une porte, trajet entièrement dégagé, arbres
+  entre le groupe et sa destination, sans porte) :
+  - ce sont des **arrêts de locomotion**, pas un ralentissement du rendu : ils existent dans la simulation
+    seule, sans aucun affichage ; en jeu (clics droits réels toutes les 0,3 s, Edge sans fenêtre), la
+    simulation garde ses 30 pas par seconde et les images arrivent au même rythme avant et après, pendant que
+    9 à 10 % des pas d'unité sont à l'arrêt ;
+  - **cause** : tout nouvel ordre effaçait le trajet de l'unité (`resetNavigation`). Quand la ligne droite
+    vers la destination est bloquée, l'unité a besoin d'une recherche de chemin ; or les recherches sont
+    limitées à 6 par pas pour tout le monde (20 unités : 4 pas) et à une toutes les 0,2 s par unité.
+    `followMoveOrder` laissait alors l'unité **sur place**, sans chemin, jusqu'à son tour : 33 à 100 ms par
+    ordre dans un groupe, jusqu'à 200 ms pour une unité seule sous des clics rapprochés ;
+  - trajet **dégagé** : aucun arrêt, quel que soit le rythme des ordres (aucune recherche nécessaire) ;
+  - la **porte** n'y est pour rien en elle-même : son état ne change pas pendant les ordres répétés (ouverte
+    devant le groupe, jamais fermée près de lui) ; elle compte seulement parce que la palissade bloque la
+    ligne droite, comme le font des arbres ;
+  - **même cause sans nouvel ordre** : une unité qui longe un arbre voit sa ligne droite se dégager (le
+    chemin est abandonné) puis se refermer un instant après ; la recherche suivante n'étant pas encore
+    permise, elle attendait 33 à 200 ms (9 arrêts en 7 s pour 20 unités dans les arbres).
+- **Mesuré avant** (groupe de 20, pas d'unité arrêtés faute de chemin, hors départ) : porte, 16 ordres en
+  8 s : 155 à 166 arrêts de 33 à 100 ms ; 76 ordres en 8 s : 653 arrêts, le groupe ne tient plus que 41 % de
+  son allure ; arbres : 36 à 41 arrêts (jusqu'à 200 ms) puis 340 ; unité seule sous un ordre toutes les
+  0,1 s : 33 arrêts de 170 à 200 ms, 39 % de sa vitesse (28 % dans les arbres). En jeu : 441 à 489 pas
+  d'unité à l'arrêt sur 4 700, dont 429 à 482 sans chemin.
+- **Correction** (`sim/orders.ts`, `sim/systems/movement.ts`, `Entity.routeCarry`) : la marche continue
+  tant qu'une route **praticable** existe, la recherche du nouveau trajet venant dès qu'elle est permise :
+  - nouvel ordre de déplacement dans la **même direction** (écart entre les deux destinations d'au plus
+    35 % de la distance restante, `ROUTE_CARRY_MAX_DEVIATION`) : le trajet de l'ordre précédent est gardé
+    comme route provisoire ; il n'est suivi que si aucune de ses cases n'est devenue bloquée (bâtiment posé,
+    porte verrouillée), sinon l'unité attend comme avant ;
+  - ligne droite refermée juste après s'être dégagée : le chemin abandonné est repris tel quel si son
+    prochain point est encore à moins de 1,5 case ;
+  - unité qui marchait en ligne droite : même direction tant que le tronçon de 1,5 case devant elle reste
+    dégagé ;
+  - nouvel ordre dans une **autre direction** : la recherche n'attend plus le délai de l'unité (la limite
+    de 6 par pas reste) ; un groupe attend donc toujours 1 à 3 pas, comme au départ.
+  - Heuristique d'A*, géographie et caractéristiques des unités inchangées.
+- **Mesuré après** : ordres répétés, porte et arbres, 0,5 s ou 0,1 s : plus aucun arrêt faute de chemin après
+  le départ (il reste l'échelonnement du premier ordre, 33 à 100 ms, les unités étant alors à l'arrêt) ;
+  unité seule sous un ordre toutes les 0,1 s : 100 % de sa vitesse ; au plus 6 recherches par pas. En jeu :
+  84 à 106 pas d'unité à l'arrêt sur 4 700 (contact à la porte), aucun sans chemin.
+- **Limites** :
+  - mesure en jeu faite dans Edge sans fenêtre, vue haute, carte graphique partagée : ~14 images par
+    seconde avant comme après ; le rythme d'image réel de la partie d'Antoine n'a pas été mesuré ;
+  - au premier ordre, les unités d'un groupe partent toujours sur 1 à 4 pas (33 à 130 ms) : départ
+    échelonné, pas une interruption ;
+  - une unité au contact d'une autre vise en ligne droite sans marge de corps (règle existante) : elle peut
+    glisser lentement contre le coin d'un arbre (un cas de 0,4 s relevé) ;
+  - toujours sans cause établie : premier ordre coûteux d'une session, images isolées de ~500 ms, message
+    d'arrivée sur une place occupée (KI-81).
+
+#### Dispersion du groupe
+
+- **Constat mesuré** (5 trajets du parcours village → forêt → plateau → village, 3 dispositions de départ,
+  15 trajets par version) : avant, Fantassins à 2,90 cases/s en moyenne contre 2,30 pour les Sentinelles ;
+  première et dernière arrivées séparées de 10,7 s ; étirement à pied de 19,6 cases en médiane, 34,3 au pire.
+- **Changement** : cohésion souple des déplacements communs, règles dans `DESIGN_DECISIONS.md` G57.
+- **Mesuré après** (mêmes 15 trajets) : Fantassins 2,40 cases/s, Sentinelles 2,19 ; écart d'arrivée 8,3 s
+  (−22 %) ; étirement médian 17,8 cases (−9 %), pire 27,1 (−21 %) ; dernière arrivée 34,9 s contre 32,9
+  (+6 %) ; 0,8 % du temps à l'arrêt dans les deux cas ; coût du pas inchangé (médiane 0,43 ms contre 0,41,
+  p95 0,79 contre 0,74). Sur terrain dégagé (`tests/sim/deplacement-cohesion.mts`) : arrivées en 0,4 s
+  au lieu de 10,7 s quand les mêmes unités sont commandées une à une.
+- **Limites** :
+  - le groupe ne redevient **pas un bloc** après une porte ou un sentier : 20 unités y forment une file de
+    12 à 20 cases, parce que chacune suit le même chemin de cases ; l'allure commune empêche la file de
+    s'allonger et les trous se referment, mais la file reste une file. La resserrer demanderait des trajets
+    décalés par unité (décision ouverte, G57) ;
+  - le village a quatre portes : un groupe peut sortir par deux portes et voyager en deux colonnes qui se
+    rejoignent plus loin ;
+  - l'unité la plus lente perd ~5 % de vitesse moyenne (attente d'un retardataire, files) ; les écarts d'un
+    essai à l'autre restent grands (± 4 s sur un trajet de 35 s) ;
+  - le Héros sélectionné avec une armée marche à l'allure de l'armée ;
+  - cadence de l'animation de marche ajustée à l'allure (`render/unitViews.ts`) : **non observée à l'œil**.
+
 ### KI-81 — Groupe de 20 unités : attente aux portes, pics de pas à l'ordre
+
+- **Retour d'Antoine après essai (2026-11-19)** : le passage dans les bois lui convient dans le scénario
+  essayé (graine 12345 ×20, groupe de 20, village → forêt → plateau → retour). Les deux points qu'il a
+  relevés ensuite (petits arrêts aux ordres répétés, dispersion du groupe) sont suivis dans **KI-82**.
+
+- **2026-11-19, passe « déplacements de groupe »** (graine 12345 ×20, ressources Moyenne puis bois
+  Très forte ; 8 Fantassins, 6 Archers, 3 Piquiers, 3 Sentinelles ; village → bois → plateau →
+  village, puis trajet lointain de ~175 cases avec changement d'ordre à 8 s, puis retour).
+  - **Causes établies** (profils CPU, simulation sans navigateur puis en jeu) :
+    - surtout le **test de ligne droite** de `followMoveOrder` (`findBlockingObstacle`), refait par
+      chaque unité à chaque sous-pas tant que la ligne vers sa destination est bloquée : l'index
+      spatial (`boundsInBox`) rendait tous les obstacles du **rectangle** du segment, des milliers
+      pour un trajet de 180 cases (60 % du pas d'ordre, 75 % du pas de marche) ;
+    - les recherches A* (6 par pas, plafond inchangé) : chacune allouait et remplissait trois
+      tableaux de 175 000 cases ;
+    - au premier camp découvert, la **compilation des shaders** de ses objets (bâtiments
+      `hexagons_medieval`, autres matériaux), cachés par le brouillard au lancement : images figées
+      1,1 à 2,9 s (profil neuf, cache des shaders froid) ;
+    - le premier ordre d'une session reste plus cher (~40 ms, compilation à la volée du
+      JavaScript) : non corrigé.
+  - **Corrections** : requête `boundsNearSegment` (`sim/geometry.ts`, seaux traversés par la bande
+    du segment ; mêmes obstacles retenus, même premier obstacle touché : 16 500 vérifications contre
+    l'ancienne version, aucun écart) pour la ligne de tir et de trajet, les falaises et le
+    contournement ; A* à tampons réutilisés et tas à tableaux plats (chemins identiques) ;
+    préchauffage de tous les shaders de la scène derrière l'écran de chargement
+    (`Renderer.compileHiddenShaders`). **Comportement des unités inchangé** : trajectoires
+    identiques à celles d'avant sur 15 trajets (3 réglages de ressources), au bit près.
+  - **Mesuré en simulation** (Node, essais alternés avec le commit `965aed1`) : pas d'ordre médian
+    13 → 7 ms, maximal 35 → 24 ms ; pas de marche médian 3,1 → 0,85 ms, p95 4,8 → 1,1 ms. Sur le
+    trajet lointain : pic à l'ordre 29 → 17 à 20 ms.
+  - **Mesuré en jeu** (Edge, Vite de développement, RTX 2070, un jeu tiers ouvert partageant la
+    carte graphique ; ennemis retirés et unités invulnérables pour isoler la marche ; 3 essais
+    alternés par version, profil neuf) : pas à l'ordre lointain 27 à 29 → 19 à 20 ms (image la plus
+    longue 43 à 55 → 33 à 35 ms) ; retour au village 13 à 15 → 8 à 10 ms ; p95 du pas en marche
+    lointaine 5 à 6 → 1,4 à 1,6 ms ; images médianes 13 à 15 → 11 à 13 ms ; gels à la découverte du
+    premier camp (2 à 3 par essai, 1,1 à 2,9 s) → aucun. Réaction à l'ordre inchangée (médiane
+    0,1 à 0,25 s, première unité en mouvement). Arrivées comparables. Étape « premières images »
+    du lancement à froid : 24,1 à 24,2 → 22,6 à 22,8 s (le préchauffage ne l'allonge pas).
+  - **Non reproduits** : l'attente de plus de 8 s dans une porte (au plus 3 s d'immobilité dans le
+    village, attente normale au passage) ; une Sentinelle « bloquée » 163 s et 14 unités « sans
+    réaction » vues au premier essai en jeu étaient **mortes** près d'un camp (montage d'essai
+    corrigé) ; un délai de 3 s au changement d'ordre venait de la mesure à vol d'oiseau (à pied :
+    0,6 s médiane, 1,0 s au plus, 2 cases de marche comprises).
+  - **Reste** :
+    - le premier ordre d'une session (~40 ms, image de 70 à 80 ms) ;
+    - ~~un objet créé en cours de partie compile encore son shader~~ : traité le même jour (passe
+      « première apparition du butin », ci-dessous) ;
+    - en fin de trajet vers le centre encombré du village, une unité dont la place assignée est
+      prise ou bloquée abandonne son ordre à ~1,5 case (« Impossible d'atteindre la destination »),
+      dans les deux versions (1 essai sur 2 environ) : faux échec visible, non corrigé (règle du
+      watchdog, à décider) ;
+    - deux images isolées de ~500 ms (hors pas et hors rendu) dans 2 essais modifiés sur 5, non
+      reproduites dans 2 essais instrumentés ; cause non établie ;
+    - heuristique octile pour l'A* (2 à 3 fois moins de cases développées, pic à l'ordre lointain
+      ~9 ms au lieu de ~20 en simulation) ; chemins de même longueur mais choisis autrement : sur 60
+      trajets, une Sentinelle gênée 8 s par une autre dans un passage de forêt (`monde-naturel.mts`
+      en échec), aucune avec l'heuristique actuelle. **Non retenue par Antoine** (2026-11-19, pour
+      cette passe, à cause de cette attente supplémentaire) : le calcul actuel des chemins et les
+      trajectoires restent inchangés.
+  - Tests : `tests/sim/deplacement-groupe.mts`, `tests/game/prechauffage-jeu.cjs`.
+- **2026-11-19, première apparition du butin** (même jour, demande d'Antoine).
+  - **Correction d'un constat de la passe précédente** : le gel de ~1,2 s attribué alors au butin
+    du montage d'essai venait en fait du **premier carreau de la Baliste** (programme compilé utilisé
+    par le seul modèle `arrow_bow`, matériau à couleurs par sommet). Établi en profil neuf : un
+    ennemi tué près du village par le Héros, la Baliste tire ; image figée 1,15 à 1,35 s, un seul
+    nouveau programme, aucun au tir suivant.
+  - **Butin, cas établi** : le premier **objet** au sol (Maraudeur, table de butin) compile le
+    shader de sa pièce (matériau Toon sur un maillage NON skinné, variante absente des unités) :
+    image figée 1,16 à 1,57 s, un seul nouveau programme ; le second objet, 35 à 40 ms, aucun. L'or
+    au sol, les tas et le sac porté par le Héros ne compilent rien (même matériau que les tas de la
+    carte, déjà préparés).
+  - **Correction** (même cause, même solution) : pendant l'étape « premières images » du
+    chargement, un carreau caché (`PlayerArrowView.exposeForShaderWarmup`) et une vue de butin
+    cachée construite comme un vrai butin (`ItemDropViews.exposeForShaderWarmup`) sont posés le temps
+    de `Renderer.compileHiddenShaders`, puis retirés. Rendu seulement : aucun tir ni butin dans la
+    simulation. Apparition, aspect, position et ramassage du butin inchangés (vérifiés en test).
+  - **Mesuré** (profil neuf, Vite de développement, un jeu tiers ouvert ; 2 essais alternés par
+    version, Maraudeurs tués par le Héros jusqu'à deux objets au sol) : premier carreau 1 285 /
+    1 153 ms → aucun programme compilé ; premier objet 1 566 / 1 156 ms → 41 / 36 ms ; second objet
+    38 / 40 → 82 / 35 ms. Chargement (étape « premières images ») : 25,5 / 22,3 → 26,3 / 23,4 s,
+    soit ~1 s de plus : travail **déplacé** vers le chargement (en partie absorbé par la compilation
+    parallèle), contre 2,3 à 2,8 s d'images figées retirées de la partie.
+  - **Limites** : d'autres objets créés en cours de partie (effets de sorts, projectiles d'unités
+    ou de tours ennemies…) n'ont pas été examinés un par un ; ceux observés pendant les essais n'ont
+    compilé aucun programme. Les images isolées de ~500 ms et le premier ordre coûteux restent sans
+    cause établie.
 
 - **2026-11-18 (G56)** : essai refait sur le monde le plus riche (graine 12345 ×20, bois, pierre et
   or « Très forte ») : village → bois (98 cases) → plateau → village (131 cases), tous arrivés en
@@ -1018,6 +1444,29 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   n'existe plus depuis G53 (`TimeoutError`, dernière étape non jouée).
 - **Piste** : recaler ces deux attentes (portes fermées ; production à l'Hôtel de ville). Non fait : hors
   de la passe « grand monde ».
+- **Mise à jour** (2026-11-20, passe G59 : vagues en zone noire, minimap, fin de vague sans gain, Espace) :
+  suite `test:game` complète sur un serveur Vite neuf, 34 OK sur 36. `placement-jeu.cjs` : mêmes échec et
+  `TimeoutError` (ligne 182) ; `camp-boucle.cjs` : l'annonce de nettoyage (KI-72) et, une fois, « butin au sol
+  (KI-45) » (pièce mesurée 0 × 0, intermittent déjà noté ci-dessous) : relancé seul 2 fois, seul l'échec de KI-72
+  reste. `recompense-jeu.cjs` est supprimé avec la récompense de vague ; les tests qui sélectionnaient le Héros
+  par Espace passent par son portrait (`tests/README.md`). Après cette suite, seuls deux commentaires de
+  `render/mistClouds.ts` ont changé (validation du brouillard) ; build relancé.
+- **Mise à jour** (2026-11-20, passe des retours de jeu, KI-83 et G58) : suite `test:game` complète sur un
+  serveur Vite neuf, 32 OK sur 34. `placement-jeu.cjs` : mêmes échec et `TimeoutError` (ligne 182) ;
+  `camp-boucle.cjs` : plus qu'un échec sur trois (KI-72, effet de la vision du Paladin). Lancés d'abord sur
+  le serveur de développement resté ouvert pendant les modifications, `lisiere-brouillard-jeu.cjs` et
+  `overlay-profondeur-jeu.cjs` échouaient : ils importent `/src/render/unitViews.ts` et
+  `/src/render/fogOfWar.ts` sans le suffixe `?t=` que Vite ajoute aux modules invalidés, et lisent donc une
+  autre instance du module (`vue: null`, matériaux « non depth-aware »). Sur le serveur neuf, OK tous deux.
+  Défaut d'outillage connu, tests non modifiés.
+- **Mise à jour** (2026-11-19, passe KI-82, ordres successifs et cohésion) : suite `test:game` complète,
+  29 OK sur 31. `camp-boucle.cjs` : les 3 échecs de KI-72. `placement-jeu.cjs` : outre le `TimeoutError`
+  final, la vérification « Villageois sélectionné : … Maison terminée » échoue. La pose est refusée
+  (fantôme rouge) : le point choisi par le test (position du Villageois plus un décalage fixe) tombe sur
+  la Maison que le test a posée plus tôt (3,27 / 8,63). **Même échec, mêmes positions, sur une copie du
+  commit `965aed1`** et sur la copie d'avant la passe : antérieur à la passe, sans lien avec les
+  déplacements. Les mises à jour ci-dessous (« toutes ses vérifications passées ») n'en faisaient pas
+  état : **écart de documentation signalé ici** ; date d'apparition non recherchée, test non recalé.
 - **Mise à jour** (2026-11-19, échecs intermittents de la suite complète) : causes établies et corrigées
   dans les tests, sans défaut du jeu.
   - `selection-flash-jeu.cjs` : l'échantillonnage commençait après le retour du clic Playwright ; sous

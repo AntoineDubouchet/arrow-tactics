@@ -881,6 +881,12 @@ export class FogOfWarPass {
     });
   }
 
+  /** Cible ou la scene est dessinee avant la composition (null avant le premier rendu) : les shaders de
+   *  la scene se compilent pour elle (Renderer.compileHiddenShaders). */
+  sceneTarget(): THREE.WebGLRenderTarget | null {
+    return this.target;
+  }
+
   /** `background` : fond clair de la brume atmospherique, soumis aux trois etats comme le sol, pour
    *  qu'il ne dessine jamais la silhouette d'une carte encore inexploree. Sinon, fond intact. */
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, fog: FogOfWar, background = false): void {

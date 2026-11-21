@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Team } from '../sim/entity';
 import { teamColor } from './unitSelectionRing';
 import { surfaceY } from './terrainSurface';
+import { GAMEPLAY_OVERLAY_LAYER, makeOverlayDepthAware } from './fogOfWar';
 
 /**
  * Retour visuel d'un ordre de deplacement accepte en bataille, a la couleur
@@ -17,6 +18,18 @@ import { surfaceY } from './terrainSurface';
  * Marqueurs en reserve, reutilises et masques, jamais recrees a chaque
  * ordre ; chacun a son propre materiau (opacite animee independamment),
  * cree une seule fois quand la reserve grandit.
+ *
+ * Brouillard de guerre (2026-11-20, retour d'Antoine) : les marqueurs sont des
+ * reperes prioritaires (GAMEPLAY_OVERLAY_LAYER, render/fogOfWar.ts), dessines
+ * APRES l'assombrissement : visibles en zone visible, exploree (grise) et
+ * inexploree (noire), ancres au monde. Ils ne montrent que l'ordre du joueur :
+ * les pastilles sont une grille autour du point clique (sim/orders.ts,
+ * assignGroupDestinations : aucun obstacle ni unite consulte). Pour ne rien
+ * trahir du terrain inexplore, un marqueur pose sur une case jamais exploree
+ * n'est ni masque par la scene (aucun test de profondeur : un relief cache ne
+ * le decoupe pas) ni pose a la hauteur de son propre sol : les pastilles y
+ * prennent celle du point clique (sous le curseur). Ailleurs (terrain connu),
+ * test de profondeur des reperes et hauteur du sol, comme avant.
  */
 
 const PULSE_DURATION = 0.45;
@@ -40,23 +53,34 @@ dotGeometry.rotateX(-Math.PI / 2);
 
 interface Marker {
   mesh: THREE.Mesh;
+  /** Materiau en service (l'un des deux ci-dessous), anime par updatePulse / updateDot. */
   material: THREE.MeshBasicMaterial;
+  /** Terrain connu : test de profondeur des reperes (masque derriere un mur, une falaise). */
+  masked: THREE.MeshBasicMaterial;
+  /** Case inexploree : aucun test de profondeur (le relief cache ne decoupe rien). */
+  unmasked: THREE.MeshBasicMaterial;
   elapsed: number;
   active: boolean;
 }
 
 function buildMarker(geometry: THREE.BufferGeometry, group: THREE.Group): Marker {
-  const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(geometry, material);
+  const masked = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  makeOverlayDepthAware(masked);
+  const unmasked = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geometry, masked);
+  mesh.layers.set(GAMEPLAY_OVERLAY_LAYER);
   mesh.raycast = () => {};
   mesh.visible = false;
   group.add(mesh);
-  return { mesh, material, elapsed: 0, active: false };
+  return { mesh, material: masked, masked, unmasked, elapsed: 0, active: false };
 }
 
-function start(marker: Marker, x: number, y: number, z: number, color: number): void {
+/** `y` : hauteur absolue ; `known` : terrain connu sous le marqueur (voir l'en-tete). */
+function start(marker: Marker, x: number, y: number, z: number, color: number, known: boolean): void {
+  marker.material = known ? marker.masked : marker.unmasked;
+  marker.mesh.material = marker.material;
   marker.material.color.setHex(color);
-  marker.mesh.position.set(x, y + surfaceY(x, z), z);
+  marker.mesh.position.set(x, y, z);
   marker.elapsed = 0;
   marker.active = true;
   marker.mesh.visible = true;
@@ -76,18 +100,23 @@ export class MoveOrderFeedback {
   /** Ordre de deplacement accepte : pulsation au point vise (`x`, `z`) et,
    *  pour un groupe (2 destinations ou plus), une pastille par destination.
    *  Les pastilles de l'ordre precedent, devenues obsoletes, sont remplacees
-   *  aussitot ; ses pulsations finissent leur courte animation. */
-  spawn(x: number, z: number, destinations: readonly { x: number; z: number }[], team: Team): void {
+   *  aussitot ; ses pulsations finissent leur courte animation.
+   *  `explored` : brouillard actif, vrai si la case a deja ete exploree ;
+   *  null sans brouillard (tout est connu). */
+  spawn(x: number, z: number, destinations: readonly { x: number; z: number }[], team: Team, explored: ((x: number, z: number) => boolean) | null = null): void {
     const color = teamColor(team);
+    const clickY = surfaceY(x, z);
+    const known = (px: number, pz: number): boolean => explored === null || explored(px, pz);
     const pulse = this.pulses.find((p) => !p.active) ?? this.addMarker(this.pulses, pulseGeometry);
-    start(pulse, x, PULSE_HEIGHT, z, color);
+    start(pulse, x, clickY + PULSE_HEIGHT, z, color, known(x, z));
     this.updatePulse(pulse);
 
     for (const dot of this.dots) stop(dot);
     if (destinations.length < 2) return;
     destinations.forEach((d, i) => {
       const dot = this.dots[i] ?? this.addMarker(this.dots, dotGeometry);
-      start(dot, d.x, DOT_HEIGHT, d.z, color);
+      const k = known(d.x, d.z);
+      start(dot, d.x, (k ? surfaceY(d.x, d.z) : clickY) + DOT_HEIGHT, d.z, color, k);
       this.updateDot(dot);
     });
   }

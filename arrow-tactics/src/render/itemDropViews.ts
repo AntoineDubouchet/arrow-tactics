@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getEquipment, RARITIES } from '../data/equipment';
+import { EQUIPMENT, getEquipment, RARITIES } from '../data/equipment';
 import type { ItemDrop } from '../sim/systems/hero';
 import { surfaceY } from './terrainSurface';
 import { cataloguePieceMesh, loadToonCatalogue } from './toonCatalogue';
@@ -61,28 +61,63 @@ export class ItemDropViews {
     this.views.clear();
   }
 
+  /** Prechauffage des shaders (2026-11-19) : une vue de butin CACHEE, construite exactement comme celle
+   *  d'un vrai butin (anneau, colonne, piece de l'item en maillage simple), posee le temps de la
+   *  preparation de l'ecran de chargement (Renderer.compileHiddenShaders parcourt aussi les objets
+   *  caches). Aucun butin n'existe au lancement : sans elle, le premier item au sol compilait le shader
+   *  de sa piece (materiau Toon sur un maillage NON skinne, variante absente des unites) en pleine
+   *  partie, image figee ~1,3 s (navigateur sans cache). Rendu seulement : aucun butin dans la
+   *  simulation. Renvoie la fonction qui la retire ; en cas d'echec, rien a retirer. */
+  async exposeForShaderWarmup(): Promise<() => void> {
+    const sample = Object.keys(EQUIPMENT).find((id) => EQUIPMENT[id]!.visual !== null);
+    if (!sample) return () => undefined;
+    const view = this.buildView(sample, 0);
+    view.root.visible = false;
+    this.group.add(view.root);
+    try {
+      await this.attachPiece(sample, view.holder, () => true);
+    } catch (error) {
+      console.warn('Butin : prechauffage indisponible.', error);
+    }
+    return () => {
+      this.group.remove(view.root);
+    };
+  }
+
   private create(drop: ItemDrop): DropView {
-    const def = getEquipment(drop.itemId);
+    const view = this.buildView(drop.itemId, drop.id);
+    view.root.position.set(drop.x, surfaceY(drop.x, drop.z), drop.z);
+    view.root.userData['itemDropId'] = drop.id;
+    this.group.add(view.root);
+    this.views.set(drop.id, view);
+    void this.attachPiece(drop.itemId, view.holder, () => this.views.has(drop.id)).catch((error: unknown) => console.warn('Butin : visuel indisponible.', error));
+    return view;
+  }
+
+  /** Anneau, colonne de lumiere et support de la piece, a la couleur de la rarete. */
+  private buildView(itemId: string, dropId: number): DropView {
+    const def = getEquipment(itemId);
     const color = new THREE.Color(RARITIES[def.rarity].color);
     const root = new THREE.Group();
-    root.position.set(drop.x, surfaceY(drop.x, drop.z), drop.z);
-    root.userData['itemDropId'] = drop.id;
     const ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
     ring.position.y = 0.03;
     const beam = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     const holder = new THREE.Group();
     // Orientation fixe et deterministe (id du butin), cosmetique.
-    holder.rotation.y = ((drop.id * 2.399963) % (Math.PI * 2));
+    holder.rotation.y = ((dropId * 2.399963) % (Math.PI * 2));
     root.add(ring, beam, holder);
-    this.group.add(root);
-    const view = { root, holder, ring, beam };
-    this.views.set(drop.id, view);
-    const visual = def.visual;
+    return { root, holder, ring, beam };
+  }
+
+  /** Piece de l'item (catalogue Toon RTS), posee dans `holder` une fois chargee si `wanted()` est encore
+   *  vrai. */
+  private async attachPiece(itemId: string, holder: THREE.Group, wanted: () => boolean): Promise<void> {
+    const visual = getEquipment(itemId).visual;
     if (visual) {
-      void loadToonCatalogue(visual.source)
+      await loadToonCatalogue(visual.source)
         .then(({ catalogue, gltf }) => {
           const source = cataloguePieceMesh(gltf, visual.piece);
-          if (!source || !this.views.has(drop.id)) return;
+          if (!source || !wanted()) return;
           // Piece a sa place de liaison, recentree, couchee : son axe le plus
           // fin a la verticale (l'axe long d'une piece au repos varie d'un
           // modele a l'autre), puis legerement inclinee (KI-45).
@@ -108,9 +143,7 @@ export class ItemDropViews {
           tilt.rotation.x = 0.22;
           tilt.position.y = (thin * scale) / 2 + 0.05;
           holder.add(tilt);
-        })
-        .catch((error: unknown) => console.warn('Butin : visuel indisponible.', error));
+        });
     }
-    return view;
   }
 }

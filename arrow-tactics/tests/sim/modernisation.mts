@@ -101,7 +101,7 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   check('Tir rapide + Mitraillette : recharge de la Baliste reduite, 3 carreaux par volee', effectivePlayerArrowCooldown(progAll) < effectivePlayerArrowCooldown(progNone) && playerArrowBoltsPerVolley(all) === 3 && playerArrowBoltsPerVolley(none) === 1, { all: effectivePlayerArrowCooldown(progAll), none: effectivePlayerArrowCooldown(progNone) });
   check('deblocage : racine puis fondateurs, Mitraillette apres Tir rapide', canUnlockTalent(none, 'or_depart') && !canUnlockTalent(none, 'tir_rapide') && !canUnlockTalent({ ...none, unlockedTalents: ['or_depart'] }, 'mitraillette') && canUnlockTalent({ ...none, unlockedTalents: ['or_depart', 'tir_rapide'] }, 'mitraillette'));
   const r = createNewRun(TALENT_STARTING_GOLD_BONUS);
-  check('nouvelle run : 20 + 5 or, Heros seul, stock vide ; vague repoussee : recompense en attente (G46, plus de +5 or) et vague suivante', r.gold === STARTING_GOLD + 5 && r.army.length === 1 && r.army[0]!.unitId === 'hero' && r.resources.wood === 0 && !('inventory' in r) && !('mapExpansion' in r) && applyWaveVictory(r, 7).itemIds.length === 2 && r.waveNumber === 2 && r.gold === STARTING_GOLD + 5 && r.pendingRewards.length === 1, r);
+  check('nouvelle run : 20 + 5 or, Heros seul, stock vide ; vague repoussee : aucun gain (2026-11-20 : plus de recompense d equipement, ni de +5 or) et vague suivante', r.gold === STARTING_GOLD + 5 && r.army.length === 1 && r.army[0]!.unitId === 'hero' && r.resources.wood === 0 && !('inventory' in r) && !('mapExpansion' in r) && applyWaveVictory(r) === undefined && r.waveNumber === 2 && r.gold === STARTING_GOLD + 5 && !('pendingRewards' in r), r);
 }
 
 // ---- 4. Defaite : Baliste seule condition ; combattants.

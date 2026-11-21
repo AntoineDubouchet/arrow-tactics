@@ -13,6 +13,8 @@
  * le gisement d'or proche garanti (config/startingBase.ts nearbyGold).
  * 2026-11-06 (G50) : l'Hotel de ville, au centre du camp, voit aussi loin : le camp
  * voit ses abords et cet or de la meme facon, la Baliste etant decalee.
+ * 2026-11-20 (demande d'Antoine) : `hero` n'est plus que le rayon par defaut d'un Heros ; chaque Heros
+ * peut declarer le sien (data/heroes.ts, visionRadiusTiles) : Paladin 11,7 (9 x 1,30).
  */
 export const VISION_RADIUS = { unit: 6, ballista: 21, townhall: 21, hero: 9, building: 4, tower: 18, site: 3 } as const;
 

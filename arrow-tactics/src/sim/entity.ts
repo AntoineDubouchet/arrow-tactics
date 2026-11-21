@@ -238,6 +238,9 @@ export interface HeroState {
   mana: number;
   maxMana: number;
   manaRegen: number;
+  /** Rayon de vision (cases, heroKit ; 2026-11-20) : lu par sim/vision.ts et
+   *  par le brouillard du rendu (visionRadiusOf). */
+  visionRadius: number;
   spells: readonly SpellDef[];
   /** Incantation d'un sort en cours (Entity.cast porte le soin lui-meme) :
    *  sort, cible, mana retenu (rendu si l'incantation est annulee avant son
@@ -323,6 +326,17 @@ export interface Entity {
   sidestepTimer: number;
   sidestepX: number;
   sidestepZ: number;
+  /** Point de tir que l'unite est en train de rejoindre (2026-11-20, KI-87), null sinon : pose par
+   *  movementSystem a chaque pas ou une unite a distance, incapable d'attaquer d'ou elle est, se rend a la
+   *  case accessible la plus proche d'ou l'attaque est permise (sim/systems/movement.ts, pursueRanged).
+   *  combatSystem ne tire pas dans l'obstacle pendant ce trajet (attaque gardee prete). */
+  fireStand: { x: number; z: number } | null;
+  /** Cibles automatiques ecartees (2026-11-20, KI-87) : unite a distance sans route ni point de tir vers
+   *  elles. targetingSystem ne les garde ni ne les reprend comme « ennemi le plus proche » tant que leur
+   *  delai court (RANGED_TARGET_RETRY_SECONDS), puis les reconsidere ; une cible revenue a distance d'arret
+   *  (portee d'attaque, portee de la Boule de feu) n'est plus ecartee. Au plus UNREACHABLE_TARGETS_MAX
+   *  entrees, la plus ancienne sort. Jamais lue pour une attaque ciblee par le joueur. */
+  unreachableTargets: { id: number; timer: number }[];
 
   /** Coin d'obstacle vise pour contourner pendant la MARCHE NEUTRE (pas de
    *  cible verrouillee, null = chemin direct) — evitement reactif local,
@@ -356,6 +370,11 @@ export interface Entity {
    *  chemin n'est pas epuise. */
   pathGoalTileX: number | null;
   pathGoalTileZ: number | null;
+  /** Route provisoire (2026-11-19, KI-82) : destination de l'ordre de deplacement que `order` vient de
+   *  remplacer, quand la nouvelle est dans la meme direction (sim/orders.ts). L'unite continue vers elle
+   *  (ancien `path` garde, ou ligne droite degagee) jusqu'a la recherche du nouveau trajet, au lieu de
+   *  s'arreter. Liee a l'objet `order` : sans effet pour tout autre ordre. null : aucune. */
+  routeCarry: { order: UnitOrder; x: number; z: number } | null;
 
   /** Position de reference et chrono pour detecter un blocage prolonge :
    *  une unite qui essaie d'avancer sans progres significatif depuis

@@ -36,6 +36,11 @@ export interface EnemyReinforcementPlan {
   /** Zones de repli, dans l'ordre de preference (2026-11-02) : essayees si
    *  `zone` n'a pas assez de cases libres RELIEES au camp. */
   alternateZones?: EnemySpawnZone[];
+  /** Vrai (Survie, 2026-11-20, demande d'Antoine) : chaque unite n'apparait que sur une case JAMAIS
+   *  EXPLOREE par le joueur, controlee au tick reel de l'apparition (predicat `hidden` de
+   *  stepEnemyReinforcements, fourni par World depuis sim/exploration.ts). Sans case admissible :
+   *  aucune apparition, le groupe reste du (blockedGroupIndex). */
+  unexploredOnly?: boolean;
 }
 
 /** Etat explicite des renforts de la vague en cours. */
@@ -51,7 +56,12 @@ export interface EnemyReinforcementState {
   /** Groupe du attendu faute de cases reliees au camp dans toutes les zones
    *  (diagnostic, 2026-11-02), null sinon. */
   blockedGroupIndex: number | null;
+  /** Groupe bloque : tick de la prochaine tentative (une par seconde, recherche bornee). */
+  retryTick: number;
 }
+
+/** Ticks entre deux tentatives d'un groupe bloque (1 s a 30 Hz). */
+export const BLOCKED_GROUP_RETRY_TICKS = 30;
 
 export interface EnemyReinforcementSpawn {
   groupIndex: number;
@@ -61,7 +71,7 @@ export interface EnemyReinforcementSpawn {
 }
 
 export function createEnemyReinforcementState(plan: EnemyReinforcementPlan, tick: number): EnemyReinforcementState {
-  return { plan, nextGroupIndex: 0, nextSpawnTick: tick, emptySinceTick: null, blockedGroupIndex: null };
+  return { plan, nextGroupIndex: 0, nextSpawnTick: tick, emptySinceTick: null, blockedGroupIndex: null, retryTick: tick };
 }
 
 export function pendingEnemyGroupCount(state: EnemyReinforcementState): number {
@@ -73,10 +83,13 @@ export function pendingEnemyGroupCount(state: EnemyReinforcementState): number {
  * `emptyFieldTicks` sans aucun ennemi vivant. `reachable` (2026-11-02) :
  * seules les cases RELIEES au camp a pied comptent ; la zone du plan, puis
  * ses zones de repli dans l'ordre. Si aucune n'a assez de cases pour tout le
- * groupe, rien n'apparait et le groupe retente au tick suivant. Renvoie les
- * apparitions de ce tick (vide sinon).
+ * groupe, rien n'apparait et le groupe retente au tick suivant
+ * (BLOCKED_GROUP_RETRY_TICKS plus tard sous la regle ci-dessous). `hidden` (2026-11-20) : avec
+ * `plan.unexploredOnly`, seules les cases jamais explorees comptent (case
+ * par case, a ce tick) ; sans predicat fourni, la regle ne peut pas etre
+ * garantie et rien n'apparait. Renvoie les apparitions de ce tick (vide sinon).
  */
-export function stepEnemyReinforcements(state: EnemyReinforcementState, tick: number, entities: Entity[], obstacles: ObstacleDef[], reachable: (x: number, z: number) => boolean = () => true): EnemyReinforcementSpawn[] {
+export function stepEnemyReinforcements(state: EnemyReinforcementState, tick: number, entities: Entity[], obstacles: ObstacleDef[], reachable: (x: number, z: number) => boolean = () => true, hidden?: (x: number, z: number) => boolean): EnemyReinforcementSpawn[] {
   if (pendingEnemyGroupCount(state) <= 0) return [];
 
   const enemyAlive = entities.some((e) => e.alive && e.team === 'enemy' && e.countsForDefeat);
@@ -84,19 +97,26 @@ export function stepEnemyReinforcements(state: EnemyReinforcementState, tick: nu
   else if (state.emptySinceTick === null) state.emptySinceTick = tick;
 
   const due = tick >= state.nextSpawnTick || (state.emptySinceTick !== null && tick - state.emptySinceTick >= state.plan.emptyFieldTicks);
-  if (!due) return [];
+  if (!due || tick < state.retryTick) return [];
 
   const group = state.plan.groups[state.nextGroupIndex]!;
+  const allowed = state.plan.unexploredOnly ? hidden ?? (() => false) : null;
   let cells: { x: number; z: number }[] | null = null;
   for (const zone of [state.plan.zone, ...(state.plan.alternateZones ?? [])]) {
+    // Centre de zone deja explore : zone ecartee sans autre calcul (la liste des zones avance par pas
+    // plus petits qu'une zone, la suivante couvre ce qui reste).
+    if (allowed && !allowed((zone.minX + zone.maxX) / 2, (zone.minZ + zone.maxZ) / 2)) continue;
     // Zone de repli : le groupe garde sa formation, decalee sur son centre.
     const dx = (zone.minX + zone.maxX - state.plan.zone.minX - state.plan.zone.maxX) / 2;
     const dz = (zone.minZ + zone.maxZ - state.plan.zone.minZ - state.plan.zone.maxZ) / 2;
-    cells = findGroupCells(group.map((u) => ({ ...u, x: u.x + dx, z: u.z + dz })), zone, entities, obstacles, reachable);
+    cells = findGroupCells(group.map((u) => ({ ...u, x: u.x + dx, z: u.z + dz })), zone, entities, obstacles, reachable, allowed);
     if (cells) break;
   }
   if (!cells) {
     state.blockedGroupIndex = state.nextGroupIndex;
+    // Regle « jamais explore » : recherche sur de nombreuses zones, une tentative par seconde. Sinon,
+    // comme avant, au tick suivant.
+    if (allowed) state.retryTick = tick + BLOCKED_GROUP_RETRY_TICKS;
     return [];
   }
   state.blockedGroupIndex = null;
@@ -113,15 +133,24 @@ export function stepEnemyReinforcements(state: EnemyReinforcementState, tick: nu
  * formation : case de la zone, sans obstacle collidable (les trous et le
  * hors-carte sont des obstacles "vides", voir World.setMap), reliee au camp
  * (`reachable`), sans entite vivante, et pas deja prise par une unite du
- * meme groupe. Ordre stable :
+ * meme groupe. `allowed` (2026-11-20) : predicat supplementaire par case
+ * (jamais exploree), null sans regle. Ordre stable :
  * distance a la position souhaitee, puis z, puis x. Null si la zone manque
  * de place pour tout le groupe.
  */
-function findGroupCells(group: EnemyReinforcementUnit[], zone: EnemySpawnZone, entities: Entity[], obstacles: ObstacleDef[], reachable: (x: number, z: number) => boolean): { x: number; z: number }[] | null {
+function findGroupCells(group: EnemyReinforcementUnit[], zone: EnemySpawnZone, entities: Entity[], obstacles: ObstacleDef[], reachable: (x: number, z: number) => boolean, allowed: ((x: number, z: number) => boolean) | null): { x: number; z: number }[] | null {
   const minTileX = Math.ceil(zone.minX);
   const maxTileX = Math.floor(zone.maxX) - 1;
   const minTileZ = Math.ceil(zone.minZ);
   const maxTileZ = Math.floor(zone.maxZ) - 1;
+
+  // Cases reliees au camp (et admissibles) d'abord : lectures de grille seulement. Une zone qui n'en a
+  // pas assez est ecartee avant le parcours des obstacles et des entites.
+  const open: { tx: number; tz: number }[] = [];
+  for (let tz = minTileZ; tz <= maxTileZ; tz++) {
+    for (let tx = minTileX; tx <= maxTileX; tx++) if (reachable(tx + 0.5, tz + 0.5) && (!allowed || allowed(tx + 0.5, tz + 0.5))) open.push({ tx, tz });
+  }
+  if (open.length < group.length) return null;
 
   const blocked = new Set<string>();
   const key = (tx: number, tz: number): string => `${tx},${tz}`;
@@ -139,10 +168,8 @@ function findGroupCells(group: EnemyReinforcementUnit[], zone: EnemySpawnZone, e
     }
   }
 
-  const free: { tx: number; tz: number }[] = [];
-  for (let tz = minTileZ; tz <= maxTileZ; tz++) {
-    for (let tx = minTileX; tx <= maxTileX; tx++) if (!blocked.has(key(tx, tz)) && reachable(tx + 0.5, tz + 0.5)) free.push({ tx, tz });
-  }
+  // `open` est trie par z puis x, comme avant.
+  const free = open.filter((c) => !blocked.has(key(c.tx, c.tz)));
 
   const cells: { x: number; z: number }[] = [];
   for (const unit of group) {
