@@ -50,7 +50,8 @@ function runLoop(w: any, u: any, nodeId: number, seconds: number) {
   return { phases, deposits, maxCargo, loot };
 }
 
-check('donnees : capacites Heros 10, Villageois 10 (passe economie 2026-11-05 ; 5 avant) ; Hotel de ville = point de collecte universel (bois, pierre, or extrait), Baliste plus rien (2026-11-08) ; Forge non ; Scierie et Camp de mineur specialises (voir collecte.mts)', CARGO_CAPACITY.hero === 10 && CARGO_CAPACITY.villageois === 10 && JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold"]' && getBuilding('ballista').dropOff === undefined && !getBuilding('forge').dropOff && getBuilding('sawmill').dropOff!.length === 1 && getBuilding('miner_camp').dropOff!.length === 2);
+// ATTENTE ADAPTEE le 2026-11-22 (G64) : l Hotel de ville accepte aussi la nourriture des buissons de baies.
+check('donnees : capacites Heros 10, Villageois 10 (passe economie 2026-11-05 ; 5 avant) ; Hotel de ville = point de collecte universel (bois, pierre, or extrait, nourriture), Baliste plus rien (2026-11-08) ; Forge non ; Scierie et Camp de mineur specialises (voir collecte.mts)', CARGO_CAPACITY.hero === 10 && CARGO_CAPACITY.villageois === 10 && JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold","food"]' && getBuilding('ballista').dropOff === undefined && !getBuilding('forge').dropOff && getBuilding('sawmill').dropOff!.length === 1 && getBuilding('miner_camp').dropOff!.length === 2);
 
 // 1. Heros : bois, plein a 10 -> depot -> retour ; pierre ; or de gisement (monnaie seulement au depot).
 for (const [resource, key] of [['wood', 'wood'], ['stone', 'stone'], ['gold', 'minedGold']] as const) {
@@ -154,8 +155,12 @@ for (const [resource, key] of [['wood', 'wood'], ['stone', 'stone'], ['gold', 'm
   for (let i = 0; i < 30 * 4; i++) w.step(DT);
   w.harvestPermissions = { tools: [] };
   let dep = 0;
-  for (let i = 0; i < 30 * 30; i++) { w.step(DT); for (const ev of w.cargoEvents) if (ev.type === 'cargoDeposit') dep += ev.amount; }
-  check('outil perdu (permissions vides) : unite en cours finie (3), depot des 3, Garde', dep === 3 && u.order.type === 'guard' && cargoTotal(u.cargo) === 0, { dep, order: u.order.type });
+  let guardAfterDeposit = false;
+  for (let i = 0; i < 30 * 30; i++) { w.step(DT); for (const ev of w.cargoEvents) if (ev.type === 'cargoDeposit') dep += ev.amount; if (dep === 3 && u.order.type === 'guard') guardAfterDeposit = true; }
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : les baies ne demandent aucun outil ; apres sa Garde, le Villageois inactif peut
+  // repartir seul sur un buisson de baies du camp (autonomie), jamais sur le bois, la pierre ou l'or (outils retires).
+  const later = u.order.type === 'harvest' ? w.resourceNodes.get((u.order as any).nodeId)?.resource : u.order.type === 'deposit' ? 'food' : u.order.type;
+  check('outil perdu (permissions vides) : unite en cours finie (3), depot des 3, Garde ; ensuite, seule la nourriture (sans outil) peut etre reprise seule', dep === 3 && guardAfterDeposit && (later === 'guard' || later === 'food') && u.cargo.wood + u.cargo.stone + u.cargo.minedGold === 0, { dep, order: u.order.type, later });
 }
 
 // 9. Aucun point de collecte : cargo garde, recolte arretee pleine, rien perdu.

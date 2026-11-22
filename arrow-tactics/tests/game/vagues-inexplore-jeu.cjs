@@ -10,6 +10,9 @@
 //    attente (ni terminee ni gagnee), indicateur « en attente ».
 // Le compte a rebours est ramene a zero par le crochet developpeur arrowWaves.hurry() (la vague part par son chemin
 // normal). Usage : node tests/run-game.mjs vagues-inexplore
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -18,6 +21,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
     for (const u of urls.filter((n) => n.includes('/src/render/unitViews.ts'))) { const UV = (await import(u)).UnitViews; const s = UV.prototype.sync; if (!s.__p) { UV.prototype.sync = function (...a) { window.__uv = this; return s.apply(this, a); }; UV.prototype.sync.__p = true; } }

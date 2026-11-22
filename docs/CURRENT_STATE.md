@@ -6,7 +6,9 @@ code au moment de la rédaction : **en cas d'écart, les fichiers sources cités
 font foi**.
 
 Les PV et dégâts sont donnés en **valeurs affichées au joueur**. En interne,
-ils sont multipliés par 10 (`HP_PER_PIP`, `config/constants.ts`).
+ils sont multipliés par 10 (`HP_PER_PIP`, `config/constants.ts`). Depuis le
+2026-11-22, ce sont ceux de la grille de combat G65 (§6 quindecies) : un
+Homme d'armes a 120 PV et 8 dégâts (5 et 1 avant).
 
 Pour l'organisation technique, voir `ARCHITECTURE.md`. Ce document ne
 contient ni intentions de design ni décisions futures.
@@ -30,6 +32,10 @@ contient ni intentions de design ni décisions futures.
 6 decies. Tourbillon du Paladin (prototype)
 6 undecies. Cargo économique : inventaire RPG ≠ sac de ressources
 6 duodecies. Camp de départ, vitesse ×1,4, bois et pierre libres
+6 tredecies. Départ sans Héros, Auberge, ville et plusieurs Héros
+6 quattuordecies. Nourriture, buissons de baies et coûts de recrutement
+6 quindecies. Échelle des statistiques de combat (grille G65)
+6 sexdecies. Ralliement sur une ressource, anneaux au sol, visuels des ressources (G66)
 7. Économie d'or
 8. Boutique de run (retirée le 2026-11-04)
 9. Inventaire et parchemins de bataille (retirés le 2026-11-04)
@@ -97,25 +103,30 @@ Fonctions concernées dans `main.ts` : `startNewRun`, `createFreshRun`,
 > agrandissement de la carte, ni parchemins de bataille. Il n'y a qu'un
 > seul chemin, décrit ici.
 
-1. **Nouvelle run** (menu → **Mode survie** → choix du Héros,
-   `createFreshRun` → `createNewRun`) :
-   - armée de départ : le **Héros** et **deux Villageois** (camp de départ,
-     §6 duodecies), avec la Baliste (`STARTING_FANTASSIN_COUNT` = 0 Homme
-     d'armes ; 3 puis 4 avant). Le Héros ne compte pas dans la population.
-     « Homme d'armes » est le nom affiché de l'unité `fantassin`
-     (identifiant, stats et cartes inchangés) ;
+1. **Nouvelle run** (menu → **Mode survie**, lancement direct depuis le
+   2026-11-21, G63 : plus d'écran de choix du Héros ; `createFreshRun` →
+   `createNewRun`) :
+   - armée de départ : **deux Villageois** (camp de départ, §6 duodecies),
+     avec la Baliste ; **aucun Héros** depuis le 2026-11-21 (G63 : les Héros
+     se recrutent à l'Auberge, §6 tredecies ; avant, le Héros choisi était
+     donné au départ, hors population) ; `STARTING_FANTASSIN_COUNT` = 0 Homme
+     d'armes (3 puis 4 avant). « Homme d'armes » est le nom affiché de l'unité
+     `fantassin` (identifiant, stats et cartes inchangés) ;
+   - ville au **niveau 1**, 0 XP (§6 tredecies) ;
    - or de départ : **20** (`STARTING_GOLD`), 25 avec le talent Or de départ
      (+5, `TALENT_STARTING_GOLD_BONUS`) ;
    - population : **2 / 15** (base `PLAYER_BASE_POPULATION` = 5, + 5 par
      Maison du camp de départ depuis G50, 2 Villageois ; 2 / 9 avant G50) ;
-   - stock de départ : **0 bois, 0 pierre** (`STARTING_RESOURCES`,
-     provisoire) : il faut explorer et déposer avant tout chantier ;
-   - inventaire RPG du Héros vide (§6 ter) ; bâtiments : ceux du camp de
-     départ (Hôtel de ville, Auberge, deux Maisons), terminés et gratuits ; aucune
-     amélioration de run (`upgrades = {}`), vague 1.
+   - stock de départ : **200 nourriture, 0 bois, 0 pierre** (`STARTING_RESOURCES`,
+     provisoire ; nourriture depuis le 2026-11-22, §6 quattuordecies) : il faut explorer et
+     déposer avant tout chantier ;
+   - bâtiments : ceux du camp de départ (Hôtel de ville, Auberge, deux
+     Maisons), terminés et gratuits ; aucune amélioration de run
+     (`upgrades = {}`), vague 1.
 
-   **Début de run** : 20 or, 0 bois, 0 pierre, le Héros, deux Villageois et
-   la Baliste dans le camp de départ, Pop. 2 / 15. Aucun chantier n'est
+   **Début de run** : 200 nourriture, 20 or, 0 bois, 0 pierre, deux Villageois et la Baliste
+   dans le camp de départ (et six buissons de baies), Pop. 2 / 15, aucun Héros (premier Paladin :
+   150 nourriture et 50 or à l'Auberge du camp depuis G64, 30 or avant ; §6 tredecies et quattuordecies). Aucun chantier n'est
    possible avant le premier dépôt de ressources (bois et pierre se
    récoltent dès le départ, sans Forge). Produire une unité exige le
    bâtiment correspondant (§4, §6 sexies) : Piquier → Caserne, Homme
@@ -260,7 +271,7 @@ sont dans l'inventaire (touche I). Dans un groupe, la fiche du groupe reste.
 **Raccourcis de production** (2026-11-06, G50, décision d'Antoine) : sur tout producteur
 sélectionné, les unités de sa liste prennent **A, Z, E, R** dans l'ordre
 (`PRODUCTION_HOTKEYS`, `productionHotkey`, `data/production.ts`), affichés sur le bouton
-(« [A] Villageois — 5 or · 8 s ») : même action que le bouton (ressources, paiement, file,
+(« [A] Villageois — 50 nourriture · 8 s » depuis G64 ; 5 or avant) : même action que le bouton (ressources, paiement, file,
 niveau, unlocks). Une unité garde sa touche quand une autre se débloque ; la 5e n'en a pas.
 Inactifs dans un champ de saisie, l'éditeur, sous un écran, l'inventaire, une récompense,
 en placement ou en ciblage (ralliement, sort). **Priorité** : la touche va à la production
@@ -315,13 +326,14 @@ sélectionnés : le bâtiment principal seulement, comme le bouton (limite).
     **« Améliorer la mine — N or »** (§6) ;
   - **Caserne / Camp d'archerie / Sanctuaire / Église / Écurie / Hôtel de ville**
     (bâtiments de production, 2026-11-04 ; l'Hôtel de ville produit le
-    Villageois depuis le 2026-11-08, l'Auberge plus rien) : « Nom — Niv. N » (Caserne,
+    Villageois depuis le 2026-11-08 ; l'Auberge recrute le Paladin depuis le 2026-11-21, G63,
+    « [A] Paladin — 150 nourriture, 50 or · 20 s » depuis G64) : « Nom — Niv. N » (Caserne,
     Sanctuaire, Église), PV, unités produites, emprise, puis les boutons de
     la **file de production** (« [A] Nom — N or · T s », un par
     unité productible, désactivé si l'or manque ou si la file est pleine),
     les ordres en cours (unités, amélioration, recherche ; clic : annuler,
     or et stock rendus), la ligne du niveau suivant (« Niv. 2 | débloque :
-    Homme d’armes » à la Caserne, « Niv. 2 | Archers : +2 PV, +1 dégâts »
+    Homme d’armes » à la Caserne, « Niv. 2 | Archers : +50 PV, +8 dégâts »
     au Camp d'archerie, bonus du Mage au Sanctuaire, du Cavalier à
     l'Écurie), **« Améliorer Niv. 2 — N or · 20 s »**, point de ralliement
     et réparation (§6 sexies). La Caserne Niv. 2 liste aussi sa
@@ -334,7 +346,7 @@ sélectionnés : le bâtiment principal seulement, comme le bouton (limite).
     Forge » (2026-11-05) ;
   - **Tour** : « Tour — Niv. N », PV, dégâts, portée, cadence (« 1 tir /
     2.5 s ») et emprise. En préparation, aussi l'effet du niveau suivant
-    (« +5 PV, +2 dégâts ») et le bouton **« Améliorer — N or »** (§6) ;
+    (« +120 PV, +15 dégâts ») et le bouton **« Améliorer — N or »** (§6) ;
   - **Église** : « Église », PV, unités produites (Oracle, Vengeur) et
     emprise ; plus d'amélioration (placeholder retiré le 2026-11-05) ni de
     soin de l'armée (G41) ; le bouton « Améliorations de l'Église »
@@ -344,7 +356,7 @@ sélectionnés : le bâtiment principal seulement, comme le bouton (limite).
     « Mode : Automatique au début de la bataille » et « Prête pour la
     bataille ». En bataille : PV de l'entité, mode de tir (« Automatique ·
     Cible : Ennemi le plus proche » ou « Manuel · Tir : Q vers le
-    curseur »), ligne « Niv. N+1 | +10 PV, +20 % cadence[, +1 dégâts] » et
+    curseur »), ligne « Niv. N+1 | +240 PV, +20 % cadence[, +12 dégâts] » et
     bouton **« Améliorer Niv. N+1 — N or · 20 s »** (§14, 2026-11-05 ; ses
     ordres en file s'annulent comme ceux d'un producteur), bouton
     **« Passer en manuel » / « Passer en
@@ -396,23 +408,27 @@ l'ennemi ; l'Oracle, le Piquier et le Vengeur sont réservés au joueur. Le
 cavaleries (Cavalier léger, Razzieur), présentes seulement dans le
 bestiaire et l'éditeur.
 
+Grille G65 (2026-11-22, PROVISOIRE, §6 quindecies). « Coût de base » est la
+valeur de l'unité (XP de la ville à sa mort) ; le prix de recrutement est
+`recruitCost` (§6 quattuordecies).
+
 | Unité | Coût de base | PV | Dégâts | Portée / aggro | Cadence | Raté |
 |---|---|---|---|---|---|---|
-| Fantassin | 2 | 5 | 1 | 0,95 / 9 | 1,0 s | 12 % |
-| Archer | 3 | 3 | 1,2 | 6 / 10 | 2,0 s | 5 % |
-| Mage | 10 | 5 | 1 (mêlée de repli) | 0,95 / 10 | 2,0 s | 30 % |
-| Sentinelle | 20 | 50 | 1 | 0,95 / 9 | 1,5 s | 12 % |
-| Oracle | 15 | 3 | 0,5 (mêlée de repli) | 0,95 / 10 | 2,0 s | 30 % |
-| Piquier | 1,5 | 4 | 0,8 | 1,4 / 9 | 1,2 s (élan 0,3 s) | 8 % |
-| Vengeur | 25 | 10 | 2 | 0,95 / 9 | 0,6 s (élan 0,2 s) | 10 % |
-| Villageois (2026-11-03) | 5 | 2,5 | 0,2 | 0,95 / 1,5 | 1,6 s | 25 % |
-| Cavalier léger (Écurie, 2026-11-03) | 15 | 18 | 3 | 1,2 / 10 | 1,3 s | 10 % |
+| Fantassin (Homme d'armes) | 2 | 120 | 8 | 0,95 / 9 | 1,0 s | 12 % |
+| Archer | 3 | 70 | 9 | 6 / 10 | 2,0 s | 5 % |
+| Mage | 10 | 120 | 8 (mêlée de repli) | 0,95 / 10 | 2,0 s | 30 % |
+| Sentinelle | 20 | 1 200 | 8 | 0,95 / 9 | 1,5 s | 12 % |
+| Oracle | 15 | 70 | 4 (mêlée de repli) | 0,95 / 10 | 2,0 s | 30 % |
+| Piquier | 1,5 | 100 | 6 | 1,4 / 9 | 1,2 s (élan 0,3 s) | 8 % |
+| Vengeur | 25 | 240 | 16 | 0,95 / 9 | 0,6 s (élan 0,2 s) | 10 % |
+| Villageois (2026-11-03) | 5 | 60 | 0 (aucune attaque) | 0,95 / 0 | 1,6 s | 0 % |
+| Cavalier léger (Écurie, 2026-11-03) | 15 | 430 | 24 | 1,2 / 10 | 1,3 s | 10 % |
 
 - **Mage** :
   - s'arrête à 6 cases de sa cible (`engageRange`) **s'il peut attaquer
     d'où il est** (2026-11-20, G60) : cible entre 2 et 6 cases, ou au contact
     du bâton, ou une autre cible valide de la Boule de feu ;
-  - capacité **Boule de feu** : 4 dégâts à chaque ennemi touché, rayon 2,
+  - capacité **Boule de feu** : 28 dégâts (4 avant G65) à chaque ennemi touché, rayon 2,
     portée 2 à 6, recharge 5,5 s, incantation 0,6 s, recul d'une case.
 - **Unités à distance près d'un obstacle** (Archer, Mage ; Traqueur et
   Féticheur ennemis, même code ; 2026-11-20, G60, KI-87 ; **validé par
@@ -433,7 +449,7 @@ bestiaire et l'éditeur.
 - **Sentinelle**, capacité **Provocation** :
   - force les ennemis proches à la cibler (rayon dérivé de celui de la
     Boule de feu, environ 4,6 cases) ;
-  - gagne un bouclier de 3 par ennemi provoqué, pendant 10 s ;
+  - gagne un bouclier de 25 par ennemi provoqué (3 avant G65), pendant 10 s ;
   - recharge 12 s, et indisponible pendant les 7 premières secondes de la
     bataille.
 - **Oracle** (2026-11-01, valeurs PROVISOIRES sauf le coût, voir
@@ -444,13 +460,13 @@ bestiaire et l'éditeur.
     plus faible (puis le moins de PV, le plus proche, le plus petit id) ;
     jamais lui-même ni un bâtiment ; un soin déjà en incantation par un
     autre Oracle compte comme rendu ;
-  - incantation de 1 s, puis **2 PV rendus à la fin** de l'incantation
+  - incantation de 1 s, puis **15 PV rendus à la fin** (2 avant G65) de l'incantation
     (plafonnés aux PV max) ; recharge 4 s depuis le début de l'incantation ;
   - cible morte, invalide ou à plus de 5,5 cases à la fin : soin perdu,
     recharge conservée. Oracle tué pendant l'incantation : rien n'est
     soigné ;
   - sans allié blessé, il n'incante pas et garde sa recharge ;
-  - halo doré et « +2 » sur l'allié soigné (`render/healVfx.ts`), Oracle
+  - halo doré et « +15 » sur l'allié soigné (`render/healVfx.ts`), Oracle
     tourné vers lui pendant l'incantation ; pas de télégraphe au sol.
 - **Piquier** (2026-11-01, valeurs PROVISOIRES, `DESIGN_DECISIONS.md` B8) :
   population 1, 2 cases/s, rayon 0,45. Lance et petit bouclier ; sa portée
@@ -458,7 +474,7 @@ bestiaire et l'éditeur.
   résolu 0,3 s après le début du geste (élan).
 - **Vengeur** (2026-11-01, valeurs PROVISOIRES, B9) : population 3,
   2,6 cases/s, rayon 0,5. Deux épées ; coup résolu 0,2 s après le début du
-  geste, environ 3 dégâts par seconde (cadence réelle 0,633 s, voir
+  geste, 16 dégâts par coup, environ 25 par seconde (cadence réelle 0,633 s, voir
   `KNOWN_ISSUES.md` KI-30). Ni bouclier ni capacité.
 - **Élan** (`attackWindup`, Piquier et Vengeur seulement) : le rate,
   l'esquive et les dégâts arrivent à la fin de l'élan, sur la cible
@@ -511,7 +527,7 @@ Sources : `config/constants.ts` (`PLAYER_ARROW_*`, `TALENT_*`,
 effectives du tir), `sim/playerArrow.ts`, `sim/ballistaAuto.ts` (mode
 AUTO), `main.ts`.
 
-- **Bâtiment** : 25 PV de base. La Baliste compte pour la survie du camp
+- **Bâtiment** : 600 PV de base (25 avant G65). La Baliste compte pour la survie du camp
   joueur. Une fois détruite, elle ne tire plus.
 - **Position** : celle de la carte (`MapDef.ballista`, sinon le repli
   historique du coin), dans le Mode survie comme dans l'éditeur et « Tester
@@ -521,7 +537,7 @@ AUTO), `main.ts`.
   Voir `EDITOR.md` §16 pour l'éditeur.
 - **Tir** : un carreau en arc vers un point du sol, résolu à l'arrivée
   (ennemi le plus proche du point visé dans le rayon d'impact).
-  - Valeurs de base : 2 dégâts, recharge d'environ 2,31 s
+  - Valeurs de base : 24 dégâts (2 avant G65), recharge d'environ 2,31 s
     (`PLAYER_ARROW_COOLDOWN = 3 / 1.3`).
   - Vitesse 13,5 cases/s, rayon d'impact 0,63.
   - **Portée maximale fixe de 22,6 cases** (`PLAYER_ARROW_RANGE`, 18 avant le
@@ -568,7 +584,7 @@ AUTO), `main.ts`.
   - Tirer ne modifie ni la sélection des unités, ni un rectangle de
     sélection en cours, et n'émet aucun ordre.
 - **Avec le talent Tir rapide** :
-  - cadence +60 %, vitesse du projectile +100 %, +2 dégâts ;
+  - cadence +60 %, vitesse du projectile +100 %, +24 dégâts ;
   - en MANUEL, maintenir Q tire en continu à la cadence effective. Sans
     le talent, maintenir Q ne tire qu'une fois.
 - **Avec le talent Mitraillette** :
@@ -651,7 +667,13 @@ réel (§6 bis) ; la Boutique et son onglet « Bâtiments » n'existent plus
   construire ou réparer, une unité choisit une fois un **point de travail**, le plus
   proche à pied parmi ceux où son corps tient et qu'elle peut rejoindre (des deux côtés
   d'un segment de palissade, sur les quatre côtés d'un bâtiment), et le garde pour
-  l'ordre. **Watchdog** pour tout ordre qui demande de se déplacer : fenêtre de 1,5 s
+  l'ordre. **Au contact depuis le 2026-11-21** (G62) : le point contre l'emprise
+  (0,1 case) passe avant le point à 0,6 case (+1,5 case de marche) et qu'une
+  simple case à portée (+2,5) ; l'unité le rejoint avant de travailler, même
+  déjà à portée (avant : arrêt dès la portée de 0,8, coups dans le vide) ;
+  gênée à portée 0,5 s (place prise), elle travaille là où elle est ; un
+  point que son corps ne rejoint pas (à moins de 3 cases, sans progrès 1 s)
+  est écarté pour un autre. Pendant le geste, elle regarde le mur frappé. **Watchdog** pour tout ordre qui demande de se déplacer : fenêtre de 1,5 s
   (3 s au contact d'une autre unité), bloquée si elle a bougé de moins de 0,2 case, ou si
   sa route ne raccourcit plus depuis 6 s. Premier blocage : une récupération (nouveau
   chemin, autre point de travail) ; second : ordre abandonné, Garde. Jamais pendant
@@ -730,11 +752,11 @@ coûte toujours 20, une Caserne toujours 15).
   Mine, 5 / 10 / 20 / 40… pour la Tour ; Caserne, Camp
   d'archerie et Écurie 20 or, Sanctuaire 15 or, pour leur **unique**
   niveau (Niv. 1 → Niv. 2, `BuildingDef.maxUpgradeLevel`) ;
-- effets : Mine (tranche d'or) ; Tour (+5 PV, +2 dégâts) ; Caserne Niv. 2 :
+- effets : Mine (tranche d'or) ; Tour (+120 PV, +15 dégâts) ; Caserne Niv. 2 :
   production de l'Homme d'armes
-  et accès à sa technologie ; Camp d'archerie Niv. 2 : Archers +2 PV, +1
-  dégâts ; Sanctuaire Niv. 2 : Mages +3 PV, +2 Boule de feu ; Écurie Niv. 2
-  : Cavaliers +5 PV, +5 % vitesse — tous **rétroactifs** (unités présentes
+  et accès à sa technologie ; Camp d'archerie Niv. 2 : Archers +50 PV, +8
+  dégâts ; Sanctuaire Niv. 2 : Mages +70 PV, +14 Boule de feu ; Écurie Niv. 2
+  : Cavaliers +120 PV, +5 % vitesse — tous **rétroactifs** (unités présentes
   et futures, §14). Valeurs provisoires ;
 - un niveau qui augmente les PV max (Tour) augmente aussi les PV
   actuels du même écart : les PV manquants restent les mêmes ; une file
@@ -758,7 +780,7 @@ Production de la Mine (Survie en temps réel, 2026-11-02) :
 
 Production de la Caserne, du Camp d'archerie et des autres bâtiments de
 recrutement (Sanctuaire, Église, Écurie, Hôtel de ville depuis le
-2026-11-08 ; l'Auberge ne produit plus) :
+2026-11-08 ; Auberge : le Paladin depuis le 2026-11-21, G63, §6 tredecies) :
 
 - **Une seule règle depuis le 2026-11-04** : la **file de production
   payée** de la fiche du bâtiment (§6 sexies, `World.queueProduction`,
@@ -792,8 +814,8 @@ Tir de la Tour (modèle `blue_tower_A`, affiché à 0,8 de son emprise
 pour rester à la hauteur de la Caserne et de la tour de la Baliste) :
 
 - **Valeurs** (provisoires, playtest), centralisées dans
-  `BuildingDef.attack` : 4 dégâts au niveau 1, +2 et +5 PV par niveau
-  (15 PV · 4 dégâts, puis 20 · 6, 25 · 8, 30 · 10…) ; portée 12 cases,
+  `BuildingDef.attack` : 30 dégâts au niveau 1, +15 et +120 PV par niveau
+  (360 PV · 30 dégâts, puis 480 · 45, 600 · 60, 720 · 75… ; grille G65) ; portée 12 cases,
   que les niveaux ne changent pas (Archer : 6 ; Baliste : 18) ; 1 tir
   toutes les 2,5 s (Archer :
   2,0 s ; Baliste : 2,31 s).
@@ -859,7 +881,7 @@ Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md`
   la run même s'il est à terre en fin de manche, et revient alors à pleins
   PV ; vivant, il garde ses PV comme les autres unités (l'Église le soigne
   jusqu'aux PV de son niveau) ;
-- stats affichées : 30 PV, 2,5 dégâts, portée 1, aggro 9, cadence 1,1 s,
+- stats affichées : 720 PV, 20 dégâts (30 et 2,5 avant G65), portée 1, aggro 9, cadence 1,1 s,
   5 % de raté, vitesse **4,16** (2,6 avant le 2026-11-02 : +60 %, demande
   d'Antoine ; **5,82** en jeu depuis le 2026-11-04, ×1,4 comme toutes les
   unités, §6 duodecies), rayon 0,6 ;
@@ -868,11 +890,11 @@ Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md`
   niveau 10 (50, 100, 150… 450 : niveaux 2 et 3 toujours à 50 et 150 XP),
   puis 100 XP de plus à chaque niveau (10 → 11 : 550, 20 → 21 : 1 550). Total :
   niveau 10 à 2 250 XP, 20 à 12 250, 50 à 102 250, 100 à 452 250. Gains par
-  niveau, par tranche (`heroLevelBonus`, provisoire) : niveaux 2 à 10, +7,5 PV
-  et +0,6 dégât ; 11 à 25, +4 et +0,3 ; 26 à 50, +2 et +0,15 ; 51 à 100, +1
-  et +0,08. Vitesse +0,24 aux niveaux 2 et 3 seulement (figée ensuite).
-  Totaux : niveau 10, 97,5 PV et 7,9 dégâts ; 25, 157,5 et 12,4 ; 50, 207,5
-  et 16,15 ; 100, 257,5 et 20,15. Médaillon du portrait : rond jusqu'à 99,
+  niveau, par tranche (`heroLevelBonus`, provisoire) : niveaux 2 à 10, +180 PV
+  et +5 dégâts ; 11 à 25, +100 et +2,5 ; 26 à 50, +50 et +1,2 ; 51 à 100, +25
+  et +0,6 (grille G65 ; +7,5 et +0,6, +4 et +0,3, +2 et +0,15, +1 et +0,08 avant). Vitesse +0,24 aux niveaux 2 et 3 seulement (figée ensuite).
+  Totaux : niveau 10, 2 340 PV et 65 dégâts ; 25, 3 840 et 102,5 ; 50, 5 090
+  et 132,5 ; 100, 6 340 et 162,5. Médaillon du portrait : rond jusqu'à 99,
   pilule un peu plus large à 100 ;
 - **montée de niveau** (2026-11-02, VFX **provisoire**,
   `render/levelUpVfx.ts`) : effet 3D d'environ 1,3 s sur le Héros (flash
@@ -892,32 +914,37 @@ Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md`
   `death` de la simulation : rien pendant l'attente, rien au retour. Aucune
   cinématique, caméra libre, jeu jamais bloqué ; message « Le Héros est tombé —
   retour dans N s · la partie continue ». Règles de retour inchangées ;
-- **XP en zone partagée** : chaque unité adverse (pas un bâtiment) morte à
-  **12 cases** ou moins du Héros vivant (`HERO_XP_RANGE`, 2026-11-05, G46 ;
-  6 avant) lui donne max(4, coût × 4) XP, **30 au
-  plus par mort**, quel que soit le tueur (Maraudeur 8, Traqueur 12,
-  Féticheur, Colosse, Ravageur et Razzieur 30). XP, niveau et morts sont
-  gardés sur toute la run ;
+- **XP de la VILLE** (2026-11-21, G63 ; avant : XP de chaque Héros vivant à
+  12 cases au plus de la mort, `HERO_XP_RANGE`, retiré) : chaque unité ennemie
+  (vague ou garde de camp ; ni bâtiment ni baril) qui meurt donne **une fois**
+  max(4, coût × 4) XP, **30 au plus par mort**, à la ville (`World.town`,
+  `sim/town.ts`), à toute distance, qui que soit le tueur (armée, Baliste,
+  Héros) et quel que soit le nombre de Héros (Maraudeur 8, Traqueur 12,
+  Féticheur, Colosse, Ravageur et Razzieur 30). La ville en gagne sans aucun
+  Héros. Courbe et gains de niveau ci-dessus : niveau de la ville ; **tous les
+  Héros ont le niveau de la ville**, suivent chaque montée (PV et mana d'un
+  Héros debout augmentés du même écart ; un Héros à terre revient à pleins
+  PV du nouveau niveau) et un Héros recruté arrive à ce niveau. Une nouvelle
+  partie remet la ville au niveau 1 (`World.clear`). Pas d'XP de
+  construction, de récolte ni de fin de vague. Morts et délais de retour :
+  propres à chaque Héros ;
 - **mort** : retour près de la Baliste après 15 s (première mort de la run),
   30 s, 60 s, puis 90 s au plus, à pleins PV et en Garde, tant que la
   Baliste tient. **Défaite** dès que la Baliste est détruite, Héros vivant
   ou mort (2026-11-02) ;
-- **Héros joué** (2026-11-02) : choisi sur l'écran « Choisir votre Héros »
-  avant chaque partie Survie (`ui/heroSelect.ts`, données `data/heroes.ts`) ;
-  un seul aujourd'hui, le **Paladin** (le Héros ci-dessus), présélectionné ;
-  carte allégée le 2026-11-20 (demande d'Antoine) : portrait, nom, courte
-  présentation et indication de sélection seulement ; ni PV, dégâts, mana
-  ni description des sorts (toujours dans l'inventaire et les info-bulles
-  des sorts) ;
+- **Héros joué** (données `data/heroes.ts`) : un seul aujourd'hui, le
+  **Paladin** (le Héros ci-dessus). Depuis le 2026-11-21 (G63), il se
+  **recrute à l'Auberge** (§6 tredecies), plusieurs à la fois ; l'écran
+  « Choisir votre Héros » d'avant chaque partie (2026-11-02, `ui/heroSelect.ts`)
+  est retiré ;
 - **mana** (2026-11-02, PROVISOIRE) : Paladin **20** au niveau 1 (100 le
-  matin même), 20 au départ, **+2 / s** de simulation (figé en pause), plein
-  au retour après une mort ; les niveaux 2 et 3 ne le changent pas encore ;
-  porté par le Héros seul (`Entity.hero.mana`), gardé dans la run
-  (`HeroProgress.mana`) ;
+  matin même), 20 au recrutement, **+2 / s** de simulation (figé en pause),
+  plein au retour après une mort ; les niveaux ne le changent pas encore ;
+  propre à chaque Héros (`Entity.hero.mana`) ;
 - **Soin** (2026-11-02, PROVISOIRE, `data/spells.ts`) : **12 mana** (20
   avant), icône propre (bouclier argenté, croix dorée, rayons de lumière
   sacrée ; SVG dessiné par code, `ui/itemIcons.ts`, `paladin_heal`), 2 s
-  d'incantation, **+15 PV** (5 PV avant le 2026-11-02, demande d'Antoine ;
+  d'incantation, **+120 PV** (5 PV avant le 2026-11-02, demande d'Antoine, puis 15 jusqu'à G65 ;
   sans dépasser le maximum), portée 5 cases, sur
   le Héros lui-même ou une unité alliée vivante (jamais un bâtiment).
   **Barre d'action** (emplacement 1, touche **1**, ou clic) → clic sur la
@@ -988,7 +1015,11 @@ passe par le **cargo économique**, jamais par l'inventaire RPG, voir
   le dépôt (`DepotTargetRing`). Depuis le 2026-11-08 (G53), tout **ordre
   manuel accepté** sur une cible pulse ainsi son anneau jaune : source
   (arbre, rocher, gisement), tas, dépôt, bâtiment à réparer ; jamais pour
-  un choix automatique (Villageois autonome, report, réaffectation) ;
+  un choix automatique (Villageois autonome, report, réaffectation).
+  **Depuis le 2026-11-23 (G66, §6 sexdecies)** : plus aucun anneau pour un
+  dépôt, automatique ou commandé ; l'anneau d'un tas ou d'une source
+  **sélectionnés** (clic gauche) est ivoire, le jaune est réservé aux
+  cibles d'ordre ;
 - **boucle** : clic droit du Héros sur un tas → il y va → ramassage
   (0,6 s) → **sac** (6 unités au plus, bois et pierre confondus) → clic droit
   sur l'**Hôtel de ville** (la Baliste jusqu'au 2026-11-08) → dépôt **instantané** au contact (depuis le
@@ -1009,8 +1040,9 @@ passe par le **cargo économique**, jamais par l'inventaire RPG, voir
   Scierie et le Camp de mineur sont des points de collecte (§6 undecies).
   Points de collecte : Baliste (tout), Scierie (bois), Camp de mineur
   (pierre, or extrait). La **Mine** (or toutes les 60 s) est inchangée.
-  **Clic droit sur un arbre ou un gisement** : la source est sélectionnée
-  (anneau jaune, étiquette), puis déplacement à portée et récolte
+  **Clic droit sur un arbre ou un gisement** : la source devient la cible de
+  l'ordre (anneau jaune, étiquette ; depuis le 2026-11-23 ce n'est plus une
+  sélection, les unités restent sélectionnées), puis déplacement à portée et récolte
   automatique (hache pour un arbre, pioche pour un gisement) ; plus aucun
   message « il faut une Forge ». La récolte
   remplit le sac (bois : 1 unité / 2 s, pierre : 1 / 2,5 s, or : 1 / 3 s
@@ -1045,8 +1077,8 @@ passe par le **cargo économique**, jamais par l'inventaire RPG, voir
   exploré (tronc ou feuillage) → **anneau jaune** autour (même anneau que le
   dépôt et les tas) et « **Arbre — 75 bois** » (bois restant) ; gisement
   exploré : même anneau, « **Gisement de pierre — 250 pierre** » ; un second clic, un clic
-  ailleurs ou une nouvelle sélection d'unités le retire (le clic droit du
-  Héros sélectionné le garde) ;
+  ailleurs ou une nouvelle sélection d'unités le retire. Depuis le
+  2026-11-23 : anneau de sélection ivoire (§6 sexdecies) ;
 - seul le Héros ramasse et dépose, et seulement en bataille.
 
 **Coûts des bâtiments** et **durées de construction** (2026-11-05, G45 :
@@ -1059,16 +1091,16 @@ finale) :
 | Bâtiment | Or | Bois | Pierre | Construction |
 |---|---|---|---|---|
 | Maison | 0 | 10 | — | 5 s |
-| Scierie (3 × 3, 15 PV ; point de collecte : bois) | 5 | 15 | — | 8 s |
-| Camp de mineur (3 × 3, 15 PV ; point de collecte : pierre, or extrait) | 5 | 10 | 10 | 8 s |
+| Scierie (3 × 3, 360 PV ; point de collecte : bois) | 5 | 15 | — | 8 s |
+| Camp de mineur (3 × 3, 360 PV ; point de collecte : pierre, or extrait) | 5 | 10 | 10 | 8 s |
 | Mine | 20 | 10 | 5 | 6 s |
-| Auberge (sans production depuis le 2026-11-08, rôle à décider) | 10 | 20 | — | 8 s |
+| Auberge (recrute le Paladin depuis le 2026-11-21, G63 ; sans production du 2026-11-08 au 2026-11-21) | 10 | 20 | — | 8 s |
 | Caserne | 15 | 20 | 10 | 8 s |
 | Camp d'archerie | 15 | 25 | 5 | 8 s |
 | Forge | 10 | 15 | 20 | 8 s |
 | Tour | 15 | 10 | 25 | 10 s |
-| Sanctuaire (2 × 2, 20 PV) | 25 | 15 | 20 | 10 s |
-| Écurie (3 × 3, 25 PV) | 20 | 25 | 15 | 10 s |
+| Sanctuaire (2 × 2, 480 PV) | 25 | 15 | 20 | 10 s |
+| Écurie (4 × 4 depuis le 2026-11-21, 3 × 3 avant ; 600 PV) | 20 | 25 | 15 | 10 s |
 | Église | 35 | 15 | 25 | 12 s |
 | Palissade (par case de longueur) | — | 0,5 | — | 1,5 s |
 | Porte de palissade | 4 | — | 4 s |
@@ -1212,12 +1244,12 @@ peuvent choisir le même chantier, sans bonus nouveau.
   même avec `?seed`, `?worldArea` ou des paliers dans l'adresse (lus à l'ouverture, appliqués au
   lancement) : elle charge l'interface et les modèles (unités, bâtiments) sur une petite carte vierge
   interne (`MENU_MAP`, jamais jouée), puis affiche le menu. Le monde est généré au clic sur
-  « Lancer la partie » (après le choix du Héros), derrière l'écran de chargement : génération, sol,
+  « Mode survie » (« Lancer la partie » après le choix du Héros jusqu'au 2026-11-21), derrière l'écran de chargement : génération, sol,
   décors, mise en place, premières images ; une seule génération par lancement. Une partie suivante
   (retour au menu, nouveau lancement) génère un nouveau monde, comme avant. Dans l'éditeur, seul
   « Aperçu survie » prépare un monde ; « Générer » reste la carte éditable ×1. Une préparation plus
   ancienne n'est jamais appliquée à la place d'une plus récente (`worldRequest`). Fond du menu : tant
-  qu'aucune partie n'a été lancée, les écrans du menu et le choix du Héros ont un fond opaque (dégradé
+  qu'aucune partie n'a été lancée, les écrans du menu ont un fond opaque (dégradé
   sombre de l'écran de chargement, classe `no-world`) au lieu du monde flou d'avant ; après une
   partie, le monde reste visible derrière, comme avant. Mesuré (graine 12345, ×20, Vite dev, Edge, RTX 2070, un jeu tiers partageant la
   carte graphique) : cache des shaders chaud, ouverture jusqu'au menu 3,0–3,5 s (avant : 18,1–18,3 s,
@@ -1243,7 +1275,11 @@ peuvent choisir le même chantier, sans bonus nouveau.
   2,9 s (navigateur sans cache des shaders). Mesuré : étape inchangée (22,6 à 24,2 s à froid).
   Même jour : un carreau de Baliste et un butin cachés, posés le temps de cette préparation, couvrent
   le premier tir de la Baliste et le premier objet au sol (avant : 1,2 à 1,6 s d'image figée chacun ;
-  ~1 s de plus au chargement à froid). **Temps de partie** (2026-11-19) : la partie mise en place
+  ~1 s de plus au chargement à froid). Depuis le 2026-11-21 (G63, partie sans Héros, donc sans unité
+  sélectionnée au lancement) : quelques anneaux de sélection et d'ordre, visibles au centre du camp
+  pendant ces images, préparent leurs shaders ; sans eux, la première sélection ou le premier combat en
+  compilait deux en pleine partie (mesuré par test : 2 programmes ; 0 après). L'apparition du premier
+  Paladin recruté n'en compile aucun. **Temps de partie** (2026-11-19) : la partie mise en place
   reste en pause (`loop.timeScale = 0`, comme le menu Pause) pendant ses premières images, puis
   démarre au retrait de l'écran, quand les commandes deviennent disponibles : tick 0, compte à
   rebours de la première vague complet (« dans 120 s »), unités et stock de départ ; l'horloge de la
@@ -1274,13 +1310,17 @@ lu par la simulation) :
 
 - trois états par case : **jamais explorée** (noire), **explorée hors
   vision** (terrain mémorisé, assombri et désaturé), **visible** ;
-- vision (cases) : unité 6, **Baliste 21** (18 le 2026-11-02, 36 à la
+- vision (cases) : **unités mobiles × 1,40 depuis le 2026-11-21** (G62) :
+  unité **8,4** (6 avant ; Villageois compris), **Héros** : rayon propre
+  au Héros joué (`HeroDef.visionRadiusTiles`, résolu dans son kit),
+  **Paladin 16,38** (11,7 × 1,40 ; 11,7 = 9 × 1,30 depuis le 2026-11-20),
+  **12,6** par défaut pour un Héros sans rayon propre (9 avant) ;
+  bâtiments inchangés : **Baliste 21** (18 le 2026-11-02, 36 à la
   passe précédente ; 21 depuis le 2026-11-05, G46), **Hôtel de ville 21**
-  (G50), **Tour terminée 18** (portées d'attaque inchangées),
-  **Héros** : rayon propre au Héros joué (`HeroDef.visionRadiusTiles`,
-  résolu dans son kit), **Paladin 11,7** depuis le 2026-11-20 (9 × 1,30 ;
-  9 avant, +50 % d'une unité), 9 par défaut pour un Héros sans rayon
-  propre ; autre bâtiment 4, chantier 3 (`data/vision.ts`). En
+  (G50), **Tour terminée 18** (portées d'attaque inchangées), autre
+  bâtiment 4, chantier 3 (`data/vision.ts`). Portées d'attaque, de sorts et
+  d'aggro inchangées ; simulation, exploration, brouillard et minimap
+  lisent les mêmes rayons (`sim/vision.ts`). En
   préparation : Baliste, emplacements de l'armée, bâtiments ;
 - **abords du camp** : au lancement, un disque de **25 cases** (22 avant
   le 2026-11-05) autour du point « Baliste » de la carte, c'est-à-dire
@@ -1370,12 +1410,13 @@ lu par la simulation) :
   centre de la carte puis du point visé (2026-11-18). Rendu à juger par
   Antoine.
 
-**Caméra centrée sur le Héros** (2026-11-02, demande d'Antoine) : dès le
-lancement d'une run, la caméra est centrée sur le Héros et le **suit**
-(position affichée interpolée : fluide, sans à-coup). Un déplacement manuel
-de la caméra (défilement aux bords, glisser) lâche le suivi : la caméra
-reste libre. Le **portrait** du HUD rend le Héros : sélection, centrage et
-suivi repris. **Espace** (en jeu, depuis le 2026-11-20, G59) : centre la
+**Caméra et Héros** (2026-11-02, demande d'Antoine ; depuis le 2026-11-21,
+G63, la partie commence sans Héros : cadrage du camp au lancement, aucun suivi
+automatique, un recrutement ne déplace pas la caméra) : le **portrait** d'une
+carte de Héros centre la caméra sur ce Héros et le **suit** (position
+affichée interpolée : fluide, sans à-coup), le sélectionne et le rend actif.
+Un déplacement manuel de la caméra (défilement aux bords, glisser) lâche le
+suivi : la caméra reste libre. **Espace** (en jeu, depuis le 2026-11-20, G59) : centre la
 caméra sur l'**Hôtel de ville** du joueur et rien d'autre : zoom, pivot,
 inclinaison et sélection (ou absence de sélection) conservés, aucun suivi
 (le suivi du Héros est lâché) ; sans Hôtel de ville vivant, sur le centre
@@ -1393,8 +1434,8 @@ figée à sa mort. Vaut pour tous les modèles (Toon et officiels).
 
 | Unité | Camp | Coût | PV | Dégâts | Portée | Cadence | Vitesse | Rayon | Raté | Pop. |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Cavalier léger (`cavalier`) | joueur (éditeur) | 15 | 18 | 3 | 1,2 | 1,3 s | 3,6 | 0,7 | 10 % | 2 |
-| Razzieur (`razzieur`) | Neutre | 15 (valeur) | 18 | 3 | 1,2 | 1,3 s | 3,6 | 0,7 | 10 % | 2 |
+| Cavalier léger (`cavalier`) | joueur (éditeur) | 15 | 430 | 24 | 1,2 | 1,3 s | 3,6 | 0,7 | 10 % | 2 |
+| Razzieur (`razzieur`) | Neutre | 15 (valeur) | 430 | 24 | 1,2 | 1,3 s | 3,6 | 0,7 | 10 % | 2 |
 
 Deux unités distinctes (identifiants, kits `cavalier` / `cavalier_barbare`,
 modèles). Aucun bonus contre un type d'unité. Modèles Toon RTS « Light B »
@@ -1408,11 +1449,11 @@ horizon) derrière la carte ronde ; même rendu dans l'éditeur.
 `startSurvivalRealtime`, `stepSurvivalWaves`, `completeSurvivalWave`,
 `withRealtimeActions`) :
 
-- **lancement** : après le choix du Héros (« Mode survie » → « Choisir
-  votre Héros » → « Lancer la partie », Entrée / double-clic ; Échap ou
-  « Retour » : menu), Héros et Baliste apparaissent et la simulation tourne
-  aussitôt ; aucun écran de préparation ni de Boutique. On peut tout de suite déplacer le Héros, explorer, ramasser,
-  déposer, construire, combattre ;
+- **lancement** : « Mode survie » lance la partie (2026-11-21, G63 : plus
+  d'écran « Choisir votre Héros ») ; Villageois et Baliste apparaissent et la
+  simulation tourne aussitôt, **sans Héros** ; aucun écran de préparation ni
+  de Boutique. On peut tout de suite récolter, construire, recruter le premier
+  Paladin à l'Auberge (150 nourriture et 50 or depuis G64, §6 quattuordecies), explorer, combattre ;
 - **vagues** : la première arrive **120 s** de simulation après le
   lancement, puis **90 s** après la fin de chaque vague (indicateur
   « Vague N · dans X s » ; la pause fige le compte). Une vague repoussée
@@ -1518,10 +1559,10 @@ récompense de vague de la même passe est **retirée** depuis le 2026-11-20
   déclenchés (ci-dessous), **Héros autorisés** (`allowedHeroes`, absent = tous ;
   aucun item restreint aujourd'hui), **valeur de vente** (or, futur Marché) ;
 - **banque actuelle** (2 par emplacement, valeurs provisoires) : arme
-  principale Épée du débutant (physique, +3 dégâts physiques, +0,5 par
-  niveau) et Lame des braises (physique, +4, feu +3) ; main secondaire
+  principale Épée du débutant (physique, +24 dégâts physiques, +4 par
+  niveau ; grille G65, +3 et +0,5 avant) et Lame des braises (physique, +32, feu +24) ; main secondaire
   Dague de chasse (physique) et Orbe de concentration (magique) ; bouclier
-  Bouclier robuste (tank, +8 PV) et Targe runique (magique) ; casque Heaume
+  Bouclier robuste (tank, +190 PV) et Targe runique (magique) ; casque Heaume
   de fer (tank) et Diadème du sage (magique) ; épaulières Épaulières de
   garde (tank) et Spallières du berserker (physique) ; torse Cuirasse de
   plates (tank, rare) et Cotte de bataille (physique) ; bras Gantelets
@@ -1633,6 +1674,11 @@ Première boucle d'exploration (2026-11-02, valeurs PROVISOIRES,
 - **états** : non découvert (présentation, `main.ts`), actif, nettoyé
   (tous les gardes morts : annonce, **or** 8 / 15, pas de retour des gardes
   pendant la run) ;
+- **annonces prioritaires** (2026-11-23, KI-72) : « … découvert ! » et
+  « … nettoyé ! N or au sol » gardent la ligne d'annonce pendant leur
+  affichage (1,6 s) ; un message ordinaire arrivé entre-temps (le « +N or »
+  du dernier garde ramassé au contact, par exemple) s'affiche juste après
+  (le dernier seulement), il n'est plus perdu ni n'efface l'annonce du camp ;
 - **XP** : système existant (zone de partage, plafond par kill) : 58 XP
   pour le petit camp (le Paladin passe niveau 2). Pas de prime d'or par
   kill pour ces unités (barème `KILL_REWARD` sans elles) ;
@@ -1674,13 +1720,15 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
 - **dépôt** à la Baliste : **supprimé le 2026-11-03** (§6 undecies) ; les
   équipements restent dans le sac ;
 - **stock** : bâtiments, recrutement, améliorations ne lisent que le stock
-  (bois, pierre, or) ; jamais le sac ni le sol ;
+  (nourriture depuis G64, bois, pierre, or) ; jamais le sac ni le sol ;
 - **HUD** (layout officiel du 2026-11-02, `ui/hudDefaultLayout.ts`) :
-  ligne économique permanente en haut à droite (Bois | Pierre | Or | Pop.
+  ligne économique permanente en haut à droite (Nourriture depuis G64 | Bois | Pierre | Or | Pop.
   utilisée / maximum, valeurs **stockées**), seule en haut à droite avec la
-  fiche d'une sélection dessous ; **Vague** en haut au centre ; **encart du
-  Héros en bas à gauche** juste au-dessus de la barre d'XP (portrait rond
-  avec **médaillon du niveau** à cheval sur son bord bas droit, PV, mana) ;
+  fiche d'une sélection dessous ; **Vague** en haut au centre ; **cartes des
+  Héros en bas à gauche** juste au-dessus de la barre d'XP, une par Héros
+  recruté, les suivantes empilées au-dessus (depuis le 2026-11-21, G63 ;
+  portrait rond avec **médaillon du niveau** à cheval sur son bord bas droit,
+  nom, PV, mana ; aucune avant le premier recrutement, §6 tredecies) ;
   en bas, bouton **Inventaire** (sac, touche I), **barre des 6 sorts**
   centrée, bouton **Construire** (touche **B** depuis le 2026-11-20, affichée
   sur le bouton comme le I de l'Inventaire ; exactement l'action du bouton,
@@ -1697,8 +1745,10 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   l'état de la simulation (`spellCast`, `whirlwind`), rien pour un
   lancement refusé ; les trois sources se cumulent ; **barre d'action globale**
   (`ui/actionProgress.ts`) juste au-dessus des sorts, même largeur,
-  absente sans action ; **barre d'XP** presque pleine largeur tout en bas
-  (niveau à gauche, progression à droite). Sous 1 200 px de large,
+  absente sans action ; **barre d'XP de la ville** presque pleine largeur
+  tout en bas (« Ville · Niv. N » à gauche, progression à droite ; celle du
+  Héros jusqu'au 2026-11-21). Barre des sorts, Inventaire et cartes : seulement
+  avec un Héros recruté (sorts et inventaire du Héros actif). Sous 1 200 px de large,
   Inventaire, sorts et Construire s'alignent à 12 px après l'encart du
   Héros au lieu d'être centrés (variante compacte, même ordre). Le panneau
   **Construire** s'ouvre au-dessus du bouton, aligné sur son bord gauche
@@ -1747,7 +1797,9 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   officiel, position affichée de chaque bloc), « Charger une
   disposition », grille de calibration (10 px). Pas de défilement caméra
   pendant MAJ (déverrouillé) ni pendant le glisser. Valeurs provisoires ;
-  compteur FPS seulement en mode debug (`?debug` ou F3) ;
+  compteur FPS seulement en mode debug (`?debug` ou F3) ; mesures de
+  performance avec `?perf` (outil de diagnostic, 2026-11-21 : sonde
+  `window.arrowPerf`, sans effet sur le jeu ; `arrow-tactics/tests/perf/`) ;
 - **fenêtre du personnage** (I) : silhouette (tête, épaules, torse, bras,
   main droite, main gauche = main secondaire ou bouclier, jambes, cape),
   statistiques, sorts, sac en grille 5 × 4 (icône, quantité, cadre de
@@ -1816,14 +1868,17 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   les anciennes cartes restent chargeables. **Aperçu survie** (2026-11-18,
   `EDITOR.md` §1 ter) : monde exact d'une partie pour une graine et un
   multiplicateur de surface, en lecture seule, entièrement révélé,
-  simulation suspendue, vue entière et centrage sur le camp.
+  simulation suspendue, vue entière et centrage sur le camp. Son camp de
+  départ dessine les mêmes unités et bâtiments qu'une nouvelle partie
+  (depuis le 2026-11-21, G63 : 2 Villageois, aucun Héros) ; le marqueur du
+  Départ en édition garde le Héros d'essai de « Tester le scénario ».
 
 ## 6 sexies. Barils, production, ralliement, réparation
 
 Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G16) :
 
 - **barils** (`barrel`, `MapDef.destructibles`) : objets neutres
-  destructibles, une case bloquante, 4 PV (le Paladin les casse en deux
+  destructibles, une case bloquante, 40 PV (4 avant G65 ; le Paladin les casse toujours en deux
   coups), jamais ciblés automatiquement (seulement sur ordre d'attaque),
   ni XP, ni prime, hors du compte de fin de vague. Petit tremblement à
   chaque coup, éclats de bois à la destruction. Visibles une fois la case
@@ -1992,19 +2047,22 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
   battue). Produit le **Mage** (retiré de l'Église). Le bouton
   « Parchemins du Sanctuaire » et ses améliorations de run (soin, Nova de
   glace, Ombre) ont été retirés le 2026-11-04 avec les parchemins (§9) ;
-  son Niv. 2 améliore les **Mages** (+3 PV, +2 Boule de feu, 2026-11-05,
+  son Niv. 2 améliore les **Mages** (+70 PV, +14 Boule de feu depuis G65 ; +3 et +2 au 2026-11-05,
   §14), plus les PV du bâtiment.
 - **Église** : Oracle et Vengeur ; plus de soin de l'armée (2026-11-05, §6).
-- **Écurie** (`blue_stables`, 3 × 3) : producteur standard ; produit le
+- **Écurie** (`blue_stables`, **4 × 4** depuis le 2026-11-21, G62 : modèle
+  agrandi de 20 %, 2,62 × 3,0 → 3,14 × 3,6 cases ; il débordait de l'ancienne
+  emprise 3 × 3, d'où 4 × 4 et `modelScale` 0,9 ; rayon 2,0) : producteur standard ; produit le
   **Cavalier léger** (unité `cavalier` existante, 15 or, 12 s) ;
-  amélioration Niv. 2 par la file (+5 PV du bâtiment), qui s'intercale
+  amélioration Niv. 2 par la file (Cavaliers +120 PV et +5 % de vitesse depuis G65 ; les « +5 PV du bâtiment » d'origine sont remplacés depuis le 2026-11-05, §14), qui s'intercale
   entre deux unités (unité → amélioration → unité vérifié).
 - **Ralliement** : proposé à tout bâtiment qui produit des unités par sa
   file (Église et Sanctuaire compris), plus seulement aux producteurs
   legacy.
-- **Auberge** (`blue_tavern`, 2 × 2, 10 or + 20 bois depuis G45, 20 PV, 8 s) :
-  producteur standard du **Villageois** (5 or, 8 s).
-- **Villageois** (première unité économique) : humain fragile (2,5 PV),
+- **Auberge** (`blue_tavern`, 2 × 2, 10 or + 20 bois depuis G45, 480 PV, 8 s) :
+  producteur standard du **Villageois** (5 or, 8 s) jusqu'au 2026-11-08 ;
+  recrute le **Paladin** depuis le 2026-11-21 (§6 tredecies).
+- **Villageois** (première unité économique) : humain fragile (60 PV),
   **aucune attaque** (dégâts 0, aucune acquisition de cible ; ciblable et
   tuable), vitesse 2,2, population 1 ; ni XP, ni mana, ni équipement.
   Modèle dédié `human_villager` (2026-11-03, Atelier d'Antoine : tête WK A,
@@ -2070,7 +2128,16 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
   règles du Héros (coût, validation, chantier, durée, interruption,
   enchaînement du chantier proche, §6 bis : `constructSite`, `sim/systems/hero.ts`) ;
   plusieurs constructeurs sur un même chantier l'avancent chacun, sans
-  bonus de vitesse. L'ordre manuel est prioritaire : aucune autonomie
+  bonus de vitesse (chacun ajoute durée⁻¹ par seconde : deux constructeurs,
+  deux fois plus vite). **Reprise** (2026-11-21, G62) : un chantier ne
+  retient pas son premier constructeur (seulement avancement et durée) ;
+  clic droit d'un Villageois sélectionné sur un chantier allié → ordre de
+  construction (avant : simple déplacement, ce cas manquait à l'ordre
+  contextuel ; le Héros l'avait déjà) ; progression et coût déjà payé
+  gardés. **Curseur** : petit marteau au survol d'un chantier allié que la
+  sélection peut poursuivre (Héros hors Tourbillon, Villageois) ou d'un
+  bâtiment allié endommagé qu'elle peut réparer ; mêmes cibles que le clic
+  droit, sans recherche de chemin. L'ordre manuel est prioritaire : aucune autonomie
   pendant la marche ni la construction ; fini, annulé ou perdu → Garde,
   puis autonomie après 1 s. Geste : petits coups accroupis (`workingC` du
   Héros), hache en main (pas de marteau dans son GLB, KI-64).
@@ -2156,7 +2223,8 @@ le « stock direct » G30 du même jour) :
 - **Points de collecte** (`BuildingDef.dropOff`, liste des ressources
   acceptées par un bâtiment **terminé et allié** ; un chantier ne compte
   pas ; jamais le butin RPG), depuis le 2026-11-03 soir (G33) :
-  - **Hôtel de ville** : bois, pierre, or extrait (point **universel de
+  - **Hôtel de ville** : bois, pierre, or extrait, et nourriture des buissons de baies (seul point qui
+    l'accepte, 2026-11-22, G64) (point **universel de
     départ** depuis le 2026-11-08, G53 ; la Baliste l'était du 2026-11-03 au
     2026-11-08 et n'accepte plus rien : jamais choisie, même plus proche,
     jamais un repli) ;
@@ -2227,8 +2295,8 @@ sur grille) est supprimé ; ses anciens murs ne sont jamais convertis.
   case) ; le Héros reçoit l'ordre de bâtir le segment de A, puis enchaîne
   sur le segment suivant de la même ligne (A → B), puis sur le chantier
   voisin. Un chantier bloque déjà le passage (sans fumée de dégâts).
-- **PV** : 15 PV par case (segment nominal de 2 cases : 30 PV) ; porte :
-  20 PV par case. Ne compte pas pour la défaite.
+- **PV** : 360 PV par case (segment nominal de 2 cases : 720 PV ; 15 et 30 avant G65) ; porte :
+  480 PV par case. Ne compte pas pour la défaite.
 - **Collision** (`ObstacleDef.line`, capsule de demi-épaisseur 0,15) :
   vrai obstacle terrestre pour tous (Héros, infanterie, Cavalier, ennemis,
   vagues), à tout angle ; deux segments voisins partagent leur extrémité,
@@ -2247,7 +2315,11 @@ sur grille) est supprimé ; ses anciens murs ne sont jamais convertis.
   et entrent.
 - **Porte** : « Porte de palissade » au menu (une palissade doit exister),
   puis clic sur un segment : il est remplacé par une porte de même
-  géométrie, en chantier (qui bloque tout le monde). Porte bâtie, ouverte ou
+  géométrie, en chantier (qui bloque tout le monde). Pendant l'aperçu
+  (2026-11-21, G62), le segment visé est **masqué à l'écran** pour montrer
+  la future ouverture ; il réapparaît dès que l'aperçu vise un autre
+  segment, plus aucun, ou que le mode est quitté (rendu seulement :
+  simulation, collisions et passage inchangés). Porte bâtie, ouverte ou
   fermée : passage pour son **propriétaire et ses alliés** seulement ;
   elle reste un obstacle pour les **hostiles** (vagues comprises), qui la
   contournent si une route existe, sinon l'attaquent comme la palissade
@@ -2373,7 +2445,7 @@ valeurs **provisoires**) :
   dérivé, en run comme dans « Tester le scénario » et l'aperçu de
   l'éditeur.
 - **Hôtel de ville** (`townhall`, 2026-11-06, G50, valeurs **provisoires**) : bâtiment
-  préconstruit au centre du camp, 30 PV, emprise 4 × 4, modèle `blue_townhall`, vision 21 ;
+  préconstruit au centre du camp, 720 PV, emprise 4 × 4, modèle `blue_townhall`, vision 21 ;
   **façade de trois-quarts, 27° de biais par rapport à la caméra de la Survie : choix artistique
   d'Antoine, pas une approximation**, quelle que soit la rotation du camp
   (`startingBaseFaceCameraRotationY`). Rotation monde 45° : son emprise
@@ -2403,6 +2475,217 @@ valeurs **provisoires**) :
   grand camps et chaque gisement atteints en vrai déplacement, ennemi
   bloqué par les portes. Sur 4 graines (`camp-portes.mts`) : sortie par chacune des
   4 portes, Héros, Villageois et Cavalier. Camps neutres hors des axes des portes.
+
+## 6 tredecies. Départ sans Héros, Auberge, ville et plusieurs Héros (2026-11-21, G63)
+
+Demandes d'Antoine. Valeurs **PROVISOIRES** ; l'économie n'est **pas équilibrée sur
+une partie complète** (aucune mesure de partie entière). Nourriture et refonte
+des PV, dégâts et coûts : passes séparées.
+
+- **Départ** : « Mode survie » lance la partie directement (l'écran « Choisir
+  votre Héros » et `ui/heroSelect.ts` sont retirés). **Aucun Héros** n'est créé :
+  deux Villageois, la Baliste, le camp de départ ; le reste du départ (or 20,
+  stock vide, unités, cadence des vagues, défaite à la Baliste détruite) est
+  inchangé. Les Villageois récoltent seuls, ouvrent Construire (bouton, touche B)
+  et construisent ; l'Auberge du camp est déjà bâtie (une autre se construit :
+  10 or, 20 bois). Aucun ajustement de départ n'a été nécessaire : le premier
+  Paladin (30 or) demande 10 or de plus que l'or de départ, soit environ un
+  voyage d'un Villageois au gisement d'or proche.
+- **Auberge** : recrute le **Paladin** (unité `hero`) par sa file de production
+  ordinaire : **30 or, 20 s, 2 places de population** (PROVISOIRE ; avant : donné
+  au départ, coût 0, hors population ; **prix porté à 150 nourriture et 50 or le
+  2026-11-22**, §6 quattuordecies). « [A] Paladin — 30 or · 20 s » sur sa
+  fiche, touche A ; paiement à la commande, refus sans débit (or insuffisant,
+  file pleine de 5), annulation remboursée, attente de population, sortie devant
+  l'Auberge, ralliement. Le Paladin recruté est un vrai Héros (sorts, mana,
+  sac, cargo, récolte, construction), au niveau de la ville. **Plusieurs
+  Paladins** peuvent coexister (provisoire, tant que seul le Paladin existe :
+  les règles d'unicité des futurs Héros restent à décider). Un recrutement ne
+  touche ni la sélection ni la caméra.
+- **Ville** : barre « **Ville · Niv. N** » (expérience « X / Y XP ») tout en bas,
+  dès le début de la partie, même sans Héros ; à chaque montée, elle brille,
+  « VILLE NIVEAU N » apparaît, message « La ville passe au niveau N », les
+  médaillons des Héros pulsent et chaque Héros debout a son effet 3D. Règles :
+  XP de la ville (§6 bis), courbe des Héros (`HERO_LEVELS`). Points de talent
+  permanents : inchangés.
+- **Interface des Héros** : rien avant le premier recrutement (ni carte, ni
+  barre de sorts, ni bouton Inventaire ; touches 1 à 6 et I sans effet). Ensuite,
+  **une carte par Héros** en bas à gauche (portrait, nom — « Paladin », puis
+  « Paladin 1 », « Paladin 2 »… dès qu'il y en a deux —, médaillon du niveau, PV,
+  mana, sort en cours ; à terre : carte grisée, « à terre », compte à rebours),
+  les suivantes **empilées au-dessus** de la première. **Une seule barre de
+  sorts**, celle du **Héros actif** (« Sorts : Paladin 2 » au-dessus ; carte
+  active bordée d'or) ; Soin et Tourbillon dès le niveau 1. Le Héros actif est un
+  état de l'interface : premier Héros recruté ; clic sur un portrait (il devient
+  actif, sélectionné, caméra qui le suit) ; sélection dans le monde d'un Héros
+  (celui déjà actif s'il en fait partie). Un Héros actif à terre cède la barre
+  au premier Héros debout. Les **ordres** (déplacement, construction, récolte…)
+  suivent toujours la **sélection** ; les touches 1 à 6 n'agissent que sur le
+  Héros actif, même avec plusieurs Héros sélectionnés ; I ouvre l'inventaire du
+  Héros actif. Surbrillances du clavier, des incantations et des canalisations
+  inchangées.
+- **États propres** à chaque Héros : PV, mana, sorts, recharges, sac et
+  équipement (objets ramassés par ce Héros, aucune copie), morts, délai et
+  retour près de la Baliste (deux Héros revenant au même pas ne reviennent pas
+  au même point). Or au sol et stock restent ceux de la ville.
+- **Fiche « Réparer »** d'un bâtiment : le Héros actif s'il est debout, sinon le
+  Villageois le plus proche (avant : le Héros seul).
+- **Niveau de ville requis** (`BuildingDef.requiredTownLevel`) : **1 pour tous les
+  bâtiments** dans cette version ; « **Débloqué au niveau : X** » dans le menu
+  Construire (sous la description quand il y en a une) ; un bâtiment verrouillé
+  est grisé, avec sa raison, et la simulation refuse son chantier
+  (`World.canStartConstruction`, chantier, ligne de palissade, porte) ; une
+  montée de niveau le débloque aussitôt (menu ouvert compris). Aucun palier d'âge.
+- **« Tester le scénario »** : inchangé, garde son Héros d'essai (et les Héros
+  placés dans la carte), au niveau de la ville du test (décision à prendre,
+  `DESIGN_DECISIONS.md` G63).
+- **Outils** (console, tests) : `arrowTown.state()`, `arrowTown.grantXp(n)` ;
+  `arrowHeroes.list()`, `arrowHeroes.activeId()`, `arrowHeroes.create(x?, z?)`
+  (Paladin créé sans Auberge ni paiement, pour les tests). `?items=demo` : les
+  items de démonstration vont au premier Héros recruté.
+
+## 6 quattuordecies. Nourriture, buissons de baies et coûts de recrutement (2026-11-22, G64)
+
+Demandes d'Antoine. Toutes les valeurs économiques sont **PROVISOIRES** ; le démarrage a été vérifié,
+l'économie d'une partie complète **n'est pas équilibrée** (aucune partie entière mesurée). Refonte des PV,
+dégâts et soins : passe suivante.
+
+- **Nourriture** : ressource commune de la ville (`RunState.resources.food`), comme le bois, la pierre et
+  l'or. Stock de départ **200** (`STARTING_RESOURCES`, remis à neuf à chaque nouvelle partie) ; 2 Villageois
+  et 20 or inchangés. Payée **à la commande** (recrutements, quelques améliorations) ; **aucune faim** ni
+  consommation permanente. Ligne économique : « **Nourriture** » en premier, icône de baie rouge ; sous
+  1200 px de large (HUD compact), les noms des ressources se masquent (icônes, valeurs et infobulles
+  restent), sinon la ligne touchait l'indicateur de vague à 1024 px.
+- **Buissons de baies** (source ordinaire, `HARVEST_NODE_KINDS.food`) : **100 nourriture** par buisson,
+  **2 s** par unité (comme le bois), **sans outil**, cargo de 10 (inchangé) ; buisson 1 × 1 **bloquant**
+  (comme un arbre), source finie, ni ferme ni repousse. Épuisé : il disparaît, sa case est libérée
+  (déplacement, construction), un **buisson vide** (olive, plus petit, sans baies, non bloquant) reste à sa
+  place. Décor de jeu : `ObstacleDef` `kind: 'prop'`, `propModel: 'berry_bush'` (vide : `berry_bush_empty`).
+- **Où** : un **groupe garanti de 6 buissons dans l'enceinte** (preset du camp de départ, à l'ouest-nord-ouest
+  derrière la Baliste ; dérivé à la consommation comme le bosquet et les gisements, jamais écrit dans la
+  carte), plus des **groupes de 5 à 7 buissons** posés par le générateur : **3 « autour du camp »** (27 à 40
+  cases du centre, juste au-delà de l'anneau des vagues ; hors de la vision de départ) et des groupes
+  dispersés (même densité à toutes les tailles : 4 à 6 groupes à ×1, ~50 à 65 à ×20, mesurés). Posés **en
+  dernier**, chacun sur sa suite aléatoire : relief, eau, forêts, gisements, tas, décors, camps et rotation
+  du camp d'une graine sont **identiques** à avant (empreintes vérifiées, 6 graines ×1 et 2 graines ×20).
+  Règles de place : cases reliées au camp, plates, hors couloirs, abords d'accès, sentiers des portes,
+  camps neutres, anneau des vagues, zone du camp, tas et décors ; deux cases dégagées autour (ni arbre, ni
+  gisement, ni eau, ni falaise) ; aucun buisson enfermé par les autres ; groupes à 12 cases au moins. Les
+  trois curseurs de richesse n'ont pas d'effet sur les baies (aucun quatrième curseur).
+- **Récolte** : Villageois et Héros, mêmes mécanismes que le bois (ordre de récolte, emplacement de travail
+  réservé autour du buisson, cueillette au contact, cargo, dépôt automatique à l'**Hôtel de ville** — seul
+  point de collecte de la nourriture —, retour, buisson voisin du même groupe quand le sien est fini,
+  interruption par tout autre ordre). Le Héros cueille 1,25 fois plus lentement. Geste : **petits gestes
+  accroupis sans outil** (`forage`, clip `workingC` du Héros prêté au Villageois). **Autonomie** : la
+  nourriture s'ajoute à la règle des Villageois inactifs (ressource la moins travaillée, puis la plus
+  proche, sources visibles seulement). Cargo de nourriture perdu à la mort, comme le reste. Sac porté :
+  quelques baies rouges sur le sac.
+- **Coûts de recrutement** (`UnitDef.recruitCost`, payés en **une** opération, `run/stockCost.ts`) :
+  Villageois **50 nourriture** ; Homme d'armes **80 nourriture + 30 or** ; Piquier 60 + 20 bois ; Archer
+  60 + 40 bois ; Mage 100 + 60 or ; Oracle 80 + 60 or ; Vengeur 120 + 80 or ; Cavalier léger 120 + 60 or ;
+  **Paladin 150 nourriture + 50 or** (30 or avant). Temps de recrutement, population et stats inchangés.
+  `UnitDef.cost` (ancien prix en or) ne sert plus qu'à la **valeur** d'une unité (XP de la ville à la mort
+  d'un ennemi) : l'XP des vagues est inchangée.
+- **Améliorations à nourriture** (or inchangé) : Caserne Niv. 2 (+60), Camp d'archerie Niv. 2 (+50),
+  Sanctuaire Niv. 2 (+50), Écurie Niv. 2 (+60) (`BuildingDef.upgradeFoodCostBase`) ; technologie
+  « Entraînement des hommes d'armes » (+40). Forge, Mine, Tour, Baliste : sans nourriture.
+- **Affichage des coûts** : un seul format partout (recrutements, améliorations, recherches, menu
+  Construire), **nourriture, bois, pierre, or** : « [A] Villageois — 50 nourriture · 8 s », « Rechercher :
+  Armes forgées I — 20 bois, 10 pierre, 20 or · 30 s ». Message de manque précis : « Nourriture insuffisante
+  (manque 20 nourriture) », « Or insuffisant (manque 30 or) », « Nourriture et or insuffisants (…) » (bouton
+  grisé ; touche de production : même message à l'écran, rien débité). Fiche d'une unité du joueur :
+  « Coût » = prix de recrutement.
+- **Brouillard** : un buisson d'une zone jamais explorée n'est pas dessiné (décor masqué), ni cliquable, ni
+  choisi par l'autonomie ; minimap : points rouges sous le brouillard habituel.
+- **Éditeur** : « Buisson de baies (nourriture) » dans « Arbres et rochers » (section « Baies ») ; compte
+  « buissons de baies » dans les informations ; validation du camp de départ et des camps neutres. Les
+  baies se sauvegardent comme tout décor. **Anciennes cartes** (sans baies) : chargées telles quelles, rien
+  n'est ajouté à leur sauvegarde ; en jeu, elles reçoivent le groupe garanti de 6 buissons de leur camp de
+  départ (Survie Hero RTS avec Départ) et les 200 nourriture de départ, et c'est tout : 600 + 200 nourriture
+  pour toute la partie, soit ~16 Villageois. Une carte de Survie sans Départ n'a aucune nourriture hors des
+  200 de départ.
+- **Démarrage mesuré** (simulation, graine 12345 ×1, 2 Villageois aux baies du camp, un Villageois commandé
+  dès que possible, sans vague) : 6 Villageois à 1 min (les 200 de départ), puis environ un de plus par
+  minute grâce à la cueillette, 10 à 5 min ; stock jamais négatif (`tests/sim/demarrage-economie.mts`).
+
+## 6 quindecies. Échelle des statistiques de combat (2026-11-22, G65)
+
+Valeurs PROVISOIRES (`DESIGN_DECISIONS.md` G65, limites : `KNOWN_ISSUES.md` KI-93).
+
+- **Référence** : l'Homme d'armes de niveau 1 a **120 PV et 8 dégâts** (5 et 1 avant). Les PV des unités, des
+  bâtiments et des murs ont été multipliés par 24, les dégâts, soins et boucliers par 8, puis arrondis ; les
+  cadences, portées, vitesses, durées, coûts en mana, temps de production, population, XP et prix n'ont pas
+  changé. Les valeurs de chaque unité, du Paladin, des défenses et des bonus sont données aux sections
+  concernées (§3, §5, §6, §6 bis, §6 ter, §6 sexies, §6 octies, §10, §14).
+- **Stockage** : toujours ×10 en interne (`HP_PER_PIP`) : 1 200 PV internes pour 120 affichés. La fiche
+  affiche les PV actuels au point supérieur (au dixième avant) ; les dégâts avec un bonus en pourcentage
+  gardent leur dixième (Archer et Armes forgées : 9.9). Le texte de soin flottant est en points entiers.
+- **Barres de PV** : un trait tous les 250 PV au-delà de 500 (Paladin niv. 1 : 2 traits ; Sentinelle : 4 ;
+  Homme d'armes et Cavalier : aucun), comme avant.
+- **Combats mesurés** (simulation, 40 graines, `tests/sim/echelle-combat.mts` et mesures de la passe) : un
+  Homme d'armes tue un Maraudeur en 15 coups (environ 16 s ; 5 coups et 5 s avant) ; le Paladin niv. 1 en 6
+  coups ; la Baliste en 5 carreaux, la Tour en 4 flèches ; un Homme d'armes perce un segment de palissade
+  (720 PV) en environ 105 s ; le Soin rend 120 PV (17 % d'un Paladin niv. 1) ; le Tourbillon niv. 1 retire
+  environ 64 % des PV d'un Maraudeur par lancement.
+- **Inchangé par l'échelle** : durée de construction, réparation (10 s pour 100 %, coût selon la part
+  manquante), régénération des gardes, Tourbillon (35 % de l'attaque), quantités de ressources (bois 75, pierre
+  250, or 250, baies 100).
+- **Premières vagues** (essai sans joueur) : Survie ×20 graine 12345, règles normales, aucune action du joueur : les trois
+  premières vagues durent environ 1,7 à 1,9 fois plus longtemps qu'avant (vague 3 : 39,5 → 76,8 s) ; la Baliste
+  automatique les abat seule (33 carreaux à la vague 3 contre 17) ; la palissade cède une pièce à la vague 3
+  seulement (aux vagues 2 et 3 avant). Essai de la passe, pas un équilibrage.
+
+## 6 sexdecies. Ralliement sur une ressource, anneaux au sol, visuels des ressources (2026-11-23, G66)
+
+Décision : `DESIGN_DECISIONS.md` G66 ; limites : `KNOWN_ISSUES.md` KI-95.
+
+- **Ralliement sur une ressource.** Le drapeau d'un bâtiment producteur se pose sur le terrain (comme avant)
+  ou sur une **source explorée** : arbre, gisement de pierre, gisement d'or, buisson de baies (clic droit
+  avec le producteur sélectionné, ou bouton Ralliement puis clic). Sur une source, l'annonce est
+  « Ralliement sur une ressource : … » et le drapeau est planté au bord de la source, un contour fin autour
+  d'elle. Un clic dans l'inexploré donne toujours un simple point : aucune ressource cachée n'est identifiée.
+- **Sortie.** Règle de capacité : une unité **capable de récolter** (Villageois, Héros) qui sort d'un bâtiment
+  dont le drapeau est sur une source reçoit aussitôt un ordre de **récolte** de cette source
+  (`World.orderRallyHarvest`), sans commande du joueur (aucun retour visuel d'ordre). C'est le drapeau du
+  moment de la sortie qui compte : le déplacer ensuite ne détourne pas les unités déjà sorties. Une unité
+  incapable de récolter (soldat) marche vers le point, comme avant. Le Héros n'y gagne aucune autonomie :
+  source épuisée, il dépose puis reste en Garde. Le bâtiment reste sélectionné après la pose du drapeau (clic
+  droit ou bouton Ralliement) : une production peut être commandée aussitôt.
+- **Source épuisée ou sans place.** Épuisée à la sortie : la source du même type la plus proche du drapeau
+  (6 cases, visible, non saturée) ; aucune : l'unité marche vers le drapeau (un Villageois retrouve ensuite son
+  autonomie).
+  Sans emplacement de travail libre ou inaccessible : règles ordinaires d'un ordre de récolte (report vers
+  une voisine du même type, sinon arrêt signalé une fois). Le drapeau posé sur une source déjà épuisée, ou
+  dont la source s'épuise ensuite, s'affiche comme un simple point.
+- **Orientation en attaque.** Une unité qui frappe un bâtiment ou une pièce de palissade lui fait face (point
+  de l'emprise le plus proche). Avant, elle gardait son dernier cap de déplacement, souvent dos au mur.
+- **Anneaux au sol** (`render/groundRing.ts`) : un seul style — contour fin, petit halo intérieur, quatre
+  repères, épaisseur constante à l'écran quel que soit le zoom ; cercle pour une unité ou une ressource,
+  rectangle arrondi orienté pour un bâtiment ou une pièce de palissade.
+  - **Sélection** : anneau stable, bref gonflement à l'activation ; bleu cyan pour le joueur, orange rouge
+    pour une unité adverse inspectée, ivoire pour une source ou un tas sélectionnés.
+  - **Survol** : contour seul, plus fin et plus transparent, sous l'objet que le curseur désigne (mêmes règles
+    de pointage que le clic gauche) ; jamais sur un objet déjà sélectionné, une unité cachée par le brouillard
+    ou une ressource inexplorée.
+  - **Cible d'un ordre** : jaune — réparation commandée (bref pulse), source visée par l'ordre de récolte des
+    unités sélectionnées, tas visé, cible d'une attaque (clignotement) ou d'un sort (flash).
+  - **Clic droit de récolte** : les unités restent la sélection principale ; la source visée n'est **pas**
+    sélectionnée. Elle porte une indication de cible distincte — anneau jaune et étiquette de son contenu — tant
+    qu'une unité sélectionnée y travaille ; elle disparaît quand la sélection change. Seul le clic gauche
+    sélectionne une source (anneau ivoire).
+  - Un **dépôt**, automatique ou commandé, n'allume aucun anneau autour de l'Hôtel de ville ; son anneau de
+    sélection et son survol restent normaux. Une unité adverse inspectée qui repasse dans le brouillard quitte
+    l'inspection, avec son anneau.
+- **Buissons de baies** : trois silhouettes, feuillage à facettes en dégradé, baies en grappes ; buisson
+  épuisé : même silhouette amaigrie, feuillage olive, sans baies, brindilles nues. Quantités, positions,
+  récolte et traversabilité inchangées.
+- **Gisements d'or** : rocher habillé d'éclats de roche sombre, d'un amas de pépites et de cristaux au sommet,
+  de grappes sur les flancs, de deux filons et de pépites au pied. Emprise, quantités, collisions et
+  génération inchangées.
+- **Icônes des ressources** : grappe de baies (nourriture), deux bûches (bois), bloc de roche (pierre), pièces
+  d'or (or), buste (population). Mêmes images dans la ligne économique, les coûts des boutons de la fiche, la
+  ligne « Coût » et le menu Construire ; le mot de la ressource reste dans le document (infobulles, lecteurs
+  d'écran), masqué à l'écran dans les coûts.
 
 ## 7. Économie d'or
 
@@ -2480,8 +2763,8 @@ Fantassins et Archers :
   `1 + floor((v − 10) / 3)` Mages supplémentaires.
 - **Sentinelles** : `1 + floor((v − 10) / 5)` à partir de la vague 10.
 - **Renforcement par vague** : les ennemis reçoivent un niveau d'amélioration
-  égal à `floor(v / 2)` (+1 PV par niveau, +1 attaque tous les 3 niveaux :
-  l'ancien barème des améliorations d'unités, conservé tel quel et
+  égal à `floor(v / 2)` (+24 PV par niveau, +8 attaque tous les 3 niveaux depuis G65, soit +1 et +1
+  de l'ancienne échelle : l'ancien barème des améliorations d'unités, conservé tel quel en relatif et
   indépendant de la progression du joueur).
   - Ce renforcement s'applique aux Fantassins, Archers et Mages.
   - Il ne s'applique pas à la Sentinelle, qui n'a pas d'entrée dans
@@ -3347,16 +3630,16 @@ valeurs **PROVISOIRES** :
 |---|---|---|---|---|
 | Armes forgées I | Forge | 20 or, 20 bois, 10 pierre (G45) | 30 s | unités militaires : +10 % dégâts d'attaque |
 | Armures forgées I | Forge | 20 or, 10 bois, 20 pierre (G45) | 30 s | unités militaires : +10 % PV max |
-| Entraînement des hommes d’armes | Caserne Niv. 2 | 7 or, 10 bois, 5 pierre (G45) | 20 s | Hommes d'armes : +3 PV, +1 dégâts (l'ancien niveau de Forge) |
+| Entraînement des hommes d’armes | Caserne Niv. 2 | 7 or, 10 bois, 5 pierre (G45) | 20 s | Hommes d'armes : +70 PV, +8 dégâts (l'ancien niveau de Forge ; +3 et +1 avant G65) |
 
 - **Unités militaires** (`isMilitaryUnit`, `data/units.ts`) : toute unité
   de combat recrutable — Piquier, Homme d'armes, Archer, Mage, Oracle,
   Vengeur, Cavalier, Sentinelle si elle est un jour produite ; jamais le
   Héros, le Villageois ni une unité neutre. Règle dérivée de la définition
   (`hero`, `worker`, `neutral`), pas une liste.
-- **Niveaux de producteurs** (§6) : Camp d'archerie Niv. 2 → Archers +2 PV,
-  +1 dégâts ; Sanctuaire Niv. 2 → Mages +3 PV, +2 Boule de feu ; Écurie
-  Niv. 2 → Cavaliers +5 PV, +5 % vitesse (sur la vitesse de base, avant le
+- **Niveaux de producteurs** (§6) : Camp d'archerie Niv. 2 → Archers +50 PV,
+  +8 dégâts ; Sanctuaire Niv. 2 → Mages +70 PV, +14 Boule de feu ; Écurie
+  Niv. 2 → Cavaliers +120 PV, +5 % vitesse (sur la vitesse de base, avant le
   ×1,4 global) ; Caserne Niv. 2 → Homme d'armes et sa technologie.
 - **Une seule hiérarchie de stats** (`run/playerUnitStats.ts`,
   `computePlayerUnitStats`) : base `UnitDef` + talents + bonus du
@@ -3372,8 +3655,8 @@ valeurs **PROVISOIRES** :
   inchangés).
 - **Baliste** : son amélioration se commande depuis **sa propre fiche**
   (« Améliorer Niv. N+1 — N or · 20 s »), par sa file, plus depuis la
-  Forge ; effets inchangés : +10 PV, +20 % de cadence (additif) par niveau,
-  +1 dégât tous les 3 niveaux ; prix 1 / 2 / 4 / 8 ; **plafond Niv. 5**
+  Forge ; effets : +240 PV, +20 % de cadence (additif) par niveau,
+  +12 dégâts tous les 3 niveaux (+10 PV et +1 dégât avant G65) ; prix 1 / 2 / 4 / 8 ; **plafond Niv. 5**
   (`BALLISTA_UPGRADE.maxLevel` = 4, provisoire, 2026-11-05) : la fiche
   affiche alors « Niveau maximum atteint », sans bouton, et la file refuse
   toute commande de plus.

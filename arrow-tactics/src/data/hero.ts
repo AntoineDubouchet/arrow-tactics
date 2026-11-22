@@ -1,3 +1,4 @@
+import { HP_PER_PIP } from '../config/constants';
 import { getUnit } from './units';
 
 /**
@@ -32,14 +33,16 @@ export function heroXpToNextLevel(level: number): number {
 }
 
 /** Gain de PV max et de degats PAR NIVEAU, par tranche (2026-11-02, demande
- *  d'Antoine), en valeurs internes (x10 : 75 = 7,5 PV) : niveaux 2 a 10,
- *  +7,5 PV et +0,6 degat ; 11 a 25, +4 et +0,3 ; 26 a 50, +2 et +0,15 ;
- *  51 a 100, +1 et +0,08. Seule source de ces gains. PROVISOIRE. */
+ *  d'Antoine), en valeurs internes (points affiches x HP_PER_PIP). Grille G65
+ *  (PV x24, degats x8, arrondis) : niveaux 2 a 10, +180 PV et +5 degats
+ *  (+7,5 et +0,6 avant) ; 11 a 25, +100 et +2,5 (+4 et +0,3) ; 26 a 50, +50 et
+ *  +1,2 (+2 et +0,15) ; 51 a 100, +25 et +0,6 (+1 et +0,08). Seule source de
+ *  ces gains. PROVISOIRE. */
 const HERO_LEVEL_GAINS: readonly { upTo: number; hp: number; damage: number }[] = [
-  { upTo: 10, hp: 75, damage: 6 },
-  { upTo: 25, hp: 40, damage: 3 },
-  { upTo: 50, hp: 20, damage: 1.5 },
-  { upTo: 100, hp: 10, damage: 0.8 },
+  { upTo: 10, hp: 180 * HP_PER_PIP, damage: 5 * HP_PER_PIP },
+  { upTo: 25, hp: 100 * HP_PER_PIP, damage: 2.5 * HP_PER_PIP },
+  { upTo: 50, hp: 50 * HP_PER_PIP, damage: 1.2 * HP_PER_PIP },
+  { upTo: 100, hp: 25 * HP_PER_PIP, damage: 0.6 * HP_PER_PIP },
 ];
 /** Vitesse : +0,24 aux niveaux 2 et 3 seulement (bonus augmentes de 60 %
  *  avec la vitesse de base le 2026-11-02), puis plus rien : un Heros plus
@@ -86,12 +89,12 @@ export function heroStatsForLevel(level: number): { maxHp: number; damage: numbe
   return { maxHp: base.maxHp + l.maxHpBonus, damage: base.damage + l.damageBonus, moveSpeed: base.moveSpeed + l.moveSpeedBonus, attackCooldown: base.attackCooldown };
 }
 
-/** Portee (cases) du gain d'XP : toute unite du camp adverse (Neutre) qui
- *  meurt a cette distance du Heros vivant lui rapporte son XP, qui que soit
- *  son tueur (choix d'Antoine : « zone partagee »). 12 depuis le 2026-11-05
- *  (G46, decision d'Antoine : nettement plus large ; 6 avant). Quantite,
- *  courbe, partage et regles de kill inchanges. PROVISOIRE. */
-export const HERO_XP_RANGE = 12;
+/** Experience de la VILLE (2026-11-21, G63, demande d'Antoine) : elle appartient a la ville pour la
+ *  partie, plus a un Heros (sim/town.ts). Toute unite ennemie (vagues, camps neutres) qui meurt lui
+ *  rapporte heroXpForKill une seule fois, qui que soit son tueur (armee, Baliste, Heros) et quel que
+ *  soit le nombre de Heros ; la courbe (HERO_LEVELS) donne le niveau de la ville, que tous les Heros
+ *  partagent (gains de niveau ci-dessus). Avant : XP de chaque Heros vivant a 12 cases au plus de la
+ *  mort (HERO_XP_RANGE, retire). Pas d'XP de construction ni de recolte. */
 
 /** XP maximale d'une seule mort (2026-11-01, demande d'Antoine) : un
  *  Ravageur (100) ne fait plus sauter toute la premiere progression. */
@@ -153,6 +156,21 @@ export const HARVEST_REDIRECT_MAX_WALK = 16;
  *  vient avec l'avancement). PROVISOIRE. */
 export const BUILD_REACH = 0.8;
 export const CONSTRUCTION_START_HP_FRACTION = 0.25;
+/** Approche du point de contact d'un chantier ou d'une reparation (2026-11-21, demande d'Antoine : les coups
+ *  de marteau frappaient le vide, l'unite s'arretant des BUILD_REACH, ~0,8 case du bord) : l'unite rejoint
+ *  le point de travail choisi contre l'emprise (sim/workStand.ts, 0,1 case du bord) avant de travailler ;
+ *  arrivee a WORK_APPROACH_DONE pres ; a portee mais sans progres de WORK_APPROACH_PROGRESS pendant
+ *  WORK_APPROACH_STALL s (place prise, coin), elle travaille la ou elle est, comme avant. BUILD_REACH reste
+ *  la portee de travail. PROVISOIRE. */
+export const WORK_APPROACH_DONE = 0.1;
+export const WORK_APPROACH_STALL = 0.5;
+export const WORK_APPROACH_PROGRESS = 0.01;
+/** Point de contact que le corps ne rejoint pas (coin, passage plus etroit qu'annonce) : a moins de
+ *  WORK_STAND_NEAR cases de lui, hors de portee de travail, sans progres pendant WORK_STAND_FAIL s, il est
+ *  ecarte et un autre est choisi aussitot (avant : le watchdog general, ~10 s et une recherche A* toutes les
+ *  0,3 s). PROVISOIRE. */
+export const WORK_STAND_NEAR = 3;
+export const WORK_STAND_FAIL = 1;
 /** Le constructeur (Heros ou Villageois) qui termine un chantier enchaine sur
  *  le chantier allie inacheve et atteignable le plus proche dans ce rayon
  *  (cases, 2026-11-06, G48 ; 3 avant) ; une ligne de mur V2 passe d'abord au

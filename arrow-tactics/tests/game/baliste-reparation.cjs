@@ -1,4 +1,6 @@
 // Test EN JEU (2026-11-03) : la Baliste endommagee se repare (bouton de sa fiche, cout paye, le Heros y va, PV pleins).
+// ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION : un Paladin cree pour ce test (L.addTestHero),
+// Heros actif, donc reparateur de la fiche (sans Heros : le Villageois le plus proche, verifie par depart-sans-heros-jeu).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/baliste-reparation.cjs)
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
@@ -13,6 +15,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log((ok 
     window.arrowEconomy.set({ gold: 500, wood: 100, stone: 100 });
     for (const e of window.__world.entities) if (e.team === 'enemy') e.stats.damage = 0;
   });
+  await L.addTestHero(p);
   const b = await p.evaluate(() => { const w = window.__world; const b = w.entities.find((e) => e.unitId === 'ballista'); b.hp = b.stats.maxHp * 0.5; const h = window.__hero(); h.x = h.prevX = b.x + 7; h.z = h.prevZ = b.z + 3; return { id: b.id, x: b.x, z: b.z, hp: b.hp, max: b.stats.maxHp, radius: b.stats.radius, fp: b.footprintObstacle ? { kind: b.footprintObstacle.kind, tx: b.footprintObstacle.tilesX, tz: b.footprintObstacle.tilesZ } : null, obstacles: w.obstacles.filter((o) => Math.hypot((o.x ?? 0) - b.x, (o.z ?? 0) - b.z) < 3).map((o) => ({ kind: o.kind, tx: o.tilesX, tz: o.tilesZ, x: o.x, z: o.z })) }; });
   await L.setView(p, { targetX: b.x, targetZ: b.z, viewHeight: 14, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 400);
   const s = await p.evaluate((b) => window.__toScreen(b.x, b.z, window.__S.surfaceY(b.x, b.z) + 1.5), b);

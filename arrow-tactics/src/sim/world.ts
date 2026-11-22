@@ -8,7 +8,7 @@ import { computeCliffObstacles, resolveMapHeightField } from '../config/terrainE
 import { Rng, randomSeed } from '../core/rng';
 import { getBuilding, type BuildingDef } from '../data/buildings';
 import { getUnit, withEffectiveMoveSpeed, type UnitStats } from '../data/units';
-import { NO_EQUIPMENT_BONUS, type ConstructionState, type Entity, type HeroEquipmentBonus, type ProductionOrder, type Team } from './entity';
+import { NO_EQUIPMENT_BONUS, type ConstructionState, type Entity, type HeroEquipmentBonus, type ProductionOrder, type RallyPoint, type Team } from './entity';
 import { CONSTRUCTION_START_HP_FRACTION, heroStatsForLevel } from '../data/hero';
 import { areAllied } from './relations';
 import { ENEMY_LOOT_TABLES, LOOT_TABLES, rollLoot } from '../data/loot';
@@ -19,11 +19,12 @@ import type { NodeResource } from '../config/resourceNodes';
 import { campClearSystem, campSystem, isChestLocked, type CampEvent, type CampSpec, type CampState, type Chest, type LootDropEvent } from './systems/camps';
 import { canReachSite, heroDeathSystem, heroRespawnSystem, heroSpellSystem, heroWhirlwindSystem, heroWorkSystem, interruptHeroSpells, refreshHeroStats, type HeroEvent, type HeroWorkContext, type ItemDrop, type ResourcePile } from './systems/hero';
 import { loseCargoOnDeath, type CargoEvent } from './systems/cargo';
-import { workerSystem } from './systems/workers';
+import { rallyHarvestNode, workerSystem } from './systems/workers';
+import { createTownProgress, gainTownXp, isBuildingUnlocked, townXpSystem, type TownEvent, type TownProgress } from './town';
 import { DEFAULT_HERO_ID, heroKit, type HeroKit } from '../data/heroes';
 import { DEFAULT_UNIT_LEVEL, normalizeUnitLevel } from '../data/unitLevels';
 import { canHarvestResource, HARVEST_NODE_KINDS } from '../data/resources';
-import { applyCommands, resolveOrders, type CommandResult, type OrderEndEvent, type PlayerCommand } from './orders';
+import { applyCommands, canGather, resetNavigation, resolveOrders, type CommandResult, type OrderEndEvent, type PlayerCommand } from './orders';
 import {
   createPlayerArrowState,
   fireArrowVolley,
@@ -177,9 +178,14 @@ export class World {
   productionUpgradeEvents: ProductionUpgradeEvent[] = [];
   /** Prochain id de commande de production (World.queueProduction). */
   private nextProductionOrderId = 1;
-  /** Evenements du Heros du dernier step (XP, niveau, mort, resurrection,
+  /** Evenements du Heros du dernier step (niveau suivi, mort, resurrection,
    *  recolte, chantier termine), voir sim/systems/hero.ts. */
   heroEvents: HeroEvent[] = [];
+  /** Progression de la ville du joueur pour la partie (2026-11-21, G63, sim/town.ts) : experience et
+   *  niveau, partages par tous ses Heros ; remise a zero par clear() (nouvelle partie). */
+  town: TownProgress = createTownProgress();
+  /** Evenements de la ville du dernier step (experience gagnee, montees de niveau). */
+  townEvents: TownEvent[] = [];
   /** Sources de ressources de la carte (decors exploitables par le Heros,
    *  config/resourceNodes.ts), par id. */
   resourceNodes: ReadonlyMap<number, ResourceNode> = new Map();
@@ -314,7 +320,7 @@ export class World {
   /** Changements d'equipement des Heros, appliques au debut du prochain pas. */
   private equipmentQueue: { entityId: number; bonus: HeroEquipmentBonus }[] = [];
   private inventoryQueue: { entityId: number; action: InventoryAction }[] = [];
-  private rallyQueue: { entityId: number; point: { x: number; z: number } | null }[] = [];
+  private rallyQueue: { entityId: number; point: { x: number; z: number; nodeId?: number } | null }[] = [];
   /** Or en plus sur chaque tas lache par un ennemi (talent, resolu par
    *  l'orchestration). */
   goldDropBonus = 0;
@@ -484,6 +490,7 @@ export class World {
       sidestepX: 0,
       sidestepZ: 0,
       fireStand: null,
+      workApproach: null,
       unreachableTargets: [],
       steerX: null,
       steerZ: null,
@@ -600,6 +607,10 @@ export class World {
      *  (batiment construit). */
     construction?: ConstructionState,
   ): Entity {
+    // Niveau de ville requis (2026-11-21, G63) : un chantier du joueur d'un batiment encore verrouille
+    // n'est jamais cree. L'interface verifie avant tout paiement (canStartConstruction) : ce cas est une
+    // erreur de programmation, pas un refus de jeu.
+    if (construction && !this.canStartConstruction(team, def.id)) throw new Error(`Chantier refusé : ${def.id} demande le niveau de ville ${def.requiredTownLevel}`);
     const effectiveMaxHp = maxHpOverride ?? def.maxHp;
     const entity: Entity = {
       id: this.nextId++,
@@ -625,6 +636,7 @@ export class World {
       sidestepX: 0,
       sidestepZ: 0,
       fireStand: null,
+      workApproach: null,
       unreachableTargets: [],
       steerX: null,
       steerZ: null,
@@ -735,6 +747,10 @@ export class World {
    *  `openGates` : portes bâties posees ouvertes. */
   spawnWallLine(team: Team, wallType: string, line: WallSegment, opts: { construction?: boolean; gates?: readonly number[]; openGates?: boolean } = {}): Entity[] {
     const type = getWallType(wallType);
+    // Chantier de mur : tout ou rien (aucune piece creee si l'une est verrouillee, spawnBuilding).
+    if (opts.construction && (!this.canStartConstruction(team, type.segmentBuildingId) || ((opts.gates?.length ?? 0) > 0 && !this.canStartConstruction(team, type.gateBuildingId)))) {
+      throw new Error(`Chantier refusé : ${wallType} demande un niveau de ville supérieur`);
+    }
     const lineId = this.nextWallLineId++;
     return segmentWallLine(line, type.segmentLength).map((s, index) => this.spawnWallPiece(team, wallType, lineId, index, s, opts.gates?.includes(index) === true, opts.construction === true, opts.openGates === true));
   }
@@ -766,6 +782,8 @@ export class World {
   replaceWallSegmentWithGate(entityId: number): Entity | null {
     const old = this.entityById.get(entityId);
     if (!old || !old.alive || !old.wall || old.wall.door) return null;
+    // Porte encore verrouillee par le niveau de la ville : le segment reste.
+    if (!this.canStartConstruction(old.team, getWallType(old.wall.wallType).gateBuildingId)) return null;
     const w = old.wall;
     old.alive = false;
     this.releaseDeadBuildingFootprints();
@@ -884,6 +902,25 @@ export class World {
     return e;
   }
 
+  /** Heros recrute ou cree pour le joueur (2026-11-21, G63) : au niveau et a l'experience ACTUELS de la
+   *  ville (World.town), sans mort, sac vide, mana plein ; ses etats (PV, mana, sorts, recharges, sac,
+   *  morts) lui sont propres. `kit` : Heros a creer (data/heroes.ts, heroKit). */
+  recruitHero(team: Team, x: number, z: number, kit: HeroKit = heroKit(DEFAULT_HERO_ID), inventory?: HeroInventory): Entity {
+    return this.spawnHero(team, x, z, { xp: this.town.xp, level: this.town.level, deaths: 0, ...(inventory ? { inventory } : {}) }, undefined, kit);
+  }
+
+  /** Niveau de ville requis (2026-11-21, G63, BuildingDef.requiredTownLevel) : vrai si le camp `team` peut
+   *  commencer un chantier de `buildingId` a ce pas. Seul le camp du joueur a une ville. */
+  canStartConstruction(team: Team, buildingId: string): boolean {
+    return team !== 'player' || isBuildingUnlocked(this.town, buildingId);
+  }
+
+  /** Experience ajoutee a la ville hors d'une mort (outils, tests) : memes montees de niveau, suivies par
+   *  tous les Heros du joueur. Le jeu n'a pas d'autre source que townXpSystem. */
+  addTownXp(amount: number): void {
+    gainTownXp(this.town, this.entities, amount, null, this.heroEvents, this.townEvents);
+  }
+
   /** Pose un item au sol (butin d'un ennemi, d'un coffre, d'un camp ; sac
    *  plein). Renvoie son id. Deterministe : ordre d'appel. */
   dropItem(itemId: string, x: number, z: number): number {
@@ -986,8 +1023,35 @@ export class World {
 
   /** Point de ralliement d'un batiment allie producteur (null : retire),
    *  applique au debut du prochain pas fixe, dans l'ordre d'appel. */
-  queueRallyPoint(entityId: number, point: { x: number; z: number } | null): void {
-    this.rallyQueue.push({ entityId, point: point ? { x: point.x, z: point.z } : null });
+  queueRallyPoint(entityId: number, point: { x: number; z: number; nodeId?: number } | null): void {
+    this.rallyQueue.push({ entityId, point: point ? { x: point.x, z: point.z, ...(point.nodeId !== undefined ? { nodeId: point.nodeId } : {}) } : null });
+  }
+
+  /**
+   * Sortie d'une unite produite dont le batiment a un ralliement pose sur une SOURCE (2026-11-23, RallyPoint.node,
+   * `rally` : la copie de l'evenement de production) : une unite CAPABLE DE RECOLTER (sim/orders.ts, canGather :
+   * Villageois, Heros) recoit directement un ordre de RECOLTE (source du ralliement, sinon voisine du meme type :
+   * sim/systems/workers.ts, rallyHarvestNode), sans passer par une commande du joueur (aucun CommandResult, donc
+   * aucun retour visuel d'ordre) ni attendre une autonomie. Seulement pour un ralliement explicitement pose sur une
+   * ressource : aucune autonomie nouvelle pour les Heros (leur ordre de recolte suit les regles d'un ordre manuel).
+   * Ce n'est pas une source « choisie seule » (autoNodeId) : source sans place -> report vers une voisine du meme
+   * type, source inaccessible -> abandon signale une fois, puis l'autonomie reprend (regles des ordres de
+   * recolte, movementSystem). Faux : aucun ordre donne (unite incapable de recolter, aucune source) — l'appelant
+   * garde alors le deplacement vers le point de ralliement.
+   */
+  orderRallyHarvest(entityId: number, rally: RallyPoint): boolean {
+    const e = this.entityById.get(entityId);
+    if (!e || !e.alive || !canGather(e) || !rally.node) return false;
+    const nodeId = rallyHarvestNode(e, { x: rally.x, z: rally.z, node: rally.node }, this.entities, this.heroWork());
+    if (nodeId === null) return false;
+    // Source voisine (celle du drapeau est epuisee) : les reports suivants restent autour du drapeau.
+    e.order = nodeId === rally.node.id ? { type: 'harvest', nodeId } : { type: 'harvest', nodeId, redirectFrom: { x: rally.x, z: rally.z } };
+    if (e.cargo) {
+      e.cargo.returnTo = null;
+      e.cargo.auto = false;
+    }
+    resetNavigation(e);
+    return true;
   }
 
   /** Tas d'or au sol (ennemi abattu, camp nettoye, baril). L'or est une
@@ -1116,8 +1180,9 @@ export class World {
   }
 
   /** Point de resurrection d'un Heros : pres de la Baliste vivante de son
-   *  camp (premier emplacement libre d'obstacle et d'eau, ordre fixe), ou
-   *  null si elle est detruite. */
+   *  camp (premier emplacement libre d'obstacle, d'eau et, depuis le 2026-11-21
+   *  (plusieurs Heros), de tout autre Heros debout ; ordre fixe), ou null si
+   *  elle est detruite. */
   private heroSpawnPoint(hero: Entity): { x: number; z: number } | null {
     const ballista = this.entities.find((e) => e.alive && e.team === hero.team && e.unitId === 'ballista');
     if (!ballista) return null;
@@ -1128,7 +1193,7 @@ export class World {
       Math.abs(x) <= halfW && Math.abs(z) <= halfH && !this.isWaterAt(x, z) && !this.obstacles.some((o) => {
         const b = obstacleBounds(o);
         return x > b.minX - hero.stats.radius && x < b.maxX + hero.stats.radius && z > b.minZ - hero.stats.radius && z < b.maxZ + hero.stats.radius;
-      });
+      }) && !this.entities.some((o) => o !== hero && o.alive && o.hero !== null && Math.hypot(o.x - x, o.z - z) < o.stats.radius + hero.stats.radius);
     for (const ring of [1, 1.6, 2.4]) {
       for (const [dx, dz] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
         const len = Math.hypot(dx, dz);
@@ -1239,6 +1304,9 @@ export class World {
     this.orderEvents = [];
     this.defenseAlerts.clear();
     this.buildingFootprints.clear();
+    // Nouvelle partie : la ville repart du niveau 1 (G63).
+    this.town = createTownProgress();
+    this.townEvents = [];
     this.seed = seed;
     this.rng = new Rng(seed);
   }
@@ -1270,11 +1338,11 @@ export class World {
       e.prevX = e.x;
       e.prevZ = e.z;
     }
-    // Heros : vivants au debut du pas (morts du pas, XP en zone).
     const hasHero = this.entities.some((e) => e.hero);
-    // Vivants au debut du pas : Heros (XP, mort) et unites a cargo (cargo perdu a la mort).
-    const aliveBefore = hasHero || this.entities.some((e) => e.cargo) ? new Set(this.entities.filter((e) => e.alive).map((e) => e.id)) : null;
+    // Vivants au debut du pas : morts du pas (experience de la ville, mort des Heros, cargo perdu).
+    const aliveBefore = new Set(this.entities.filter((e) => e.alive).map((e) => e.id));
     this.heroEvents = [];
+    this.townEvents = [];
     this.resourceDepletedEvents = [];
     this.cargoEvents = [];
 
@@ -1346,7 +1414,12 @@ export class World {
       // quota par manche (BuildingDef.production), que seuls la Caserne et le
       // Camp d'archerie avaient — le ralliement des autres producteurs etait
       // refuse en silence.
-      if (b?.alive && b.isBuilding && b.team === 'player' && getBuilding(b.unitId).recruitmentUnlock) b.rally = r.point;
+      if (!(b?.alive && b.isBuilding && b.team === 'player' && getBuilding(b.unitId).recruitmentUnlock)) continue;
+      // Ralliement sur une source (2026-11-23) : encore exploitable -> le drapeau se pose sur elle (son centre)
+      // et la memorise ; sinon (epuisee entre le clic et le pas) : simple point du terrain.
+      const node = r.point?.nodeId !== undefined ? this.resourceNodes.get(r.point.nodeId) : undefined;
+      if (r.point && node && (this.resourceNodeAmounts.get(node.id) ?? 1) > 0) b.rally = { x: node.x, z: node.z, node: { id: node.id, resource: node.resource } };
+      else b.rally = r.point ? { x: r.point.x, z: r.point.z } : null;
     }
     this.rallyQueue = [];
     // Sorts des Heros : un nouvel ordre (ou la mort, une Provocation) annule
@@ -1393,11 +1466,13 @@ export class World {
     this.productionSpawnEvents = buildingProductionSystem(this.entities, this.obstacles);
     deathSystem(this.entities);
     // Cargo perdu a la mort (2026-11-03, PROVISOIRE : pas de sac au sol).
-    for (const e of this.entities) if (e.cargo && !e.alive && aliveBefore?.has(e.id)) loseCargoOnDeath(e, this.cargoEvents);
+    for (const e of this.entities) if (e.cargo && !e.alive && aliveBefore.has(e.id)) loseCargoOnDeath(e, this.cargoEvents);
     campClearSystem(this.camps, this.entityById, this.campEvents);
     this.dropCampGold();
     this.rollDeathLoot();
-    if (aliveBefore && hasHero) {
+    // Experience de la ville (2026-11-21, G63) : chaque unite ennemie tombee ce pas, une fois, avec ou sans Heros.
+    townXpSystem(this.entities, aliveBefore, this.town, this.heroEvents, this.townEvents);
+    if (hasHero) {
       heroDeathSystem(this.entities, aliveBefore, this.heroEvents);
       heroRespawnSystem(this.entities, dt, (hero) => this.heroSpawnPoint(hero), this.heroEvents);
     }

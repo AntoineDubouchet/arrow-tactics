@@ -66,23 +66,23 @@ check('canHeroEquipItem : sans restriction = tous ; restriction = seulement les 
   const base = hero.stats.maxHp;
   w.queueInventoryAction(hero.id, { type: 'acquire', itemId: 'plate_cuirass', level: 1 });
   w.step(DT);
-  check('action acquire (recompense) : equipee, PV max du Heros augmentes aussitot', hero.hero.inventory.equipped.chest === 'plate_cuirass' && hero.stats.maxHp === base + 100, hero.stats.maxHp);
+  check('action acquire (recompense) : equipee, PV max du Heros augmentes aussitot', hero.hero.inventory.equipped.chest === 'plate_cuirass' && hero.stats.maxHp === base + 2400, hero.stats.maxHp);
   w.queueInventoryAction(hero.id, { type: 'acquire', itemId: 'battle_mail', level: 1 });
   w.step(DT);
-  check('action acquire, emplacement occupe : sac, stats inchangees', hero.hero.inventory.slots[0]?.itemId === 'battle_mail' && hero.hero.inventory.equipped.chest === 'plate_cuirass' && hero.stats.maxHp === base + 100);
+  check('action acquire, emplacement occupe : sac, stats inchangees', hero.hero.inventory.slots[0]?.itemId === 'battle_mail' && hero.hero.inventory.equipped.chest === 'plate_cuirass' && hero.stats.maxHp === base + 2400);
   // Meme item a un autre niveau : les bonus suivent (le meme id, un autre niveau).
   w.queueInventoryAction(hero.id, { type: 'add', itemId: 'plate_cuirass', level: 11 });
   w.step(DT);
   w.queueInventoryAction(hero.id, { type: 'equip', from: 1 });
   w.step(DT);
-  check('remplacer une piece par le meme item d un autre niveau : stats recalculees (niveau 11 : 10 + 1,5 x 10 = 25 PV)', hero.hero.inventory.equippedLevels.chest === 11 && hero.stats.maxHp === base + 250, { maxHp: hero.stats.maxHp, levels: hero.hero.inventory.equippedLevels });
+  check('remplacer une piece par le meme item d un autre niveau : stats recalculees (niveau 11 : 240 + 36 x 10 = 600 PV, grille G65)', hero.hero.inventory.equippedLevels.chest === 11 && hero.stats.maxHp === base + 6000, { maxHp: hero.stats.maxHp, levels: hero.hero.inventory.equippedLevels });
   // Butin au sol : ramassage, auto-equipement, stats.
   const dmg0 = hero.stats.damage;
   const drop = w.dropItem('heavy_gauntlets', hero.x + 1, hero.z);
   w.issueCommand({ kind: 'pickupItem', entityIds: [hero.id], dropId: drop });
   let ev: any = null;
   for (let i = 0; i < 30 * 5 && !ev; i++) { w.step(DT); ev = w.heroEvents.find((e: any) => e.type === 'itemPickup') ?? null; }
-  check('butin ramasse, emplacement vide : auto-equipe (evenement equipped), degats physiques du Heros augmentes, jamais dans le sac', ev?.equipped === true && hero.hero.inventory.equipped.arms === 'heavy_gauntlets' && hero.stats.damage === dmg0 + 20 && !hero.hero.inventory.slots.some((s: any) => s?.itemId === 'heavy_gauntlets'), ev);
+  check('butin ramasse, emplacement vide : auto-equipe (evenement equipped), degats physiques du Heros augmentes, jamais dans le sac', ev?.equipped === true && hero.hero.inventory.equipped.arms === 'heavy_gauntlets' && hero.stats.damage === dmg0 + 160 && !hero.hero.inventory.slots.some((s: any) => s?.itemId === 'heavy_gauntlets'), ev);
   const drop2 = w.dropItem('weaver_sleeves', hero.x + 1, hero.z);
   w.issueCommand({ kind: 'pickupItem', entityIds: [hero.id], dropId: drop2 });
   let ev2: any = null;

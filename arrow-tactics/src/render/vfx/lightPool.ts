@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shareLightWithOverlays } from '../fogOfWar';
 
 /**
  * Réserve fixe de `THREE.PointLight` AJOUTÉES À LA SCÈNE UNE SEULE FOIS,
@@ -27,6 +28,7 @@ export class LightPool {
   constructor(group: THREE.Group, count: number, color: number, distance: number, decay: number) {
     for (let i = 0; i < count; i++) {
       const light = new THREE.PointLight(color, 0, distance, decay);
+      shareLightWithOverlays(light);
       group.add(light);
       this.free.push(light);
     }

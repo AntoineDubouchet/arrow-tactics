@@ -1,6 +1,9 @@
 // Tests cibles EN JEU : equipement du Heros (?items=demo) : inventaire (I) -> Equiper / Retirer, stats (fiche de
 // l'inventaire), visuel (epee / bouclier en main, marteau cache), outil de travail temporaire (hache puis retour de
 // l'epee), remplacement (Lame des braises), texte de feu, captures. Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/equipement-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const D = require('./lib.cjs');
 const OUT = require('./lib.cjs').OUT;
@@ -10,6 +13,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345&items=demo', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(async () => {
     window.__bld = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/data/buildings.ts')));
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
@@ -34,8 +39,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const e1 = await etat();
   const panel = await p.evaluate(() => document.querySelector('.hero-inventory').innerText);
   await p.keyboard.press('i'); await L.wait(p, 200);
-  check('?items=demo : 5 items dans le sac ; inventaire : Equiper l Epee du debutant et le Bouclier robuste -> degats 55, PV max 380, epee et bouclier en main, marteau cache ; fiche : Degats 5.5, rarete et lignes de stats',
-    e0.inv.items.length === 18 && e1.dmg === 55 && e1.maxHp === 380 && e1.vis.equipment_right === true && e1.vis.equipment_left === true && e1.vis.tool_hammer === false && /Dégâts\s+5\.5/.test(panel) && /Épée du débutant/.test(panel),
+  check('?items=demo : 5 items dans le sac ; inventaire : Equiper l Epee du debutant et le Bouclier robuste -> degats 440, PV max 9 100 (grille G65), epee et bouclier en main, marteau cache ; fiche : Degats 44, rarete et lignes de stats',
+    e0.inv.items.length === 18 && e1.dmg === 440 && e1.maxHp === 9100 && e1.vis.equipment_right === true && e1.vis.equipment_left === true && e1.vis.tool_hammer === false && /Dégâts\s+44\b/.test(panel) && /Épée du débutant/.test(panel),
     J({ e0: e0.inv, e1, panel: panel.slice(0, 600) }));
   // Gros plan.
   const h = await p.evaluate(() => { const e = window.__world.entities.find((x) => x.hero); return { x: e.x, z: e.z }; });
@@ -60,16 +65,17 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // Remplacement par la Lame des braises : bonus precedent retire, feu actif, texte de feu a l'impact.
   await p.evaluate(() => window.arrowItems.equip('ember_blade')); await L.wait(p, 1200);
   const e2 = await etat();
-  await p.evaluate(() => { const w = window.__world; const e = w.entities.find((x) => x.hero); const f = w.spawn('maraudeur', 'enemy', e.x + 1.1, e.z); f.hp = f.stats.maxHp = 3000; f.rootTimer = 999; });
+  await p.evaluate(() => { const w = window.__world; const e = w.entities.find((x) => x.hero); const f = w.spawn('maraudeur', 'enemy', e.x + 1.1, e.z); f.hp = f.stats.maxHp = 30000; f.rootTimer = 999; });
   await L.wait(p, 3500);
   const fires = await p.evaluate(() => window.__fire.slice());
-  check('remplacement : Lame des braises -> degats 65 (+40, l Epee retiree et rendue au sac), feu 30 ; textes de feu « 3 » a l impact',
-    e2.dmg === 65 && e2.fire === 30 && e2.inv.equipped.mainHand === 'ember_blade' && e2.inv.items.includes('starter_sword') && fires.length > 0 && fires.every((a) => a === 3), J({ dmg: e2.dmg, fire: e2.fire, inv: e2.inv, fires }));
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : Lame des braises +32 et feu 24 (+4 et 3 avant) ; cible a 3 000 PV pour encaisser plusieurs coups.
+  check('remplacement : Lame des braises -> degats 520 (+320, l Epee retiree et rendue au sac), feu 240 ; textes de feu « 24 » a l impact',
+    e2.dmg === 520 && e2.fire === 240 && e2.inv.equipped.mainHand === 'ember_blade' && e2.inv.items.includes('starter_sword') && fires.length > 0 && fires.every((a) => a === 24), J({ dmg: e2.dmg, fire: e2.fire, inv: e2.inv, fires }));
   await p.screenshot({ path: OUT + 'equipement-braises.png' });
   // Retrait : stats de base, marteau de retour.
   await p.evaluate(() => { window.arrowItems.unequip('mainHand'); window.arrowItems.unequip('shield'); }); await L.wait(p, 800);
   const e3 = await etat();
-  check('retrait de l arme et du bouclier : degats 25, PV max 300, plus de feu, marteau de retour', e3.dmg === 25 && e3.maxHp === 300 && e3.fire === 0 && e3.vis.tool_hammer === true && !e3.vis.equipment_right && !e3.vis.equipment_left, J(e3));
+  check('retrait de l arme et du bouclier : degats 200, PV max 7 200, plus de feu, marteau de retour', e3.dmg === 200 && e3.maxHp === 7200 && e3.fire === 0 && e3.vis.tool_hammer === true && !e3.vis.equipment_right && !e3.vis.equipment_left, J(e3));
   if (errors.length) { failures++; console.log('ERREURS', errors.join(' / ').slice(0, 800)); }
   console.log(failures ? failures + ' ECHEC(S)' : 'tout OK');
   await browser.close();

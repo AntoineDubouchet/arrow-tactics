@@ -21,11 +21,8 @@ import {
   HARVEST_REACH,
   HARVEST_STAND_REACH,
   WORKER_HARVEST_REACH,
-  HERO_XP_RANGE,
-  heroLevelForXp,
   heroRespawnDelay,
   heroStatsForLevel,
-  heroXpForKill,
   PICKUP_REACH,
   PICKUP_SECONDS,
 } from '../../data/hero';
@@ -36,8 +33,9 @@ import type { Chest } from './camps';
 import { cargoWork, type CargoEvent } from './cargo';
 
 /**
- * Heros (2026-11-01, direction Hero RTS, data/hero.ts) : progression (XP en
- * zone, niveaux), mort et resurrection a la Baliste, travail au contact
+ * Heros (2026-11-01, direction Hero RTS, data/hero.ts) : stats du niveau (celui
+ * de la ville depuis le 2026-11-21, sim/town.ts : l'experience n'est plus
+ * propre au Heros), mort et resurrection a la Baliste, travail au contact
  * (recolte, ramassage, depot, construction des chantiers). Deterministe : aucun hasard, ordre
  * des entites. Le deplacement vers une source ou un chantier est fait par
  * movementSystem (workGoal) ; ce module decide quand le Heros travaille.
@@ -54,7 +52,7 @@ import { cargoWork, type CargoEvent } from './cargo';
  *  mana insuffisant au moment d'incanter. */
 export type SpellCancelReason = 'order' | 'death' | 'taunt' | 'target' | 'out-of-range' | 'no-mana';
 export type HeroEvent =
-  | { type: 'xp'; heroId: number; amount: number; xp: number }
+  /** Le Heros suit une montee de niveau de la ville (sim/town.ts) : niveau atteint. */
   | { type: 'levelUp'; heroId: number; level: number }
   | { type: 'death'; heroId: number; respawnIn: number; x: number; z: number }
   | { type: 'respawn'; heroId: number; x: number; z: number }
@@ -192,7 +190,10 @@ export function workGoal(e: Entity, work: HeroWorkContext, byId: ReadonlyMap<num
   if (!target || !target.alive || (order.type === 'build' && !target.construction)) return null;
   // Reparation : jamais un batiment a 0 PV (detruit au pas en cours, avant deathSystem).
   if (order.type === 'repair' && (target.construction || target.hp <= 0 || target.hp >= target.stats.maxHp)) return null;
-  return { x: target.x, z: target.z, reached: distanceToSite(e, target) <= e.stats.radius + BUILD_REACH, target };
+  // Chantier, reparation (2026-11-21) : au travail seulement une fois au point de contact, ou si l'approche y a
+  // renonce (Entity.workApproach, pose et retire par movementSystem).
+  const inReach = distanceToSite(e, target) <= e.stats.radius + BUILD_REACH;
+  return { x: target.x, z: target.z, reached: inReach && ((order.type !== 'build' && order.type !== 'repair') || e.workApproach === null), target };
 }
 
 /**
@@ -203,7 +204,7 @@ export function workGoal(e: Entity, work: HeroWorkContext, byId: ReadonlyMap<num
  * (HeroState ou WorkerState). Fini : batiment termine (evenement `built`,
  * heroId = unite constructrice), puis prochain chantier (nextBuildOrder).
  */
-export function constructSite(e: Entity, worker: { working: 'chop' | 'mine' | 'build' | 'gather' | null; workTimer: number }, site: Entity, entities: readonly Entity[], work: HeroWorkContext, dt: number, events: HeroEvent[]): void {
+export function constructSite(e: Entity, worker: { working: 'chop' | 'mine' | 'forage' | 'build' | 'gather' | null; workTimer: number }, site: Entity, entities: readonly Entity[], work: HeroWorkContext, dt: number, events: HeroEvent[]): void {
   const c = site.construction!;
   worker.working = 'build';
   const step = Math.min(dt / c.buildTime, 1 - c.progress);
@@ -363,7 +364,7 @@ export function heroWorkSystem(entities: Entity[], work: HeroWorkContext, dt: nu
 }
 
 /** Porteur d'une reparation : HeroState ou WorkerState (geste, minuteur, travail). */
-export type RepairWorker = { working: 'chop' | 'mine' | 'build' | 'gather' | null; workTimer: number; repairJob: RepairJobState | null };
+export type RepairWorker = { working: 'chop' | 'mine' | 'forage' | 'build' | 'gather' | null; workTimer: number; repairJob: RepairJobState | null };
 
 /**
  * Suivi de la reparation d'une unite capable de reparer (Heros, Villageois ;
@@ -577,43 +578,18 @@ export function heroSpellSystem(entities: Entity[], abilityEvents: readonly Abil
   }
 }
 
-/** Morts du pas (apres deathSystem) : XP partagee des unites adverses tombees
- *  pres d'un Heros vivant, mort du Heros (delai de resurrection). */
+/** Morts du pas (apres deathSystem) : mort de chaque Heros, independamment des
+ *  autres (son propre compte de morts et son delai de resurrection). L'experience
+ *  des unites ennemies tombees va a la ville (sim/town.ts, townXpSystem). */
 export function heroDeathSystem(entities: Entity[], aliveBefore: ReadonlySet<number>, events: HeroEvent[]): void {
-  const heroes = entities.filter((e) => e.hero);
   for (const dead of entities) {
-    if (dead.alive || !aliveBefore.has(dead.id)) continue;
-    if (dead.hero) {
-      dead.hero.deaths++;
-      dead.hero.respawnTimer = heroRespawnDelay(dead.hero.deaths);
-      dead.hero.working = null;
-      dead.hero.workTimer = 0;
-      dead.order = { type: 'guard' };
-      events.push({ type: 'death', heroId: dead.id, respawnIn: dead.hero.respawnTimer, x: dead.x, z: dead.z });
-      continue;
-    }
-    if (dead.isBuilding) continue;
-    for (const h of heroes) {
-      // Objet destructible (baril) : pas d'XP.
-      if (dead.destructible !== null || !h.alive || h.team === dead.team || Math.hypot(h.x - dead.x, h.z - dead.z) > HERO_XP_RANGE) continue;
-      gainHeroXp(h, heroXpForKill(dead.unitId), events);
-    }
-  }
-}
-
-/** Ajoute de l'XP ; montee de niveau immediate (stats de la fiche du niveau,
- *  PV actuels augmentes du meme ecart que les PV max). */
-export function gainHeroXp(e: Entity, amount: number, events: HeroEvent[]): void {
-  const h = e.hero!;
-  h.xp += amount;
-  events.push({ type: 'xp', heroId: e.id, amount, xp: h.xp });
-  const target = heroLevelForXp(h.xp).level;
-  while (h.level < target) {
-    h.level++;
-    // Niveau d'unite (Entity.level) : copie de la progression du Heros.
-    e.level = h.level;
-    refreshHeroStats(e, 'add');
-    events.push({ type: 'levelUp', heroId: e.id, level: h.level });
+    if (dead.alive || !aliveBefore.has(dead.id) || !dead.hero) continue;
+    dead.hero.deaths++;
+    dead.hero.respawnTimer = heroRespawnDelay(dead.hero.deaths);
+    dead.hero.working = null;
+    dead.hero.workTimer = 0;
+    dead.order = { type: 'guard' };
+    events.push({ type: 'death', heroId: dead.id, respawnIn: dead.hero.respawnTimer, x: dead.x, z: dead.z });
   }
 }
 

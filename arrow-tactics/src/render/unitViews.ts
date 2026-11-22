@@ -129,11 +129,30 @@ export class UnitViews {
   private readonly facing = new Map<number, number>();
   /** Position de la source travaillee par une entite (ordre `harvest`),
    *  fournie par l'orchestration (main.ts, World.resourceNodes) : cap du
-   *  rendu vers elle pendant un geste de recolte (2026-11-05). */
+   *  rendu vers elle pendant un geste de recolte (2026-11-05) ; chantier ou
+   *  reparation (2026-11-21) : point le plus proche de l'emprise. */
   private workTargetOf: ((entity: Entity) => { x: number; z: number; resource?: HarvestResource } | null) | null = null;
 
   setWorkTargetResolver(resolver: (entity: Entity) => { x: number; z: number; resource?: HarvestResource } | null): void {
     this.workTargetOf = resolver;
+  }
+  /** Point a regarder pour une cible qui n'est PAS dans la liste de sync (2026-11-23) : un batiment ou une
+   *  piece de palissade (sync ne recoit que les unites). Sans lui, une unite qui attaquait un batiment ne se
+   *  tournait jamais vers lui : elle gardait son dernier cap de deplacement, souvent DOS au mur apres la
+   *  poussee de la collision (defaut signale sur les Maraudeurs). Fourni par l'orchestration (main.ts) :
+   *  point de l'emprise le plus proche de l'attaquant, pas le centre du batiment. */
+  private facingTargetOf: ((entity: Entity, targetId: number) => { x: number; z: number } | null) | null = null;
+
+  setFacingTargetResolver(resolver: (entity: Entity, targetId: number) => { x: number; z: number } | null): void {
+    this.facingTargetOf = resolver;
+  }
+
+  /** Point vise par le cap de combat : la cible soignee, sinon la cible verrouillee (unite de la liste, ou
+   *  batiment par facingTargetOf) ; null sans cible. */
+  private facingPoint(entity: Entity, byId: Map<number, Entity>): { x: number; z: number } | null {
+    const targetId = entity.cast?.heal?.targetId ?? entity.targetId;
+    if (targetId === null) return null;
+    return byId.get(targetId) ?? this.facingTargetOf?.(entity, targetId) ?? null;
   }
   /** Tourbillon (2026-11-03) : angle de rotation VISUELLE ajoute a
    *  l'orientation (rendu seulement, temps reel) ; retire a la fin de
@@ -776,7 +795,7 @@ export class UnitViews {
       if (previous) actions[previous]?.fadeOut(cut ? ATTACK_INTERRUPT_FADE_SECONDS : RIGGED_ANIM_FADE_SECONDS);
       if (desired === 'cast' && cast) {
         cast.reset().fadeIn(RIGGED_ANIM_FADE_SECONDS).play();
-      } else if (desired === 'walk' || desired === 'chop' || desired === 'mine' || desired === 'build' || desired === 'gather' || desired === 'deposit') {
+      } else if (desired === 'walk' || desired === 'chop' || desired === 'mine' || desired === 'forage' || desired === 'build' || desired === 'gather' || desired === 'deposit') {
         const action = actions[desired];
         // Cadence de recolte (2026-11-05) : HARVEST_STROKES_PER_UNIT coups
         // par unite extraite, calee sur le temps par unite de la ressource
@@ -839,12 +858,12 @@ export class UnitViews {
     const dx = entity.x - entity.prevX;
     const dz = entity.z - entity.prevZ;
     const moving = Math.hypot(dx, dz) > MOVING_STEP_THRESHOLD;
-    const targetId = entity.cast?.heal?.targetId ?? entity.targetId;
-    const target = targetId !== null ? byId.get(targetId) : undefined;
+    const target = this.facingPoint(entity, byId);
     const rigged = this.riggedActionState.get(entity.id);
     const attacking = entity.pendingAttack !== null || entity.cast !== null || (this.attackAnim.get(entity.id) ?? 0) > 0 || rigged === 'attack' || rigged === 'attackAlt';
     const working = entity.hero?.working ?? entity.worker?.working ?? null;
-    const workTarget = (working === 'chop' || working === 'mine') && this.workTargetOf ? this.workTargetOf(entity) : null;
+    // Construction et reparation (2026-11-21) : cap vers le point le plus proche de l'emprise frappee.
+    const workTarget = (working === 'chop' || working === 'mine' || working === 'forage' || working === 'build') && this.workTargetOf ? this.workTargetOf(entity) : null;
     let desired: number | undefined;
     if (workTarget && !moving) desired = Math.atan2(-(workTarget.x - entity.x), -(workTarget.z - entity.z));
     else if (target && (attacking || !moving)) desired = this.computeFacing(entity, byId);
@@ -879,9 +898,7 @@ export class UnitViews {
   /** Angle (rotation.y) pour regarder vers la cible verrouillee, ou vers l'avant a defaut.
    *  Pendant un soin (Oracle), vers l'allie soigne plutot que vers l'ennemi. */
   private computeFacing(entity: Entity, byId: Map<number, Entity>): number {
-    const healId = entity.cast?.heal?.targetId;
-    const targetId = healId ?? entity.targetId;
-    const target = targetId !== null ? byId.get(targetId) : undefined;
+    const target = this.facingPoint(entity, byId);
     const dx = target ? target.x - entity.x : 0;
     const dz = target ? target.z - entity.z : forwardDir(entity.team);
 

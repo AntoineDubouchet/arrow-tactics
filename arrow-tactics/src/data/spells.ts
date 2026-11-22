@@ -56,14 +56,18 @@ export interface SpellDef {
 
 export const SPELLS = {
   /** Soin du Paladin : 15 PV apres 2 s (5 PV avant le 2026-11-02, demande
-   *  d'Antoine), 12 mana (20 avant le 2026-11-02), a 5 cases. PROVISOIRE. */
+   *  d'Antoine), 12 mana (20 avant le 2026-11-02), a 5 cases. G65 : 120 PV
+   *  (x8, comme les degats : un soin compense des degats). 17 % des PV d'un
+   *  Paladin niv. 1 au lieu de 50 %, mais il perd ses PV 3 fois moins vite :
+   *  soutenu au rythme du mana (1 Soin / 6 s), 20 PV/s contre 21 PV/s infliges
+   *  par 3 Maraudeurs, comme avant (2,5 contre 2,6). PROVISOIRE. */
   heal: {
     id: 'heal',
     name: 'Soin',
-    description: 'Rend 15 PV au Héros ou à un allié proche après 2 s d’incantation.',
+    description: 'Rend 120 PV au Héros ou à un allié proche après 2 s d’incantation.',
     manaCost: 12,
     castSeconds: 2,
-    healAmount: 15 * HP_PER_PIP,
+    healAmount: 120 * HP_PER_PIP,
     rangeTiles: 5,
     endRangeMarginTiles: 1,
     targeting: 'self-or-ally',

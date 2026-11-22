@@ -127,6 +127,12 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G57 | Cohésion souple des déplacements communs : les unités qui reçoivent ensemble un ordre de déplacement voyagent à l'allure de la plus lente, referment les trous de la colonne et n'attendent pas indéfiniment un retardataire | Active (2026-11-19), demandée par Antoine ; **règles et valeurs PROVISOIRES, ressenti à valider** ; regroupement en bloc après un passage étroit : **Ouverte** |
 | G58 | Retours de jeu du 2026-11-20 : vision du Paladin × 1,30 (11,7 cases), touche B pour Construire, surbrillance du survol pour les touches tenues et les sorts actifs, carte du Paladin allégée | Active (2026-11-20), demandée par Antoine ; ressenti à valider |
 | G59 | Vagues créées seulement sur des cases jamais explorées ; minimap (première version) ; plus aucun gain de fin de vague ; Espace centre sur l'Hôtel de ville | Active (2026-11-20), demandée par Antoine ; choix de la passe PROVISOIRES ; **Ouverte** : vagues quand toute la carte est explorée, points de talent au record de vague, cadrage de la minimap |
+| G66 | Ralliement d'un producteur sur une ressource (le Villageois sort avec un ordre de récolte) ; style commun des anneaux au sol (sélection, survol, cible d'ordre), plus d'anneau au dépôt automatique ; orientation des unités qui frappent un bâtiment ; passe visuelle des buissons de baies, des gisements d'or et des icônes de ressources | Active (2026-11-23), demandée par Antoine ; rendu présenté pour G66 **validé par Antoine** (« cela rend très bien », 2026-11-23) ; règles du ralliement, du clic droit et du dépôt tranchées par Antoine le 2026-11-23 |
+| G65 | Échelle des statistiques de combat : Homme d'armes 120 PV et 8 dégâts (5 et 1 avant), PV ×24 et dégâts ×8 en relatif, soins et boucliers comme les dégâts, bâtiments et murs comme les PV, convention ×10 conservée | Active (2026-11-22), demandée par Antoine ; **grille PROVISOIRE** (duels, scénarios et trois premières vagues sans joueur mesurés, aucune partie complète) ; rythme des combats, Baliste, Tourbillon, réparation : **Ouvertes** |
+| G64 | Nourriture : ressource commune payée à la commande (recrutement de toutes les unités, quelques améliorations), 200 au départ, buissons de baies finis récoltés par les mécanismes existants, première grille de coûts | Active (2026-11-22), demandée par Antoine ; **version acceptée pour poursuivre** ; valeurs PROVISOIRES, équilibrage d'une partie complète **ouvert** |
+| G63 | Départ sans Héros, Paladin recruté à l'Auberge (plusieurs possibles), expérience et niveau de la VILLE partagés par tous les Héros, interface multi-Héros (Héros actif), niveau de ville requis par bâtiment (1 partout) | Active (2026-11-21), demandée par Antoine ; coûts et choix de la passe PROVISOIRES, économie non équilibrée sur une partie complète ; « Tester le scénario » et unicité des futurs Héros : **Ouvertes** |
+| G62 | Construction, placement et vision : reprise d'un chantier par un autre constructeur (ordre contextuel du Villageois), curseur marteau (chantier, réparation), travail au contact de l'emprise, aperçu de porte qui masque le segment remplacé, Écurie ×1,20 (emprise 4 × 4), vision des unités mobiles ×1,40 | Active (2026-11-21), demandée par Antoine ; choix de la passe PROVISOIRES ; **appréciation visuelle d'Antoine attendue** (distance de travail, curseur, aperçu de porte, taille de l'Écurie) |
+| G61 | Chantier performance des grandes cartes : objectif de travail 60 images/s en partie sur la machine de référence, plan en trois étapes (coûts fixes du rendu, affichage par régions et chargement graphique à la demande, simulation à grande échelle) | **Active en partie** (2026-11-21) : repère de travail fixé par Antoine (cadence régulière autour de 60 images/s à ×20 sur son PC, ×32 pour suivre les coûts) ; étape 1 faite **sans** la réserve de lumières des camps (état des lumières entre les passes, matrices ; vérifiée ; **gain mesuré le 2026-11-23** : CPU par image −25 à −31 %, +31 à +44 % d'images/s entre les références figées, KI-88) ; **Ouverte** : réserve de lumières des camps, ordre des étapes 2 et 3 |
 | G60 | Combat à distance près des obstacles : arrêt seulement si l'attaque est permise, repositionnement vers un point de tir, échec propre (cible écartée 2 s) | Active (2026-11-20), demandée par Antoine ; **comportement implémenté validé par Antoine après essai en jeu (2026-11-21)** ; valeurs numériques PROVISOIRES ; **Ouverte** : unités de mêlée derrière une porte verrouillée, unités en Garde qui sortent par une porte automatique |
 | H1 | Atelier de personnage : outil interne, export vers `units.json` | Active |
 
@@ -635,7 +641,9 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   entiers.
 - **Aujourd'hui** : appliqué partout ; la conversion se fait par une constante
   dédiée. L'affichage en barre de PV a évolué depuis, mais l'échelle interne
-  reste la même.
+  reste la même. Depuis la grille G65 (2026-11-22), les valeurs affichées sont
+  plus grandes (Homme d'armes 120 PV, 8 dégâts) et s'écrivent dans les données
+  en points affichés × `HP_PER_PIP` ; la convention ×10 est inchangée.
 - **À ne pas faire** : ne pas revenir à des valeurs internes non multipliées.
 - **Sources** : archive (« Échelle des nombres ») ; `config/constants.ts`.
 
@@ -1799,7 +1807,8 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   - départ **1 Héros + 3 Hommes d'armes** ; Héros très lisible, grand
     marteau, stats fortes ;
   - **XP en zone partagée, gardée sur la run** : toute unité adverse tuée
-    près du Héros lui donne de l'XP, même tuée par un allié ;
+    près du Héros lui donne de l'XP, même tuée par un allié (remplacé le
+    2026-11-21 par l'XP de la ville, G63 ; départ sans Héros depuis la même date) ;
   - **mort** : délai de retour pendant lequel le joueur ne peut plus
     l'utiliser, 15 s la première fois, 30 s la deuxième, 1 min la troisième,
     puis 1 min 30 au plus ; XP et niveaux gardés ; il revient à la Baliste ;
@@ -3126,7 +3135,8 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
 - **Statut** : Active (2026-11-05). Valeurs **PROVISOIRES**.
 - **Décisions d'Antoine** (2026-11-05) :
   - **XP du Héros : portée ≈ 12** (`HERO_XP_RANGE`, 6 avant) ; quantité,
-    courbe, partage et règles de kill inchangés ;
+    courbe, partage et règles de kill inchangés (portée retirée le 2026-11-21,
+    G63 : XP de la ville, toute mort ennemie) ;
   - **StartingBase beaucoup plus grande** : enceinte de rayon 15 (10,5
     avant), même langage visuel (dodécagone, porte, Baliste, Auberge, deux
     Maisons, deux Villageois, bosquet, pierre, or), éléments repoussés vers
@@ -3958,6 +3968,375 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   `tests/sim/vision-paladin.mts`, `tests/game/raccourcis-hud-jeu.cjs`,
   `tests/game/brouillard-ordre-vision-jeu.cjs`.
 
+### G66 — Passe du 2026-11-23 : interactions, sélection et visuels des ressources
+
+- **Statut** : Active (2026-11-23), demandée par Antoine. Statistiques G65 et économie **inchangées**. La
+  refonte globale du HUD attend son prochain brief : seule la famille d'icônes des ressources a été faite.
+- **Validation du rendu** : retour d'Antoine sur le rendu présenté pour G66 : « cela rend très bien »
+  (2026-11-23). Ce retour valide ce rendu ; il ne porte ni sur les réglages de combat G65 ni sur
+  l'équilibrage d'une partie complète, qui restent ouverts.
+- **Ralliement sur une ressource** : le ralliement distingue un point du terrain d'une source identifiée
+  (`RallyPoint.node`, `sim/entity.ts`). Choix techniques : la source est identifiée par l'interface avec le
+  même pointage que l'ordre de récolte (sources explorées seulement) ; la simulation donne l'ordre de récolte
+  à la sortie (`World.orderRallyHarvest`), sans commande du joueur ; ce n'est pas une « source choisie
+  seule » : report vers une voisine du même type quand il n'y a plus de place, arrêt signalé quand elle est
+  inaccessible, puis l'autonomie reprend.
+- **Tranché par Antoine (2026-11-23) — capacité de récolter** : l'ordre de récolte à la sortie va à toute unité
+  capable de récolter (Villageois **et Héros**, `canGather`, `sim/orders.ts`) ; les autres marchent vers le
+  point. Cela ne vaut que pour un ralliement explicitement posé sur une ressource : aucune autonomie nouvelle
+  des Héros.
+- **Tranché par Antoine (2026-11-23) — clic droit et sélection** : le clic droit garde la sélection principale
+  des unités et leur donne un ordre ; la source visée devient une **cible d'ordre** (anneau jaune, étiquette),
+  jamais une sélection. Remplace la règle du 2026-11-02 pour le clic droit (il écrivait la source dans l'état
+  de sélection, avec le même anneau) ; le clic gauche sélectionne toujours une source.
+- **Tranché par Antoine (2026-11-23) — dépôt** : plus aucun anneau jaune lié au dépôt, automatique ou commandé ;
+  l'anneau de sélection et le survol de l'Hôtel de ville restent ; les retours des autres ordres (récolte,
+  réparation, ramassage, attaque, sort) restent.
+- **Couleur adverse** : l'orange rouge est conservé pour une cible hostile (Antoine, 2026-11-23).
+- **Orientation en attaque** : défaut du rendu, pas des modèles ni de la simulation — `UnitViews.sync` ne
+  reçoit que les unités, une cible bâtiment était introuvable ; corrigé par un résolveur fourni par
+  l'orchestration (point de l'emprise le plus proche). Aucune rotation globale des modèles, aucune règle de
+  combat modifiée.
+- **Anneaux** : couleur des anneaux = ton de la relation (allié bleu cyan, adverse orange rouge), plus claire
+  que la couleur du camp (qui reste celle des barres de vie, des zones et de la fiche) ; ivoire pour les
+  objets du monde ; jaune réservé aux cibles d'ordre. Rectangle arrondi pour les bâtiments, cercle pour les
+  unités et les ressources. Le survol est nouveau. L'anneau jaune qui entourait l'Hôtel de ville à chaque
+  dépôt est retiré.
+- **Visuels** : buissons et gisements d'or restent procéduraux (aucun asset dédié), dessinés pour la hauteur
+  de jeu. Icônes : silhouettes choisies pour 14 à 18 px ; l'or est représenté par des pièces (les tas d'or au
+  sol), la nourriture par une grappe de baies.
+- **Référence du futur HUD** (capture d'Antoine du 2026-11-23) : retenus pour plus tard — sorts sous le
+  portrait du Héros actif avec ses PV et son mana, fiches contextuelles illustrées, aperçus des bâtiments et
+  unités tirés des vrais modèles, coûts, durées et états lisibles. Non repris : les trois sorts, les six
+  vagues, les « employés » et les rendements de l'image. Rien de cela n'est construit dans cette passe.
+
+### G65 — Passe du 2026-11-22 : nouvelle échelle des statistiques de combat
+
+- **Statut** : Active (2026-11-22), demandée par Antoine. **Grille PROVISOIRE** : mesurée sur des duels et
+  scénarios reproductibles (avant / après, mêmes conditions) et sur les trois premières vagues jouées sans
+  joueur ; aucune partie complète. Équilibrage économique et de combat d'une partie complète : **ouvert**.
+- **Demande d'Antoine** : valeurs plus lisibles et plus faciles à régler, de l'ordre de **120 PV et 8 dégâts**
+  pour l'Homme d'armes de niveau 1 (sans équipement ni amélioration) ; les autres unités, ennemis et gardes des
+  camps placés selon leurs rôles ; Héros toujours intéressants sans rendre inutiles les unités ordinaires ;
+  mécaniques des sorts (conditions, portées, mana, incantation, canalisation, cadence des effets), temps de
+  production, population, vitesses, portées, cadences d'attaque, XP (`cost`), prix (`recruitCost`) et
+  quantités de ressources **inchangés** ; Soin et Tourbillon au Paladin niv. 1 ; aucune troncature ajoutée.
+- **Convention** : B2 conservée (`HP_PER_PIP = 10`, stockage ×10) ; données écrites en points affichés ×
+  `HP_PER_PIP` ; une seule conversion vers l'affichage. Seuls changements d'affichage : PV actuels de la fiche
+  et texte de soin au point entier (au dixième avant), traits des barres de PV tous les 250 PV au-delà de 500
+  (même découpage qu'avant).
+- **Principes retenus (choix de la passe)** :
+  - **PV ×24, dégâts ×8** par rapport à l'ancienne grille (5 PV, 1 dégât) : les rapports entre unités, dont
+    plusieurs fixés par Antoine (Sentinelle 10 fois un Homme d'armes, Vengeur 2 fois, Paladin 6 fois et 2,5 fois
+    ses dégâts, Cavalier 18 PV et 3 dégâts), sont conservés ; chaque dégât est arrondi pour garder le nombre de
+    coups pour tuer ×3 des duels courants : l'ancienne échelle arrondissait beaucoup (1,2 dégât contre 5 PV
+    demandait 5 coups, comme 1) ;
+  - **soins et boucliers suivent les dégâts** (×8) : ils compensent des dégâts ; ×24 rendrait un Homme
+    d'armes soigné par un Oracle immortel face à un Maraudeur ;
+  - **bonus fixes** : PV ×24, dégâts ×8 ; **pourcentages inchangés** ;
+  - **bâtiments et murs ×24** comme les PV des unités : les défenses tiennent autant de temps RELATIF face aux
+    attaquants, qui vivent eux aussi 3 fois plus longtemps.
+- **Grille** (points affichés, ancienne valeur entre parenthèses) : Villageois 60 (2,5), 0 dégât ; Piquier 100
+  / 6 (4 / 0,8) ; **Homme d'armes 120 / 8** (5 / 1) ; Archer 70 / 9 (3 / 1,2) ; Mage 120 / 8, Boule de feu 28
+  (5 / 1, 4) ; Oracle 70 / 4, soin 15 (3 / 0,5, 2) ; Vengeur 240 / 16 (10 / 2) ; Sentinelle 1 200 / 8, bouclier
+  25 par ennemi (50 / 1, 3) ; Cavalier léger et Razzieur 430 / 24 (18 / 3) ; **Paladin niv. 1 720 / 20** (30 /
+  2,5), +180 PV et +5 dégâts par niveau jusqu'au 10 (+7,5 et +0,6), puis +100 / +2,5, +50 / +1,2, +25 / +0,6 ;
+  Soin 120 (15) ; gardes des camps et vagues : mêmes stats que leur rôle ; renfort de vague +24 PV par niveau
+  et +8 attaque tous les 3 niveaux (+1, +1) ; Tour 360 PV (+120 / niv.), 30 dégâts (+15 / niv.) (15, +5 ; 4,
+  +2) ; Baliste 600 PV (+240 / niv.), carreau 24 (+24 Tir rapide, +12 par palier) (25, +10 ; 2, +2, +1) ;
+  palissade 360 PV par case, porte 480 (15, 20) ; Hôtel de ville 720 (30) ; autres bâtiments ×24 ; Baril 40
+  (4) ; équipement PV ×24 (arrondis à 5), dégâts ×8 ; technologie de l'Homme d'armes +70 PV, +8 ; Archers +50,
+  +8 ; Mages +70, Boule de feu +14 ; Cavaliers +120.
+- **Exceptions argumentées** : **Baliste ×12** (à ×8, 8 carreaux visés à la main par Maraudeur au lieu de 3 ;
+  24 en demande 5) ; **Baril 40** (garde « deux coups du Paladin ») ; **Tour 30** au lieu de 32 et Boule de feu
+  28 au lieu de 32 (même nombre de coups ou plus proche de l'ancien) ; Archer 9 au lieu de 9,6 ; soin d'Oracle
+  15 au lieu de 16 ; gains de niveau arrondis (+4 % de dégâts au niveau 10).
+- **Mesures avant / après** (scénarios reproductibles, 40 graines, aucune amélioration, Héros recrutés au niveau
+  de la ville) : Homme d'armes contre Maraudeur 5 → 15 coups, 4,7 → 15,9 s, 43 → 48 % de victoires (graines ;
+  symétrique) ; Paladin niv. 1 contre Maraudeur 2 → 6 coups, 1,6 → 6,4 s ; Archer contre Maraudeur immobile 5 →
+  14 flèches ; Boule de feu sur 4 Maraudeurs groupés 4 → 11 boules ; Baliste contre Maraudeur 3 → 5 carreaux
+  (5,4 → 10,1 s) ; Tour 2 → 4 flèches ; segment de palissade par un Homme d'armes 35 → 105 s, par trois 11,7 →
+  35,1 s ; Soin : 17 s de dégâts d'un Maraudeur compensées avant comme après, 50 → 17 % des PV du Paladin ;
+  Oracle : 57 → 53 % des dégâts d'un Maraudeur ; Tourbillon niv. 1 : 100 → 64 % des PV d'un Maraudeur par
+  lancement (niv. 5 : achève de nouveau trois Maraudeurs).
+- **Essai des premières vagues** : Survie ×20, graine 12345, économie et règles G64 normales, aucune action du joueur (Baliste
+  automatique, enceinte et portes automatiques, Villageois autonomes), temps de partie accéléré ×4 par le script de
+  mesure (pas fixe inchangé), mêmes conditions sur une copie des sources G64 ; durées G64 → G65 : vague 1 (2
+  Maraudeurs) 13,6 → 22,9 s, 6 → 10 carreaux ; vague 2 (4 Maraudeurs niv. 1) 35,9 → 61,5 s, 14 → 25 carreaux,
+  pièces de palissade perdues 1 → 0 ; vague 3 (4 Maraudeurs, 2 Traqueurs) 39,5 → 76,8 s, 17 → 33 carreaux, 1 → 1
+  pièce perdue (brèche 17,6 → 57,5 s après le début) ; la Baliste abat seule tous les ennemis dans les deux
+  versions, aucun bâtiment ni Villageois perdu. Avec un Paladin créé en préparation et laissé en Garde : vague 3
+  18,7 → 31,8 s, il en achève 5 sur 6 dans les deux cas, sans mourir ; G65 ne perd aucune pièce de palissade.
+  Ce n'est **pas** une validation de l'équilibrage d'une partie.
+- **Questions Ouvertes** (à trancher par Antoine) : **rythme** (garder 120 / 8, qui triple la durée des
+  combats, ou rapprocher le rapport PV / dégâts de l'ancien, par exemple 120 PV et 24 dégâts) ; **Baliste**
+  (24, ou 16 en stricte proportion) ; **Tourbillon** (35 % : un groupe de Maraudeurs n'est plus achevé en un
+  lancement au niveau 1) ; **réparation** (10 s pour 100 %, relativement 3 fois plus efficace sous les coups) ;
+  **Soin** (17 % des PV du Paladin) ; PV du Mage (toujours ceux de l'Homme d'armes, valeur donnée par Antoine au 2026-08-11, déjà signalée « à rediscuter » dans `data/units.ts`).
+- **Sources** : `data/units.ts`, `data/hero.ts`, `data/spells.ts`, `data/buildings.ts`, `data/walls.ts`,
+  `data/equipment.ts`, `data/technologies.ts`, `data/enemyWaveUpgrades.ts`, `data/ballistaUpgrade.ts`,
+  `data/talents.ts`, `config/constants.ts`, `run/enemyWaveEffects.ts`, `run/entityInfo.ts`, `main.ts` ; test
+  `tests/sim/echelle-combat.mts` ; `KNOWN_ISSUES.md` KI-93.
+
+### G64 — Passe du 2026-11-22 : nourriture, buissons de baies, première grille de coûts
+
+- **Statut** : Active (2026-11-22), demandée par Antoine ; **version acceptée par Antoine pour poursuivre
+  (2026-11-22)**. Toutes les **valeurs économiques restent PROVISOIRES** : le démarrage a été vérifié (simulation
+  et partie réelle), pas l'équilibre d'une partie complète, qui reste un **travail ouvert**. Refonte des PV,
+  dégâts et soins : passe suivante (G65).
+- **Décisions d'Antoine** :
+  - la **nourriture** est une ressource commune de la ville (stock, HUD, coûts, descriptions, messages de
+    manque), payée **à la commande** : recrutement de **toutes** les unités, Héros compris, et quelques
+    améliorations existantes ; **aucune faim** ni consommation permanente ;
+  - **200 nourriture** au départ d'une Survie (2 Villageois, 20 or et autres règles de départ inchangés) ;
+  - première source : **buissons de baies** finis (sans ferme ni repousse), un **groupe garanti dans
+    l'enceinte** et plusieurs groupes autour du camp, accessibles, sans bloquer portes, passages ni
+    emplacements du départ ; génération déterministe sans redistribuer le reste d'une graine ; **trois
+    curseurs de richesse inchangés, aucun quatrième** ;
+  - récolte par les **mécanismes existants** (ordre, poste de travail, cargo, dépôt, interruption, source
+    suivante), Héros récolteurs compris ; aucun versement direct au stock ; ramassage de l'or de butin et des
+    objets inchangé ;
+  - **Villageois 50 nourriture**, **Homme d'armes 80 nourriture + 30 or** (valeurs de référence) ; grille
+    provisoire pour les autres unités, chacune avec de la nourriture ; **temps de recrutement, population et
+    stats de combat inchangés** ; points de talent permanents inchangés ; une même définition des coûts pour
+    l'interface et la commande ;
+  - éditeur et sérialisation par les mécanismes existants ; anciennes cartes chargeables **sans régénération**.
+- **Choix de la passe (PROVISOIRES)** :
+  - **buisson** : 100 nourriture, 2 s par unité (comme le bois), sans outil, 1 × 1 **bloquant** comme un arbre
+    (épuisé : case libérée, buisson vide décoratif) ; seul l'**Hôtel de ville** accepte la nourriture ;
+  - **groupes** : 6 buissons garantis dans l'enceinte (preset du camp, ouest-nord-ouest, derrière la Baliste) ;
+    groupes de 5 à 7 buissons, 3 entre 27 et 40 cases du centre (juste au-delà de l'anneau des vagues, hors de
+    la vision de départ : il faut sortir un peu) et des groupes dispersés à la densité de la carte de
+    référence (3 par anneau de référence) ; posés en dernier par le générateur ;
+  - **grille** : Piquier 60 + 20 bois ; Archer 60 + 40 bois ; Mage 100 + 60 or ; Oracle 80 + 60 or ; Vengeur
+    120 + 80 or ; Cavalier léger 120 + 60 or ; **Paladin 150 nourriture + 50 or** (30 or seuls avant) ;
+    principe : nourriture pour tous, bois pour les unités de base « à hampe ou à arc », or pour la magie, le
+    soutien, la cavalerie, l'Homme d'armes et le Héros ;
+  - **améliorations à nourriture** : les niveaux de producteurs qui renforcent les troupes (Caserne +60,
+    Camp d'archerie +50, Sanctuaire +50, Écurie +60 ; or inchangé) et la technologie « Entraînement des
+    hommes d'armes » (+40) ; Forge (métal), Mine, Tour et Baliste sans nourriture ;
+  - **`UnitDef.cost`** garde son ancienne valeur, qui ne sert plus qu'à l'**XP de la ville** à la mort d'un
+    ennemi : les nouveaux prix n'ont pas modifié l'XP des vagues ;
+  - **autonomie des Villageois** : la nourriture entre dans la règle commune (la ressource la moins
+    travaillée, puis la plus proche, sources visibles) ;
+  - **affichage** : un seul format de coût, « nourriture, bois, pierre, or » ; messages de manque nommant la
+    ressource et la quantité ; noms des ressources masqués dans la ligne économique sous 1200 px de large ;
+  - **visuel provisoire** : buisson rond procédural (quatre sphères à facettes) et baies rouges, faute de
+    modèle de baies dans les assets ; geste de cueillette = petits gestes accroupis du Héros, sans outil ;
+  - **anciennes cartes** : rien n'est ajouté à leur sauvegarde ; en jeu, seul le groupe garanti du camp de
+    départ (dérivé du preset, comme le bosquet) s'y ajoute.
+- **Effets à connaître (mesurés au démarrage seulement)** : un Villageois coûte 50 nourriture au lieu de 5 or :
+  l'or n'entre plus dans l'expansion économique ; avec 2 Villageois aux baies, environ un Villageois de plus
+  par minute (10 à 5 min, sans vague) ; le premier Paladin demande 30 or de plus que l'or de départ (un voyage
+  et demi au gisement d'or) et 150 des 200 nourriture ; une ancienne carte dessinée n'a que 800 nourriture pour
+  toute la partie ; le groupe intérieur prend une partie de la cour (un emplacement de bâtiment utilisé par
+  un test a dû être déplacé) ; la nourriture est finie sur la carte (pas de ferme) ; dès le départ, l'un des
+  deux Villageois autonomes part seul aux baies du camp (observé en jeu).
+- **Questions Ouvertes** (à trancher par Antoine) : la nourriture doit-elle entrer dans l'autonomie des
+  Villageois (choix de la passe : oui) ? ; un autre point de collecte (moulin) et une source renouvelable
+  (ferme) ; quantité de baies par carte et curseur dédié (refusé pour cette version) ; nourriture des
+  bâtiments (aucun aujourd'hui) ; « Coût » d'une unité jamais recrutable (« — »).
+- **Sources** : `data/resources.ts`, `config/resourceNodes.ts`, `config/startingBase.ts`,
+  `config/maps/proceduralSurvival.ts`, `data/units.ts`, `data/buildings.ts`, `data/technologies.ts`,
+  `run/stockCost.ts`, `run/productionOrders.ts`, `run/buildingUpgrades.ts`, `run/technologies.ts`,
+  `run/buildingCosts.ts`, `run/runState.ts`, `run/entityInfo.ts`, `sim/systems/workers.ts`,
+  `sim/systems/cargo.ts`, `render/props.ts`, `render/resourcePiles.ts`, `render/toonUnitRig.ts`,
+  `render/unitViews.ts`, `ui/economyHud.ts`, `ui/minimap.ts`, `editor/editorUI.ts`, `editor/editorState.ts`,
+  `main.ts` ; tests `tests/sim/baies.mts`, `tests/sim/nourriture-couts.mts`, `tests/sim/demarrage-economie.mts`,
+  `tests/game/nourriture-jeu.cjs`.
+
+### G63 — Passe du 2026-11-21 : départ sans Héros, Auberge, ville, plusieurs Héros
+
+- **Statut** : Active (2026-11-21), demandée par Antoine. Les règles sont les siennes ; les valeurs et les
+  modalités marquées « choix de la passe » sont PROVISOIRES. L'économie n'est **pas présentée comme
+  équilibrée** : aucune partie complète n'a été mesurée. Nourriture et refonte des PV, dégâts et coûts :
+  passes séparées (non commencées).
+- **Décisions d'Antoine** :
+  - la Survie commence **sans Héros** et sans choix (écran retiré) ; autres unités, ressources, défaite,
+    vagues et cadence inchangées ; les Héros placés dans un scénario de l'éditeur restent ;
+  - le **Paladin se recrute à l'Auberge** par la production existante (coût réellement payé, refus et
+    répétitions sans création gratuite ni double débit) ; **plusieurs Paladins** provisoirement permis (ne
+    fixe pas l'unicité des futurs Héros) ;
+  - l'**expérience appartient à la ville** pour la partie : niveau 1 au départ, gain sans Héros, victoires de
+    l'armée et de la Baliste comprises, une fois par événement quel que soit le nombre de Héros, tous les
+    Héros au niveau de la ville (recrutés directement à ce niveau, montées suivies), remise à zéro à chaque
+    partie ; aucune nouvelle source (construction, récolte), pas de récompense de fin de vague ; points de
+    talent permanents distincts ; barre de la ville visible dès le début ;
+  - **interface** : rien de propre aux Héros avant le premier recrutement ; une carte par Héros, empilées ;
+    une seule barre de sorts, liée à un **Héros actif** identifiable (portrait ou sélection dans le monde) ;
+    un recrutement ne vole pas la sélection ; un raccourci de sort n'agit que sur le Héros actif ; les ordres
+    suivent la sélection ; états propres à chaque Héros ; mort et retour par Héros ; Soin et Tourbillon dès
+    le niveau 1 ;
+  - **niveau de ville requis** dans les données de chaque bâtiment, « Débloqué au niveau : X » sous la
+    description, 1 pour tous ; indication et verrou de l'interface, contrôle dans la simulation, prise en
+    compte immédiate ; aucun palier d'âge.
+- **Choix de la passe (PROVISOIRES)** :
+  - **Paladin** : **30 or, 20 s, 2 places de population** (or seul, comme toute unité ; 20 or au départ : un
+    voyage d'un Villageois au gisement d'or proche suffit pour le premier ; deux Paladins = 60 or) ; prix
+    remplacé le 2026-11-22 par 150 nourriture + 50 or (G64) ;
+  - **aucun ajustement du départ** : pas d'impasse (Auberge déjà bâtie dans le camp, or minable par les
+    Villageois dès le départ) ;
+  - **événement éligible** : la mort de toute unité ennemie (vague, garde de camp), ni bâtiment, ni baril,
+    ni Héros ennemi ; sans suivi du tueur, car le camp adverse ne meurt que de la main du joueur (deux camps
+    seulement dans la simulation) ; la portée de 12 cases autour d'un Héros (G46) est retirée ;
+  - **Héros actif** : le premier recruté ; un clic de portrait ; une sélection contenant des Héros (celui
+    déjà actif s'il en fait partie, sinon le premier sélectionné) ; un Héros actif à terre cède la barre au
+    premier Héros debout ; noms numérotés (« Paladin 1 », « Paladin 2 ») dès deux Héros du même type ;
+  - **cartes** : la première en bas (place de l'ancien encart), les suivantes au-dessus ; carte active bordée
+    d'or ; « Sorts : Nom » au-dessus de la barre ;
+  - **caméra** : plus de suivi au lancement ; suivi seulement après un clic de portrait ;
+  - **fiche « Réparer »** : Héros actif debout, sinon Villageois le plus proche ;
+  - **résurrection** : un point libre aussi des autres Héros ;
+  - **`?items=demo`** : au premier Héros recruté seulement (aucune copie d'objet) ;
+  - **préchauffage des anneaux** : sans unité sélectionnée au lancement, des anneaux affichés derrière l'écran de
+    chargement préparent leurs shaders (sinon : compilation au premier anneau, en pleine partie).
+- **Effets à connaître (non mesurés sur une partie complète)** : début de partie plus fragile (aucun Héros
+  avant 30 or et 20 s) ; la ville gagne de l'XP sur toutes les morts ennemies, partout, donc plus vite que
+  l'ancien Héros (qui devait être à 12 cases) ; deux Paladins coûtent 4 places de population.
+- **Questions Ouvertes** (à trancher par Antoine) : « Tester le scénario » garde son Héros d'essai automatique
+  (inchangé, au niveau de la ville du test) — doit-il suivre la Survie ? ; unicité des futurs Héros ;
+  population du Paladin ; l'or de butin au sol n'est ramassé que par un Héros (les Villageois n'y touchent
+  pas) : sans Héros, il reste au sol. (L'aperçu de la Survie dans l'éditeur, qui dessinait encore un Héros,
+  est corrigé le 2026-11-21 : il montre le départ réel, sans Héros ; le marqueur du Départ de l'éditeur garde
+  le Héros d'essai de « Tester le scénario ».)
+- **Sources** : `sim/town.ts`, `sim/world.ts`, `sim/systems/hero.ts`, `data/buildings.ts`, `data/units.ts`,
+  `data/production.ts`, `data/heroes.ts`, `data/hero.ts`, `run/runState.ts`, `main.ts`, `ui/heroHud.ts`,
+  `ui/buildMenu.ts`, `ui/style.css` ; tests `tests/sim/ville-heros.mts`, `tests/game/depart-sans-heros-jeu.cjs`,
+  `tests/game/auberge-heros-jeu.cjs`.
+
+### G62 — Passe du 2026-11-21 : construction, placement et vision
+
+- **Statut** : Active (2026-11-21), demandée par Antoine. Les règles sont les siennes ; les modalités
+  marquées « choix de la passe » sont PROVISOIRES. Corrections vérifiées par les tests (plus bas) ;
+  **appréciation visuelle d'Antoine encore attendue**.
+- **Décisions d'Antoine** :
+  - un Villageois peut reprendre un chantier commencé par le Héros, et inversement ; le chantier garde
+    sa progression et son coût déjà payé, quel que soit son premier constructeur ;
+  - petit marteau sur le curseur au survol d'un chantier allié que l'unité sélectionnée peut poursuivre,
+    ou d'un bâtiment allié endommagé qu'elle peut réparer ; l'ordre contextuel habituel agit ;
+  - Héros et Villageois travaillent au contact de la structure (les coups frappaient le vide), sans
+    entrer dans les obstacles ; portées de combat non concernées ;
+  - pendant l'aperçu d'une porte, le segment de palissade remplacé est masqué ; il réapparaît dès que
+    l'aperçu bouge ou s'annule ; simulation, collisions et passage inchangés ;
+  - Écurie agrandie de 20 %, uniformément ; emprise changée si le modèle l'exige ;
+  - vision des unités mobiles × 1,40, Héros et Villageois compris (Paladin 11,7 → 16,38) ; portées
+    d'attaque, de sorts et d'aggro, sources des bâtiments (Hôtel de ville, Baliste) inchangées.
+- **Diagnostics** :
+  - reprise : la simulation acceptait déjà l'ordre `build` du Villageois sur tout chantier allié, et un
+    chantier ne retient que son avancement et sa durée ; c'est l'**ordre contextuel** (`main.ts`,
+    `issueRightClickOrder`) qui n'avait pas le cas « chantier » pour le Villageois : il ne recevait
+    qu'un déplacement (reproduit sur l'état d'avant, `tests/game/reprise-chantier-jeu.cjs`) ;
+  - distance de travail (mesurée en jeu) : arrêt dès l'entrée à portée de travail (0,8 case du bord),
+    point de travail le plus court à pied (souvent à 0,6 case, ou une simple case à portée), et cap gardé
+    de la marche d'arrivée : corps à 0,77–0,80 case du bord, jusqu'à ~1,1 case du modèle visible.
+- **Choix de la passe (PROVISOIRES)** :
+  - **approche du contact** (`Entity.workApproach`, `sim/systems/movement.ts` `updateWorkApproach`) :
+    point de travail choisi dès le début de l'ordre, même à portée ; travail seulement une fois au point
+    (0,1 case près) ; gêné à portée 0,5 s : travail là où il est (plusieurs constructeurs restent
+    possibles) ; point que le corps ne rejoint pas (à moins de 3 cases, sans progrès 1 s) : écarté ;
+  - **préférence du contact** (`sim/workStand.ts`) : handicap de 1,5 case pour le point à 0,6 case, de
+    2,5 pour une case à portée (avant : seul le coût de marche) ;
+  - **cap** : vers le point le plus proche de l'emprise (`closestPointOnSite`) pendant le geste ;
+  - **curseur** : flèche + marteau (SVG), mêmes cibles et priorités que le clic droit, évalué au plus une
+    fois par image et toutes les 200 ms, sans recherche de chemin ;
+  - **Écurie** : emprise **3 × 3 → 4 × 4**, `modelScale` 0,9 (modèle 3,14 × 3,6 cases, exactement × 1,20 ;
+    à × 1,20 dans 3 × 3, il débordait de 0,07 et 0,3 case), rayon 1,6 → 2,0 ; il faut plus de place pour la
+    poser (changement de jeu) ;
+  - **vision** : unité 6 → 8,4, Héros par défaut 9 → 12,6, Paladin 16,38, valeurs exactes.
+- **Effets à connaître** : construction un peu plus longue à démarrer (l'unité va au contact, quelques
+  dixièmes de seconde) ; exploration plus rapide, donc vagues un peu plus lointaines (elles naissent sur
+  l'inexploré) ; Écurie plus encombrante.
+- **Limites** : le Villageois tient une hache pour construire (aucun marteau dans son modèle, KI-64) ;
+  Maison et Tour restent plus petites que leur emprise (`modelScale` 0,8) : le corps touche l'emprise, le
+  modèle est à ~0,26–0,31 case ; le curseur ne dit pas si le stock permet la réparation.
+- **Sources** : `main.ts` (ordre contextuel, curseur, aperçu de porte), `sim/systems/movement.ts`,
+  `sim/systems/hero.ts` (`workGoal`), `sim/workStand.ts`, `sim/entity.ts`, `data/hero.ts`,
+  `data/buildings.ts`, `data/vision.ts`, `data/heroes.ts`, `render/unitViews.ts`, `ui/style.css` ;
+  `tests/sim/construction-reprise.mts`, `tests/game/reprise-chantier-jeu.cjs`.
+
+### G61 — Chantier performance des grandes cartes (proposé le 2026-11-21)
+
+- **Statut** : **active en partie**. Plan proposé après le diagnostic en production (`KNOWN_ISSUES.md`
+  KI-88). Le 2026-11-21, Antoine fixe le repère et demande l'étape 1 sans la réserve de lumières des camps :
+  état des lumières entre les passes et mises à jour des matrices **faits et vérifiés** (KI-88,
+  « Correction du 2026-11-21 ») ; mesure du gain reportée à sa demande (PC occupé), protocole prêt
+  (`tests/perf/comparer.cjs`). Réserve de lumières des camps, étapes 2 et 3 : non commencées.
+- **Repère de travail (décision d'Antoine, 2026-11-21)** : une cadence régulière autour de 60 images/s à
+  ×20 sur son PC ; ×32 sert à vérifier la progression des coûts avec la taille du monde. La régularité
+  prime : temps d'image médian, p95, images longues et gels, en plus des images/s moyennes. Objectifs de
+  travail, pas des performances garanties.
+- **But d'Antoine** : continuer à agrandir les cartes et à ajouter des détails sans dégrader
+  progressivement la fluidité ; pas de refonte du moteur, pas de changement des règles du jeu.
+- **Objectif de travail, à discuter** : 60 images/s en partie sur la machine de référence (i9-9900K,
+  RTX 2070, écran à 239 Hz). Mesuré : ×20 au-dessus en médiane dans tous les scénarios (bataille
+  artificielle : 63–69 images/s, p95 19–23 ms) ; ×32 en dessous dès qu'un groupe bouge (55–62) et en
+  bataille (43–48).
+- **Principes à préserver** : les données du monde restent indépendantes de leur représentation
+  graphique ; un arbre récolté ou un bâtiment détruit garde son état après un changement de région (la
+  région relit le monde, jamais l'inverse) ; les unités hors écran continuent leurs actions ; un détail
+  visuel ne modifie ni les ressources ni la visibilité de jeu ; déterminisme des graines et
+  comportements validés conservés.
+- **Étape 1 — coûts fixes du rendu par image** (risque faible, gain mesuré par expérience). **Faite le
+  2026-11-21 pour l'état des lumières et les matrices** (code ci-dessous : `fogOfWar.ts`
+  `shareLightWithOverlays` et passe des repères, `renderer.ts`, `meshHelpers.ts` `sealStaticSubtree`,
+  `terrainChunks.ts`, `board.ts`, création des lumières dans `campViews.ts`, `warmLights.ts`,
+  `vfx/lightPool.ts`) ; image inchangée et contrats vérifiés ; gain à mesurer. **Réserve de lumières des
+  camps : non faite**, décision séparée (point 2 ci-dessous) :
+  - *problème* : état des lumières qui change deux fois par image (passe des repères sans lumières :
+    programme de chaque matériau éclairé réévalué) ; matrices de toute la scène recalculées à chaque
+    rendu de la scène, plateau figé compris ; une lumière ponctuelle par camp (variantes de shaders liées
+    à la graine et à la taille, recompilation de tout au moindre changement de leur nombre) ;
+  - *code* : `render/fogOfWar.ts` (`FogOfWarPass.render`, passe des repères), `render/renderer.ts`
+    (une seule mise à jour des matrices par image), `render/meshHelpers.ts` (`freezeStaticTransforms` :
+    sous-arbres statiques sautés, recalcul explicite quand un morceau est reconstruit :
+    `render/terrainChunks.ts`, souches), `render/campViews.ts` et `main.ts` (feux des camps) ;
+  - *changement* : passe des repères rendue avec le même état des lumières et sans recalcul de la carte
+    d'ombre ; matrices mises à jour une fois par image, statiques ignorées ; feux des camps sur une
+    réserve fixe de lumières attribuées aux camps explorés les plus proches du point visé (comme
+    `WarmLights` et `lightPool`) — **changement visuel** : un feu lointain n'éclaire plus le sol ;
+  - *vérification* : `tests/perf/session-jeu.cjs` à ×20 et ×32, passages alternés avant / après (au
+    moins deux par variante) : CPU médian et p95 par image, images/s, appels de dessin et triangles
+    inchangés ; captures des tests de rendu (`ombres-vue-jeu`, `overlay-profondeur-jeu`,
+    `mist-clouds-fog-jeu`, `selection-flash-jeu`) ; nombre de programmes et durée de « Préparation de
+    l'affichage » sur deux graines et deux tailles ; trace d'une bataille ×32. Expérience de diagnostic
+    (sans la réserve de lumières) : −2,6 ms par image à ×20 (village 100 → 137 images/s, forêt 91 → 123).
+- **Étape 2 — affichage par régions et chargement graphique à la demande** (risque moyen) :
+  - *problème* : sol et décors construits en entier au lancement (sol : 53 % du lancement), gardés,
+    puis parcourus et testés à chaque passe ; tableaux des géométries gardés (~243 Mo estimés à ×20) ;
+    monde quitté gardé au menu ;
+  - *code* : `render/terrainChunks.ts`, `render/board.ts`, `render/decorInstancing.ts`,
+    `render/grassTufts.ts`, `render/renderer.ts` (empreinte de la vue et boîte d'ombre déjà calculées par
+    `fitShadow`), `main.ts` (chargement, fin de partie) ;
+  - *changement* : morceaux de sol et paquets de décors regroupés par région (par exemple 64 × 64 cases),
+    chaque région activée ou non selon l'empreinte de la vue et de la boîte d'ombre (une décision par
+    région, pas un test par objet) ; sol d'une région construit à l'approche de l'exploration (marge,
+    tâche de fond) à partir de la carte et de l'état du monde ; tableaux CPU libérés une fois envoyés
+    s'ils ne sont plus relus ; monde quitté libéré au retour au menu. Niveaux de détail seulement si les
+    mesures le justifient après cette étape : en partie le GPU ne limite pas ; l'aperçu en vue entière
+    (3 874 et 6 053 appels) est le cas candidat ;
+  - *vérification* : même cadrage à ×20 et ×32 (l'écart de rendu lié à la taille doit disparaître),
+    étapes du chargement (`tests/perf/chargement.cjs`), mémoire, aperçu (`tests/perf/apercu.cjs`), aucun
+    élément qui apparaît à l'écran au bord d'une région pendant un défilement (captures), tests de rendu
+    et de chargement existants (`apercu-survie-jeu`, `standard-jeu`, `prechauffage-jeu`).
+- **Étape 3 — simulation à grande échelle** (risque moyen : déterminisme) :
+  - *problème* : ciblage qui compare chaque entité à toutes les autres (20 % du pas à ×32) ;
+    séparation et collisions de toutes les unités, gardes au repos comprises ; vues de toutes les
+    entités parcourues à chaque image ; pics de recherche de chemin en combat ;
+  - *code* : `sim/systems/targeting.ts` (recherche par la grille spatiale existante,
+    `sim/spatialGrid.ts`), `sim/systems/movement.ts` (unités au repos sans voisin en mouvement),
+    `render/unitViews.ts` (parcours limité aux vues utiles) ;
+  - *changement* : mêmes résultats au bit près, seulement moins de calcul inutile ;
+  - *vérification* : `tests/perf/simulation.mts` (pas au repos à ×1, ×20, ×32), `npm run test:sim`,
+    trajectoires comparées au bit près sur des scénarios fixés (méthode de KI-81), sessions groupe,
+    camp et bataille à ×32 (images de plus de 50 ms).
+- **À trancher par Antoine** :
+  1. ~~objectif~~ : tranché le 2026-11-21 (repère de travail ci-dessus) ; une machine plus modeste reste
+     à définir si besoin ;
+  2. réserve de lumières des camps (étape 1) : accepter qu'un feu lointain n'éclaire plus le sol (décision
+     séparée, demandée par Antoine ; lumières des camps inchangées en attendant) ;
+  3. ordre des étapes 2 et 3. Recommandation : 1, puis 2, puis 3 (le rendu domine le coût mesuré) ;
+  4. limite du générateur : rester à ×32 pendant le chantier (aucune extension dans cette passe).
+
 ### G60 — Passe du 2026-11-20 : combat à distance près des obstacles
 
 - **Statut** : Active (2026-11-20), demandée par Antoine après un blocage observé en partie (KI-87).
@@ -4187,7 +4566,8 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
 
 - **Statut** : Active ; valeurs **provisoires**.
 - **Demande d'Antoine** (2026-11-02, passe « UX du Héros ») :
-  - écran « Choisir votre Héros » avant la Survie, un seul choix (Paladin,
+  - écran « Choisir votre Héros » avant la Survie (retiré le 2026-11-21, G63 :
+    Héros recrutés à l'Auberge), un seul choix (Paladin,
     le Héros actuel), structure prête pour plusieurs héros (id, nom,
     portrait, modèle, stats, mana, sorts, équipement de départ) ;
   - **mana** pour les héros seulement : Paladin 100 max, 100 au départ,

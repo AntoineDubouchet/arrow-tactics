@@ -33,8 +33,8 @@ const steps = (w: any, n: number, onStep?: () => void) => { const ev: any[] = []
   const p = getHero('paladin');
   const k = heroKit('paladin');
   const heal = k.spells.find((s: any) => s.id === 'heal')!;
-  check('Paladin : mana max 20, initial 20 (niveau 1), regeneration 2/s ; Soin : 12 mana, 2 s, 15 PV (150 internes), portee 5',
-    p.name === 'Paladin' && p.mana.max === 20 && p.mana.initial === 20 && p.mana.regenPerSecond === 2 && heal.manaCost === 12 && heal.castSeconds === 2 && heal.healAmount === 15 * HP_PER_PIP && heal.rangeTiles === 5,
+  check('Paladin : mana max 20, initial 20 (niveau 1), regeneration 2/s ; Soin : 12 mana, 2 s, 120 PV (1 200 internes, grille G65), portee 5',
+    p.name === 'Paladin' && p.mana.max === 20 && p.mana.initial === 20 && p.mana.regenPerSecond === 2 && heal.manaCost === 12 && heal.castSeconds === 2 && heal.healAmount === 120 * HP_PER_PIP && heal.rangeTiles === 5,
     { mana: p.mana, heal });
 }
 
@@ -58,7 +58,8 @@ const steps = (w: any, n: number, onStep?: () => void) => { const ev: any[] = []
 // ---- Soin sur soi-meme : incantation 2 s, +50 internes, mana 100 -> 80, Garde ensuite.
 {
   const { w, hero } = setup();
-  hero.hp = hero.stats.maxHp - 200;
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : blessure plus grande que le Soin (200 avant).
+  hero.hp = hero.stats.maxHp - 2000;
   w.issueCommand({ kind: 'cast', entityIds: [hero.id], spellId: 'heal', targetEntityId: hero.id });
   const ev1 = steps(w, 1);
   const manaAtStart = hero.hero.mana;
@@ -67,8 +68,8 @@ const steps = (w: any, n: number, onStep?: () => void) => { const ev: any[] = []
   const hpBefore = hero.hp;
   steps(w, 80, () => { n++; if (healTick < 0 && hero.hp > hpBefore) healTick = n; });
   const healed = hero.hp - hpBefore;
-  check('Soin sur soi : incantation des le pas suivant l ordre, mana 20 -> 8 retenu au debut, soin de 15 PV (150) apres 2 s (pas 60 a 62), Garde a la fin, plus d incantation',
-    ev1.some((e) => e.type === 'spellStart') && Math.abs(manaAtStart - 8) < 0.1 && casting && healed === 150 && healTick >= 60 && healTick <= 62 && hero.order.type === 'guard' && hero.cast === null && hero.hero.spellCast === null,
+  check('Soin sur soi : incantation des le pas suivant l ordre, mana 20 -> 8 retenu au debut, soin de 120 PV (1 200) apres 2 s (pas 60 a 62), Garde a la fin, plus d incantation',
+    ev1.some((e) => e.type === 'spellStart') && Math.abs(manaAtStart - 8) < 0.1 && casting && healed === 1200 && healTick >= 60 && healTick <= 62 && hero.order.type === 'guard' && hero.cast === null && hero.hero.spellCast === null,
     { manaAtStart: r2(manaAtStart), healed, healTick, order: hero.order.type });
 }
 
@@ -90,7 +91,8 @@ const steps = (w: any, n: number, onStep?: () => void) => { const ev: any[] = []
 {
   const { w, hero } = setup();
   const ally = w.spawn('sentinel', 'player', 0.5, 13.5);
-  ally.hp -= 60;
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : blessure plus grande que le Soin (60 avant).
+  ally.hp -= 2000;
   ally.order = { type: 'guard' };
   const ally0 = ally.hp;
   w.issueCommand({ kind: 'cast', entityIds: [hero.id], spellId: 'heal', targetEntityId: ally.id });
@@ -100,7 +102,7 @@ const steps = (w: any, n: number, onStep?: () => void) => { const ev: any[] = []
     else if (startDist >= 0 && hero.hero.spellCast) moved = Math.max(moved, Math.hypot(hero.x - castX, hero.z - castZ));
   });
   check('allie a 10 cases : le Heros s approche, commence a 5 cases au plus, reste sur place pendant l incantation, soin donne',
-    startDist > 0 && startDist <= 5 + 1e-6 && moved < 0.05 && ally.hp === Math.min(ally.stats.maxHp, ally0 + 150), { startDist: r2(startDist), moved: r2(moved), hp: ally.hp, ally0 });
+    startDist > 0 && startDist <= 5 + 1e-6 && moved < 0.05 && ally.hp === Math.min(ally.stats.maxHp, ally0 + 1200), { startDist: r2(startDist), moved: r2(moved), hp: ally.hp, ally0 });
 }
 
 // ---- Interruption par un deplacement : aucun soin (meme plus tard), mana rendu.
@@ -124,14 +126,15 @@ const steps = (w: any, n: number, onStep?: () => void) => { const ev: any[] = []
 // ---- Arret (stop) et nouveau Soin : meme regle, l'incantation repart de zero.
 {
   const { w, hero } = setup();
-  hero.hp = hero.stats.maxHp - 200;
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : blessure plus grande que le Soin (200 avant).
+  hero.hp = hero.stats.maxHp - 2000;
   w.issueCommand({ kind: 'cast', entityIds: [hero.id], spellId: 'heal', targetEntityId: hero.id });
   steps(w, 45);
   w.issueCommand({ kind: 'cast', entityIds: [hero.id], spellId: 'heal', targetEntityId: hero.id });
   let healTick = -1; let n = 0; const hp0 = hero.hp;
   const ev = steps(w, 80, () => { n++; if (healTick < 0 && hero.hp > hp0) healTick = n; });
   check('nouveau Soin pendant un Soin : le premier est annule (mana rendu), le second repart de zero (soin 2 s apres), un seul soin',
-    ev.filter((e) => e.type === 'spellCancel').length === 1 && healTick >= 60 && hero.hp === hp0 + 150, { healTick, hp: hero.hp - hp0 });
+    ev.filter((e) => e.type === 'spellCancel').length === 1 && healTick >= 60 && hero.hp === hp0 + 1200, { healTick, hp: hero.hp - hp0 });
 }
 
 // ---- Cible morte pendant l'incantation ; cible sortie de portee a la fin.

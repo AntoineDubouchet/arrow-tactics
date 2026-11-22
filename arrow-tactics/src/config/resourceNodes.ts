@@ -3,21 +3,37 @@ import { obstacleBounds, obstacleCenter, type ObstacleBounds, type ObstacleDef }
 /**
  * Sources de ressources (2026-11-01, direction Hero RTS) : les DECORS de la
  * carte exploitables. Un arbre donne du bois, un rocher (gros gisement) de la
- * pierre, un rocher marque `ore: 'gold'` de l'or. Quantite finie pour toutes
+ * pierre, un rocher marque `ore: 'gold'` de l'or, un buisson de baies
+ * (`propModel: 'berry_bush'`, 2026-11-22, G64) de la nourriture. Quantite finie pour toutes
  * (HARVEST_NODE_KINDS, data/resources.ts, decomptee par la simulation).
+ * Le buisson de baies bloque sa case comme un arbre et la libere epuise.
  *
  * BLOQUANTES (2026-11-02) : les cases d'un arbre ET d'un gros gisement
  * (pierre, or) bloquent les unites terrestres et la construction
  * (resourceNodeCells). Epuisee, la source libere ses cases (gravats ou
  * souche non bloquants). PROVISOIRE.
  */
-export type ResourceKind = 'wood' | 'stone';
-export const RESOURCE_KINDS: readonly ResourceKind[] = ['wood', 'stone'];
-export const RESOURCE_LABELS: Readonly<Record<ResourceKind, string>> = { wood: 'Bois', stone: 'Pierre' };
+/** Ressources du STOCK de la ville hors or (RunState.resources) : bois, pierre et, depuis le 2026-11-22
+ *  (G64, demande d'Antoine), nourriture. Toutes deposees a un point de collecte avant de compter. */
+export type ResourceKind = 'wood' | 'stone' | 'food';
+export const RESOURCE_KINDS: readonly ResourceKind[] = ['food', 'wood', 'stone'];
+export const RESOURCE_LABELS: Readonly<Record<ResourceKind, string>> = { food: 'Nourriture', wood: 'Bois', stone: 'Pierre' };
+
+/** Matiere d'un petit tas au sol (MapDef.resourcePiles) : bois ou pierre seulement (jamais de nourriture). */
+export type PileMaterial = 'wood' | 'stone';
 
 /** Ressource d'une source du monde (meme liste que data/resources.ts,
- *  HarvestResource) : l'or y est une monnaie, pas une ressource portee. */
-export type NodeResource = 'wood' | 'stone' | 'gold';
+ *  HarvestResource) : l'or y est une monnaie, pas une ressource portee.
+ *  `food` : buisson de baies (2026-11-22, G64). */
+export type NodeResource = 'wood' | 'stone' | 'gold' | 'food';
+
+/** Modele de jeu du buisson de baies (2026-11-22, G64) : un decor `kind: 'prop'` portant ce `propModel` est une
+ *  source de nourriture (render/props.ts le dessine : buisson Kenney et baies). Seul critere, partout. */
+export const BERRY_BUSH_PROP_MODEL = 'berry_bush';
+
+export function isBerryBushPropModel(model: string | undefined): boolean {
+  return model === BERRY_BUSH_PROP_MODEL;
+}
 
 /** Source exploitable : `id` = indice du decor dans la liste des obstacles de
  *  la carte (stable pour une carte donnee), centre et ressource. `block` :
@@ -36,7 +52,7 @@ export interface ResourceNode {
 export interface ResourcePileDef {
   x: number;
   z: number;
-  resource: ResourceKind;
+  resource: PileMaterial;
   amount: number;
 }
 
@@ -51,10 +67,11 @@ export function isTreeBuildingModel(model: string | undefined): boolean {
 }
 
 /** Ressource d'un decor : bois (arbre Kenney, arbre isole KayKit, bosquet),
- *  pierre (rocher), or (rocher `ore: 'gold'`), sinon null. */
+ *  pierre (rocher), or (rocher `ore: 'gold'`), nourriture (buisson de baies, G64), sinon null. */
 export function resourceOfObstacle(o: ObstacleDef): NodeResource | null {
   if (o.kind === 'tree' || (o.kind === 'prop' && isTreePropModel(o.propModel)) || (o.kind === 'building' && isTreeBuildingModel(o.buildingModel))) return 'wood';
   if (o.kind === 'rock') return o.ore === 'gold' ? 'gold' : 'stone';
+  if (o.kind === 'prop' && isBerryBushPropModel(o.propModel)) return 'food';
   return null;
 }
 

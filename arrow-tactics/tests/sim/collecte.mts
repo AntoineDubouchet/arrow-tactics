@@ -55,9 +55,10 @@ function follow(w: any, u: any, seconds: number, onStep?: (i: number) => void) {
 }
 const harvest = (w: any, u: any, node: any) => w.issueCommand({ kind: 'harvest', entityIds: [u.id], nodeId: node.id });
 
+// ATTENTE ADAPTEE le 2026-11-22 (G64) : l Hotel de ville accepte aussi la nourriture des buissons de baies.
 check('donnees : Scierie = bois seul ; Camp de mineur = pierre + or extrait ; Hotel de ville = tout ; Baliste = rien ; Forge = rien ; couts, emprises et PV inchanges',
-  JSON.stringify(getBuilding('sawmill').dropOff) === '["wood"]' && JSON.stringify(getBuilding('miner_camp').dropOff) === '["stone","minedGold"]' && JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold"]' && getBuilding('ballista').dropOff === undefined && !getBuilding('forge').dropOff
-  && getBuilding('sawmill').cost === 5 && getBuilding('sawmill').resourceCost!.wood === 15 && getBuilding('sawmill').footprintTilesX === 3 && getBuilding('sawmill').maxHp === 150 && getBuilding('miner_camp').cost === 5 && getBuilding('miner_camp').resourceCost!.stone === 10 && getBuilding('miner_camp').maxHp === 150);
+  JSON.stringify(getBuilding('sawmill').dropOff) === '["wood"]' && JSON.stringify(getBuilding('miner_camp').dropOff) === '["stone","minedGold"]' && JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold","food"]' && getBuilding('ballista').dropOff === undefined && !getBuilding('forge').dropOff
+  && getBuilding('sawmill').cost === 5 && getBuilding('sawmill').resourceCost!.wood === 15 && getBuilding('sawmill').footprintTilesX === 3 && getBuilding('sawmill').maxHp === 3600 && getBuilding('miner_camp').cost === 5 && getBuilding('miner_camp').resourceCost!.stone === 10 && getBuilding('miner_camp').maxHp === 3600);
 
 // --- BOIS (Heros).
 {

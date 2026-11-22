@@ -2,7 +2,7 @@ import { WORKER_AUTO_RETRY_SECONDS, WORKER_IDLE_SECONDS } from '../../data/hero'
 import type { NodeResource } from '../../config/resourceNodes';
 import type { Entity } from '../entity';
 import { harvestSourceSaturated } from '../harvestStands';
-import { resetNavigation } from '../orders';
+import { canGather, resetNavigation } from '../orders';
 import { areAllied } from '../relations';
 import { cargoWork, type CargoEvent } from './cargo';
 import { constructSite, nextBuildOrder, repairAtSite, syncRepairJob, workGoal, type HeroEvent, type HeroWorkContext } from './hero';
@@ -18,7 +18,7 @@ import { constructSite, nextBuildOrder, repairAtSite, syncRepairJob, workGoal, t
  * inactif — en Garde, sans ordre du joueur, sans boucle de cargo (recolte,
  * depot, retour), sans geste — pendant plus de WORKER_IDLE_SECONDS se
  * choisit seul une source a recolter :
- *  - parmi les ressources (bois, pierre, or) qui ont au moins une source
+ *  - parmi les ressources (bois, pierre, or ; nourriture depuis le 2026-11-22, G64) qui ont au moins une source
  *    valide ET VISIBLE (quantite > 0, outil, HeroWorkContext.isVisible :
  *    le brouillard de guerre du jeu, 2026-11-05 ; une ressource sans source
  *    visible ne participe pas au minimum, l'autonomie ne revele rien),
@@ -69,7 +69,7 @@ export function workerSystem(entities: Entity[], work: HeroWorkContext, dt: numb
       w.working = null;
       w.workTimer = 0;
     }
-    if (w.working === 'chop' || w.working === 'mine') w.autoWorked = true;
+    if (w.working === 'chop' || w.working === 'mine' || w.working === 'forage') w.autoWorked = true;
     // Un ordre qui n'est ni la source choisie seul, ni la boucle de cargo
     // (depot, retour), ni le repos vient du joueur ou d'une source voisine :
     // la source autonome n'est plus la notre.
@@ -104,7 +104,42 @@ export function workerSystem(entities: Entity[], work: HeroWorkContext, dt: numb
   }
 }
 
-const WORK_RESOURCES: readonly NodeResource[] = ['wood', 'stone', 'gold'];
+/** Rayon (cases) autour du drapeau ou chercher une source du meme type quand celle du ralliement est
+ *  epuisee : celui de la source voisine d'un Villageois (sim/systems/cargo.ts, WORKER_NEXT_NODE_RADIUS). */
+const RALLY_NEXT_NODE_RADIUS = 6;
+
+/**
+ * Source a recolter pour une unite CAPABLE DE RECOLTER (sim/orders.ts, canGather : Villageois, Heros) qui SORT
+ * d'un batiment dont le ralliement est pose sur une source (2026-11-23, RallyPoint.node), ou null (elle marche
+ * alors vers le drapeau ; un Villageois retrouve ensuite son autonomie, un Heros reste en Garde) :
+ *  - la source du ralliement, si elle existe encore, n'est pas epuisee et s'exploite (meme si tous ses
+ *    emplacements sont pris : le report d'un ordre de recolte vers une voisine du meme type, a l'arrivee,
+ *    reste celui de movementSystem / sim/harvestStands.ts) ;
+ *  - sinon la source du MEME TYPE la plus proche du drapeau, a RALLY_NEXT_NODE_RADIUS cases, encore
+ *    exploitable, VISIBLE (HeroWorkContext.isVisible : le ralliement ne revele ni ne choisit rien de cache) et
+ *    non saturee ; egalite : l'id le plus bas. Une seule recherche, a la sortie : aucune boucle.
+ * Deterministe, aucun hasard.
+ */
+export function rallyHarvestNode(e: Entity, rally: { x: number; z: number; node: { id: number; resource: NodeResource } }, entities: readonly Entity[], work: HeroWorkContext): number | null {
+  if (!canGather(e) || !work.canHarvest(rally.node.resource)) return null;
+  const node = work.nodes.get(rally.node.id);
+  if (node && node.resource === rally.node.resource && (work.nodeAmounts.get(node.id) ?? 1) > 0) return node.id;
+  let best: number | null = null;
+  let bestD = RALLY_NEXT_NODE_RADIUS;
+  for (const n of work.nodes.values()) {
+    if (n.resource !== rally.node.resource || (work.nodeAmounts.get(n.id) ?? 1) <= 0 || !work.isVisible(n.x, n.z)) continue;
+    const d = Math.hypot(n.x - rally.x, n.z - rally.z);
+    if (!(d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && (best === null || n.id < best)))) continue;
+    if (n.block && harvestSourceSaturated(e, n.id, entities, work)) continue;
+    best = n.id;
+    bestD = d;
+  }
+  return best;
+}
+
+/** Ressources de l'autonomie : la nourriture (buissons de baies, 2026-11-22, G64) s'ajoute a la meme regle
+ *  (la moins travaillee, puis la plus proche) ; en dernier, l'ordre des egalites d'avant ne change pas. */
+const WORK_RESOURCES: readonly NodeResource[] = ['wood', 'stone', 'gold', 'food'];
 
 /** Ressource travaillee par un Villageois engage dans sa boucle : recolte
  *  en cours ou a venir, depot ou tas dont la boucle revient a une source ;

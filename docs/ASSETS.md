@@ -479,6 +479,25 @@ utilise le même modèle que la Mine ou la Caserne (voir `EDITOR.md`, §16).
 | Sol, ciel, icônes de parchemins | Fournis par Antoine | Utilisation dans le jeu autorisée (confirmé par Antoine) | Non documentée | À archiver |
 | Ancienne baliste (`ballista_level1.*`, inutilisée) | Blockbench, fournie par Antoine | Sans objet tant qu'elle reste inutilisée | — | — |
 
+**Buisson de baies (2026-11-22, G64)** : aucun modèle de buisson de baies dans les assets du projet (Kenney
+Nature Kit : les six `plant_bush*` sont des plantes à feuilles pointues, sombres, déjà utilisées en décor ;
+KayKit : rien d'équivalent). Représentation **procédurale provisoire** dans `render/props.ts` (aucun fichier
+importé, aucun droit en jeu). Depuis le 2026-11-23 (G66) : trois silhouettes, six volumes de feuillage à
+facettes irréguliers en dégradé (couleurs par sommet), baies en grappes, jupe sombre au sol ; buisson vide
+(source épuisée) : même silhouette amaigrie, olive, sans baies, brindilles nues. Une géométrie fusionnée par
+silhouette et par état, un seul `MeshStandardMaterial` (`vertexColors`, `flatShading`). À remplacer par un vrai
+modèle si un asset convient (KI-92).
+
+**Gisement d'or (2026-11-23, G66)** : le rocher reste le « Rocher E » KayKit ; son habillage est **procédural**
+(`render/rocks.ts`, aucun fichier importé) : éclats de roche sombre, amas de pépites et de cristaux, filons,
+pépites au pied. Deux géométries fusionnées par variante (trois variantes), deux matériaux.
+
+**Icônes des ressources (2026-11-23, G66)** : cinq dessins vectoriels originaux (nourriture, bois, pierre, or,
+population), écrits à la main pour le projet, en SVG `data:` dans `ui/style.css` (variables `--res-icon-*`).
+Aucun fichier importé, aucun droit tiers.
+
+**Anneaux au sol (2026-11-23, G66)** : géométries procédurales (`render/groundRing.ts`), aucune texture.
+
 > Avant une commercialisation publique, conserver/archiver les justificatifs
 > de provenance et de droits des assets importants (historique Meshy, pages de
 > licence des packs, fichiers LICENSE, etc.).

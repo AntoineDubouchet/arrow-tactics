@@ -66,14 +66,14 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
 // ---- 2. Camp d'archerie / Caserne / Sanctuaire / Ecurie / Forge / Eglise (Pass 2, 2026-11-05).
 {
   const archery = getBuilding('archery');
-  check('Camp d archerie : produit l Archer ; Niv. 2 (max) global a la run : Archers +2 PV, +1 degats',
-    isUpgradableBuilding('archery') && archery.maxUpgradeLevel === 1 && buildingUpgradeScope('archery') === 'run' && JSON.stringify(archery.rosterBonusPerLevel) === '{"archer":{"hp":2,"attack":1}}' && JSON.stringify(producibleUnits('archery', 0)) === '["archer"]');
+  check('Camp d archerie : produit l Archer ; Niv. 2 (max) global a la run : Archers +50 PV, +8 degats (grille G65)',
+    isUpgradableBuilding('archery') && archery.maxUpgradeLevel === 1 && buildingUpgradeScope('archery') === 'run' && JSON.stringify(archery.rosterBonusPerLevel) === '{"archer":{"hp":50,"attack":8}}' && JSON.stringify(producibleUnits('archery', 0)) === '["archer"]');
   check('Caserne : Niv. 1 Piquier ; Niv. 2 Piquier et Homme d armes ; ameliorable (max Niv. 2), niveau de run ; technologie Entrainement au Niv. 2',
     JSON.stringify(producibleUnits('barracks', 0)) === '["piquier"]' && JSON.stringify(producibleUnits('barracks', 1)) === '["piquier","fantassin"]' && isUpgradableBuilding('barracks') && getBuilding('barracks').maxUpgradeLevel === 1 && buildingUpgradeScope('barracks') === 'run' && technologiesAt('barracks').map((t: any) => t.id + ':' + t.requiresSiteLevel).join() === 'barracks_training:1');
   const shrine = getBuilding('shrine');
-  check('Sanctuaire : produit le Mage ; Niv. 2 : Mages +3 PV, +2 Boule de feu ; plus de PV du batiment ni de parchemins',
-    JSON.stringify(producibleUnits('shrine', 0)) === '["mage"]' && isUpgradableBuilding('shrine') && buildingUpgradeScope('shrine') === 'run' && JSON.stringify(shrine.rosterBonusPerLevel) === '{"mage":{"hp":3,"attack":2}}' && shrine.hpPerLevel === undefined && !/parchemin/i.test(shrine.description ?? ''));
-  check('Ecurie : Niv. 2 : Cavaliers +5 PV, +5 % vitesse ; plus de PV du batiment', JSON.stringify(getBuilding('stables').rosterBonusPerLevel) === '{"cavalier":{"hp":5,"moveSpeedPercent":5}}' && getBuilding('stables').hpPerLevel === undefined && buildingUpgradeScope('stables') === 'run');
+  check('Sanctuaire : produit le Mage ; Niv. 2 : Mages +70 PV, +14 Boule de feu (grille G65) ; plus de PV du batiment ni de parchemins',
+    JSON.stringify(producibleUnits('shrine', 0)) === '["mage"]' && isUpgradableBuilding('shrine') && buildingUpgradeScope('shrine') === 'run' && JSON.stringify(shrine.rosterBonusPerLevel) === '{"mage":{"hp":70,"attack":14}}' && shrine.hpPerLevel === undefined && !/parchemin/i.test(shrine.description ?? ''));
+  check('Ecurie : Niv. 2 : Cavaliers +120 PV (grille G65), +5 % vitesse ; plus de PV du batiment', JSON.stringify(getBuilding('stables').rosterBonusPerLevel) === '{"cavalier":{"hp":120,"moveSpeedPercent":5}}' && getBuilding('stables').hpPerLevel === undefined && buildingUpgradeScope('stables') === 'run');
   const forge = getBuilding('forge') as any;
   check('Forge : technologies Armes forgees I et Armures forgees I ; plus d outil de recolte ni d ecran d ameliorations',
     technologiesAt('forge').map((t: any) => t.id).join() === 'forge_weapons,forge_armor' && forge.unlocksTools === undefined && forge.runUpgradeSite === undefined);
@@ -101,7 +101,9 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   check('Tir rapide + Mitraillette : recharge de la Baliste reduite, 3 carreaux par volee', effectivePlayerArrowCooldown(progAll) < effectivePlayerArrowCooldown(progNone) && playerArrowBoltsPerVolley(all) === 3 && playerArrowBoltsPerVolley(none) === 1, { all: effectivePlayerArrowCooldown(progAll), none: effectivePlayerArrowCooldown(progNone) });
   check('deblocage : racine puis fondateurs, Mitraillette apres Tir rapide', canUnlockTalent(none, 'or_depart') && !canUnlockTalent(none, 'tir_rapide') && !canUnlockTalent({ ...none, unlockedTalents: ['or_depart'] }, 'mitraillette') && canUnlockTalent({ ...none, unlockedTalents: ['or_depart', 'tir_rapide'] }, 'mitraillette'));
   const r = createNewRun(TALENT_STARTING_GOLD_BONUS);
-  check('nouvelle run : 20 + 5 or, Heros seul, stock vide ; vague repoussee : aucun gain (2026-11-20 : plus de recompense d equipement, ni de +5 or) et vague suivante', r.gold === STARTING_GOLD + 5 && r.army.length === 1 && r.army[0]!.unitId === 'hero' && r.resources.wood === 0 && !('inventory' in r) && !('mapExpansion' in r) && applyWaveVictory(r) === undefined && r.waveNumber === 2 && r.gold === STARTING_GOLD + 5 && !('pendingRewards' in r), r);
+  // Attente adaptee le 2026-11-21 (G63) : plus de Heros au depart (recrutement a l'Auberge) ; armee de depart vide ici
+  // (le camp de depart ajoute ses Villageois au lancement).
+  check('nouvelle run : 20 + 5 or, aucun Heros (armee vide), stock vide ; vague repoussee : aucun gain (2026-11-20 : plus de recompense d equipement, ni de +5 or) et vague suivante', r.gold === STARTING_GOLD + 5 && r.army.length === 0 && !('hero' in r) && r.resources.wood === 0 && !('inventory' in r) && !('mapExpansion' in r) && applyWaveVictory(r) === undefined && r.waveNumber === 2 && r.gold === STARTING_GOLD + 5 && !('pendingRewards' in r), r);
 }
 
 // ---- 4. Defaite : Baliste seule condition ; combattants.
@@ -127,7 +129,8 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
 // ---- 5. Economie : cargo et points de collecte inchanges.
 {
   check('cargo : Heros 10, Villageois 10 (5 avant la passe economie du 2026-11-05)', CARGO_CAPACITY.hero === 10 && CARGO_CAPACITY.villageois === 10);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : l Hotel de ville accepte aussi la nourriture des buissons de baies.
   check('points de collecte : Hotel de ville tout (Baliste plus rien, 2026-11-08), Scierie bois, Camp de mineur pierre + or extrait ; Forge aucun',
-    JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold"]' && getBuilding('ballista').dropOff === undefined && JSON.stringify(getBuilding('sawmill').dropOff) === '["wood"]' && JSON.stringify(getBuilding('miner_camp').dropOff) === '["stone","minedGold"]' && getBuilding('forge').dropOff === undefined);
+    JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold","food"]' && getBuilding('ballista').dropOff === undefined && JSON.stringify(getBuilding('sawmill').dropOff) === '["wood"]' && JSON.stringify(getBuilding('miner_camp').dropOff) === '["stone","minedGold"]' && getBuilding('forge').dropOff === undefined);
 }
 console.log(failures ? failures + ' ECHEC(S)' : 'tout OK');

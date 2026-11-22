@@ -5,6 +5,10 @@
 // Puis objets crees PENDANT la partie : premier et second butin d'un Maraudeur tue par le Heros (apparition, position,
 // piece, couleur, ramassage) et carreaux de la Baliste, sans aucun shader compile (avant : premier butin et premier
 // carreau ~1,2 a 1,6 s d'image figee chacun).
+// ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION : un Paladin est cree apres le controle du
+// lancement (il tue les Maraudeurs et ramasse le butin, comme le Heros de depart avant) ; son apparition en pleine partie
+// (cas du premier recrutement a l'Auberge) ne doit compiler aucun programme, ni la premiere selection de la partie (aucune
+// unite n'est selectionnee au lancement : anneaux prepares derriere l'ecran de chargement).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/prechauffage-jeu.cjs)
 const L = require('./lib.cjs');
 let failures = 0;
@@ -33,6 +37,16 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   });
   check(`scene apres lancement : ${r.materials} materiaux, dont ${r.hidden} sur des objets caches (${r.camps} camps sur la carte)`, r.materials > 100 && r.hidden > 0 && r.camps > 0, r);
   check('chaque materiau de la scene a son programme, objets caches compris (aucune compilation au premier affichage)', r.missing.length === 0, r.missing);
+  // PREPARATION (2026-11-21, G63) : premier Paladin cree en pleine partie, comme un premier recrutement.
+  const progBefore = await p.evaluate(() => window.__renderer.info.programs.length);
+  await L.addTestHero(p); await L.wait(p, 800);
+  const progAfter = await p.evaluate(() => window.__renderer.info.programs.length);
+  check(`apparition du premier Paladin en pleine partie (premier recrutement) : aucun programme compile (${progAfter - progBefore})`, progAfter === progBefore, { progBefore, progAfter });
+  // Premiere selection de la partie (aucune unite n'est selectionnee au lancement depuis G63) : anneau de selection deja
+  // prepare derriere l'ecran de chargement (render/unitSelectionRing.ts, exposeRingsForShaderWarmup).
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 600);
+  const progSelected = await p.evaluate(() => window.__renderer.info.programs.length);
+  check(`premiere selection de la partie (portrait du Paladin, anneau de selection) : aucun programme compile (${progSelected - progAfter})`, progSelected === progAfter, { progAfter, progSelected });
 
   // ---- Butin et carreaux crees PENDANT la partie (2026-11-19) : deux Maraudeurs tues par le Heros (morts reelles,
   // la Baliste tire aussi) ; la chance de butin du Maraudeur est portee a 1 dans ce test seulement (12 % en jeu).

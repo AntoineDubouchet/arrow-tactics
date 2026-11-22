@@ -19,19 +19,23 @@ const { technologyStatusesAt, isTechnologyAcquired } = await import(SRC + 'run/t
 const { runUpgradeLevel, ballistaUpgradeGoldCost, canBallistaLevelUp } = await import(SRC + 'run/runUpgrades.ts');
 const { effectiveBallistaMaxHp } = await import(SRC + 'run/ballistaUpgradeEffects.ts');
 const PO = await import(SRC + 'run/productionOrders.ts');
+const SC = await import(SRC + 'run/stockCost.ts');
 const { findAbility } = await import(SRC + 'data/abilities.ts');
 const DT = 1 / 30;
 let failures = 0;
 const check = (label: string, ok: boolean, extra: unknown = '') => { if (!ok) failures++; console.log(`${ok ? 'OK   ' : 'ECHEC'} ${label}${extra !== '' ? ' — ' + JSON.stringify(extra).slice(0, 900) : ''}`); };
 const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); return { kind: 'building', x, z, tilesX: d.footprintTilesX ?? 1, tilesZ: d.footprintTilesZ ?? 1 }; };
 
-/** Monde + run + progression (talents vides) + registre des paiements ; Maisons pour la population. */
-function mk(gold = 200, wood = 100, stone = 100) {
+/** Monde + run + progression (talents vides) + registre des paiements ; Maisons pour la population.
+ *  PREPARATION ADAPTEE le 2026-11-22 (G64) : nourriture FOURNIE par le test (1000 par defaut ; 200 au depart d'une
+ *  partie) pour les recrutements (Mage 100, Piquier 60) et les ameliorations a nourriture (Sanctuaire 50, Caserne 60,
+ *  Entrainement 40) : ce test mesure les technologies et la file, pas l'economie (couts : tests/sim/nourriture-couts.mts). */
+function mk(gold = 200, wood = 100, stone = 100, food = 1000) {
   const w = new World(7);
   w.setMap(DEFAULT_MAP);
   for (let i = 0; i < 4; i++) w.spawnBuilding(getBuilding('house'), 'player', -9.5 + i * 3, 8.5, fp('house', -9.5 + i * 3, 8.5));
   const run = createNewRun();
-  run.gold = gold; run.resources.wood = wood; run.resources.stone = stone;
+  run.gold = gold; run.resources.wood = wood; run.resources.stone = stone; run.resources.food = food;
   const progress = { talents: { ...DEFAULT_META_PROGRESS, unlockedTalents: [], claimedWaveRewards: [] }, upgrades: run.upgrades };
   const ledger = new Map();
   const owned = new Map<number, any>();
@@ -76,7 +80,7 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   check('la simulation continue pendant la recherche (10 s : 300 pas, 20 s restantes), Archer inchange pour l instant', Math.abs(T.w.tick - t0 - 300) <= 1 && Math.abs(forge.productionOrders[0]!.remaining - 20) < 0.05 && archer.stats.damage === base.damage && !isTechnologyAcquired(T.run.upgrades, 'forge_weapons'), { tick: T.w.tick - t0, rem: forge.productionOrders[0]?.remaining });
   T.runFor(20.1);
   const expectedDamage = Math.round(base.damage * 1.1);
-  check('30 s : Armes forgees I acquise (niveau de run), Archer PRESENT : degats +10 % (12 -> 13,2), PV intacts', isTechnologyAcquired(T.run.upgrades, 'forge_weapons') && forge.productionOrders.length === 0 && archer.stats.damage === expectedDamage && archer.hp === base.maxHp / 2 && archer.stats.maxHp === base.maxHp && T.completed.some((c) => c.kind === 'research' && c.techId === 'forge_weapons'), { dmg: archer.stats.damage, expectedDamage, hp: hpPts(archer) });
+  check('30 s : Armes forgees I acquise (niveau de run), Archer PRESENT : degats +10 % (9 -> 9,9), PV intacts', isTechnologyAcquired(T.run.upgrades, 'forge_weapons') && forge.productionOrders.length === 0 && archer.stats.damage === expectedDamage && archer.hp === base.maxHp / 2 && archer.stats.maxHp === base.maxHp && T.completed.some((c) => c.kind === 'research' && c.techId === 'forge_weapons'), { dmg: archer.stats.damage, expectedDamage, hp: hpPts(archer) });
   const future = T.spawnUnit('archer', 7.5, 4.5);
   check('Archer FUTUR : memes degats ameliores des l apparition', future.stats.damage === expectedDamage && future.hp === future.stats.maxHp, { dmg: future.stats.damage });
   check('Heros et Villageois inchanges (jamais militaires)', hero.stats.damage === getUnit('hero').stats.damage && villager.stats.damage === getUnit('villageois').stats.damage && villager.stats.maxHp === getUnit('villageois').stats.maxHp && computePlayerUnitStats('villageois', T.progress).statOverrides === undefined, { hero: hero.stats.damage, vil: villager.stats.damage });
@@ -90,7 +94,11 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
     isTechnologyAcquired(T.run.upgrades, 'forge_armor') && archer.stats.maxHp === expectedHp && archer.hp === Math.round((10 * expectedHp) / base.maxHp) && future.stats.maxHp === expectedHp && future.hp === expectedHp && hero.stats.maxHp === getUnit('hero').stats.maxHp && T.spawnUnit('archer', 8.5, 4.5).stats.maxHp === expectedHp, { archer: hpPts(archer), future: hpPts(future), expectedHp });
   const forge2 = T.spawnBuilding('forge', 10, -2);
   check('deux Forges : la seconde affiche les deux technologies « Terminé », aucune nouvelle commande possible', technologyStatusesAt('forge', T.run, 0, () => false).every((s: any) => s.state === 'done') && PO.queueTechnologyOrder(T.run, T.w, T.ledger, forge2, 0, 'forge_weapons') === null && PO.queueTechnologyOrder(T.run, T.w, T.ledger, forge2, 0, 'forge_armor') === null);
-  check('cout de recrutement inchange par les technologies (Archer 3 or, Homme d armes 2 or)', getUnit('archer').cost === 3 && getUnit('fantassin').cost === 2 && PO.queueUnitOrder(T.run, T.w, T.ledger, barracks, 0, 'piquier') !== null && T.run.gold === 160 - getUnit('piquier').cost);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : le prix de recrutement est UnitDef.recruitCost (Piquier 60 nourriture + 20 bois,
+  // sans or) ; les technologies ne le changent pas, la valeur `cost` (XP) non plus.
+  const piquierCost = SC.unitRecruitCost('piquier');
+  const before = { gold: T.run.gold, wood: T.run.resources.wood, food: T.run.resources.food };
+  check('cout de recrutement inchange par les technologies (Piquier 60 nourriture + 20 bois ; valeurs Archer 3, Homme d armes 2)', getUnit('archer').cost === 3 && getUnit('fantassin').cost === 2 && piquierCost.food === 60 && piquierCost.wood === 20 && piquierCost.gold === 0 && PO.queueUnitOrder(T.run, T.w, T.ledger, barracks, 0, 'piquier') !== null && T.run.gold === before.gold && T.run.resources.wood === before.wood - 20 && T.run.resources.food === before.food - 60, { before, after: { gold: T.run.gold, wood: T.run.resources.wood, food: T.run.resources.food } });
 }
 
 // ---- 3. Destruction pendant une recherche ; annulation ; technologie acquise conservee.
@@ -119,14 +127,15 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   const archery2 = T.spawnBuilding('archery', 5.5, -2.5);
   const a1 = T.spawnUnit('archer', 4.5, 4.5);
   const base = getUnit('archer').stats;
-  a1.hp = 15;
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : moitie des PV (15 sur 30 avant, valeur fixe).
+  a1.hp = base.maxHp / 2;
   check('Camp d archerie Niv. 1 : Archer aux stats de base', a1.stats.maxHp === base.maxHp && a1.stats.damage === base.damage);
   const id = PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery, 0);
   check('amelioration Niv. 2 en file (20 or, 20 s) ; le 2e Camp d archerie ne peut pas la commander aussi (meme type, en file)', typeof id === 'number' && T.run.gold === 480 && archery.productionOrders[0]?.kind === 'upgrade' && archery.productionOrders[0]?.total === BUILDING_UPGRADE_SECONDS && PO.isBuildingUpgradePending(T.w, archery2) && PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery2, 0) === null);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
   const lvl = (b: any) => buildingLevelOf(T.run.upgrades, T.owned.get(b.id));
-  check('Niv. 2 termine : niveau de RUN (les deux Camps Niv. 2) ; Archer PRESENT : +2 PV (3 -> 5, PV actuels 1,5 -> 2,5), +1 degats (1,2 -> 2,2) ; futur Archer idem',
-    lvl(archery) === 1 && lvl(archery2) === 1 && runUpgradeLevel(T.run.upgrades, 'archery') === 1 && a1.stats.maxHp === base.maxHp + 20 && a1.hp === Math.round((15 * (base.maxHp + 20)) / base.maxHp) && a1.stats.damage === base.damage + 10 && T.spawnUnit('archer', 6.5, 4.5).stats.damage === base.damage + 10 && playerUnitMaxHp('archer', T.progress) === base.maxHp + 20, { a1: { ...hpPts(a1), dmg: a1.stats.damage }, levels: T.run.upgrades });
+  check('Niv. 2 termine : niveau de RUN (les deux Camps Niv. 2) ; Archer PRESENT : +50 PV (70 -> 120, PV actuels 35 -> 60), +8 degats (9 -> 17) ; futur Archer idem',
+    lvl(archery) === 1 && lvl(archery2) === 1 && runUpgradeLevel(T.run.upgrades, 'archery') === 1 && a1.stats.maxHp === base.maxHp + 500 && a1.hp === Math.round(((base.maxHp / 2) * (base.maxHp + 500)) / base.maxHp) && a1.stats.damage === base.damage + 80 && T.spawnUnit('archer', 6.5, 4.5).stats.damage === base.damage + 80 && playerUnitMaxHp('archer', T.progress) === base.maxHp + 500, { a1: { ...hpPts(a1), dmg: a1.stats.damage }, levels: T.run.upgrades });
   check('Niv. 2 est le maximum : plus d amelioration possible', PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery2, 1) === null);
   // Sanctuaire : Mage (Boule de feu via abilityDamageBonus).
   const shrine = T.spawnBuilding('shrine', 10, -2);
@@ -134,14 +143,14 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   const fireball = findAbility(getUnit('mage').abilities, 'area-blast');
   PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, shrine, 0);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
-  check('Sanctuaire Niv. 2 : Mage present +3 PV, Boule de feu +2 (abilityDamageBonus 20) ; futur Mage idem ; PV du Sanctuaire inchanges', mage.stats.maxHp === getUnit('mage').stats.maxHp + 30 && mage.abilityDamageBonus === 20 && T.spawnUnit('mage', 9.5, 4.5).abilityDamageBonus === 20 && shrine.stats.maxHp === getBuilding('shrine').maxHp && fireball !== undefined, { mage: { max: mage.stats.maxHp, ab: mage.abilityDamageBonus } });
+  check('Sanctuaire Niv. 2 : Mage present +70 PV, Boule de feu +14 (abilityDamageBonus 140) ; futur Mage idem ; PV du Sanctuaire inchanges', mage.stats.maxHp === getUnit('mage').stats.maxHp + 700 && mage.abilityDamageBonus === 140 && T.spawnUnit('mage', 9.5, 4.5).abilityDamageBonus === 140 && shrine.stats.maxHp === getBuilding('shrine').maxHp && fireball !== undefined, { mage: { max: mage.stats.maxHp, ab: mage.abilityDamageBonus } });
   // Ecurie : Cavalier (+5 PV, +5 % vitesse dans la chaine normale, avant le x1,4 global).
   const stables = T.spawnBuilding('stables', 14, -2);
   const cav = T.spawnUnit('cavalier', 12.5, 4.5);
   const cavBase = getUnit('cavalier').stats;
   PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, stables, 0);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
-  check('Ecurie Niv. 2 : Cavalier present +5 PV, vitesse x1,05 (puis x1,4 global) ; futur Cavalier idem', cav.stats.maxHp === cavBase.maxHp + 50 && Math.abs(cav.stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9 && Math.abs(T.spawnUnit('cavalier', 13.5, 4.5).stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9, { speed: cav.stats.moveSpeed, base: cavBase.moveSpeed });
+  check('Ecurie Niv. 2 : Cavalier present +120 PV, vitesse x1,05 (puis x1,4 global) ; futur Cavalier idem', cav.stats.maxHp === cavBase.maxHp + 1200 && Math.abs(cav.stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9 && Math.abs(T.spawnUnit('cavalier', 13.5, 4.5).stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9, { speed: cav.stats.moveSpeed, base: cavBase.moveSpeed });
   // Caserne : Niv. 2 debloque l'Homme d'armes ; technologie d'entrainement au Niv. 2 seulement.
   const barracks = T.spawnBuilding('barracks', -8.5, -2.5);
   const locked = technologyStatusesAt('barracks', T.run, 0, () => false)[0]!.state;
@@ -152,25 +161,26 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   const fBase = getUnit('fantassin').stats;
   const trainId = PO.queueTechnologyOrder(T.run, T.w, T.ledger, barracks, lvl(barracks), 'barracks_training');
   T.runFor(getTechnology('barracks_training').seconds + 0.1);
-  check('Caserne : Entrainement verrouille au Niv. 1 (« locked », refuse) ; Niv. 2 debloque l Homme d armes ; Entrainement (7 or, 20 s) : Hommes d armes presents et futurs +3 PV, +1 degats',
-    locked === 'locked' && refused === null && JSON.stringify(producibleUnits('barracks', lvl(barracks))) === '["piquier","fantassin"]' && typeof trainId === 'number' && isTechnologyAcquired(T.run.upgrades, 'barracks_training') && fant.stats.maxHp === fBase.maxHp + 30 && fant.stats.damage === fBase.damage + 10 && T.spawnUnit('fantassin', -5.5, 4.5).stats.damage === fBase.damage + 10 && T.spawnUnit('piquier', -4.5, 4.5).stats.damage === getUnit('piquier').stats.damage, { locked, fant: { max: fant.stats.maxHp, dmg: fant.stats.damage } });
+  check('Caserne : Entrainement verrouille au Niv. 1 (« locked », refuse) ; Niv. 2 debloque l Homme d armes ; Entrainement (7 or, 20 s) : Hommes d armes presents et futurs +70 PV, +8 degats',
+    locked === 'locked' && refused === null && JSON.stringify(producibleUnits('barracks', lvl(barracks))) === '["piquier","fantassin"]' && typeof trainId === 'number' && isTechnologyAcquired(T.run.upgrades, 'barracks_training') && fant.stats.maxHp === fBase.maxHp + 700 && fant.stats.damage === fBase.damage + 80 && T.spawnUnit('fantassin', -5.5, 4.5).stats.damage === fBase.damage + 80 && T.spawnUnit('piquier', -4.5, 4.5).stats.damage === getUnit('piquier').stats.damage, { locked, fant: { max: fant.stats.maxHp, dmg: fant.stats.damage } });
 }
 
 // ---- 5. Baliste depuis sa fiche ; file unique (ordre) ; Forge + producteurs cumules.
 {
   const T = mk(500);
   const ballista = T.spawnBuilding('ballista', 0.5, 0.5);
-  ballista.hp = 200;
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : 80 % des PV (200 sur 250 avant).
+  ballista.hp = 4800;
   const b1 = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
   const dup = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
   check('Baliste : amelioration a SA file (1 or, 20 s), une seule a la fois', typeof b1 === 'number' && dup === null && T.run.gold === 499 && ballista.productionOrders[0]?.kind === 'upgrade' && PO.isBallistaUpgradePending(ballista));
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
-  check('Baliste Niv. 2 : niveau de run, PV max +10 (25 -> 35) et PV actuels du meme ecart (20 -> 30) ; prochain niveau 2 or', runUpgradeLevel(T.run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === effectiveBallistaMaxHp(T.run.upgrades) && ballista.stats.maxHp === 350 && ballista.hp === 300 && ballistaUpgradeGoldCost(1) === 2 && T.completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), hpPts(ballista));
+  check('Baliste Niv. 2 : niveau de run, PV max +240 (600 -> 840) et PV actuels du meme ecart (480 -> 720) ; prochain niveau 2 or', runUpgradeLevel(T.run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === effectiveBallistaMaxHp(T.run.upgrades) && ballista.stats.maxHp === 8400 && ballista.hp === 7200 && ballistaUpgradeGoldCost(1) === 2 && T.completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), hpPts(ballista));
   // Plafond provisoire : Niv. 5 au total (interne 4). Niveaux 3, 4, 5 (2 + 4 + 8 or), puis refus.
   const ids = [];
   for (let i = 0; i < 3; i++) { ids.push(PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista)); T.runFor(BUILDING_UPGRADE_SECONDS + 0.1); }
   const sixth = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
-  check('Baliste : Niv. 3, 4, 5 acceptes (2 + 4 + 8 or), Niv. 5 = plafond (interne 4) : une 6e commande est REFUSEE, rien n est debite, file vide ; PV max 65', ids.every((id) => typeof id === 'number') && runUpgradeLevel(T.run.upgrades, 'ballista') === 4 && !canBallistaLevelUp(4) && sixth === null && T.run.gold === 499 - 2 - 4 - 8 && ballista.productionOrders.length === 0 && ballista.stats.maxHp === 650, { ids, sixth, gold: T.run.gold, level: T.run.upgrades.ballista });
+  check('Baliste : Niv. 3, 4, 5 acceptes (2 + 4 + 8 or), Niv. 5 = plafond (interne 4) : une 6e commande est REFUSEE, rien n est debite, file vide ; PV max 1 560', ids.every((id) => typeof id === 'number') && runUpgradeLevel(T.run.upgrades, 'ballista') === 4 && !canBallistaLevelUp(4) && sixth === null && T.run.gold === 499 - 2 - 4 - 8 && ballista.productionOrders.length === 0 && ballista.stats.maxHp === 15600, { ids, sixth, gold: T.run.gold, level: T.run.upgrades.ballista });
   // File unique : Forge Armes -> Armures ; Sanctuaire Mage -> Niv. 2 -> Mage.
   const forge = T.spawnBuilding('forge', 6, -2);
   PO.queueTechnologyOrder(T.run, T.w, T.ledger, forge, 0, 'forge_weapons');
@@ -190,7 +200,7 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   const mages = T.spawned.filter((e) => e.unitId === 'mage');
   const fb = findAbility(getUnit('mage').abilities, 'area-blast')!.damage;
   check('file unique, ordre respecte : Forge Armes puis Armures (30 s chacune) ; Sanctuaire Mage (14 s), Niv. 2 (20 s), Mage ; le 2e Mage sort avec Sanctuaire Niv. 2 ET les technologies, le 1er les a recus retroactivement',
-    log.join() === 'mage@1,forge_weapons,shrine,mage@2,forge_armor' && mages.length === 2 && mages.every((m) => m.abilityDamageBonus === Math.round((fb + 20) * 1.1) - fb && m.stats.maxHp === Math.round((getUnit('mage').stats.maxHp + 30) * 1.1)), { log, mages: mages.map((m) => ({ ab: m.abilityDamageBonus, max: m.stats.maxHp })) });
+    log.join() === 'mage@1,forge_weapons,shrine,mage@2,forge_armor' && mages.length === 2 && mages.every((m) => m.abilityDamageBonus === Math.round((fb + 140) * 1.1) - fb && m.stats.maxHp === Math.round((getUnit('mage').stats.maxHp + 700) * 1.1)), { log, mages: mages.map((m) => ({ ab: m.abilityDamageBonus, max: m.stats.maxHp })) });
   check('ordre des fiches : Villageois et Heros toujours hors des technologies', computePlayerUnitStats('villageois', T.progress).bonus.attackPercent === 0 && computePlayerUnitStats('hero', T.progress).bonus.hpPercent === 0);
 }
 

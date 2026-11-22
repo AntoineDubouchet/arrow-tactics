@@ -19,6 +19,170 @@ Un seul script : `node tests/run-sim.mjs modernisation` ou
 `node tests/run-game.mjs forge` (filtre sur le nom de fichier ; plusieurs
 mots possibles).
 
+**Mesures de performance** (2026-11-21, hors de `npm test`) : `tests/perf/`,
+mode d'emploi dans `tests/perf/README.md` (build de production servi, Edge
+visible au premier plan, sonde `?perf`).
+
+`tests/game/couts-rendu-jeu.cjs` (2026-11-21, KI-88, G61 étape 1 ; ~30 s,
+graine 12345 à la taille de référence) protège les deux corrections des coûts
+fixes du rendu, invisibles à l'écran : toute lumière de la scène est aussi sur
+la couche des repères et l'état des lumières retenu par three.js pour les
+matériaux éclairés ne change pas sur 30 images (avant : une nouvelle version à
+chaque image, 30 en 30 images), sans nouveau programme ; carte d'ombre dessinée
+une fois par image ; une seule mise à jour des matrices de la scène par image ;
+sol et décors instanciés scellés jamais parcourus, sol parcouru une fois après
+`markStaticSubtreeDirty` ; Héros en marche : matrice monde de sa vue à jour à
+chaque image, squelette animé. Contre l'état d'avant (commit `8e4c234`) :
+contrôles 1 et 2 en échec, puis arrêt (fonction absente).
+
+Nourriture, buissons de baies et coûts de recrutement (2026-11-22, G64) :
+- `tests/sim/baies.mts` (~30 s) : données (100 par buisson, 2 s, sans outil, Hôtel de ville seul dépôt, 200 au
+  départ, remise à neuf) ; génération : reste de la carte IDENTIQUE à avant les baies (empreintes figées sur le
+  générateur d'avant la passe : 12345, 42 et 117 à ×1, 12345 à ×20 ; à mettre à jour si le générateur change
+  volontairement), baies après tous les autres obstacles, déterminisme ; groupes de 5 à 7 buissons, au moins
+  deux autour du camp, places et dégagement (graines 12345, 42, 117, 1, 7 à ×1, 12345 et 117 à ×20) ; groupe
+  garanti de 6 buissons dans l'enceinte (4 rotations) ; accès : un poste de travail relié à la cour pour
+  chaque buisson ; récolte réelle (geste, contact, cargo, dépôt, retour), épuisement à 100 exactement, case
+  libérée, buisson suivant ; interruption et reprise ; 4 Villageois sur un groupe (conservation exacte) ;
+  Paladin ; cargo perdu à la mort ; autonomie ; sauvegarde et chargement ; ancienne carte sans baies ;
+- `tests/sim/nourriture-couts.mts` (< 2 s) : grille (9 unités recrutables, nourriture pour toutes, temps,
+  population, stats et valeur inchangés) ; messages et formats ; paiements réels par la file (une opération,
+  refus sans prélèvement, ordres répétés, annulation une fois), recrutement d'un Villageois, d'un Homme d'armes
+  et d'un Paladin ; population pleine ; améliorations et technologie à nourriture ; `payCost` tout ou rien ;
+- `tests/sim/demarrage-economie.mts` (~5 s) : MESURE du démarrage (camp réel, 2 Villageois aux baies, un
+  Villageois commandé dès que possible, 5 min sans vague) ; pas un équilibrage ;
+- `tests/game/nourriture-jeu.cjs` (~2 min 30, format standard ×20) : départ (stock, ligne économique, groupe du
+  camp) ; brouillard (buisson d'une zone inconnue non dessiné, puis découvert sans compilation de shader) ;
+  Villageois aux baies par un vrai clic droit, dépôt (200 → 210) ; Villageois recruté, manque de nourriture
+  (bouton, touche A) ; Paladin ; épuisement (buisson vide, case libérée, aucun shader compilé) ; HUD à
+  1 600 × 900 et 1 024 × 640 avec deux cartes de Héros et la minimap. Préparations annoncées dans l'en-tête ;
+- `tests/game/apercu-survie-jeu.cjs` : fidélité des baies ajoutée (l'aperçu dessine chaque buisson, la partie a
+  les mêmes sources de nourriture) ;
+- **Attentes adaptées** (« ATTENTE ADAPTEE le 2026-11-22 (G64) » dans le fichier) : `cargo`, `collecte`,
+  `hotel-de-ville`, `modernisation`, `noyau-depart` (l'Hôtel de ville accepte la nourriture ; outil perdu : seules
+  les baies, sans outil, peuvent être reprises seules), `depart-camp` (6 buissons garantis en plus, sources 1 × 1
+  mesurées comme des arbres), `technologies` (nourriture FOURNIE par la préparation, prix du Piquier),
+  `ville-heros`, `auberge-heros-jeu` (Paladin 150 nourriture + 50 or, nourriture ajoutée au stock), `forge-jeu`
+  (format de coût unique ; Camp d'archerie : emplacement de repli, l'ancien est pris par le groupe de baies),
+  `depart-jeu` (6 buissons, 200 nourriture), `villageois-jeu` (libellé du Paladin), `editeur-procedural` (6
+  buissons garantis dans « Tester le scénario »), `noyau-jeu` (Villageois payé en nourriture ; 1000 nourriture
+  fournies par la préparation), `mort-heros-jeu` (Villageois tenus inactifs : l'un d'eux, parti aux baies,
+  poussait le Paladin mesuré). Aucun coût n'est neutralisé globalement.
+
+Corrections du 2026-11-23 (échecs connus traités) :
+- `tests/game/brouillard-ordre-vision-jeu.cjs` : **mesure corrigée** du marqueur à l'écran (KI-83) : 8 captures
+  alternées avec / sans marqueur ; ne comptent que les pixels qui changent à chaque bascule et jamais entre deux
+  captures du même état (le bruit de la scène, Villageois, feu, unités au repos, variait trop d'une paire à
+  l'autre). Seuils : 300 pixels dans l'emprise, écart minimal 60, au plus 400 pixels corrélés hors emprise.
+  Capacité de détection vérifiée hors dépôt (marqueur décalé ou absent : échec) ;
+- `tests/game/placement-jeu.cjs` : **préparation adaptée** (KI-80) : la pose du Villageois prend le premier point
+  valide pour le jeu (fantôme vert) au lieu d'un décalage fixe tombé sur une Maison posée plus tôt par le test ;
+  position exacte du chantier vérifiée en plus ;
+- `tests/game/camp-boucle.cjs` : **inchangé**, passe depuis la correction du jeu (annonces de camp prioritaires,
+  KI-72) ;
+- `tests/game/mort-heros-jeu.cjs` : **préparation complétée** : les Villageois arrêtés à moins de 2 cases du
+  Paladin de test sont écartés à 3 cases (un Villageois au contact le faisait glisser par la séparation des
+  corps, et la caméra qui le suit avec) ; égalité exacte de la caméra inchangée.
+
+Échelle des statistiques de combat (2026-11-22, G65) :
+- `tests/sim/echelle-combat.mts` (< 2 s) : convention ×10 conservée et une seule conversion à l'affichage (fiche
+  120 PV / 8 dégâts pour l'Homme d'armes, PV actuels en points entiers, Paladin 720 / 20) ; grille de base des
+  10 unités et des gardes ; cadences, portées, vitesses, aggro, ratés, valeur (XP), prix et population
+  inchangés ; capacités (Boule de feu 28, soin d'Oracle 15, bouclier 25) et sorts (Soin 120, Tourbillon à 35 %
+  inchangé) ; bonus fixes à l'échelle et pourcentages intacts (Armes forgées : 90 → 99 internes, sans
+  troncature) ; renforts de vague ; équipement appliqué une fois ; Héros recruté à un niveau de ville avancé,
+  montée de niveau d'un Héros vivant (PV actuels du même écart) et d'un Héros à terre, retour en jeu sans gain
+  cumulé ; soins réellement rendus ; Tour, Baliste, palissade, Hôtel de ville ; Baril cassé en deux coups ;
+  coût de réparation par proportion ; ressources inchangées ; découpage des barres de PV ; duels de référence
+  (15 coups pour l'Homme d'armes, 6 pour le Paladin) ;
+- **Attentes adaptées** (« ATTENTE ADAPTEE le 2026-11-22 (G65) » dans le fichier, ou libellé portant la nouvelle
+  valeur) : simulation `acquisition`, `camp` (l'Épée du débutant posée par la préparation vaut maintenant +24 :
+  elle était écrite en dur à l'ancienne valeur, le Paladin niveau 2 mourait), `collecte`, `construction-reprise`
+  (chantier à 40 % de ses PV au lieu de 40 PV internes fixes), `degats-types`, `effets-arme`, `fin-de-vague`,
+  `heros-niveaux`, `hotel-de-ville`, `loot-bank`, `mana-soin` (blessures plus grandes que le Soin),
+  `modernisation`, `nourriture-couts`, `palissade` (fenêtre de 270 s au lieu de 90 : la brèche arrive environ
+  3 fois plus tard, critères inchangés), `reparation` (dégâts en proportion des PV au lieu de 100 ou 150 PV
+  internes fixes), `technologies` ; en jeu `auberge-heros-jeu`, `equipement-jeu`, `forge-jeu`, `inventaire`,
+  `item-editeur` (feu de la Lame des braises du catalogue ; l'import d'un ancien item garde ses 3).
+
+Départ sans Héros, Auberge, ville et plusieurs Héros (2026-11-21, G63) :
+- **La Survie commence sans Héros.** `lib.cjs` : `openSurvival` lance la partie directement (plus d'écran de
+  choix) ; un test d'une mécanique de Héros en crée un dans sa préparation, explicitement, avec
+  `L.addTestHero(p, at?)` (`window.arrowHeroes.create` : Paladin au niveau de la ville, sans Auberge ni
+  paiement, à l'ancienne place du Héros de départ par défaut). Aucun Héros n'est ajouté discrètement à toutes
+  les parties. `L.selectHero` clique le portrait de la première carte.
+- `tests/sim/ville-heros.mts` (< 1 s) : nouvelle run sans Héros ; Auberge (Paladin, 30 or, 20 s, 2 places),
+  refus sans débit, file pleine, annulation remboursée une fois, attente de population ; XP de la ville sans
+  Héros (combat réel de l'armée), à toute distance, rien pour un baril ; même XP avec 0, 1 ou 3 Héros ; montée
+  commune (Héros à terre compris, retour à pleins PV du niveau) ; Héros recruté au niveau atteint ; mana,
+  recharges, sacs, morts et délais propres, retours au même pas à des points distincts ; remise à zéro
+  (`World.clear`) ; niveau requis : 1 partout, exigence 2 posée dans le test (chantier, palissade, porte
+  refusés sans rien créer, débloqués à la montée) ; déterminisme ;
+- `tests/game/depart-sans-heros-jeu.cjs` (~2 min, format standard ×20) : vrai lancement depuis le menu, sans
+  écran de choix ni Héros, ville niveau 1 ; interface sans Héros (cartes, sorts, Inventaire masqués ; barre
+  « Ville · Niv. 1 » ; touches 1, 2, I sans effet) ; Villageois qui récoltent seuls, Construire au clavier avec
+  « Débloqué au niveau : 1 » partout, Auberge posée et construite par un Villageois ; exigence 2 posée dans la
+  page (Maison verrouillée, refusée par la simulation, débloquée dès la montée) ; nouvelle partie par Échap,
+  Quitter, Mode survie : ville remise à zéro, aucun Héros. Adaptations : 20 bois (et or) ajoutés pour l'Auberge,
+  XP par l'outil `arrowTown.grantXp` ;
+- `tests/game/auberge-heros-jeu.cjs` (~2 min 30) : recrutement payé (bouton et touche A), refus à 20 or et sans
+  or, annulation remboursée ; deux Paladins sans vol de la sélection ni de la caméra ; deux cartes empilées,
+  Héros actif, « Sorts : Paladin 1 », Soin et Tourbillon au niveau 1 ; Héros actif par portrait et par
+  sélection dans le monde ; ordres = sélection ; touche 2 = Tourbillon du seul Héros actif ; inventaires
+  séparés (I) ; XP d'une mort comptée une fois avec deux Héros ; montée commune sur une mort ennemie
+  (badges, barre qui brille) ; troisième Paladin recruté au niveau 2 ; mort d'un Héros (carte grisée,
+  barre de sorts sur un Héros debout) puis retour. Adaptations : or fixé, XP par l'outil, PV mis à 0.
+- **Attentes adaptées** (chaque fichier le dit dans son en-tête, « ADAPTE le 2026-11-21 (G63) ») :
+  - simulation : `modernisation.mts` (armée de départ vide), `hotel-de-ville.mts` (l'Auberge recrute les Héros),
+    `heros-niveaux.mts` (XP de la ville ; la portée de 12 cases remplacée par « toute mort ennemie »),
+    `camp.mts` (XP des gardes comptée à la ville), `effets-arme.mts` (montée de niveau par la ville),
+    `depart-camp.mts` (le Paladin des mesures de déplacement est une sonde, hors population du départ) ;
+  - jeu, démarrage : `depart-jeu.cjs` (absence de Héros, caméra sur le camp ; sortie, pierre et or avec les
+    Villageois), `standard-jeu.cjs` (« Mode survie » lance directement, double clic compris),
+    `apercu-survie-jeu.cjs` (retouche du 2026-11-21 : lancement direct ; nouveau contrôle « fidélité du départ » :
+    l'aperçu dessine les mêmes unités et bâtiments que la partie lancée ensuite, sans Héros, graines 12345 ×20 et
+    42 ×1 ; il dessinait un Héros avant la retouche), `editeur-procedural.cjs` (nouveau contrôle : « Tester le
+    scénario » garde son Héros d'essai, le fantassin de la carte et les 2 Villageois),
+    `raccourcis-hud-jeu.cjs` (plus d'écran de choix : lancement direct vérifié, puis Paladin de préparation),
+    `villageois-jeu.cjs` (la fiche de l'Auberge propose le Paladin) ;
+  - jeu, Paladin créé en préparation (`L.addTestHero`, puis sélectionné par son portrait comme l'était le Héros de
+    départ, sauf mention) : `baliste-reparation`, `brouillard-ordre-vision`, `camp-boucle`, `cargo`,
+    `construction` (partie 2), `couts-rendu`, `defaite`, `equipement`, `ergonomie`, `forge`, `inventaire`,
+    `minimap-espace`, `mort-heros`, `navigation`, `noyau` (après le contrôle de population 2 / 15),
+    `overlay-profondeur`, `placement` (après l'arrêt des Villageois ; l'étape de l'Auberge attend désormais un
+    Paladin recruté hors de son emprise, KI-80), `porte`, `prechauffage` (après le contrôle du lancement ; ni son
+    apparition ni la première sélection de la partie ne doivent compiler de programme), `recolte`,
+    `reprise-chantier`, `tourbillon`, `vagues-inexplore`, `villageois` ;
+  - jeu, sans Héros ajouté (le Héros n'était qu'un repère) : `ombres-vue-jeu.cjs` (repère : 3,4 cases de l'Hôtel
+    de ville), `mist-clearance-jeu.cjs` (source de vision : un Villageois), `selection-flash-jeu.cjs` (unité
+    sélectionnée : un Villageois) ;
+  - `vagues-inexplore-jeu.cjs` : Paladin de préparation (il explore) ; les ennemis retirés entre deux pas
+    (`alive = false`) ne sont pas des morts du pas pour la simulation : aucune XP, l'attente « aucun gain de fin
+    de vague » reste exacte.
+
+Construction, placement et vision (2026-11-21, G62, KI-89, KI-90) :
+- `tests/sim/construction-reprise.mts` (< 1 s) : reprise d'un chantier Héros → Villageois et
+  Villageois → Héros après un autre ordre, la mort ou l'arrêt (Garde) du premier : progression gardée,
+  jamais en recul, chantier terminé par le second, aucun constructeur retenu par le chantier ;
+  contribution simultanée (deux constructeurs : deux fois plus vite, sans bonus) ; distance de travail,
+  64 cas (Maison, Caserne, Écurie, palissade ; Héros et Villageois ; quatre côtés ; construction et
+  réparation) : corps à 0,25 case au plus du bord, jamais dans l'emprise ; trois constructeurs partis du
+  même côté, tous au travail ; Écurie 4 × 4, `modelScale` 0,9. Sur l'état d'avant : distance et Écurie
+  en échec, reprise en simulation déjà possible ;
+- `tests/game/reprise-chantier-jeu.cjs` (~60 s) : Héros au contact de son chantier, tourné vers lui ;
+  autre ordre, progression gardée ; curseur marteau au survol pour le Villageois sélectionné, absent
+  ailleurs ; clic droit du Villageois = ordre `build`, chantier repris et terminé, stock inchangé ; curseur
+  de réparation pour le Héros sur un bâtiment endommagé, absent pour un Archer ; aperçu de porte : vue du
+  segment remplacé masquée, rétablie au déplacement et à l'annulation, segment de la simulation intact ;
+  Écurie : modèle 3,14 × 3,6 cases dans l'emprise 4 × 4, aperçu de même taille. Sur l'état d'avant :
+  ordre `move`, aucun curseur. Ne juge ni la lisibilité du curseur ni le rendu des gestes.
+- **Attentes adaptées** à la vision × 1,40 : `vision-paladin.mts` (16,38 / 12,6 / 8,4 au lieu de
+  11,7 / 9 / 6), `brouillard-ordre-vision-jeu.cjs` (cases visibles à 16,38 cases au plus, rayon lu par
+  `visionRadiusOf`, fenêtre mesurée de 19 cases au lieu de 15 ; recherche du point isolé : distance exacte
+  entre chaque source et la fenêtre, marge au bord du brouillard 24 au lieu de 36, sinon aucun point isolé
+  sur la carte de référence), `vagues-inexplore.mts` (distance minimale des apparitions lue sur le rayon du Héros
+  au lieu d'une valeur écrite).
+
 ## Prérequis
 
 - **Node 24 ou plus** : les scripts `.mts` importent directement les
@@ -278,7 +442,7 @@ pas à pas : direction du soleil constante, crans d'au plus 10 % ; vue éloigné
 d'ombre non calculée. Sur l'état d'avant : ECHEC (141 points visibles sur 324 hors de la boîte fixe à la vue de jeu).
 Ne juge ni la netteté à l'œil ni le rendu en mouvement.
 
-Retours de jeu du 2026-11-20 (KI-83, G58) :
+Retours de jeu du 2026-11-20 (KI-83, G58 ; rayons de vision adaptés le 2026-11-21, G62 : 16,38 au lieu de 11,7) :
 - `tests/sim/vision-paladin.mts` (< 1 s) : rayon de vision du Paladin 11,7 = 9 × 1,30 (définition et kit),
   autres sources et rayon par défaut d'un Héros inchangés, vision de camp (`teamVision`) vue à 11,65 et non vue à
   11,75 dans 16 directions, portées d'attaque, d'aggro et de sorts inchangées, déterminisme ;
@@ -391,6 +555,24 @@ Règles de génération « monde naturel » (2026-11-18, G55 ; relief, passages 
 - les abords du camp : constructibles à ≥ 75 % ;
 - un groupe de 20 unités (graine 12345, ×20) : village → bois → plateau → village, tous arrivés,
   aucune unité immobile 8 s hors du village. L'attente aux portes est relevée à part (KI-81).
+
+Passe du 2026-11-23 (G66) — nouveaux scripts :
+- `tests/sim/ralliement-ressource.mts` : drapeau sur les quatre ressources, ordre de récolte à la sortie sans
+  commande du joueur, drapeau déplacé, unité incapable de récolter, Héros (récolte à la sortie, aucune autonomie
+  nouvelle), source épuisée (voisine du même type,
+  visible seulement), source sans emplacement, déterminisme ;
+- `tests/game/ralliement-ressource-jeu.cjs` : les mêmes règles par les gestes du joueur (clic droit, bouton
+  Ralliement, [A]), bâtiment toujours sélectionné après la pose du drapeau, Paladin recruté à l'Auberge qui sort
+  avec l'ordre de récolte, aucun anneau jaune à la sortie, ressource cachée dans l'inexploré non identifiée ;
+- `tests/game/orientation-attaque-jeu.cjs` (~2 min) : sens réel du modèle (os des hanches) pendant l'attaque,
+  huit directions, bâtiment, palissade et unité ; contrôle de puissance (ancien comportement détecté) ;
+- `tests/game/anneaux-jeu.cjs` : survol, sélection, un seul état à la fois, dépôt automatique ou commandé sans
+  anneau jaune, clic droit de récolte (les unités restent la sélection, la source n'est qu'une cible d'ordre),
+  unité adverse inspectée puis cachée, aucun programme compilé en partie.
+Repérage adapté (les anneaux ne sont plus des `RingGeometry` ; ils portent `userData.groundRing`) :
+`selection-flash-jeu.cjs` et `overlay-profondeur-jeu.cjs` ; courbes et seuils inchangés.
+Piège de préparation : ne pas donner des PV énormes à une entité affichée (une barre de vie à un milliard de PV
+crée des millions de graduations et fait tomber la page à 3 images/s) ; remettre ses PV au maximum en continu.
 
 Serveur de développement réutilisé (`VITE_BASE`) : un module modifié pendant que le serveur
 tourne est servi avec un suffixe `?t=…` ; les crochets d'un test qui importent l'URL sans suffixe

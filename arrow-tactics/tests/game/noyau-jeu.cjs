@@ -1,6 +1,8 @@
 // Test EN JEU du noyau de depart (2026-11-06, G50), run reelle graine 12345 : base complete en image, Hotel de ville (selection, fiche,
 // reparation, ni production ni technologie), population 2 / 15, Maison +5, raccourcis A Z E R (bouton, placement, champ texte, unite 4),
 // fiche du Heros (portrait et nom), six Villageois sur un arbre a 3 emplacements au clic droit (redirection, A*), puis le vrai surplus et son message.
+// ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION : un Paladin est cree apres le controle de la
+// population du depart (2 / 15, sans Heros), pour la reparation par la fiche et la fiche du Heros.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/noyau-jeu.cjs)
 const L = require('./lib.cjs');
 const OUT = L.OUT;
@@ -23,7 +25,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     const w = window.__world;
     for (const e of w.entities) if (e.team === 'enemy') e.stats.damage = 0;
     for (const e of w.entities) if (e.worker) { e.worker.autoRetryIn = 1e9; e.order = { type: 'guard' }; }
-    window.arrowEconomy.set({ gold: 500, wood: 500, stone: 500 });
+    // PREPARATION ADAPTEE le 2026-11-22 (G64) : 1000 nourriture ajoutees, comme l'or, le bois et la pierre deja fournis
+    // (recrutements des raccourcis : Villageois, Piquier, Archer, Homme d'armes, Oracle, Vengeur).
+    window.arrowEconomy.set({ gold: 500, wood: 500, stone: 500, food: 1000 });
   });
   const setView = (x, z, h = 16) => L.setView(p, { targetX: x, targetZ: z, viewHeight: h, yawDeg: 45, pitchDeg: 55 });
   const screen = (x, z, y) => p.evaluate(([x, z, y]) => window.__toScreen(x, z, y), [x, z, y]);
@@ -46,6 +50,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   check('4 portes presentes, posees fermees (mode automatique, 2026-11-08)', gates.length === 4 && gates.every((g) => g[0] === false), gates);
   const popText = await p.evaluate(() => [...document.querySelectorAll('*')].filter((n) => n.children.length === 0 && /^\D*\d+\s*\/\s*\d+\D*$/.test(n.textContent ?? '')).map((n) => n.textContent).slice(0, 6));
   check('HUD : population 2 / 15', popText.some((t) => /2\s*\/\s*15/.test(t)), popText);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour la suite du test (reparation par la fiche, fiche du Heros).
+  await L.addTestHero(p);
 
   // ==== 2. Hotel de ville.
   await clickEntity(ctr[0], ctr[1], 0.5);
@@ -71,10 +77,11 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const tp = await panel();
   const produceBtn = tp?.actions.find(([a]) => a === 'produceUnit');
   check('Hotel de ville : bouton « [A] Villageois »', tp?.title?.startsWith('Hôtel de ville') && /^\[A\] Villageois/.test(produceBtn?.[1] ?? ''), tp?.actions);
-  const beforeGold = await p.evaluate(() => window.arrowEconomy.stock().gold);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : le Villageois coute 50 nourriture (5 or avant), or inchange.
+  const beforeStock = await p.evaluate(() => window.arrowEconomy.stock());
   await L.blur(p); await p.keyboard.press('a'); await L.wait(p, 200);
-  const afterGold = await p.evaluate(() => window.arrowEconomy.stock().gold);
-  check('touche A : un Villageois en file, paye comme au bouton', (await queueLen(tavern.id)) === 1 && afterGold === beforeGold - 5, { q: await queueLen(tavern.id), beforeGold, afterGold });
+  const afterStock = await p.evaluate(() => window.arrowEconomy.stock());
+  check('touche A : un Villageois en file, paye comme au bouton (50 nourriture)', (await queueLen(tavern.id)) === 1 && afterStock.food === beforeStock.food - 50 && afterStock.gold === beforeStock.gold, { q: await queueLen(tavern.id), beforeStock, afterStock });
   const zoomBefore = await p.evaluate(() => window.__R.camera.top ?? window.__R.camera.position.y);
   await p.keyboard.press('a'); await L.wait(p, 150);
   const zoomAfter = await p.evaluate(() => window.__R.camera.top ?? window.__R.camera.position.y);

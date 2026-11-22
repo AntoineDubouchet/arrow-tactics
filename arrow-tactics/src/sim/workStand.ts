@@ -30,6 +30,14 @@ export interface WorkStand {
  *  sinon un peu plus loin, encore a portee de travail (BUILD_REACH 0,8), quand un
  *  obstacle colle a la cible. */
 const STAND_GAPS: readonly number[] = [0.1, 0.6];
+/** Handicap (cases de marche) d'un point de travail selon son ecart (2026-11-21, demande d'Antoine : les
+ *  constructeurs travaillaient trop loin, les coups frappaient le vide). Avant, le seul cout de marche
+ *  choisissait souvent le point a 0,6 case, ou une simple case a portee (repli ci-dessous), plus courts a
+ *  rejoindre que le contact. Desormais : contact d'abord, sauf detour de plus de STAND_GAP_PENALTY cases ;
+ *  une case a portee reste le dernier recours (FALLBACK_TILE_PENALTY), jamais un chantier declare
+ *  inaccessible a tort. PROVISOIRE. */
+const STAND_GAP_PENALTY: readonly number[] = [0, 1.5];
+const FALLBACK_TILE_PENALTY = 2.5;
 /** Pas (cases) du controle du corps entre la case de route et le point. */
 const BODY_PATH_STEP = 0.2;
 /** Positions le long d'un segment, milieu d'abord. */
@@ -120,37 +128,61 @@ export function distanceToSite(e: { x: number; z: number }, site: Entity): numbe
   return Math.hypot(Math.max(site.x - halfX - e.x, 0, e.x - site.x - halfX), Math.max(site.z - halfZ - e.z, 0, e.z - site.z - halfZ));
 }
 
+/** Point de l'emprise d'une cible le plus proche de (x, z) (2026-11-21) : piece de mur, sur son segment ;
+ *  rectangle oriente, sur son bord ou en lui ; sans emprise, son centre. Cap du constructeur pendant le
+ *  travail (rendu, render/unitViews.ts) : vers le mur qu'il frappe, pas vers le centre du batiment. */
+export function closestPointOnSite(p: { x: number; z: number }, site: Entity): { x: number; z: number } {
+  const f = site.footprintObstacle;
+  if (f?.line) {
+    const { ax, az, bx, bz } = f.line;
+    const lx = bx - ax;
+    const lz = bz - az;
+    const t = Math.max(0, Math.min(1, ((p.x - ax) * lx + (p.z - az) * lz) / (lx * lx + lz * lz || 1)));
+    return { x: ax + lx * t, z: az + lz * t };
+  }
+  const box: OrientedBox | null = f?.footprint ?? (f ? makeOrientedBox(site.x, site.z, f.tilesX, f.tilesZ, 0) : null);
+  if (!box) return { x: site.x, z: site.z };
+  // Repere local (meme convention que standCandidates : monde = centre + lx.(cos, -sin) + lz.(sin, cos)).
+  const dx = p.x - box.x;
+  const dz = p.z - box.z;
+  const lx = Math.max(-box.halfW, Math.min(box.halfW, dx * box.cos - dz * box.sin));
+  const lz = Math.max(-box.halfD, Math.min(box.halfD, dx * box.sin + dz * box.cos));
+  return { x: box.x + lx * box.cos + lz * box.sin, z: box.z - lx * box.sin + lz * box.cos };
+}
+
 /** Marge sous la portee de travail, pour une case retenue comme point de travail. */
 const REACH_MARGIN = 0.05;
 
 /** Points de travail possibles autour de la cible : des deux cotes d'un segment
  *  (et au-dela de ses bouts), sur les quatre cotes d'un batiment. */
-function standCandidates(site: Entity, radius: number): { x: number; z: number }[] {
+function standCandidates(site: Entity, radius: number): { x: number; z: number; penalty: number }[] {
   const f = site.footprintObstacle;
-  const out: { x: number; z: number }[] = [];
+  const out: { x: number; z: number; penalty: number }[] = [];
   if (f?.line) {
     const { ax, az, bx, bz, halfWidth } = f.line;
     const len = Math.hypot(bx - ax, bz - az) || 1;
     const ux = (bx - ax) / len;
     const uz = (bz - az) / len;
-    for (const gap of STAND_GAPS) {
+    STAND_GAPS.forEach((gap, g) => {
+      const penalty = STAND_GAP_PENALTY[g]!;
       const off = halfWidth + radius + gap;
       for (const t of WALL_STAND_POSITIONS) {
-        for (const side of [1, -1]) out.push({ x: ax + (bx - ax) * t - uz * side * off, z: az + (bz - az) * t + ux * side * off });
+        for (const side of [1, -1]) out.push({ x: ax + (bx - ax) * t - uz * side * off, z: az + (bz - az) * t + ux * side * off, penalty });
       }
-      out.push({ x: ax - ux * off, z: az - uz * off }, { x: bx + ux * off, z: bz + uz * off });
-    }
+      out.push({ x: ax - ux * off, z: az - uz * off, penalty }, { x: bx + ux * off, z: bz + uz * off, penalty });
+    });
     return out;
   }
   const box: OrientedBox = f?.footprint ?? (f ? makeOrientedBox(site.x, site.z, f.tilesX, f.tilesZ, 0) : makeOrientedBox(site.x, site.z, site.stats.radius * 2, site.stats.radius * 2, 0));
-  const world = (lx: number, lz: number) => ({ x: box.x + lx * box.cos + lz * box.sin, z: box.z - lx * box.sin + lz * box.cos });
-  for (const gap of STAND_GAPS) {
+  const world = (lx: number, lz: number, penalty: number) => ({ x: box.x + lx * box.cos + lz * box.sin, z: box.z - lx * box.sin + lz * box.cos, penalty });
+  STAND_GAPS.forEach((gap, g) => {
+    const penalty = STAND_GAP_PENALTY[g]!;
     for (const k of SIDE_STAND_POSITIONS) {
       for (const side of [1, -1]) {
-        out.push(world(k * box.halfW, side * (box.halfD + radius + gap)), world(side * (box.halfW + radius + gap), k * box.halfD));
+        out.push(world(k * box.halfW, side * (box.halfD + radius + gap), penalty), world(side * (box.halfW + radius + gap), k * box.halfD, penalty));
       }
     }
-  }
+  });
   return out;
 }
 
@@ -185,7 +217,7 @@ export function chooseWorkStand(unit: Pick<Entity, 'x' | 'z'> & { stats: { radiu
         if (walked < 0) continue;
         const cx = tileToWorldX(grid, tx);
         const cz = tileToWorldZ(grid, tz);
-        const cost = walked + Math.hypot(cx - c.x, cz - c.z);
+        const cost = walked + Math.hypot(cx - c.x, cz - c.z) + c.penalty;
         // La ligne droite ne traverse rien, la cible comprise : le point reste
         // du cote de cette case ; et le corps y passe.
         if (cost >= bestCost - 1e-9 || findBlockingObstacle(cx, cz, c.x, c.z, obstacles) !== null || !bodyPathClear(cx, cz, c.x, c.z, r, obstacles)) continue;
@@ -204,12 +236,12 @@ export function chooseWorkStand(unit: Pick<Entity, 'x' | 'z'> & { stats: { radiu
   for (let tz = near.z; tz <= far.z; tz++) {
     for (let tx = near.x; tx <= far.x; tx++) {
       const walked = dist[tz * grid.width + tx]!;
-      if (walked < 0 || walked >= bestCost - 1e-9) continue;
+      if (walked < 0 || walked + FALLBACK_TILE_PENALTY >= bestCost - 1e-9) continue;
       const cx = tileToWorldX(grid, tx);
       const cz = tileToWorldZ(grid, tz);
       if (avoid.some((a) => Math.hypot(a.x - cx, a.z - cz) < AVOID_RADIUS)) continue;
       if (distanceToSite({ x: cx, z: cz }, site) > reach || !bodyFitsAt(cx, cz, r, obstacles)) continue;
-      bestCost = walked;
+      bestCost = walked + FALLBACK_TILE_PENALTY;
       best = { x: cx, z: cz, routeX: cx, routeZ: cz };
     }
   }

@@ -3,6 +3,7 @@
 // (clic droit Hotel de ville) ; or de butin -> monnaie directe. Villageois (nouveau modele) : mains vides au repos et en
 // marche (aucun tool_* visible, pas d'arme), hache pendant la coupe, pioche pendant le minage, geste d'attaque joue,
 // outil retire a la fin ; fiche « Transport » ; boucle plein -> depot -> retour ; aucune cible acquise.
+// ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION : un Paladin cree pour ce test (L.addTestHero).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/cargo-jeu.cjs)
 const L = require('./lib.cjs');
 const OUT = require('./lib.cjs').OUT;
@@ -22,6 +23,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     // 2026-11-04 : hache et pioche des le depart, aucune Forge posee.
   });
   await p.evaluate(() => window.arrowEconomy.set({ gold: 20, wood: 0, stone: 0 }));
+  // PREPARATION (2026-11-21, G63) : Paladin cree, puis selectionne par son portrait comme l etait le Heros au lancement.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await L.wait(p, 400);
   const stock = () => p.evaluate(() => window.arrowEconomy.stock());
   const hud = () => p.evaluate(() => [...document.querySelectorAll('.economy-hud-item')].map((e) => e.textContent).join(' | '));

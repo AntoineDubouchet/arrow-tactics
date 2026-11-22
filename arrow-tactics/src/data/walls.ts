@@ -53,8 +53,9 @@ export const WALL_TYPES: Readonly<Record<string, WallTypeDef>> = {
     segmentLength: 2,
     minLength: 1,
     maxLength: 30,
-    hpPerTile: 15 * HP_PER_PIP,
-    gateHpPerTile: 20 * HP_PER_PIP,
+    // G65 : 360 et 480 PV par case (15 et 20 avant), x24 comme les unites.
+    hpPerTile: 360 * HP_PER_PIP,
+    gateHpPerTile: 480 * HP_PER_PIP,
     costPerTile: { wood: 0.5 },
     gateCost: { wood: 4 },
     buildSecondsPerTile: 1.5,
@@ -80,12 +81,12 @@ export function getWallType(id: string): WallTypeDef {
  *  l'apercu affiche), puis arrondi au superieur par ressource. */
 export function wallLineCost(type: WallTypeDef, length: number): Record<ResourceKind, number> {
   const shown = Math.round(length * 10) / 10;
-  return { wood: Math.ceil((type.costPerTile.wood ?? 0) * shown - 1e-9), stone: Math.ceil((type.costPerTile.stone ?? 0) * shown - 1e-9) };
+  return { food: 0, wood: Math.ceil((type.costPerTile.wood ?? 0) * shown - 1e-9), stone: Math.ceil((type.costPerTile.stone ?? 0) * shown - 1e-9) };
 }
 
 /** Cout d'une porte. */
 export function wallGateCost(type: WallTypeDef): Record<ResourceKind, number> {
-  return { wood: type.gateCost.wood ?? 0, stone: type.gateCost.stone ?? 0 };
+  return { food: 0, wood: type.gateCost.wood ?? 0, stone: type.gateCost.stone ?? 0 };
 }
 
 /** PV max (internes) d'une piece de `length` cases. */

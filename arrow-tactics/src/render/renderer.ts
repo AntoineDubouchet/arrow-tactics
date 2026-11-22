@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FogOfWarPass, GAMEPLAY_OVERLAY_LAYER, type FogOfWar } from './fogOfWar';
+import { FogOfWarPass, GAMEPLAY_OVERLAY_LAYER, shareLightWithOverlays, type FogOfWar } from './fogOfWar';
 import { CAMERA } from '../config/constants';
 import { clamp, degToRad } from '../core/math';
 import { createBackgroundVeil, type AtmosphereSettings, type LookSettings } from './look';
@@ -135,6 +135,10 @@ export class Renderer {
     // recalcul de tous ses descendants a chaque image ; chaque objet mobile garde sa mise a jour
     // automatique (et celle de ses enfants), un decor fige (freezeStaticTransforms) n'est plus recalcule.
     this.scene.matrixAutoUpdate = false;
+    // Matrices monde de la scene mises a jour UNE fois par image, par render() (2026-11-21, KI-88) :
+    // WebGLRenderer.render les recalculait a chaque appel, et la scene est rendue deux fois par image
+    // (scene principale, puis reperes : FogOfWarPass).
+    this.scene.matrixWorldAutoUpdate = false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -179,6 +183,8 @@ export class Renderer {
     this.sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
+    // Memes lumieres dans la passe des reperes que dans la scene principale (fogOfWar.ts, KI-88).
+    for (const light of [this.hemisphere, this.fill, this.sun]) shareLightWithOverlays(light);
     // Direction du soleil (fixe) : du sol vers lui.
     this.sunBack.copy(this.sun.position).normalize();
 
@@ -629,6 +635,11 @@ export class Renderer {
 
   render(): void {
     this.fitShadow();
+    // Une seule mise a jour des matrices par image (scene.matrixWorldAutoUpdate est faux), APRES fitShadow
+    // qui deplace le soleil et sa cible : meme instant qu'avant (debut du premier rendu WebGL), la carte
+    // d'ombre et les deux rendus de la scene lisent les transformations de cette image. Sol et decors
+    // instancies scelles (meshHelpers.sealStaticSubtree) : parcourus seulement apres un changement.
+    this.scene.updateMatrixWorld();
     if (this.fog && this.fogPass) this.fogPass.render(this.renderer, this.scene, this.camera, this.fog, this.atmosphereActive);
     else this.renderer.render(this.scene, this.camera);
   }

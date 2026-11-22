@@ -11,7 +11,8 @@ import type { HeroWorkContext } from './hero';
 
 /**
  * Cargo economique (2026-11-03, demande d'Antoine) : Heros et Villageois
- * TRANSPORTENT bois, pierre et or extrait d'un gisement (`minedGold`) dans un
+ * TRANSPORTENT bois, pierre, or extrait d'un gisement (`minedGold`) et nourriture
+ * des buissons de baies (`food`, 2026-11-22, G64 : Hotel de ville seulement) dans un
  * sac separe de l'inventaire RPG (Entity.cargo), jusqu'a un point de
  * collecte (BuildingDef.dropOff : Baliste pour tout, Scierie pour le bois,
  * Camp de mineur pour la pierre et l'or extrait ; aucune regle par id de
@@ -51,13 +52,13 @@ export type CargoEvent =
    *  en chemin) : aucun point de collecte valide pour ce que porte l'unite. */
   | { type: 'cargoFullNoDropOff'; entityId: number }
   /** Cargo perdu a la mort (PROVISOIRE : pas de sac au sol). */
-  | { type: 'cargoLost'; entityId: number; wood: number; stone: number; minedGold: number };
+  | { type: 'cargoLost'; entityId: number; wood: number; stone: number; minedGold: number; food: number };
 
 /** Rayon (cases) de recherche d'une source du meme type quand la sienne est
  *  epuisee (Villageois, PROVISOIRE). */
 export const WORKER_NEXT_NODE_RADIUS = 6;
 
-type Worker = { working: 'chop' | 'mine' | 'gather' | 'deposit' | 'build' | null; workTimer: number };
+type Worker = { working: 'chop' | 'mine' | 'forage' | 'gather' | 'deposit' | 'build' | null; workTimer: number };
 
 function workerOf(e: Entity): Worker | null {
   return e.hero ?? e.worker;
@@ -321,8 +322,8 @@ export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | 
 export function loseCargoOnDeath(e: Entity, events: CargoEvent[]): void {
   const c = e.cargo;
   if (!c) return;
-  if (cargoTotal(c) > 0) events.push({ type: 'cargoLost', entityId: e.id, wood: c.wood, stone: c.stone, minedGold: c.minedGold });
-  c.wood = c.stone = c.minedGold = 0;
+  if (cargoTotal(c) > 0) events.push({ type: 'cargoLost', entityId: e.id, wood: c.wood, stone: c.stone, minedGold: c.minedGold, food: c.food });
+  c.wood = c.stone = c.minedGold = c.food = 0;
   c.returnTo = null;
   c.auto = false;
 }

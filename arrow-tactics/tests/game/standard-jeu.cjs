@@ -1,14 +1,15 @@
 // Tests EN JEU du format standard de la Survie (2026-11-18, DESIGN_DECISIONS.md G55) : depuis l'adresse normale du
-// jeu, SANS parametre, le parcours Mode survie -> Paladin -> Lancer la partie joue un monde ×20 (420 × 420, paliers de
+// jeu, SANS parametre, le parcours Mode survie (lancement direct depuis le 2026-11-21, G63 : plus d'ecran de choix du Heros ;
+// avant : Mode survie -> Paladin -> Lancer la partie ; ATTENTES ADAPTEES) joue un monde ×20 (420 × 420, paliers de
 // richesse moyens) ; ecran de chargement (#loading-screen, src/ui/loadingScreen.ts) visible des le debut de la page,
 // etapes dans l'ordre, part croissante, rafraichi pendant le travail, retire quand la carte est affichee ; lancement
-// unique malgre un double clic ; partie jouable (simulation qui avance, Heros present) ; temps de partie (2026-11-19,
+// unique malgre un double clic ; partie jouable (simulation qui avance ; aucun Heros depuis G63) ; temps de partie (2026-11-19,
 // chargement long, cache des shaders froid) : tick 0 et compte a rebours complet au retrait de l'ecran, etat de
 // depart ; a la premiere image jouable, seulement les pas du temps reellement ecoule depuis la reprise (la derniere
 // image de chargement est allongee de 300 ms par le test : un rattrapage y ajouterait ~7 pas, detecte) ; meme
 // controle pour une deuxieme partie lancee depuis le menu (nouveau monde).
 // 2026-11-19 (preparation a la demande) : l'ouverture ne prepare AUCUN monde de Survie, meme avec des parametres
-// d'URL ; le monde est genere au clic sur « Lancer la partie » (un seul Worker de generation, meme avec un double
+// d'URL ; le monde est genere au clic sur « Mode survie » (un seul Worker de generation, meme avec un double
 // clic) ; ouvrir l'editeur et y modifier graine, surface ou curseurs ne genere rien. Les Workers de generation sont
 // comptes des le chargement de la page (script d'initialisation). Echec simule du Worker au lancement : message
 // comprehensible, bouton « Retour au menu », menu rendu.
@@ -129,11 +130,10 @@ async function openToMenu(ctx, query, errors) {
       return true;
     });
 
-    // 2. Mode survie -> Paladin -> Lancer la partie (double clic : un seul lancement, une seule generation).
-    await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await L.wait(p, 400);
+    // 2. Mode survie : lancement direct (double clic : un seul lancement, une seule generation).
     const wHero = await workers(p);
     const n0 = await p.evaluate(() => window.arrowLoading.log.length);
-    const launch = p.locator('.hero-select-launch');
+    const launch = p.getByRole('button', { name: 'Mode survie', exact: true });
     const tL = Date.now();
     await p.evaluate(() => { window.__launching = true; });
     await launch.click();
@@ -152,7 +152,7 @@ async function openToMenu(ctx, query, errors) {
       return { tick: w?.tick ?? -1, size: m ? `${m.width}x${m.height}` : null, generator: m?.generator ?? null, units: (w?.entities ?? []).filter((e) => e.unitId).length, noWorld: document.body.classList.contains('no-world') };
     });
     await p.screenshot({ path: OUT + 'standard-partie.png' });
-    check(`lancement par defaut : choix du Heros sans preparation (${wHero} Worker), puis un seul lancement et une seule generation malgre le double clic (${launches} lancement, ${w1} Worker), etapes ${stagesOf(log).map((s) => s.stage).join(' > ')}, partie jouable apres ${launchS.toFixed(1)} s`,
+    check(`lancement par defaut : menu sans preparation (${wHero} Worker), puis un seul lancement et une seule generation malgre le double clic (${launches} lancement, ${w1} Worker), etapes ${stagesOf(log).map((s) => s.stage).join(' > ')}, partie jouable apres ${launchS.toFixed(1)} s`,
       wHero === 0 && launches === 1 && w1 === 1 && J(stagesOf(log).map((s) => s.stage).slice(0, 2)) === J(['generation', 'terrain']) && log.at(-1).stage === 'done', { stages: stagesOf(log) });
     check(`partie jouable sur le format standard : monde ${game.size} (×20), metadonnees ${J(game.generator)} (paliers moyens omis), ${game.units} unites, fond du menu de nouveau transparent (monde derriere)`,
       hooks && game.size === '420x420' && game.generator?.kind === 'survival-procedural' && game.generator.area === 20 && game.generator.wood === undefined && game.generator.stone === undefined && game.generator.gold === undefined && game.tick > 0 && game.units > 0 && !game.noWorld, game);
@@ -168,17 +168,16 @@ async function openToMenu(ctx, query, errors) {
     });
     check(`monde genere hors du fil principal (Worker) identique a la generation sur le fil principal (meme graine : JSON identique, ${same.len[0]} caracteres)`, same.same, same);
 
-    // 3. Deuxieme partie depuis le menu : Echap (pause), Quitter, confirmation ; Mode survie -> Lancer la partie :
+    // 3. Deuxieme partie depuis le menu : Echap (pause), Quitter, confirmation ; Mode survie (lancement direct) :
     // nouveau monde (generation, plateau reconstruit), meme controle du temps de partie.
     const clickVisible = (label) => p.evaluate((label) => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === label && (() => { const r = x.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && (e === x || x.contains(e)); })()); if (b) b.click(); return !!b; }, label);
     await p.evaluate(() => { window.__launching = false; });
     for (let k = 0; k < 4 && !(await clickVisible('Quitter')); k++) { await p.keyboard.press('Escape'); await L.wait(p, 500); }
     await L.wait(p, 400); await clickVisible('Quitter'); await L.wait(p, 800);
     const wMenu = await workers(p);
-    await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await L.wait(p, 400);
     const n2 = await p.evaluate(() => { window.__atHide = undefined; window.__atFirstFrame = undefined; window.__launching = true; return window.arrowLoading.log.length; });
     const tL2 = Date.now();
-    await p.locator('.hero-select-launch').click();
+    await p.getByRole('button', { name: 'Mode survie', exact: true }).click();
     await p.waitForFunction(() => window.__atFirstFrame, null, { timeout: 300000, polling: 250 });
     const launch2S = (Date.now() - tL2) / 1000;
     const log2 = await p.evaluate((n) => window.arrowLoading.log.slice(n).filter((e) => e.title === 'Lancement de la partie'), n2);
@@ -216,7 +215,6 @@ async function openToMenu(ctx, query, errors) {
     const { p } = await openToMenu(ctx, '?worldArea=1', errors);
     await p.route(/survivalWorld\.worker/, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: "self.onmessage = () => self.postMessage({ type: 'error', message: 'échec simulé du générateur' });" }));
     await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await L.wait(p, 400);
-    await p.locator('.hero-select-launch').click();
     await p.waitForFunction(() => window.arrowLoading?.state().error, null, { timeout: 120000, polling: 200 });
     await L.wait(p, 500);
     const st = await p.evaluate(() => ({ ...window.arrowLoading.state(), text: document.getElementById('loading-screen').innerText, button: document.querySelector('.loading-error-button').textContent }));

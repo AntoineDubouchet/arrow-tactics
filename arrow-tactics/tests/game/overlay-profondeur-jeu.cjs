@@ -15,6 +15,9 @@
 // (seuls des clips de repos actifs pendant 10 images), clips de repos remis a leur debut, puis tout fige.
 // Critere inchange.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/overlay-profondeur-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -42,6 +45,8 @@ async function roiDiff(helper, a, b, roi) {
   const { browser, ctx } = await L.launch();
   const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   // Unites figees (aucun combat, Heros en Garde), tout visible : la mesure ne depend pas du brouillard.
   await p.evaluate(() => { for (const e of window.__world.entities) if (!e.isBuilding) { e.order = { type: 'guard' }; e.stats.aggroRange = 0; if (!e.hero) e.stats.moveSpeed = 0; } const f = window.__R.fog; f.update = () => {}; f.state.fill(2); f.texture.image.data.fill(255); f.texture.needsUpdate = true; });
   // Animations des unites figees : la difference de captures ne doit venir que de l'anneau. Le Heros est
@@ -81,7 +86,7 @@ async function roiDiff(helper, a, b, roi) {
   await p.mouse.click(c.x, c.y); await L.wait(p, 350);
   const stats = await p.evaluate(() => { const r = window.__R.renderer; return { calls: r.info.render.calls, programs: r.info.programs.length }; });
   console.log('info', J({ stats }));
-  const ringAware = await p.evaluate(async () => { const fog = await import('/src/render/fogOfWar.ts'); const r = []; window.__R.scene.traverse((o) => { if (o.visible && o.geometry?.type === 'RingGeometry' && o.layers.mask === 1 << fog.GAMEPLAY_OVERLAY_LAYER) r.push(fog.isOverlayDepthAware(o.material)); }); return r; });
+  const ringAware = await p.evaluate(async () => { const fog = await import('/src/render/fogOfWar.ts'); const r = []; /* REPERAGE ADAPTE le 2026-11-23 (style commun des anneaux, render/groundRing.ts) : l'anneau de selection n'est plus une RingGeometry ; il porte userData.groundRing === 'selected'. Contrat inchange. */ window.__R.scene.traverse((o) => { if (o.visible && o.userData?.groundRing === 'selected' && o.layers.mask === 1 << fog.GAMEPLAY_OVERLAY_LAYER) r.push(fog.isOverlayDepthAware(o.material)); }); return r; });
   check('Heros selectionne : anneau de selection dans la couche overlay, materiau depth-aware', ringAware.length >= 1 && ringAware.every(Boolean), ringAware);
   const helper = await browser.newPage();
   const png = (b) => 'data:image/png;base64,' + b.toString('base64');

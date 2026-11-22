@@ -171,6 +171,13 @@ export function canRepair(entity: Entity): boolean {
   return entity.hero !== null || entity.worker !== null;
 }
 
+/** Capacite GENERIQUE de recolte (2026-11-23) : une unite a cargo economique qui sait travailler une source —
+ *  le Heros et tout Villageois (memes unites que l'ordre `harvest` accepte dans applyCommands). Lue par le
+ *  ralliement pose sur une ressource (World.orderRallyHarvest). */
+export function canGather(entity: Entity): boolean {
+  return entity.cargo !== null && (entity.hero !== null || entity.worker !== null);
+}
+
 /** Seules les unites vivantes du joueur sont commandables : jamais un
  *  ennemi, un batiment ou une entite morte. */
 export function isCommandable(entity: Entity | undefined): entity is Entity {
@@ -298,6 +305,7 @@ export function resetNavigation(entity: Entity, carry: { x: number; z: number } 
   entity.steerZ = null;
   entity.sidestepTimer = 0;
   entity.fireStand = null;
+  entity.workApproach = null;
   entity.unreachableTargets = [];
   entity.unstickTimer = 0;
   entity.stuckTimer = 0;

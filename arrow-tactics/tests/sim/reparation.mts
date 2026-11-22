@@ -59,11 +59,12 @@ function follow(w: any, u: any, th: any, maxS: number, each?: (i: number) => voi
 // ---- Heros puis Villageois : approche, geste, PV rendus, fin « done ».
 for (const kind of ['hero', 'villageois'] as const) {
   const { w, th, u } = setup(kind, { x: 9, z: 0.5 });
-  hurt(th, 100);
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : un tiers des PV (100 sur 300 avant, valeur fixe).
+  hurt(th, th.stats.maxHp / 3);
   const { repairId, budgetHp, result } = orderRepair(w, u, th);
   const r = follow(w, u, th, 25);
-  const expectedS = (100 / th.stats.maxHp) * REPAIR_FULL_SECONDS;
-  check(`${kind === 'hero' ? 'Heros' : 'Villageois'} : clic droit manuel accepte -> approche (distance diminue) -> geste de construction -> PV 200 -> 300 ; repairEnd done, 100 PV rendus sur un budget de 100 ; fin en ~${expectedS.toFixed(0)} s + trajet`,
+  const expectedS = (1 / 3) * REPAIR_FULL_SECONDS;
+  check(`${kind === 'hero' ? 'Heros' : 'Villageois'} : clic droit manuel accepte -> approche (distance diminue) -> geste de construction -> PV 2/3 -> max ; repairEnd done, un tiers des PV rendu sur un budget d un tiers ; fin en ~${expectedS.toFixed(0)} s + trajet`,
     result.rejection === null && r.end?.reason === 'done' && r.end.repairId === repairId && Math.abs(r.end.restoredHp - budgetHp) < 1e-6 && th.hp === th.stats.maxHp && r.hammer && r.minD < 9 && u.order.type === 'guard' && (u.hero ?? u.worker).repairJob === null,
     { rejection: result.rejection, end: r.end, hammer: r.hammer, minD: r.minD, hp: th.hp, order: u.order.type });
 }
@@ -84,7 +85,8 @@ for (const kind of ['hero', 'villageois'] as const) {
 // ---- Interruption par un autre ordre : remboursement de la part non utilisee.
 {
   const { w, th, u } = setup('villageois', { x: 4, z: 0.5 });
-  hurt(th, 150);
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : moitie des PV (150 sur 300 avant, valeur fixe).
+  hurt(th, th.stats.maxHp / 2);
   const { budgetHp } = orderRepair(w, u, th);
   let end: any = null;
   const r = follow(w, u, th, 60, (i) => { if (i === 90) w.issueCommand({ kind: 'move', entityIds: [u.id], x: 10, z: 10 }); });
@@ -92,20 +94,22 @@ for (const kind of ['hero', 'villageois'] as const) {
   const cost = repairCost('townhall', budgetHp / th.stats.maxHp);
   const refund = repairRefund(cost, 1 - end.restoredHp / end.budgetHp);
   check('ordre de deplacement pendant la reparation : repairEnd interrupted, PV partiellement rendus (0 < rendu < budget), remboursement proportionnel (regle de run/buildingRepair.ts)',
-    end?.reason === 'interrupted' && end.restoredHp > 0 && end.restoredHp < budgetHp - 1e-6 && th.hp > th.stats.maxHp - 150 && th.hp < th.stats.maxHp && refund.wood >= 0 && u.order.type === 'move',
+    end?.reason === 'interrupted' && end.restoredHp > 0 && end.restoredHp < budgetHp - 1e-6 && th.hp > th.stats.maxHp / 2 && th.hp < th.stats.maxHp && refund.wood >= 0 && u.order.type === 'move',
     { end, hp: th.hp, cost, refund });
 }
 // ---- Mort du reparateur, batiment detruit : fin propre.
 {
   const { w, th, u } = setup('villageois', { x: 4, z: 0.5 });
-  hurt(th, 150);
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : moitie des PV (150 sur 300 avant, valeur fixe).
+  hurt(th, th.stats.maxHp / 2);
   orderRepair(w, u, th);
   const r = follow(w, u, th, 60, (i) => { if (i === 60) applyDamageToEntity(u, 1e6, 'physical'); });
-  check('Villageois tue pendant la reparation : repairEnd interrupted (budget rendu par l orchestration), batiment partiellement repare', r.end?.reason === 'interrupted' && !u.alive && th.hp > th.stats.maxHp - 150 && th.hp < th.stats.maxHp, { end: r.end, hp: th.hp });
+  check('Villageois tue pendant la reparation : repairEnd interrupted (budget rendu par l orchestration), batiment partiellement repare', r.end?.reason === 'interrupted' && !u.alive && th.hp > th.stats.maxHp / 2 && th.hp < th.stats.maxHp, { end: r.end, hp: th.hp });
 }
 {
   const { w, th, u } = setup('hero', { x: 4, z: 0.5 });
-  hurt(th, 150);
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : moitie des PV (150 sur 300 avant, valeur fixe).
+  hurt(th, th.stats.maxHp / 2);
   orderRepair(w, u, th);
   const r = follow(w, u, th, 60, (i) => { if (i === 60) applyDamageToEntity(th, 1e6, 'physical'); });
   check('batiment detruit pendant la reparation : ordre annule proprement (Garde), repairEnd interrupted', r.end?.reason === 'interrupted' && !th.alive && u.order.type === 'guard' && u.hero.repairJob === null, { end: r.end, order: u.order.type });

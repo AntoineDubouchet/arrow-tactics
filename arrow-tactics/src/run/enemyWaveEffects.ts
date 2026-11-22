@@ -23,16 +23,16 @@ export interface EnemyUnitUpgradeEffects {
   abilityDamageBonus: number;
 }
 
-/** Stats d'une unite ENNEMIE avec le renforcement de sa vague : +1 PV par
- *  niveau, +1 attaque tous les 3 niveaux (bareme inchange par les refontes
- *  du joueur). Type sans renforcement : statOverrides vide. Ne mute JAMAIS
+/** Stats d'une unite ENNEMIE avec le renforcement de sa vague : +hpPerLevel PV
+ *  par niveau, +attackPerStep attaque tous les 3 niveaux (data/enemyWaveUpgrades.ts ;
+ *  bareme inchange par les refontes du joueur). Type sans renforcement : statOverrides vide. Ne mute JAMAIS
  *  `UNITS` : patch frais a chaque appel. */
 export function computeEnemyUnitUpgradeEffects(unitId: string, waveNumber: number): EnemyUnitUpgradeEffects {
   const def = getEnemyWaveUpgradeDef(unitId);
   if (!def) return { statOverrides: {}, abilityDamageBonus: 0 };
   const level = enemyUpgradeLevelForWave(waveNumber);
   const base = getUnit(unitId).stats;
-  const attackBonusInternal = Math.floor(level / def.attackEveryLevels) * HP_PER_PIP;
+  const attackBonusInternal = Math.floor(level / def.attackEveryLevels) * def.attackPerStep * HP_PER_PIP;
 
   const statOverrides: Partial<UnitStats> = { maxHp: base.maxHp + def.hpPerLevel * level * HP_PER_PIP };
   let abilityDamageBonus = 0;

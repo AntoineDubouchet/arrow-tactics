@@ -578,12 +578,14 @@ export class EditorState {
       // Depart (2026-11-05).
       for (const d of layout.deposits) for (const dx of [-1, 0]) for (const dz of [-1, 0]) occupied.add(cellKey(Math.round(d.x) + dx, Math.round(d.z) + dz));
       for (const t of layout.trees) occupied.add(cellKey(Math.floor(t.x), Math.floor(t.z)));
+      // Baies garanties (G64), 1 x 1 comme le bosquet.
+      for (const b of layout.berries) occupied.add(cellKey(Math.floor(b.x), Math.floor(b.z)));
       for (const c of reservedCells(layout.reserved)) {
         if (!this.hasCellAt(c.x, c.z)) return 'camp de départ hors de la carte';
         if (this.isWaterCell(c.x, c.z)) return 'eau dans l’emprise du camp de départ';
         const e = this.elevationAt(c.x, c.z);
         if (e.slope || e.level !== level) return 'relief dans l’emprise du camp de départ';
-        if (sources.has(cellKey(c.x, c.z))) return 'arbre ou gisement dans l’emprise du camp de départ';
+        if (sources.has(cellKey(c.x, c.z))) return 'arbre, gisement ou buisson de baies dans l’emprise du camp de départ';
         const cell = { minX: c.x, maxX: c.x + 1, minZ: c.z, maxZ: c.z + 1 };
         if (this.obstacles.some((o) => isBlockingMapObstacle(o) && boundsOverlap(cell, obstacleBounds(o)))) return 'obstacle dans l’emprise du camp de départ';
         if (this.buildings.some((b) => boundsOverlap(cell, buildingBoundsAt(b.buildingId, b.x, b.z)))) return 'bâtiment dans l’emprise du camp de départ';
@@ -658,7 +660,8 @@ export class EditorState {
       if (sources.has(cellKey(c.x, c.z))) {
         const cell = { minX: c.x, maxX: c.x + 1, minZ: c.z, maxZ: c.z + 1 };
         const source = this.obstacles.find((o) => resourceOfObstacle(o) !== null && boundsOverlap(cell, obstacleBounds(o)));
-        return source && resourceOfObstacle(source) === 'wood' ? 'arbre' : 'gros gisement';
+        const r = source ? resourceOfObstacle(source) : null;
+        return r === 'wood' ? 'arbre' : r === 'food' ? 'buisson de baies' : 'gros gisement';
       }
       const e = this.elevationAt(c.x, c.z);
       if (e.slope || (level !== null && e.level !== level)) return 'relief (falaise ou pente)';
@@ -744,7 +747,7 @@ export class EditorState {
       if (issue) errors.push(`${getCampKind(f.camp.kind).shortName} en (${f.camp.x.toFixed(1)} ; ${f.camp.z.toFixed(1)}) invalide : ${issue}.`);
     }
     if (camps.length === 0) warnings.push('Aucun camp.');
-    if (!this.obstacles.some((o) => resourceOfObstacle(o) !== null) && !this.features.some((f) => f.kind === 'pile')) warnings.push('Aucune ressource (arbre, gisement ou tas).');
+    if (!this.obstacles.some((o) => resourceOfObstacle(o) !== null) && !this.features.some((f) => f.kind === 'pile')) warnings.push('Aucune ressource (arbre, gisement, buisson de baies ou tas).');
     if (this.walls.length === 0 && !this.startingBaseLayout?.walls.length) warnings.push('Aucune palissade.');
     // Or proche garanti (2026-11-05, G46) : un gisement d'or hors de
     // l'enceinte mais dans la vision initiale de la Baliste ; le generateur

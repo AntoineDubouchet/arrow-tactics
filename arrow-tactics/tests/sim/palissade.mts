@@ -188,7 +188,9 @@ const inside = (pts: { x: number; z: number }[], x: number, z: number) => { let 
   w.assaultGoal = { x: 0, z: 0 };
   const enemies = [0, 1, 2, 3].map((i) => w.spawn('maraudeur', 'enemy', 20 + i * 0.9, 1.5 * i));
   let insideBeforeBreach = false, firstBreach = -1, wallTargeted = false;
-  for (let i = 0; i < 30 * 90; i++) {
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : fenetre 270 s (90 avant) : PV des murs x24 contre
+  // des degats x8, la breche arrive ~3 fois plus tard (14,6 s -> 35,9 s mesures). Criteres inchanges.
+  for (let i = 0; i < 30 * 270; i++) {
     w.step(DT);
     const breach = pieces.some((p: any) => !p.alive);
     if (breach && firstBreach < 0) firstBreach = i;

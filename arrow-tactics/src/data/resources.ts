@@ -1,7 +1,8 @@
 /**
  * Ressources (2026-11-02, cargo economique du 2026-11-03) : deux categories.
  *
- * - Ressources TRANSPORTEES (bois, pierre, or extrait d'un gisement) : dans
+ * - Ressources TRANSPORTEES (bois, pierre, or extrait d'un gisement, nourriture
+ *   cueillie a un buisson de baies depuis le 2026-11-22, G64) : dans
  *   le cargo d'une unite economique (ResourceCargo, jamais une case de
  *   l'inventaire RPG), deposees a un point de collecte : alors seulement
  *   elles entrent dans le stock de la run (seul utilisable pour payer).
@@ -32,8 +33,11 @@ export const HARVEST_TOOLS: Readonly<Record<HarvestTool, { name: string }>> = {
  *  or recoltables sans aucun batiment. */
 export const STARTING_HARVEST_TOOLS: readonly HarvestTool[] = ['axe', 'pickaxe'];
 
-/** Ressource d'une source du monde (arbre, gisement). */
-export type HarvestResource = 'wood' | 'stone' | 'gold';
+/** Ressource d'une source du monde (arbre, gisement, buisson de baies). */
+export type HarvestResource = 'wood' | 'stone' | 'gold' | 'food';
+
+/** Geste de travail a une source : couper (hache), miner (pioche), cueillir (mains nues, G64). */
+export type HarvestGesture = 'chop' | 'mine' | 'forage';
 
 /** Sources de ressources du monde (« harvest nodes ») : arbres (bois), gros
  *  gisements de pierre et d'or, meme logique — quantite finie decomptee a
@@ -51,10 +55,10 @@ export interface HarvestNodeKind {
    *  x HERO_HARVEST_FACTOR, data/hero.ts). Rythme visuel : voir
    *  HARVEST_STROKES_PER_UNIT. 2026-11-05, PROVISOIRE. */
   seconds: number;
-  /** Outil requis (HARVEST_TOOLS, tous de depart). */
-  tool: HarvestTool;
+  /** Outil requis (HARVEST_TOOLS, tous de depart) ; null : aucun (cueillette des baies, G64). */
+  tool: HarvestTool | null;
   /** Geste au contact (HeroState.working). */
-  working: 'chop' | 'mine';
+  working: HarvestGesture;
 }
 
 // Quantites (2026-11-05, decision d'Antoine, valeurs PROVISOIRES de
@@ -74,13 +78,20 @@ export const HARVEST_NODE_KINDS: Readonly<Record<HarvestResource, HarvestNodeKin
   // Or (2026-11-02) : transporte comme le reste (minedGold) depuis le
   // 2026-11-03. Pioche ordinaire depuis le 2026-11-05 (plus de Forge requise).
   gold: { name: 'Gisement d’or', unit: 'or', amount: 250, seconds: 3, tool: 'pickaxe', working: 'mine' },
+  // Buisson de baies (2026-11-22, G64, demande d'Antoine ; valeurs PROVISOIRES) : 100 nourriture par buisson,
+  // 2 s par unite comme le bois (un cargo de 10 en 20 s), sans outil, geste de cueillette accroupi. Source
+  // finie, sans repousse ni ferme dans cette passe.
+  food: { name: 'Buisson de baies', unit: 'nourriture', amount: 100, seconds: 2, tool: null, working: 'forage' },
 };
 
+/** Nourriture d'un buisson de baies. PROVISOIRE. */
+export const BERRY_BUSH_FOOD_AMOUNT = HARVEST_NODE_KINDS.food.amount;
+
 /** Secondes par unite pour un geste de travail quand la ressource n'est pas
- *  connue (rendu, repli) : hache = bois, pioche = pierre ; avec la source de
+ *  connue (rendu, repli) : hache = bois, pioche = pierre, cueillette = baies ; avec la source de
  *  l'ordre, le rendu prend HARVEST_NODE_KINDS[resource].seconds. */
-export function harvestSecondsOfWork(working: 'chop' | 'mine'): number {
-  return working === 'chop' ? HARVEST_NODE_KINDS.wood.seconds : HARVEST_NODE_KINDS.stone.seconds;
+export function harvestSecondsOfWork(working: HarvestGesture): number {
+  return working === 'chop' ? HARVEST_NODE_KINDS.wood.seconds : working === 'forage' ? HARVEST_NODE_KINDS.food.seconds : HARVEST_NODE_KINDS.stone.seconds;
 }
 /** Coups d'outil joues par unite extraite (rendu) : deux coups de la duree
  *  naturelle du clip par unite, plutot qu'un seul coup au ralenti. */
@@ -107,16 +118,18 @@ export const STARTING_HARVEST_PERMISSIONS: HarvestPermissions = { tools: STARTIN
 /** Vrai si les outils disponibles permettent d'exploiter la source
  *  `resource` : regle unique (simulation, clics, Heros, Villageois). */
 export function canHarvestResource(permissions: HarvestPermissions, resource: HarvestResource): boolean {
-  return permissions.tools.includes(HARVEST_NODE_KINDS[resource].tool);
+  const tool = HARVEST_NODE_KINDS[resource].tool;
+  return tool === null || permissions.tools.includes(tool);
 }
 
 // --- Cargo economique (2026-11-03) -------------------------------------------
 
-/** Ressources TRANSPORTEES (jamais dans l'inventaire RPG) : bois, pierre et
- *  or EXTRAIT d'un gisement (`minedGold`). L'or de butin (monstres, coffres,
- *  barils, recompenses) n'en fait pas partie : monnaie directe. */
-export type CargoResource = 'wood' | 'stone' | 'minedGold';
-export const CARGO_RESOURCES: readonly CargoResource[] = ['wood', 'stone', 'minedGold'];
+/** Ressources TRANSPORTEES (jamais dans l'inventaire RPG) : bois, pierre,
+ *  or EXTRAIT d'un gisement (`minedGold`) et nourriture cueillie (`food`, G64). L'or de butin (monstres, coffres,
+ *  barils, recompenses) n'en fait pas partie : monnaie directe. Ordre : celui des egalites (depot, evenements) ;
+ *  la nourriture en dernier, l'ordre des trois premieres reste celui d'avant. */
+export type CargoResource = 'wood' | 'stone' | 'minedGold' | 'food';
+export const CARGO_RESOURCES: readonly CargoResource[] = ['wood', 'stone', 'minedGold', 'food'];
 
 /** Sac de ressources d'une unite economique (Heros, Villageois) : compteurs
  *  et capacite TOTALE (toutes ressources confondues). Aucun InventorySlot. */
@@ -124,6 +137,7 @@ export interface ResourceCargo {
   wood: number;
   stone: number;
   minedGold: number;
+  food: number;
   capacity: number;
 }
 
@@ -134,11 +148,11 @@ export interface ResourceCargo {
 export const CARGO_CAPACITY = { hero: 10, villageois: 10 } as const;
 
 export function createCargo(capacity: number): ResourceCargo {
-  return { wood: 0, stone: 0, minedGold: 0, capacity };
+  return { wood: 0, stone: 0, minedGold: 0, food: 0, capacity };
 }
 
-export function cargoTotal(c: Pick<ResourceCargo, 'wood' | 'stone' | 'minedGold'>): number {
-  return c.wood + c.stone + c.minedGold;
+export function cargoTotal(c: Pick<ResourceCargo, 'wood' | 'stone' | 'minedGold' | 'food'>): number {
+  return c.wood + c.stone + c.minedGold + c.food;
 }
 
 export function cargoRoom(c: ResourceCargo): number {
@@ -152,4 +166,4 @@ export function cargoResourceOf(resource: HarvestResource): CargoResource {
 }
 
 /** Noms affiches des ressources de cargo (fiches). */
-export const CARGO_LABELS: Readonly<Record<CargoResource, string>> = { wood: 'Bois', stone: 'Pierre', minedGold: 'Or' };
+export const CARGO_LABELS: Readonly<Record<CargoResource, string>> = { wood: 'Bois', stone: 'Pierre', minedGold: 'Or', food: 'Nourriture' };

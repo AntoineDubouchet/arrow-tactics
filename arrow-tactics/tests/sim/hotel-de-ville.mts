@@ -1,7 +1,8 @@
 // Tests cibles SANS NAVIGATEUR de l'Hotel de ville (2026-11-08, decision d'Antoine) : point de collecte UNIVERSEL du camp
 // (la Baliste n'accepte plus rien : jamais choisie, meme plus proche ; sans Hotel de ville, le porteur garde son cargo et
 // s'arrete proprement), production du Villageois par la file standard (cout, duree, population, ralliement standard ;
-// l'Auberge ne produit plus rien), determinisme.
+// l'Auberge ne produit plus le Villageois ; depuis le 2026-11-21, G63, elle recrute les Heros : attente adaptee),
+// determinisme.
 // Usage : node --import ../ts-register.mjs hotel-de-ville.mts (ou npm run test:sim)
 const SRC = new URL('../../src/', import.meta.url).href;
 const { World } = await import(SRC + 'sim/world.ts');
@@ -21,13 +22,14 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   const th = getBuilding('townhall');
   const ballista = getBuilding('ballista');
   const tavern = getBuilding('tavern');
-  check('donnees : Hotel de ville = point de collecte universel (bois, pierre, or extrait) ; Baliste : plus aucun depot ; Scierie et Camp de mineur inchanges',
-    JSON.stringify(th.dropOff) === '["wood","stone","minedGold"]' && ballista.dropOff === undefined && JSON.stringify(getBuilding('sawmill').dropOff) === '["wood"]' && JSON.stringify(getBuilding('miner_camp').dropOff) === '["stone","minedGold"]');
-  check('donnees : Hotel de ville produit le Villageois (touche A) ; Auberge ne produit plus rien ; Villageois : 5 or, 8 s, population 1 (inchanges)',
-    JSON.stringify(producibleUnits('townhall', 0)) === '["villageois"]' && productionHotkey('townhall', 'villageois') === 'A' && producibleUnits('tavern', 0).length === 0 && tavern.recruitmentUnlock === undefined
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : l Hotel de ville accepte aussi la nourriture des buissons de baies.
+  check('donnees : Hotel de ville = point de collecte universel (bois, pierre, or extrait, nourriture) ; Baliste : plus aucun depot ; Scierie et Camp de mineur inchanges',
+    JSON.stringify(th.dropOff) === '["wood","stone","minedGold","food"]' && ballista.dropOff === undefined && JSON.stringify(getBuilding('sawmill').dropOff) === '["wood"]' && JSON.stringify(getBuilding('miner_camp').dropOff) === '["stone","minedGold"]');
+  check('donnees : Hotel de ville produit le Villageois (touche A) ; Auberge : plus le Villageois, seulement les Heros (2026-11-21) ; Villageois : 5 or, 8 s, population 1 (inchanges)',
+    JSON.stringify(producibleUnits('townhall', 0)) === '["villageois"]' && productionHotkey('townhall', 'villageois') === 'A' && JSON.stringify(producibleUnits('tavern', 0)) === '["hero"]' && !producibleUnits('tavern', 0).includes('villageois')
     && getUnit('villageois').cost === 5 && unitProductionSeconds('villageois') === 8 && unitPopulationCost('villageois') === 1,
     { th: th.recruitmentUnlock, tavern: tavern.recruitmentUnlock, cost: getUnit('villageois').cost, s: unitProductionSeconds('villageois') });
-  check('donnees : Baliste inchangee par ailleurs (25 PV, compte pour la defaite, jamais achetable) ; Hotel de ville 30 PV, 4 x 4', ballista.maxHp === 250 && ballista.countsForDefeat && ballista.cost === undefined && th.maxHp === 300 && th.footprintTilesX === 4 && th.footprintTilesZ === 4);
+  check('donnees : Baliste inchangee par ailleurs (600 PV, grille G65, compte pour la defaite, jamais achetable) ; Hotel de ville 720 PV, 4 x 4', ballista.maxHp === 6000 && ballista.countsForDefeat && ballista.cost === undefined && th.maxHp === 7200 && th.footprintTilesX === 4 && th.footprintTilesZ === 4);
 }
 
 // ---- Depot : Villageois en recolte, Baliste PLUS PROCHE que l'Hotel de ville.

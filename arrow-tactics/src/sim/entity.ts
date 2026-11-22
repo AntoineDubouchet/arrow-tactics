@@ -9,6 +9,18 @@ import type { HeroInventory } from './inventory';
 
 export type Team = 'player' | 'enemy';
 
+/** Point de ralliement d'un batiment producteur. Deux cas distincts (2026-11-23, demande d'Antoine) :
+ *  - point du TERRAIN (`node` absent) : l'unite produite y marche ;
+ *  - SOURCE DE RESSOURCE identifiee (`node` : son id dans World.resourceNodes et sa ressource, memorisee pour
+ *    retrouver une source voisine du meme type quand celle-ci est epuisee) : (x, z) est le centre de la source ;
+ *    une unite produite capable de recolter (Villageois, Heros) recoit un ordre de RECOLTE
+ *    (World.orderRallyHarvest), toute autre unite marche vers ce point. */
+export interface RallyPoint {
+  x: number;
+  z: number;
+  node?: { id: number; resource: 'wood' | 'stone' | 'gold' | 'food' };
+}
+
 /** Attaque automatique d'un batiment defensif (Tour) — voir
  *  sim/systems/buildingAttack.ts. Valeurs EFFECTIVES (niveau du batiment
  *  compris), figees a son apparition ; seuls `timer` et `targetId`
@@ -170,7 +182,7 @@ export interface RepairJobState {
 /** Etat propre au Heros (Entity.hero). */
 /** Etat d'un Villageois : son geste de travail (rendu : outil et clip). */
 export interface WorkerState {
-  working: 'chop' | 'mine' | 'gather' | 'build' | null;
+  working: 'chop' | 'mine' | 'forage' | 'gather' | 'build' | null;
   workTimer: number;
   /** Reparation en cours (2026-11-08, memes regles que le Heros), null sinon. */
   repairJob: RepairJobState | null;
@@ -222,8 +234,8 @@ export interface HeroState {
   /** Secondes avant la resurrection (mort), 0 sinon. */
   respawnTimer: number;
   /** Travail en cours AU CONTACT (rendu : outil et geste), null en chemin ou
-   *  sans ordre de travail. `gather` : ramasse un petit tas au sol. */
-  working: 'chop' | 'mine' | 'build' | 'gather' | null;
+   *  sans ordre de travail. `gather` : ramasse un petit tas au sol ; `forage` : cueille un buisson de baies (G64). */
+  working: 'chop' | 'mine' | 'forage' | 'build' | 'gather' | null;
   /** Temps accumule vers la prochaine unite recoltee (ou le ramassage). */
   workTimer: number;
   /** Inventaire RPG (sim/inventory.ts, 2026-11-02) : equipements du sac,
@@ -331,6 +343,12 @@ export interface Entity {
    *  case accessible la plus proche d'ou l'attaque est permise (sim/systems/movement.ts, pursueRanged).
    *  combatSystem ne tire pas dans l'obstacle pendant ce trajet (attaque gardee prete). */
   fireStand: { x: number; z: number } | null;
+  /** Point de contact d'un chantier ou d'une reparation que l'unite rejoint encore (2026-11-21), null sinon :
+   *  pose par movementSystem au debut de l'ordre (sim/workStand.ts, chooseWorkStand), meme deja a portee de
+   *  travail. Tant qu'il est pose, l'unite n'est pas « au travail » (workGoal) et s'en approche ; arrivee a
+   *  WORK_APPROACH_DONE pres, ou bloquee WORK_APPROACH_STALL s a portee (place prise par un autre
+   *  constructeur, coin), il est retire et l'unite travaille la ou elle est, a portee (BUILD_REACH). */
+  workApproach: { x: number; z: number } | null;
   /** Cibles automatiques ecartees (2026-11-20, KI-87) : unite a distance sans route ni point de tir vers
    *  elles. targetingSystem ne les garde ni ne les reprend comme « ennemi le plus proche » tant que leur
    *  delai court (RANGED_TARGET_RETRY_SECONDS), puis les reconsidere ; une cible revenue a distance d'arret
@@ -447,7 +465,7 @@ export interface Entity {
   lootPending: boolean;
   /** Point de ralliement d'un batiment producteur (2026-11-02) : chaque
    *  unite produite sort devant lui puis y marche. null : aucun. */
-  rally: { x: number; z: number } | null;
+  rally: RallyPoint | null;
   /** Objet neutre destructible (baril : type de BUILDINGS), null sinon :
    *  jamais cible automatiquement, ni XP ni prime ; butin a sa destruction
    *  (data/loot.ts, DESTRUCTIBLE_LOOT). */

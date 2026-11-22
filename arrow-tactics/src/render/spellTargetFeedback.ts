@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Entity } from '../sim/entity';
+import { RING_TONE_COLORS } from './groundRing';
 import { createAnimatedUnitRing, placeUnitRing } from './unitSelectionRing';
 
 /**
@@ -20,7 +21,8 @@ import { createAnimatedUnitRing, placeUnitRing } from './unitSelectionRing';
 const FLASH_SECONDS = 0.25;
 /** Elargissement en fin de flash (fraction de l'anneau d'unite). */
 const FLASH_GROWTH = 0.2;
-const FLASH_COLOR = 0xffd25a;
+/** Ton commun des cibles d ordre (render/groundRing.ts). */
+const FLASH_COLOR = RING_TONE_COLORS.order;
 
 type Lookup = (entityId: number) => Entity | undefined;
 type RenderedPosition = (entityId: number) => { x: number; z: number } | null;

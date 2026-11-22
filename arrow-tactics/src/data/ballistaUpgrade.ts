@@ -43,6 +43,7 @@ export const BALLISTA_UPGRADE: BallistaUpgradeDef = {
   maxLevel: 4,
   attackSpeedPerLevel: 0.2,
   damageEveryLevels: 3,
-  damagePerMilestone: 1,
-  hpBonusPerLevel: 10,
+  // G65 : +12 degats (+1 avant, +50 % du carreau de base) et +240 PV (+10).
+  damagePerMilestone: 12,
+  hpBonusPerLevel: 240,
 };

@@ -2,6 +2,9 @@
 // 5 s, observe par le crochet de rendu UnitViews.playHit) ; lance pendant un deplacement : l'ordre move est conserve,
 // le Heros continue jusqu'a sa destination sans passer en Garde ; recharge 15 s a la fin.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/tourbillon-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const OUT = L.OUT;
 const J = (v) => JSON.stringify(v);
@@ -10,6 +13,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
     window.__hits = [];

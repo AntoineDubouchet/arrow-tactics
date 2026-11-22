@@ -18,6 +18,8 @@ const UNIT_PRODUCTION_SECONDS: Readonly<Record<string, number>> = {
   vengeur: 16,
   cavalier: 12,
   villageois: 8,
+  // Heros (Paladin) recrute a l'Auberge (2026-11-21, G63) : PROVISOIRE.
+  hero: 20,
 };
 const DEFAULT_PRODUCTION_SECONDS = 10;
 

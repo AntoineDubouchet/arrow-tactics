@@ -3,7 +3,7 @@ import type { PileResource, ResourceCargo } from '../data/resources';
 import { surfaceY } from './terrainSurface';
 import { loadVfxTexture } from './vfxTextures';
 import { applyContactShading } from './contactMap';
-import { markGameplayOverlay } from './fogOfWar';
+import { circleShape, createRingMesh, ringGeometry, ringMaterial } from './groundRing';
 import { skipMatrixUpdatesWhileHidden } from './meshHelpers';
 
 /**
@@ -125,14 +125,12 @@ const GLINT_HALO: Readonly<Record<PileResource, number>> = { wood: 0xffc65a, sto
  *  franc (plafonne a l'affichage). */
 const GLINT_STAR = new THREE.Color(1.7, 1.65, 1.4);
 
-/** Anneau JAUNE d'un tas selectionne ou vise par un ordre de ramassage ;
- *  bref pulse a l'ordre (pas de clignotement permanent). Meme anneau sur le
- *  depot vise par un ordre de depot (DepotTargetRing). */
-const RING_COLOR = 0xffd23f;
+/** Anneau d'un tas (style commun, render/groundRing.ts) : ton « objet » quand le joueur l'a SELECTIONNE (clic
+ *  gauche), ton « ordre » (jaune) quand un ordre de ramassage le vise, avec un bref pulse a l'ordre (pas de
+ *  clignotement permanent). */
 const RING_OPACITY = 0.85;
 const PULSE_SECONDS = 0.45;
-const ringGeometry = new THREE.RingGeometry(0.56, 0.68, 40);
-ringGeometry.rotateX(-Math.PI / 2);
+const PILE_RING_SHAPE = circleShape(0.66);
 
 interface Glint {
   star: THREE.Sprite;
@@ -163,6 +161,8 @@ interface PileView {
   glints: Glint[];
   nextGlint: number;
   ring: THREE.Mesh;
+  /** Materiau propre du ton « ordre » (opacite animee par le pulse). */
+  orderMaterial: THREE.MeshBasicMaterial;
   /** Temps restant du pulse de l'anneau. */
   pulse: number;
 }
@@ -206,19 +206,23 @@ export class ResourcePileViews {
           sparkles.add(halo, star);
           return { star, halo, age: GLINT_LIFE, x: 0, y: 0, z: 0, spin: 0 };
         });
-        const ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ color: RING_COLOR, transparent: true, opacity: RING_OPACITY, depthWrite: false, side: THREE.DoubleSide }));
+        const orderMaterial = ringMaterial('order').clone();
+        orderMaterial.opacity = RING_OPACITY;
+        const ring = createRingMesh(ringGeometry(PILE_RING_SHAPE), orderMaterial);
         ring.position.y = 0.03;
-        ring.raycast = () => {};
         object.add(model, sparkles, ring);
         // Tas jamais explore (cache) : matrices non recalculees (2026-11-18, grand monde).
         skipMatrixUpdatesWhileHidden(object);
         this.group.add(object);
-        view = { object, resource: pile.resource, pieces, x: pile.x, z: pile.z, sparkles, glints, nextGlint: this.time + 0.3 + Math.random() * GLINT_DELAY_MAX, ring, pulse: view?.pulse ?? 0 };
+        view = { object, resource: pile.resource, pieces, x: pile.x, z: pile.z, sparkles, glints, nextGlint: this.time + 0.3 + Math.random() * GLINT_DELAY_MAX, ring, orderMaterial, pulse: view?.pulse ?? 0 };
         this.views.set(pile.id, view);
       }
       view.object.visible = exploredAt(pile.x, pile.z);
       view.sparkles.visible = view.object.visible && visibleAt(pile.x, pile.z);
-      view.ring.visible = this.selected === pile.id || this.targets.has(pile.id) || view.pulse > 0;
+      // Cible d'un ordre (jaune) prioritaire sur la simple selection (ton objet, materiau partage).
+      const ordered = this.targets.has(pile.id) || view.pulse > 0;
+      view.ring.visible = this.selected === pile.id || ordered;
+      view.ring.material = ordered ? view.orderMaterial : ringMaterial('object');
     }
     for (const [id, view] of this.views) {
       if (present.has(id)) continue;
@@ -256,10 +260,10 @@ export class ResourcePileViews {
         const u = 1 - view.pulse / PULSE_SECONDS;
         const bump = Math.sin(u * Math.PI);
         view.ring.scale.setScalar(1 + 0.4 * bump);
-        (view.ring.material as THREE.MeshBasicMaterial).opacity = Math.min(1, RING_OPACITY + 0.15 * bump);
+        view.orderMaterial.opacity = Math.min(1, RING_OPACITY + 0.15 * bump);
       } else if (view.ring.scale.x !== 1) {
         view.ring.scale.setScalar(1);
-        (view.ring.material as THREE.MeshBasicMaterial).opacity = RING_OPACITY;
+        view.orderMaterial.opacity = RING_OPACITY;
       }
       if (!view.sparkles.visible) continue;
       if (this.time >= view.nextGlint) {
@@ -306,57 +310,8 @@ export class ResourcePileViews {
   }
 }
 
-/** Depot vise (centre au sol, rayon de l'anneau). */
-export interface DepotRingTarget {
-  x: number;
-  z: number;
-  radius: number;
-}
-
-/** Anneau JAUNE du depot (Baliste) vise par un ordre de depot du Heros
- *  (2026-11-02, demande d'Antoine) : meme couleur et meme bref pulse que
- *  l'anneau d'un tas, a la taille de l'emprise ; fixe tant que l'ordre dure.
- *  Le pulse reste visible meme si le depot se fait aussitot (Heros deja au
- *  contact). */
-export class DepotTargetRing {
-  readonly mesh: THREE.Mesh;
-  private ordered: DepotRingTarget | null = null;
-  private pulsed: DepotRingTarget | null = null;
-  private pulseLeft = 0;
-
-  constructor() {
-    const geometry = new THREE.RingGeometry(0.88, 1, 48);
-    geometry.rotateX(-Math.PI / 2);
-    this.mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: RING_COLOR, transparent: true, opacity: RING_OPACITY, depthWrite: false, side: THREE.DoubleSide }));
-    this.mesh.raycast = () => {};
-    this.mesh.visible = false;
-    // Repere prioritaire : rendu apres brouillard et nappes, profondeur de la scene relue
-    // (render/fogOfWar.ts).
-    markGameplayOverlay(this.mesh);
-  }
-
-  /** Depot vise par un ordre en cours, null sinon. */
-  setTarget(target: DepotRingTarget | null): void {
-    this.ordered = target;
-  }
-
-  /** Bref pulse (ordre de depot accepte). */
-  pulse(target: DepotRingTarget): void {
-    this.pulsed = target;
-    this.pulseLeft = PULSE_SECONDS;
-  }
-
-  animate(realDt: number): void {
-    if (this.pulseLeft > 0) this.pulseLeft = Math.max(0, this.pulseLeft - realDt);
-    const target = this.pulseLeft > 0 ? this.pulsed : this.ordered;
-    this.mesh.visible = target !== null;
-    if (!target) return;
-    const bump = this.pulseLeft > 0 ? Math.sin((1 - this.pulseLeft / PULSE_SECONDS) * Math.PI) : 0;
-    this.mesh.position.set(target.x, 0.04 + surfaceY(target.x, target.z), target.z);
-    this.mesh.scale.setScalar(target.radius * (1 + 0.4 * bump));
-    (this.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, RING_OPACITY + 0.15 * bump);
-  }
-}
+// Anneau du depot vise par un ordre (ancien DepotTargetRing) : render/groundRing.ts, OrderTargetRing
+// (2026-11-23, style commun des anneaux au sol).
 
 /**
  * Sac du Heros (2026-11-02, remplace le ballot pose sur la racine de la vue,
@@ -374,6 +329,9 @@ const BAG_CARRY_SCALE = 1.25;
 const BAG_TIE_COLOR = 0x5b4128;
 const bagGeometry = new THREE.IcosahedronGeometry(1, 1);
 const tieGeometry = new THREE.CylinderGeometry(0.42, 0.55, 0.35, 7);
+/** Baies portees (2026-11-22, G64) : quelques billes rouges au sommet du sac, meme materiau que le sac. */
+const CARRIED_BERRY_COLOR = 0xc8203c;
+const carriedBerryGeometry = new THREE.IcosahedronGeometry(0.26, 0);
 
 interface HeroBag {
   /** Rigide sur l'os (matrice locale fixe), mis a l'echelle de la charge. */
@@ -439,12 +397,13 @@ function buildHeroBag(view: THREE.Object3D): HeroBag {
 }
 
 /** Sac d'une unite selon son cargo economique (Entity.cargo, 2026-11-03 :
- *  bois, pierre, or extrait) ; l'inventaire RPG n'y apparait jamais. */
+ *  bois, pierre, or extrait ; nourriture depuis le 2026-11-22, G64) ; l'inventaire RPG n'y apparait jamais. */
 export function updateCarryBundle(view: THREE.Object3D, cargo: ResourceCargo | undefined): void {
   let bag = view.userData['heroBag'] as HeroBag | undefined;
   const wood = cargo?.wood ?? 0;
   const stone = (cargo?.stone ?? 0) + (cargo?.minedGold ?? 0);
-  if (wood + stone === 0) {
+  const food = cargo?.food ?? 0;
+  if (wood + stone + food === 0) {
     if (bag) bag.root.visible = false;
     return;
   }
@@ -453,12 +412,12 @@ export function updateCarryBundle(view: THREE.Object3D, cargo: ResourceCargo | u
     view.userData['heroBag'] = bag;
   }
   bag.root.visible = true;
-  const key = `${Math.min(wood, 3)},${Math.min(stone, 3)}`;
+  const key = `${Math.min(wood, 3)},${Math.min(stone, 3)},${Math.min(food, 3)}`;
   if (bag.key === key) return;
   bag.key = key;
   // Plus le sac est plein, plus il est gros (capacite 6) ; +25 % des qu'il
   // porte quelque chose (2026-11-02, demande d'Antoine : BAG_CARRY_SCALE).
-  bag.sack.scale.setScalar(bag.base * BAG_CARRY_SCALE * (0.85 + 0.05 * Math.min(6, wood + stone)));
+  bag.sack.scale.setScalar(bag.base * BAG_CARRY_SCALE * (0.85 + 0.05 * Math.min(6, wood + stone + food)));
   bag.contents.clear();
   if (wood > 0) {
     const planks = buildResourcePileModel('wood', Math.min(wood, 3) + 1, 7);
@@ -472,5 +431,15 @@ export function updateCarryBundle(view: THREE.Object3D, cargo: ResourceCargo | u
     stones.scale.setScalar(1.6);
     stones.position.set(0.25, -0.05, 0);
     bag.contents.add(stones);
+  }
+  if (food > 0) {
+    const n = Math.min(food, 3) + 2;
+    for (let i = 0; i < n; i++) {
+      const berry = new THREE.Mesh(carriedBerryGeometry, material(CARRIED_BERRY_COLOR));
+      const a = (i / n) * Math.PI * 2;
+      berry.position.set(Math.cos(a) * 0.3, 0.05 + (i % 2) * 0.18, Math.sin(a) * 0.3 + 0.1);
+      berry.castShadow = true;
+      bag.contents.add(berry);
+    }
   }
 }

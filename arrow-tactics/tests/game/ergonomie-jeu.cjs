@@ -1,5 +1,7 @@
 // Tests EN JEU de l'ergonomie G47 (2026-11-05), run reelle graine 12345 :
-//  - selection : Heros selectionne au lancement ; clic gauche terrain = aucune selection, HUD conserve ; clic droit sans
+//  - (ADAPTE le 2026-11-21, G63 : la partie commence sans Heros ; PREPARATION : un Paladin cree pour ce test, L.addTestHero,
+//    selectionne par son portrait au lieu de l'etre au lancement)
+//  - selection : Heros selectionne ; clic gauche terrain = aucune selection, HUD conserve ; clic droit sans
 //    selection : Heros immobile ; clic sur le Heros, Espace : selection revient ; Echap vide, puis ouvre la pause ;
 //    Villageois ou batiment selectionne : Heros hors selection, pas de resélection apres un ordre ;
 //  - ralliement : producteur + clic droit terrain = point modifie, sans ordre parasite ; Maison : rien ; clic droit sur l'UI :
@@ -52,6 +54,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
       return null;
     };
   });
+  // PREPARATION (2026-11-21, G63) : la Survie commence sans Heros ; Paladin cree pour ce test, puis selectionne par son portrait.
+  await L.addTestHero(p);
+  await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   const base = await p.evaluate(() => { const b = window.__world.entities.find((e) => e.unitId === 'ballista'); return { x: b.x, z: b.z }; });
   const setView = (x, z, h = 16) => L.setView(p, { targetX: x, targetZ: z, viewHeight: h, yawDeg: 45, pitchDeg: 55 });
   const st = () => p.evaluate(() => {
@@ -77,7 +82,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // ==== 1. SELECTION DU HEROS.
   await setView(base.x, base.z, 16); await L.wait(p, 400);
   const s0 = await st();
-  check('lancement : Heros selectionne (provisoire), HUD present', s0.builders.includes(s0.heroId) && s0.hud, s0);
+  check('Paladin cree en preparation, portrait clique : Heros selectionne, HUD present', s0.builders.includes(s0.heroId) && s0.hud, s0);
   const g = await free();
   check('une case de terrain libre existe dans la vue', !!g, g);
   await leftGround(g);

@@ -1,11 +1,13 @@
 /**
  * Bouton « Construire » (2026-11-02, Survie en temps reel) : a la place de
- * l'ancien bloc Boutique / Vendre, en bas a droite. Actif quand le Heros est
- * selectionne ; un clic ouvre un petit panneau des batiments (nom, cout,
- * disponible ou non) ; choisir un batiment lance le mode de placement
- * existant (main.ts, requestPlaceBuilding). Donnees deja mises en forme par
- * main.ts.
+ * l'ancien bloc Boutique / Vendre, en bas a droite. Actif quand un Villageois
+ * ou un Heros est selectionne ; un clic ouvre un petit panneau des batiments
+ * (nom, cout, description, niveau de ville requis, disponible ou non) ;
+ * choisir un batiment lance le mode de placement existant (main.ts,
+ * requestPlaceBuilding). Donnees deja mises en forme par main.ts.
  */
+import { setTextWithResourceIcons } from './resourceIcons';
+
 export interface BuildChoice {
   id: string;
   name: string;
@@ -16,6 +18,10 @@ export interface BuildChoice {
   hint?: string;
   /** Description courte (« Débloque la coupe des arbres »). */
   description?: string;
+  /** Niveau de ville requis (2026-11-21, G63) : « Débloqué au niveau : X » sous la description. */
+  unlockLevel?: number;
+  /** Vrai tant que la ville n'a pas ce niveau (choix verrouille, en plus d'etre indisponible). */
+  locked?: boolean;
 }
 
 export class BuildMenu {
@@ -50,7 +56,7 @@ export class BuildMenu {
     if (!visible) this.close();
   }
 
-  /** Bouton actif (Heros selectionne et vivant) ; inactif, le panneau se ferme. */
+  /** Bouton actif (Villageois ou Heros selectionne) ; inactif, le panneau se ferme. */
   setEnabled(enabled: boolean, hint: string): void {
     this.button.disabled = !enabled;
     this.button.title = enabled ? 'Choisir un bâtiment à construire (touche B)' : hint;
@@ -101,6 +107,8 @@ export class BuildMenu {
     for (const choice of choices) {
       const item = document.createElement('button');
       item.className = 'build-menu-item';
+      item.classList.toggle('build-menu-item--locked', choice.locked === true);
+      item.dataset['buildingId'] = choice.id;
       item.disabled = !choice.enabled;
       if (choice.hint) item.title = choice.hint;
       const name = document.createElement('span');
@@ -108,13 +116,19 @@ export class BuildMenu {
       name.textContent = choice.name;
       const cost = document.createElement('span');
       cost.className = 'build-menu-cost';
-      cost.textContent = choice.cost;
+      setTextWithResourceIcons(cost, choice.cost);
       item.append(name, cost);
       if (choice.description) {
         const description = document.createElement('span');
         description.className = 'build-menu-hint build-menu-description';
         description.textContent = choice.description;
         item.appendChild(description);
+      }
+      if (choice.unlockLevel !== undefined) {
+        const unlock = document.createElement('span');
+        unlock.className = 'build-menu-hint build-menu-unlock';
+        unlock.textContent = `Débloqué au niveau : ${choice.unlockLevel}`;
+        item.appendChild(unlock);
       }
       if (!choice.enabled && choice.hint) {
         const hint = document.createElement('span');

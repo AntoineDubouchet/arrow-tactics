@@ -335,8 +335,9 @@ Questions à trancher par Antoine. Elles ne sont pas des engagements.
 - **Hôtel de ville ou Baliste comme bâtiment principal à défendre ?** Aujourd'hui la Baliste
   (`DESIGN_DECISIONS.md` G50). Depuis le 2026-11-08 (G53), l'Hôtel de ville est le dépôt
   universel et produit le Villageois ; niveaux ou technologies demanderont une décision à part.
-- **Rôle de l'Auberge** : elle ne produit plus le Villageois (G53) et reste au menu Construire
-  sans fonction ; à décider (retrait du menu, autre production, bonus).
+- **Rôle de l'Auberge** : tranché le 2026-11-21 (G63) : elle recrute les Héros (le Paladin). Restent
+  ouverts (G63) : unicité des futurs Héros, Héros d'essai de « Tester le scénario », population du
+  Paladin, or de butin au sol sans Héros.
 - **Vagues infinies** :
   - modèle de génération (budget de menace, paliers, compositions variées,
     vagues spéciales) ;
@@ -429,10 +430,22 @@ construire avant une décision explicite d'Antoine :
   qui piétinent derrière une porte verrouillée (position de contact le long
   du mur), unités en Garde qui sortent par une porte automatique (position
   de tir intérieure) ;
-  **prochain chantier performance des grandes cartes** (prochaine étape, à
-  traiter séparément ; non engagé par les passes du 2026-11-20) : diagnostic en production
-  (build servi, mesures sur la vraie partie), affichage par régions et niveaux
-  de détail ;
+  **chantier performance des grandes cartes** : diagnostic en production fait
+  le 2026-11-21 (`KNOWN_ISSUES.md` KI-88 : CPU de rendu limitant, simulation
+  qui grandit avec le nombre d'entités, compilations de shaders en partie, sol
+  construit en entier au lancement) ; plan (`DESIGN_DECISIONS.md` G61) :
+  1. coûts fixes du rendu par image — **état des lumières et matrices faits le
+  2026-11-21** (vérifiés, image inchangée ; gain à mesurer avec
+  `tests/perf/comparer.cjs` quand le PC est libre), réserve de lumières des
+  camps en attente d'une décision séparée, 2. affichage par
+  régions et chargement graphique à la demande (niveaux de détail seulement si
+  les mesures le justifient), 3. simulation à grande échelle (ciblage par
+  grille, unités au repos) ; repère de travail (Antoine, 2026-11-21) : cadence
+  régulière autour de 60 images/s à ×20 sur son PC, ×32 pour suivre les coûts ;
+  prochaine action : mesurer l'étape 1 avant / après (×20 puis ×32, village
+  avec caméra, groupe en forêt, camp), puis choisir entre la réserve de
+  lumières des camps et l'étape 2 ;
+  protocole de mesure : `arrow-tactics/tests/perf/` ;
 
 - les **capacités du Héros** au-delà du Soin (autres sorts, objets,
   équipement de départ), **d'autres héros** à l'écran de choix (structure
@@ -613,6 +626,10 @@ Inventaire unique, or physique et Héros permanent construits le 2026-11-02
   pondération par distance, dépôt prioritaire, extension au ramassage des
   tas de bois / pierre, sources épuisées) ;
 - contrôle Héros + armée, groupes (une unité sélectionnée reçoit les ordres : voulu) ;
+- **nourriture** (G64, 2026-11-22 : stock, buissons de baies finis, coûts de recrutement provisoires) :
+  source renouvelable (ferme, repousse), point de collecte dédié (moulin), modèle de buisson de baies et
+  geste de cueillette propres (KI-92), équilibrage sur une partie complète (grille de coûts, quantité de
+  baies par carte, place de l'or) ; autonomie des Villageois sur la nourriture à confirmer ;
 - consommables dans l'inventaire (cases déjà génériques) ;
 - vitesse caméra : autres déplacements au clavier s'ils sont ajoutés.
 
@@ -679,6 +696,11 @@ buffs), jamais par la simulation directement.
 
 ## 7. En attente volontaire
 
+- **Prochaines passes demandées par Antoine** (notées le 2026-11-21, pendant la passe G62 ; forme à
+  préciser avec lui) : héros recrutables à l'Auberge et expérience et niveau de ville : **faits** le
+  2026-11-21 (G63) ; restent la **nourriture** et la **refonte des PV, dégâts et coûts** (nouvelle échelle
+  des statistiques), non commencées. Déblocage des bâtiments par niveau de ville : mécanisme en place
+  (G63), tous au niveau 1 ; réglages futurs à décider.
 - **Contenu ennemi massif** : en attente du générateur de vagues (M1).
 - **Réglages chiffrés définitifs** : en attente du harnais (C2).
 - **Refonte globale de `main.ts`** : remplacée par des extractions au fil des

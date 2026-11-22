@@ -1,6 +1,8 @@
 // Test EN JEU de la condition de defaite (passe de modernisation 1, 2026-11-04) : Heros tue, Baliste vivante -> la run
 // continue (resurrection a la Baliste, aucun ecran de fin) ; Baliste detruite -> banniere « Vague 1 — Défaite », ecran
 // « Partie terminée » (raison : la Baliste), HUD de jeu masque ; « Retour au menu principal » -> menu, run videe.
+// ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION : un Paladin cree pour ce test (L.addTestHero),
+// pour verifier que sa mort ne termine pas la partie.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/defaite-jeu.cjs)
 const L = require('./lib.cjs');
 const OUT = L.OUT;
@@ -14,6 +16,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     window.__hero = () => window.__world.entities.find((e) => e.hero);
     for (const e of window.__world.entities) if (e.team === 'enemy') e.stats.damage = 0;
   });
+  await L.addTestHero(p);
   const overlay = (name) => p.evaluate((n) => !!document.querySelector(`.screen-${n}.screen-overlay--visible`), name);
 
   // 1. Heros tue : la run continue, resurrection.

@@ -16,8 +16,13 @@ import type { AbilityDef } from './abilities';
  * Donnees pures. Aucune logique ici.
  * Creer une nouvelle unite = ajouter une entree dans ce fichier, rien d'autre.
  *
- * Rappel d'echelle : toutes les valeurs de PV et de degats sont x10.
- * Un fantassin a 50 PV internes, affiches comme 5 coeurs.
+ * Rappel d'echelle : toutes les valeurs de PV et de degats sont x10 en interne
+ * (HP_PER_PIP, decision B2) et s'ecrivent ici en points AFFICHES x HP_PER_PIP.
+ * Grille du 2026-11-22 (G65, demande d'Antoine : valeurs plus lisibles, de
+ * l'ordre de 120 PV et 8 degats pour l'Homme d'armes de reference) : PV x24 et
+ * degats x8 par rapport a l'ancienne grille (5 PV, 1 degat), arrondis pour
+ * garder le nombre de coups pour tuer (x3) des duels courants. Valeurs
+ * PROVISOIRES (docs/DESIGN_DECISIONS.md, G65).
  */
 
 export interface UnitStats {
@@ -102,8 +107,15 @@ export interface UnitDef {
   /** Unite du camp NEUTRE (occupants de la carte, PvE) : toujours du cote
    *  adverse, quel que soit le territoire ; jamais recrutee par le joueur. */
   neutral?: boolean;
-  /** Cout en credits lors de la composition d'armee. */
+  /** VALEUR de l'unite (ancien prix en or) : XP de la ville a la mort d'une unite ennemie (data/hero.ts,
+   *  heroXpForKill) et repli des unites neutres. Ce n'est plus le prix de recrutement depuis le 2026-11-22
+   *  (G64) : voir recruitCost. */
   cost: number;
+  /** Prix de RECRUTEMENT d'une unite produite par le joueur (2026-11-22, G64, demande d'Antoine) :
+   *  nourriture toujours, bois et or selon l'unite. Paye en une seule operation a la commande
+   *  (run/stockCost.ts, run/productionOrders.ts), rendu a l'annulation. Valeurs PROVISOIRES. Absent :
+   *  jamais recrutee par le joueur (Sentinelle, unites neutres). */
+  recruitCost?: Readonly<{ food: number; wood?: number; gold?: number }>;
   /** Places de population occupees par une unite du joueur (voir
    *  data/population.ts) ; source unique pour l'equilibrage. */
   populationCost: number;
@@ -155,10 +167,13 @@ export const UNITS: Record<string, UnitDef> = {
     name: 'Homme d’armes',
     pluralName: 'Hommes d’armes',
     cost: 2,
+    // Recrutement (2026-11-22, G64) : valeur de reference d'Antoine.
+    recruitCost: { food: 80, gold: 30 },
     populationCost: 1,
     stats: {
-      maxHp: 50,
-      damage: 10,
+      // Reference G65 : 120 PV, 8 degats (5 et 1 avant).
+      maxHp: 120 * HP_PER_PIP,
+      damage: 8 * HP_PER_PIP,
       attackRange: 0.95,
       aggroRange: 9,
       moveSpeed: 2.2,
@@ -182,9 +197,12 @@ export const UNITS: Record<string, UnitDef> = {
     id: 'archer',
     name: 'Archer',
     cost: 3,
+    // Tireur : nourriture et bois (arc), sans or (G64, PROVISOIRE).
+    recruitCost: { food: 60, wood: 40 },
     populationCost: 1,
     stats: {
-      maxHp: 30,
+      // G65 : 70 PV (3 avant).
+      maxHp: 70 * HP_PER_PIP,
       // 8 -> 12 (2026-08-14, demande d'Antoine : "unite trop faible, ils
       // ratent trop de tirs" — diagnostic reel : missChance etait deja bas
       // (7%, voir plus bas), le vrai coupable est la cadence DOUBLEE le
@@ -194,7 +212,10 @@ export const UNITS: Record<string, UnitDef> = {
       // de degats... pas fait ici"). 12/2.0s = 6.0 degats/s, quasiment
       // identique aux 8/1.3s = 6.15 degats/s d'avant le nerf de cadence —
       // restaure le DPS d'origine plutot qu'un buff arbitraire.
-      damage: 12,
+      // G65 : 9 (1,2 avant). Pas 9,6 (x8 exact) : a l'ancienne echelle, 1,2
+      // contre 5 PV demandait 5 coups comme 1 ; 9 garde 14 coups contre un
+      // Homme d'armes (15 attendus), 8 contre un Archer (9).
+      damage: 9 * HP_PER_PIP,
       /** Bien plus grande que le fantassin : l'archer ne rentre jamais au contact. */
       attackRange: 6,
       aggroRange: 10,
@@ -233,6 +254,8 @@ export const UNITS: Record<string, UnitDef> = {
     id: 'mage',
     name: 'Mage',
     cost: 10,
+    // Magie : beaucoup d'or (G64, PROVISOIRE).
+    recruitCost: { food: 100, gold: 60 },
     populationCost: 3,
     // Produit par le Sanctuaire (data/buildings.ts) ; plus aucun deblocage
     // par victoire (2026-11-05). MAGE_UNLOCK_WAVE ne gouverne que
@@ -245,7 +268,8 @@ export const UNITS: Record<string, UnitDef> = {
       // plutot de son incapacite a se defendre au contact (voir attackRange/
       // damage ci-dessous) que d'un pool de PV reduit. A rediscuter si
       // Antoine voulait un nombre de PV plus bas pour V1.
-      maxHp: 50,
+      // G65 : 120 PV, toujours comme l'Homme d'armes.
+      maxHp: 120 * HP_PER_PIP,
       // "Coup de bâton" : l'attaque de REPLI au contact (voir abilities plus
       // bas pour l'attaque PRINCIPALE, la Boule de feu) — utilise le meme
       // profil que combatSystem (mono-cible, classique), volontairement
@@ -254,7 +278,8 @@ export const UNITS: Record<string, UnitDef> = {
       // cadence lente, taux de rate eleve. Valeurs de detail (cooldown,
       // missChance) non donnees par Antoine, choisies par Claude pour
       // rendre ce repli clairement mediocre sans etre totalement inutile.
-      damage: 10,
+      // G65 : 8 (1 avant), comme l'Homme d'armes.
+      damage: 8 * HP_PER_PIP,
       attackRange: 0.95,
       aggroRange: 10,
       // Legerement en retrait de l'archer
@@ -313,7 +338,9 @@ export const UNITS: Record<string, UnitDef> = {
         projectileSpeed: 6,
         // 4 degats affiches = 40 internes (meme convention que les PV)
         // — PAR CIBLE touchee dans le rayon, pas reparti entre elles.
-        damage: 40,
+        // G65 : 28 (4 avant ; 32 = x8 exact). 4 contre 5 PV tuait en 2 boules ;
+        // 28 tue un Homme d'armes en 5 (6 attendues), un Archer en 3 (3).
+        damage: 28 * HP_PER_PIP,
         // 1 -> 2 (2026-08-11, retour d'Antoine apres premier test reel :
         // "beaucoup trop simple a esquiver, voire pas assez forte" — rayon
         // choisi comme premier levier plutot que vitesse/degats). Double le
@@ -352,10 +379,11 @@ export const UNITS: Record<string, UnitDef> = {
     // ENEMY_SENTINEL_START_WAVE (run/runState.ts).
     stats: {
       // "50 HP" affiche -> 500 interne (convention x10 verifiee, pas supposee).
-      maxHp: 500,
+      // G65 : 1 200 PV, dix Hommes d'armes comme avant.
+      maxHp: 1200 * HP_PER_PIP,
       // "1 degat" affiche -> 10 interne, mono-cible, meme philosophie que le
-      // Fantassin (aucune AoE de base, demande explicite).
-      damage: 10,
+      // Fantassin (aucune AoE de base, demande explicite). G65 : 8.
+      damage: 8 * HP_PER_PIP,
       attackRange: 0.95,
       // Comme le Fantassin — rien d'indique dans la demande qu'elle doive
       // remarquer les ennemis de plus loin ou moins loin.
@@ -420,12 +448,14 @@ export const UNITS: Record<string, UnitDef> = {
     id: 'oracle',
     name: 'Oracle',
     cost: 15,
+    // Soutien : or (G64, PROVISOIRE).
+    recruitCost: { food: 80, gold: 60 },
     populationCost: 2,
     stats: {
-      // 3 PV, comme l'Archer : tombe vite au contact.
-      maxHp: 30,
-      // Coup de baton de repli, 0,5 : il ne doit pas tenir une ligne.
-      damage: 5,
+      // 3 PV, comme l'Archer : tombe vite au contact. G65 : 70.
+      maxHp: 70 * HP_PER_PIP,
+      // Coup de baton de repli, 0,5 : il ne doit pas tenir une ligne. G65 : 4.
+      damage: 4 * HP_PER_PIP,
       attackRange: 0.95,
       aggroRange: 10,
       moveSpeed: 2.0,
@@ -440,8 +470,10 @@ export const UNITS: Record<string, UnitDef> = {
     },
     visual: { kit: 'oracle' },
     abilities: [
-      // 2 PV toutes les 4 s (0,5 PV/s), incantation de 1 s.
-      { type: 'heal', cooldown: 4, rangeTiles: 4.5, endRangeMarginTiles: 1, castTime: 1, amount: 20 },
+      // 2 PV toutes les 4 s (0,5 PV/s), incantation de 1 s. G65 : 15 PV
+      // (x7,5) : un soin suit les DEGATS, pas les PV (3,75 PV/s, 53 % des
+      // degats d'un Maraudeur contre 57 % avant ; x24 le rendrait immortel).
+      { type: 'heal', cooldown: 4, rangeTiles: 4.5, endRangeMarginTiles: 1, castTime: 1, amount: 15 * HP_PER_PIP },
     ],
   },
   // Piquier (2026-11-01, demande d'Antoine) : soldat de base de la Caserne,
@@ -453,10 +485,13 @@ export const UNITS: Record<string, UnitDef> = {
     id: 'piquier',
     name: 'Piquier',
     cost: 1.5,
+    // Recrue de base de la Caserne : nourriture et bois (hampe), sans or (G64, PROVISOIRE).
+    recruitCost: { food: 60, wood: 20 },
     populationCost: 1,
     stats: {
-      maxHp: 40,
-      damage: 8,
+      // G65 : 100 PV, 6 degats (4 et 0,8 avant).
+      maxHp: 100 * HP_PER_PIP,
+      damage: 6 * HP_PER_PIP,
       // Lance : 1,4 contre 0,95 (reste du corps a corps, MELEE_CONTACT_RANGE).
       attackRange: 1.4,
       aggroRange: 9,
@@ -483,12 +518,15 @@ export const UNITS: Record<string, UnitDef> = {
     name: 'Villageois',
     pluralName: 'Villageois',
     cost: 5,
+    // Recrutement (2026-11-22, G64) : valeur de reference d'Antoine, nourriture seule (5 or avant).
+    recruitCost: { food: 50 },
     populationCost: 1,
     // Aucune attaque (2026-11-03, demande d'Antoine : unite economique, pas
     // militaire) : degats 0, aucune acquisition de cible (aggro 0). Reste
     // ciblable et tuable.
     stats: {
-      maxHp: 25,
+      // G65 : 60 PV (2,5 avant).
+      maxHp: 60 * HP_PER_PIP,
       damage: 0,
       attackRange: 0.95,
       aggroRange: 0,
@@ -511,12 +549,15 @@ export const UNITS: Record<string, UnitDef> = {
     id: 'vengeur',
     name: 'Vengeur',
     cost: 25,
+    // Combattant lourd tardif (G64, PROVISOIRE).
+    recruitCost: { food: 120, gold: 80 },
     populationCost: 3,
     stats: {
       // 10 PV : deux fois un Fantassin, cinq fois moins qu'une Sentinelle.
-      maxHp: 100,
-      // 2 par coup toutes les 0,6 s : environ 3,3 par seconde.
-      damage: 20,
+      // G65 : 240.
+      maxHp: 240 * HP_PER_PIP,
+      // 2 par coup toutes les 0,6 s : environ 3,3 par seconde. G65 : 16.
+      damage: 16 * HP_PER_PIP,
       attackRange: 0.95,
       aggroRange: 9,
       moveSpeed: 2.6,
@@ -536,15 +577,23 @@ export const UNITS: Record<string, UnitDef> = {
  *  joueur, axe de la micro-gestion (combat, recolte, construction ; voir
  *  data/hero.ts). Fiche PROVISOIRE, nettement au-dessus d'une unite
  *  standard : 6 fois les PV d'un Homme d'armes, 2,5 fois ses degats, plus
- *  rapide, plus gros. Jamais achete (cout 0) ni compte dans la population. */
+ *  rapide, plus gros. Unite du Paladin (data/heroes.ts).
+ *  Recrute a l'Auberge depuis le 2026-11-21 (G63, demande d'Antoine ; avant : donne gratuitement au depart,
+ *  cout 0, hors population) : 2 places de population ; prix 30 or jusqu'au 2026-11-22, puis (G64) 150 nourriture
+ *  et 50 or (recruitCost), valeurs PROVISOIRES (20 or et 200 nourriture au depart ; un Villageois au gisement
+ *  d'or rapporte ~10 or toutes les 30 a 40 s) ; duree : data/production.ts. `cost` (30) ne sert plus qu'a sa
+ *  valeur. */
 UNITS['hero'] = {
   id: 'hero',
   name: 'Héros',
   pluralName: 'Héros',
-  cost: 0,
-  populationCost: 0,
+  cost: 30,
+  // Paladin (2026-11-22, G64, PROVISOIRE) : 150 nourriture et 50 or (30 or seuls avant).
+  recruitCost: { food: 150, gold: 50 },
+  populationCost: 2,
   // Vitesse +60 % (2026-11-02, demande d'Antoine) : 2,6 -> 4,16 cases/s.
-  stats: { maxHp: 300, damage: 25, attackRange: 1.0, aggroRange: 9, moveSpeed: 4.16, attackCooldown: 1.1, missChance: 0.05, dodgeChance: 0, radius: 0.6, canAttackWhileMoving: false },
+  // G65 : 720 PV, 20 degats (30 et 2,5 avant), toujours 6 et 2,5 fois l'Homme d'armes.
+  stats: { maxHp: 720 * HP_PER_PIP, damage: 20 * HP_PER_PIP, attackRange: 1.0, aggroRange: 9, moveSpeed: 4.16, attackCooldown: 1.1, missChance: 0.05, dodgeChance: 0, radius: 0.6, canAttackWhileMoving: false },
   visual: { kit: 'hero', hpBarHeight: 2.0 },
   hero: true,
 };
@@ -555,8 +604,9 @@ UNITS['hero'] = {
  *  rayon et rate PROVISOIRES. Aucun bonus contre un type d'unite. Bestiaire
  *  et editeur seulement : ni recrutement ni vagues (choix d'Antoine). */
 const LIGHT_CAVALRY_STATS: UnitStats = {
-  maxHp: 180,
-  damage: 30,
+  // G65 : 430 PV, 24 degats (18 et 3 avant).
+  maxHp: 430 * HP_PER_PIP,
+  damage: 24 * HP_PER_PIP,
   attackRange: 1.2,
   aggroRange: 10,
   moveSpeed: 3.6,
@@ -572,6 +622,8 @@ UNITS['cavalier'] = {
   name: 'Cavalier léger',
   pluralName: 'Cavaliers légers',
   cost: 15,
+  // Cavalerie : nourriture (chevaux) et or (G64, PROVISOIRE).
+  recruitCost: { food: 120, gold: 60 },
   populationCost: 2,
   stats: LIGHT_CAVALRY_STATS,
   visual: { kit: 'cavalier', hpBarHeight: 2.1 },

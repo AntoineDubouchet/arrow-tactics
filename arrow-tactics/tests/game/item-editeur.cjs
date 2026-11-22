@@ -42,7 +42,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   // Partir d'un autre item, puis recharger le texte exporte.
   await field('preset').selectOption('ember_blade'); await L.wait(p, 250);
   const blade = await values();
-  check('catalogue : Lame des braises en nouveau format (1, 1, feu, 3)', J(blade) === J({ every: '1', repeat: '1', effect: 'fireDamage', amount: '3' }), blade);
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : feu de la Lame des braises 24 (3 avant).
+  check('catalogue : Lame des braises en nouveau format (1, 1, feu, 24)', J(blade) === J({ every: '1', repeat: '1', effect: 'fireDamage', amount: '24' }), blade);
   await load(firstText);
   const back = await values(); const backText = await exported();
   check('import du texte exporte : champs restaures, nouvel export strictement identique', J(back) === J({ every: '4', repeat: '3', effect: 'natureDamage', amount: '5' }) && backText === firstText, { back, same: backText === firstText });

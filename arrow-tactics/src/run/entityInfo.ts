@@ -5,7 +5,6 @@ import { producibleUnits } from '../data/production';
 import { getUnit, unitPluralName, UNITS, type UnitStats } from '../data/units';
 import { describeUnitBonus } from '../data/unitBonus';
 import { BUILDING_UPGRADE_SECONDS } from '../data/production';
-import type { ResourceKind } from '../config/resourceNodes';
 import type { Entity, Team } from '../sim/entity';
 import {
   BALLISTA_STATUS_LABELS,
@@ -18,7 +17,8 @@ import {
 } from './ballistaStats';
 import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
 import { mineGoldRange, mineProductionIntervalSeconds } from './mineUpgradeEffects';
-import { buildingUpgradeGoldCost, isBuildingAtMaxLevel, isUpgradableBuilding } from './buildingUpgrades';
+import { buildingUpgradeCost, isBuildingAtMaxLevel, isUpgradableBuilding } from './buildingUpgrades';
+import { canAffordCost, formatCost, formatMissingFor, unitRecruitCost } from './stockCost';
 import { BODY_LAYOUT, EQUIPMENT_ARCHETYPES, EQUIPMENT_SLOTS, EQUIPMENT_TYPES, getEquipment, RARITIES, statsAtLevel, type EquipmentSlot } from '../data/equipment';
 import { CARGO_LABELS, CARGO_RESOURCES, cargoTotal, type ResourceCargo } from '../data/resources';
 import { describeEquipment } from './heroEquipment';
@@ -27,7 +27,7 @@ import { canHeroEquipItem } from '../data/heroes';
 import { ballistaUpgradeGoldCost, canBallistaLevelUp, displayedUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
 import { ballistaNextPurchaseGrantsDamageBonus } from './ballistaUpgradeEffects';
 import { BALLISTA_UPGRADE } from '../data/ballistaUpgrade';
-import { technologyStatusesAt } from './technologies';
+import { technologyCost, technologyStatusesAt } from './technologies';
 import type { RunState } from './runState';
 
 /**
@@ -158,11 +158,13 @@ function formatPoints(internal: number): string {
   return formatNumber(toDisplayPoints(internal));
 }
 
-/** PV ACTUELS : arrondis au dixieme de point SUPERIEUR, pour qu'une entite
- *  encore vivante n'affiche jamais 0. */
+/** PV ACTUELS : arrondis au point SUPERIEUR (au dixieme avant la grille G65,
+ *  ou 5 PV en faisaient un Homme d'armes ; a 120 PV, le dixieme n'est plus
+ *  lisible), pour qu'une entite encore vivante n'affiche jamais 0. Affichage
+ *  seulement : la simulation garde sa precision interne. */
 function formatCurrentHp(internal: number): string {
   if (internal <= 0) return '0';
-  return formatNumber(Math.ceil(toDisplayPoints(internal) * 10 - 1e-9) / 10);
+  return String(Math.ceil(toDisplayPoints(internal) - 1e-9));
 }
 
 function formatSeconds(seconds: number): string {
@@ -265,7 +267,8 @@ function buildUnitInfo(source: UnitInfoSource): UnitInfo {
   // data/population.ts) ; le cout ne depend plus d'aucun niveau (2026-11-05).
   if (source.team === 'player') {
     rows.push(
-      { label: 'Coût', value: `${formatNumber(def.cost)} or` },
+      // Prix de recrutement (2026-11-22, G64 : nourriture, bois, or ; run/stockCost.ts) ; « — » : jamais recrutee.
+      { label: 'Coût', value: def.recruitCost ? formatCost(unitRecruitCost(def.id)) : '—' },
       { label: 'Population', value: String(def.populationCost) },
     );
   }
@@ -588,11 +591,6 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
 
 const UPGRADE_LABELS: Readonly<Record<string, string>> = { mine: 'Améliorer la mine' };
 
-/** Cout d'une technologie en une ligne (« 20 or, 10 bois, 5 pierre »). */
-function formatTechnologyCost(goldCost: number, resourceCost: Partial<Record<ResourceKind, number>>): string {
-  return [`${formatNumber(goldCost)} or`, resourceCost.wood ? `${resourceCost.wood} bois` : '', resourceCost.stone ? `${resourceCost.stone} pierre` : ''].filter(Boolean).join(', ');
-}
-
 /** Etat de la file du batiment inspecte, fourni par l'orchestration
  *  (run/productionOrders.ts) : amelioration deja en file (exemplaire ou
  *  type), file pleine, technologie en recherche quelque part. */
@@ -622,11 +620,12 @@ export function ownedBuildingInfo(
   if (upgradable && isBuildingAtMaxLevel(def.id, level)) rows.push({ label: 'Amélioration', value: 'Niveau maximum' });
   else if (upgradable) {
     rows.push(nextLevelRow(def.id, level));
-    const cost = buildingUpgradeGoldCost(def.id, level);
-    const affordable = run.gold >= cost;
+    // Or et nourriture (G64) : meme cout que la commande (run/buildingUpgrades.ts, buildingUpgradeCost).
+    const cost = buildingUpgradeCost(def.id, level);
+    const affordable = canAffordCost(run, cost);
     const enabled = affordable && !queue.upgradePending && !queue.queueFull;
-    const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : affordable ? undefined : 'Or insuffisant';
-    actions.push({ id: 'upgradeBuilding', label: `${UPGRADE_LABELS[def.id] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatNumber(cost)} or · ${BUILDING_UPGRADE_SECONDS} s`, enabled, hint });
+    const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : affordable ? undefined : formatMissingFor(run, cost);
+    actions.push({ id: 'upgradeBuilding', label: `${UPGRADE_LABELS[def.id] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatCost(cost)} · ${BUILDING_UPGRADE_SECONDS} s`, enabled, hint });
   }
   for (const t of technologyStatusesAt(def.id, run, level, queue.technologyPending)) {
     if (t.state === 'done') rows.push({ label: t.def.name, value: `Terminé — ${t.def.description}` });
@@ -634,8 +633,9 @@ export function ownedBuildingInfo(
     else if (t.state === 'locked') rows.push({ label: t.def.name, value: `Requiert Niv. ${displayedUpgradeLevel(t.def.requiresSiteLevel ?? 0)}` });
     else {
       const enabled = t.affordable && !queue.queueFull;
-      const hint = queue.queueFull ? 'File pleine' : t.affordable ? t.def.description : `${t.def.description} — or ou stock insuffisant`;
-      actions.push({ id: 'research', payload: t.def.id, label: `Rechercher : ${t.def.name} — ${formatTechnologyCost(t.def.goldCost, t.def.resourceCost)} · ${t.def.seconds} s`, enabled, hint });
+      const cost = technologyCost(t.def.id);
+      const hint = queue.queueFull ? 'File pleine' : t.affordable ? t.def.description : `${t.def.description} — ${formatMissingFor(run, cost)}`;
+      actions.push({ id: 'research', payload: t.def.id, label: `Rechercher : ${t.def.name} — ${formatCost(cost)} · ${t.def.seconds} s`, enabled, hint });
     }
   }
   return {

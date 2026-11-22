@@ -3,6 +3,7 @@ import type { GroundTextureId } from '../config/groundSurfaces';
 import { cellKey, type TerrainCellDef } from '../config/mapDef';
 import type { TerrainHeightField } from '../config/terrainElevation';
 import { groundRepaintReach } from './groundLook';
+import { markStaticSubtreeDirty } from './meshHelpers';
 import { surfaceBlendReach } from './surfaceBlend';
 import { buildTerrainChunk, TerrainMaterials, terrainContext, type TerrainContext } from './terrainCells';
 
@@ -178,6 +179,9 @@ export class ChunkedTerrainView {
     chunk.userData['terrainChunk'] = key;
     this.chunks.set(key, chunk);
     this.group.add(chunk);
+    // Sol du plateau scelle (render/board.ts, meshHelpers.sealStaticSubtree) : matrices du morceau
+    // calculees au prochain parcours de la scene.
+    markStaticSubtreeDirty(this.group);
   }
 
   /** Libere les geometries d'un morceau (jamais les materiaux, partages). */
@@ -187,5 +191,6 @@ export class ChunkedTerrainView {
     this.group.remove(chunk);
     chunk.traverse((object) => (object as THREE.Mesh).geometry?.dispose());
     this.chunks.delete(key);
+    markStaticSubtreeDirty(this.group);
   }
 }

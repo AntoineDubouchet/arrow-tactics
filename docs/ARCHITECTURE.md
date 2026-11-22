@@ -537,7 +537,9 @@ voir §9.
   raccourci est tenu, classe `hud-key-held`, suivie par
   `KeyboardEvent.code` ; `main.ts` appelle `press` dans son `keydown` et
   `releaseAll` quand le contexte change), `ui/heroInventory.ts` (feuille
-  `run/entityInfo.ts`, `heroSheetInfo`), `ui/heroSelect.ts`,
+  `run/entityInfo.ts`, `heroSheetInfo`), `ui/heroSelect.ts` (retiré le
+  2026-11-21, G63 : plus d'écran de choix ; cartes multiples et barre de la
+  ville : §13 quatervicies),
   `ui/buildMenu.ts` (touche B : `pressFromKey`, le clic même du bouton),
   `ui/worldLabel.ts`, anneau du dépôt
   (`render/resourcePiles.ts`, `DepotTargetRing`) ; orchestration dans
@@ -2279,6 +2281,195 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
 - **Déterminisme** : aucun hasard ; mêmes entrées, mêmes positions (`tests/sim/deplacement-cohesion.mts`).
   `sim/` reste isolé (aucune lecture du rendu).
 
+## 13 tervicies. Passe du 2026-11-21 (G62) : reprise de chantier, contact de travail, curseur, porte, vision
+
+- **Reprise d'un chantier** : `ConstructionState` ne garde que `progress` et `buildTime` ; tout constructeur
+  allié au contact l'avance (`constructSite`, dt / durée par constructeur et par pas). L'ordre contextuel des
+  Villageois (`issueRightClickOrder`, `main.ts`) a désormais le cas « chantier » (`build`), après ressource,
+  bâtiment endommagé et dépôt. Rien n'a changé dans `sim/` pour la reprise elle-même (KI-89).
+- **Approche du contact** (KI-90) : `Entity.workApproach` (point de travail visé, ou `null`), effacé par
+  `resetNavigation`. `workGoal` (`sim/systems/hero.ts`) ne déclare un ordre `build`/`repair` atteint qu'à
+  portée **et** sans approche en cours. `updateWorkApproach` (`sim/systems/movement.ts`, avant chaque but de
+  travail, ordres `build` et `repair` seulement) : choisit le point une fois par ordre (`NavState.approachOrder`
+  lié à l'objet `order`, pour ne pas garder le point d'un ordre précédent sur la même cible) ; fin à
+  `WORK_APPROACH_DONE` du point (`NavState.approachDone`) ; à portée sans progrès de
+  `WORK_APPROACH_PROGRESS` pendant `WORK_APPROACH_STALL` : travail sur place ; hors de portée, à moins de
+  `WORK_STAND_NEAR` du point, sans progrès pendant `WORK_STAND_FAIL` : point mis en échec et nouveau choix
+  (constantes dans `data/hero.ts`). Aucune recherche de chemin supplémentaire : le choix reste
+  `chooseWorkStand` (une inondation).
+- **Préférence du contact** (`sim/workStand.ts`) : `standCandidates` rend un handicap par candidat
+  (`STAND_GAP_PENALTY` : 0 au contact, 1,5 case pour l'écart de 0,6) ajouté au coût de marche ; repli sur une
+  case à portée : `FALLBACK_TILE_PENALTY` (2,5). `closestPointOnSite` (point de l'emprise le plus proche :
+  segment de mur ou boîte orientée) sert au cap du geste dans le rendu (`setWorkTargetResolver`, `main.ts`,
+  ordres `build` et `repair` ; `UnitViews` tourne aussi vers la cible pour `build`).
+- **Curseur marteau** (`main.ts`, `updateWorkCursor`, appelé par `onRender` après la minimap) : au plus une
+  fois par image et toutes les `WORK_CURSOR_REFRESH_MS` (200 ms) ; `workTargetUnderCursor` reprend les cibles
+  du clic droit (`pickEntityAtScreen`, `battleChantierAt`), réparation d'abord pour un bâtiment construit
+  endommagé ; aucune recherche de chemin. Classe `canvas--work-cursor` (`ui/style.css`, SVG en ligne) et
+  `canvas.dataset.workCursor` (`build`, `repair` ou vide, lu par les tests).
+- **Aperçu de porte** : `gatePreviewHiddenId` + `setGatePreviewHidden` (`main.ts`) masquent la vue du segment
+  que la porte remplacerait (`wallViews`) ; rétablie au déplacement de l'aperçu, à l'annulation, à la sortie du
+  placement ; remise à zéro par `clearWallViews`. Rendu seul : segment, collisions et grille inchangés jusqu'à
+  la pose.
+- **Écurie** : emprise 4 × 4, `modelScale` 0,9, rayon 2,0 (`data/buildings.ts`) ; le modèle suit
+  `cloneScaledToFootprint` comme les autres bâtiments.
+- **Vision** : `VISION_RADIUS` (`data/vision.ts`) unité 8,4 et Héros par défaut 12,6 ; Paladin 16,38
+  (`data/heroes.ts`). Toujours lu par `visionRadiusOf` : brouillard du rendu, exploration du `World`,
+  `teamVision`, minimap (qui lit le brouillard) ; l'anneau des vagues lit l'exploration.
+- **Références de mesure** (`arrow-tactics/tests/perf/references/`, ignoré par Git) : sources figées et builds
+  « avant » et « après » des corrections de rendu de KI-88, à comparer entre eux seulement
+  (`tests/perf/README.md`).
+
+## 13 quatervicies. Passe du 2026-11-21 (G63) : départ sans Héros, Auberge, ville, plusieurs Héros
+
+- **Ville** (`sim/town.ts`) : `TownProgress { xp, level }` dans `World.town` (remis à zéro par `World.clear`),
+  `World.townEvents` (`xp`, `levelUp`) par pas. `townXpSystem` (dans `World.step`, après `deathSystem` et le
+  butin, avant `heroDeathSystem`) : chaque unité non joueur morte ce pas (ni bâtiment, ni destructible, ni Héros)
+  donne `heroXpForKill` une fois. `aliveBefore` est désormais toujours calculé. `gainTownXp` monte la ville et
+  appelle `syncHeroWithTown` pour chaque Héros du joueur (niveau, `Entity.level`, XP affichée,
+  `refreshHeroStats` 'add' debout, 'ratio' à terre ; événement `levelUp` par Héros debout). `World.addTownXp`
+  (outils, tests) passe par le même chemin, hors d'un pas : ses événements sont effacés au pas suivant avant
+  d'être lus par `main.ts`. L'ancien gain par Héros (`gainHeroXp`, `HERO_XP_RANGE`, événement `xp`) est retiré.
+- **Héros recrutés** : `World.recruitHero(team, x, z, kit, inventory?)` = `spawnHero` au niveau et à l'XP de la
+  ville. `RunState.hero` et `HeroProgress` sont retirés ; `createNewRun` n'a plus de paramètre de Héros.
+  Production : `data/buildings.ts` (Auberge, `recruitmentUnlock: ['hero']`), coût et population sur
+  `UNITS.hero`, durée dans `data/production.ts` ; la simulation émet un `ProductionSpawnEvent` ordinaire ;
+  `main.ts` crée le Héros (`createPlayerHero` : `heroForUnit`, `heroKit`, items `?items=demo` au premier) au lieu
+  d'un `world.spawn`. Paiement, refus, annulation : `run/productionOrders.ts`, inchangé.
+- **Résurrection** : `heroSpawnPoint` évite aussi les autres Héros debout (deux retours au même pas).
+- **Niveau de ville requis** : `BuildingDef.requiredTownLevel` (obligatoire, 1 partout),
+  `buildingRequiredTownLevel`, `isBuildingUnlocked` (`sim/town.ts`), `World.canStartConstruction(team, id)`
+  (joueur seulement). `World.spawnBuilding` avec chantier lève une erreur pour un bâtiment verrouillé,
+  `spawnWallLine` (chantier) aussi, avant toute pièce ; `replaceWallSegmentWithGate` renvoie null. `main.ts`
+  vérifie avant de payer (`requestPlaceBuilding`, `confirmBuildingPlacement` et la pose répétée,
+  `confirmWallPlacement`) ; menu : `townLevelGate` → `BuildChoice.unlockLevel` / `locked`, ligne
+  `.build-menu-unlock` (`ui/buildMenu.ts`), rafraîchie toutes les 250 ms menu ouvert.
+- **Interface** (`main.ts`) : `playerHeroes()` (ordre des ids), `heroDisplayName` (numéro dès deux Héros du même
+  type), `activeHeroId` + `activeHero()` + `updateActiveHero()` (chaque image, dans `updateHeroUi`) +
+  `activateSelectedHero()` (fin de `setBattleSelection`) + `onHeroPortrait(id)`. Le Héros actif ne sert qu'à
+  l'interface : sorts (`armSpellTargeting`, `spellTargeting.casterId`, `spellCaster()`), inventaire
+  (`heroInventoryAction`, `heroSheet`, `arrowItems`), barre d'action ; les ordres lisent `rtsCommandIds()`.
+  Caméra : `heroCameraHeroId` (suivi seulement après un clic de portrait). Fiche « Réparer » : `cardRepairer`.
+  Événements : `handleTownEvents` (pulse et message), `playLevelUps` (effet 3D par Héros). HUD :
+  `ui/heroHud.ts` réécrit (`HeroHudState { town, heroes: HeroCardState[], activeName, spells, action }`,
+  conteneur `.hero-panels` en `column-reverse`, cartes `.hero-panel[data-hero-id]`, `.hero-panel--active`,
+  `.hero-actions-owner`, barre `.hero-xp.town-xp`) ; bloc « Héros » du HUD : `.hero-panels`.
+  Outils : `arrowTown`, `arrowHeroes` (window).
+- **Préchauffage des anneaux** : sans Héros, plus aucune unité n'est sélectionnée au lancement ; le premier anneau
+  affiché en partie (sélection, ordre d'attaque, cible d'un sort) compilait deux variantes de programme de repère
+  prioritaire (`overlayDepth`) en pleine partie. `exposeRingsForShaderWarmup` (`render/unitSelectionRing.ts`) affiche
+  un anneau de sélection du joueur et deux anneaux animés au centre du camp pendant les premières images derrière
+  l'écran de chargement (`launchNewRun`), puis les retire (matériaux gardés, programmes en cache). Vérifié par
+  `tests/game/prechauffage-jeu.cjs` (apparition du premier Paladin, première sélection, combats, butin).
+- **Retiré** : `ui/heroSelect.ts`, ses styles, `openHeroSelect`, `selectedHeroId`, `playerHero()`, le suivi
+  automatique de caméra au lancement. « Tester le scénario » garde son Héros d'essai (`recruitHero`).
+- **Aperçu de la Survie** (retouche du 2026-11-21) : `editorStartMarker(..., withSources, withHero)` ;
+  `buildSurvivalPreviewOverlay` passe `withHero` faux (plus de Héros à `layout.hero`), le marqueur du Départ en
+  édition le garde (Héros d'essai de `setupTestBattle`). Unités et bâtiments dessinés portent `startUnit` /
+  `startBuilding` (rendu seul) ; `arrowPreview.start()` les liste pour comparer l'aperçu à une partie
+  (`tests/game/apercu-survie-jeu.cjs`).
+
+## 13 quinvicies. Passe du 2026-11-22 (G64) : nourriture, buissons de baies, coûts à plusieurs ressources
+
+- **Ressource** : `ResourceKind` = `'wood' | 'stone' | 'food'` (stock `RunState.resources`, coûts des bâtiments,
+  murs et technologies : tout `Record<ResourceKind, number>` porte `food`) ; `RESOURCE_KINDS` / `RESOURCE_LABELS`
+  pour les boucles. Les petits tas gardent leur type (`PileMaterial` = bois ou pierre). Cargo :
+  `CargoResource` + `'food'` (en dernier : les égalités de dépôt d'avant ne changent pas), `ResourceCargo.food`,
+  `cargoTotal`, événement `cargoLost.food`. Crédit au dépôt : `handleCargoEvents` → `creditStock('food')`.
+- **Source** : un décor `kind: 'prop'`, `propModel: 'berry_bush'` (`BERRY_BUSH_PROP_MODEL`,
+  `isBerryBushPropModel`) est une source `food` (`resourceOfObstacle`) : même chemin que les arbres et gisements
+  (`resourceNodesOf`, cases bloquantes `terrainResource`, `World.resourceNodeAmounts`, emplacements de travail
+  `sim/harvestStands.ts`, épuisement `World.depleteResourceNode`). `HARVEST_NODE_KINDS.food` : `tool: null`
+  (`canHarvestResource` vrai sans outil), geste `forage` (`HarvestGesture`). Aucun code par ressource ajouté
+  dans la simulation, hors : `WORK_RESOURCES` de l'autonomie (`sim/systems/workers.ts`, nourriture en dernier)
+  et `autoWorked` (geste `forage`).
+- **Génération** : `config/startingBase.ts` (preset `berries`, `StartingBaseLayout.berries`,
+  `startingBaseObstacles` → appliqué par `expandStartingBase` à la consommation) ;
+  `config/maps/proceduralSurvival.ts` (bloc « Buissons de baies » à la fin de l'étape `piles`, suites
+  `stream(6, groupe)` et `stream(7, groupe)`, constantes `BERRY_GROUP_SIZE`, `BERRY_GROUPS`, cases des petits
+  décors `propCells` lues seulement par les baies ; obstacles ajoutés après les arbres : indices des autres
+  sources inchangés). Rien d'autre ne lit les baies dans le générateur.
+- **Coûts** : `run/stockCost.ts` (nouveau, pur) : `StockCost { food, wood, stone, gold }`, `stockCost`,
+  `unitRecruitCost` (lit `UnitDef.recruitCost`), `missingResources`, `canAffordCost`, `payCost` (tout ou
+  rien), `refundCost`, `formatCost` (ordre nourriture, bois, pierre, or), `formatMissing(For)`.
+  `run/productionOrders.ts` : `OrderPayment = StockCost`, paiement et remboursement par ces fonctions ;
+  `queueUnitOrder` lit `unitRecruitCost` (plus `UnitDef.cost`). `run/buildingUpgrades.ts` :
+  `buildingUpgradeFoodCost`, `buildingUpgradeCost`, `canAffordBuildingUpgrade(id, level, run)`.
+  `run/technologies.ts` : `technologyCost`. Interface (`main.ts` : production, menu Construire, réparation ;
+  `run/entityInfo.ts` : améliorations, recherches, « Coût » d'une unité) : mêmes fonctions.
+  `UnitDef.cost` reste la valeur d'une unité (`heroXpForKill`).
+- **Rendu** : `render/props.ts` dessine `berry_bush` et `berry_bush_empty` (`BERRY_BUSH_EMPTY_MODEL`) en
+  procédural (géométries et matériaux partagés `MeshStandardMaterial` à facettes : instanciés par
+  `InstancedDecor` comme les autres décors) ; `main.ts` `depletedRemains` (souche, gravats, buisson vide) et
+  `exposeRemainsForShaderWarmup` (buisson vide posé pendant la compilation des shaders du lancement).
+  `render/toonUnitRig.ts` : rôle `forage` (Villageois : `workingC` du Héros ; Héros : `workingC`) ;
+  `render/unitViews.ts` : clip et cap vers la source pour `forage` ; `render/resourcePiles.ts` : baies sur le sac.
+  `InstancedDecor.stateAt(x, z)` (lecture, tests) et `arrowPreview.decorAt('apercu' | 'jeu', x, z)`.
+- **Interface** : `ui/economyHud.ts` (entrée `food`, nom dans `.economy-hud-label`, masqué sous 1200 px par
+  `ui/style.css`) ; `ui/minimap.ts` (`COLORS.food`) ; touche de production refusée : message du bouton
+  (`activateProductionHotkey`). Outils : `arrowEconomy.stock()` / `set({ food })`.
+- **Éditeur** : `editor/editorUI.ts` (section « Baies »), `editor/editorState.ts` (validation et libellés),
+  `main.ts` `editorInfoLines` et marqueur du Départ (`startBerry`). Sérialisation inchangée (décor ordinaire).
+
+## 13 sexvicies. Passe du 2026-11-22 (G65) : échelle des statistiques de combat
+
+- **Convention inchangée** (B2) : PV, dégâts, soins, boucliers et bonus fixes sont stockés ×10
+  (`HP_PER_PIP = 10`). Les données s'écrivent en **points affichés × `HP_PER_PIP`** (`data/units.ts`,
+  `data/hero.ts`, `data/buildings.ts`, `data/walls.ts`, `data/spells.ts`, `config/constants.ts`) ; les bonus en
+  points affichés (équipement, technologies, niveaux de producteurs, renforts de vague, Baliste) sont convertis
+  une seule fois là où ils étaient déjà convertis (`sim/inventory.ts`, `run/playerUnitStats.ts`,
+  `run/enemyWaveEffects.ts`, `run/ballistaUpgradeEffects.ts`). Une seule division vers l'affichage :
+  `run/entityInfo.ts` (`toDisplayPoints`), `ui/heroHud.ts`, textes flottants de `main.ts`.
+- **Changements de code** (hors valeurs) : `EnemyWaveUpgradeDef.attackPerStep` (attaque ajoutée par palier, en
+  points affichés ; `+1` était écrit en dur dans `computeEnemyUnitUpgradeEffects`) ; `formatCurrentHp` arrondit
+  au point supérieur (au dixième avant) ; texte de soin flottant en points entiers (au moins 1) ;
+  `HEALTH_BAR_SEGMENT_INTERVAL` / `_MIN_PIPS` 250 / 500 (même découpage qu'avant).
+- **Ce qui ne dépend pas de l'échelle** (vérifié) : construction (avancement en `dt / buildTime`, PV du chantier
+  en fraction du maximum), réparation (`REPAIR_FULL_SECONDS` pour 100 %, coût par proportion manquante,
+  `run/buildingRepair.ts`), régénération des gardes (fraction par seconde), Tourbillon (fraction de l'attaque
+  figée), choix de la cible d'un soin (part de PV), quantités de ressources (`HARVEST_NODE_KINDS`, aucun champ
+  de PV). Aucune troncature ajoutée : les arrondis existants (`Math.round` en unités internes) portent sur des
+  nombres 24 fois plus grands.
+- **Test** : `tests/sim/echelle-combat.mts`.
+
+## 13 septvicies. Nuit du 2026-11-23 : corrections ciblées
+
+- **Ligne d'annonce** : `WaveIndicator.flash(message, priority = 'normal' | 'important')`
+  (`ui/waveIndicator.ts`). Une annonce `important` garde la ligne `NOTICE_MS` (1 600 ms, durée de l'animation
+  CSS `wave-indicator-notice`) ; un message `normal` arrivé pendant ce temps est mis en attente (le dernier
+  seulement) et montré à la fin (`setTimeout` de l'interface, jamais de la simulation). Seuls appels
+  `important` : découverte et nettoyage d'un camp (`main.ts`). KI-72.
+- **Tests** : `brouillard-ordre-vision-jeu.cjs` mesure le marqueur par 8 captures alternées et pixels corrélés
+  à sa bascule (`window.__corr`, KI-83) ; `placement-jeu.cjs` choisit un point de pose valide pour le jeu
+  (KI-80).
+
+## 13 octovicies. Passe du 2026-11-23 (G66) : ralliement sur ressource, anneaux au sol, visuels
+
+- **Ralliement** : `RallyPoint` (`sim/entity.ts`) = point, plus `node` (id et ressource) quand le drapeau est
+  sur une source. `World.queueRallyPoint(id, { x, z, nodeId? })` résout la source au pas suivant ;
+  `ProductionSpawnEvent.rally` en porte une copie ; `World.orderRallyHarvest(entityId, rally)` donne l'ordre
+  de récolte à l'unité sortie si elle sait récolter (`canGather`, `sim/orders.ts` : Villageois, Héros ;
+  `sim/systems/workers.ts`, `rallyHarvestNode` : source du drapeau, sinon voisine du même type, visible). `main.ts` identifie la source (`rallyTargetAt`, sources explorées) et
+  garde le déplacement pour les autres unités. La simulation ne lit toujours ni le brouillard du rendu ni
+  l'interface.
+- **Cap de combat** : `UnitViews.setFacingTargetResolver` (fourni par `main.ts`, `closestPointOnSite`) pour
+  une cible absente de la liste de `sync` (bâtiment, palissade).
+- **Anneaux** : `render/groundRing.ts` — formes (`RingShape`, `circleShape`, `boxShape`), géométries en cache
+  par forme et par rôle, matériaux partagés par ton et par rôle (un seul programme de shader : couleur de
+  sommet avec alpha, profondeur de la scène relue, décalage `ringOffset` × `uRingZoom`), `StaticRings`
+  (réserve d'anneaux d'objets fixes, drapés sur le relief) et `OrderTargetRing` (cible d'ordre, pulse).
+  `render/unitSelectionRing.ts` n'en garde que le propre d'une unité (taille, pose, pente, ton du camp).
+  `main.ts` : `pickBattleObject` (pointage commun du clic gauche et du survol), `selectedObjectRingTargets`,
+  `updateHover`, `buildingRingFootprint` ; `setRingZoom` à chaque image. États distincts :
+  `selectedResourceNodeId` (source sélectionnée, clic gauche) et `harvestTargetNodeId` (cible de l'ordre de
+  récolte des unités sélectionnées, clic droit, anneau `harvestOrderRing`) ; `buildingOrderRing` ne sert plus
+  qu'au pulse d'un ordre de réparation (aucun anneau de dépôt).
+- **Décors** : `render/props.ts` (buisson : une géométrie fusionnée par silhouette et par état, un matériau)
+  et `render/rocks.ts` (or : deux géométries par variante, calculées une fois dans le repère du modèle, deux
+  matériaux) restent compatibles avec `render/decorInstancing.ts`.
+- **Icônes** : variables CSS `--res-icon-*` (`ui/style.css`) ; `ui/resourceIcons.ts`
+  (`setTextWithResourceIcons`) transforme à l'affichage les coûts produits en texte par `run/stockCost.ts`.
+
 ## 14. Audio
 
 - `audio/` contient un moteur complet : `AudioManager` (bus, budget de voix,
@@ -2321,7 +2512,10 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   chaque image). Un objet à `matrixAutoUpdate` vrai (défaut) se met à jour
   avec ses enfants comme avant ; le plateau statique est figé une fois
   (`freezeStaticTransforms`, `render/meshHelpers.ts`, appelé par
-  `createBoard` ; une branche avec un squelette garde sa mise à jour) ; une
+  `createBoard` ; une branche avec un squelette garde sa mise à jour), et,
+  depuis le 2026-11-21, son sol et ses décors instanciés sont scellés (plus
+  parcourus, `sealStaticSubtree`) ; la scène n'est mise à jour qu'une fois
+  par image, par `Renderer.render` (`scene.matrixWorldAutoUpdate` faux) ; une
   vue d'unité ou un tas masqué saute ses matrices
   (`skipMatrixUpdatesWhileHidden`) ; au-delà de 1 500 paquets
   (`HIDE_EMPTY_MIN`, `render/decorInstancing.ts`), un paquet de décors
@@ -2362,7 +2556,9 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   neutralisée (le flash de dégâts suppose une émissive de repos nulle).
 - **Lumières** : aucune `PointLight` n'est ajoutée ni retirée en cours de
   partie (réserve fixe, `render/vfx/lightPool.ts`). Changer le nombre de
-  lumières force une recompilation des shaders.
+  lumières force une recompilation des shaders. Toute lumière ajoutée à la
+  scène du jeu passe par `shareLightWithOverlays` (`render/fogOfWar.ts`,
+  2026-11-21, ci-dessous).
 - **Montants fractionnaires** : l'or passe par `roundGold` pour éviter la
   dérive de virgule flottante.
 - **Raycast** : `THREE.Raycaster` ignore `visible`. Un mesh invisible reste
@@ -2386,6 +2582,35 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   testée** : après la destruction d'un bâtiment en cours de bataille, les
   collisions et la ligne de tir pourraient encore lire des bornes périmées.
   À vérifier.
+- **Coûts de three.js par appel de rendu** (mesurés le 2026-11-21, KI-88 ;
+  three 0.185) :
+  - `WebGLRenderer.render` appelle `scene.updateMatrixWorld()` à chaque appel
+    quand `scene.matrixWorldAutoUpdate` est vrai, et la récursion visite
+    **tous** les descendants, figés et masqués compris : un objet à
+    `matrixAutoUpdate` faux n'est plus recalculé, mais reste visité. Le jeu
+    rend la scène deux fois par image (scène principale, puis repères de la
+    couche 1). **Corrigé le 2026-11-21** : `scene.matrixWorldAutoUpdate` faux,
+    une mise à jour par image dans `Renderer.render` (après `fitShadow`, qui
+    déplace le soleil) ; sol et décors instanciés scellés
+    (`meshHelpers.sealStaticSubtree`, `markStaticSubtreeDirty` appelé par
+    `ChunkedTerrainView` quand un morceau change). Un objet qui doit bouger ne
+    se place jamais sous un sous-arbre scellé ; une nouvelle passe de rendu
+    de la scène n'a pas à refaire la mise à jour ;
+  - l'état des lumières est propre à la scène : un rendu de la même scène
+    avec un autre ensemble de lumières (passe des repères, couche 1, sans
+    lumière) change sa version et force, au rendu suivant, la réévaluation
+    du programme de chaque matériau éclairé (`getParameters`,
+    `getProgram`), à chaque image. **Corrigé le 2026-11-21** : toute lumière
+    de la scène du jeu passe par `fogOfWar.shareLightWithOverlays` à sa
+    création (couche des repères en plus), et la passe des repères ne
+    recalcule pas la carte d'ombre (`shadowMap.autoUpdate` faux le temps de
+    cette passe). Une lumière ajoutée sans cet appel réintroduit le coût
+    (contrôle : `tests/game/couts-rendu-jeu.cjs`) ;
+  - chaque `PointLight` visible entre dans tous les shaders éclairés, même
+    d'intensité nulle : les feux des camps (une lumière par camp,
+    `render/campViews.ts`) font varier les shaders avec la graine et la
+    taille du monde, et tout changement de leur nombre recompile tous les
+    matériaux éclairés (8,9 s d'image figée mesurée sans cache).
 
 ## 17. Vérifier une modification
 
@@ -2415,3 +2640,14 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
 - Playwright est installé comme dépendance, mais son navigateur ne l'est pas
   forcément sur la machine. Sous Windows, `channel: 'msedge'` permet
   d'utiliser Edge à la place ; c'est ce que font les tests.
+- **Mesures de performance** (2026-11-21, KI-88, G61) : sonde
+  `render/perfProbe.ts`, installée par `main.ts` seulement avec `?perf` dans
+  l'adresse (sans ce paramètre, rien n'est installé). Elle enveloppe des
+  méthodes existantes (pas de simulation, `World.step`, HUD, minimap, vues des
+  unités, `Renderer.render`, chaque appel WebGL étiqueté par passe, carte
+  d'ombre) et expose `window.arrowPerf` : intervalle entre images, temps CPU
+  exclusif par section, appels de dessin de l'image complète
+  (`renderer.info.autoReset` faux sous la sonde), temps GPU par passe en
+  option (`EXT_disjoint_timer_query_webgl2`), inventaire de la scène et
+  mémoire. Protocole et scénarios : `arrow-tactics/tests/perf/README.md`
+  (build de production, Edge au premier plan) ; hors de `npm test`.

@@ -2,8 +2,11 @@
 // rouge, touche R (15°, cumulatif), Echap ; Maison 3.27 / 8.63 a 15° : chantier exact, empreinte tournee, construction, selection,
 // fiche ; R hors pose : camera ; refus sur un batiment sans rien payer ; Maj : 3 Maisons a positions flottantes, 3 couts, mode
 // actif jusqu'a Echap, chaine automatique du constructeur ; Villageois constructeur ; double-clic sur des batiments non alignes ;
-// Auberge tournee : ralliement au clic droit et production ; captures.
+// Auberge tournee : ralliement au clic droit et recrutement du Paladin (G63 ; Villageois avant G53) ; captures.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/placement-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test apres
+// le lancement, apres l'arret des Villageois (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville),
+// puis selectionne par son portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const OUT = L.OUT;
 const J = (v) => JSON.stringify(v);
@@ -24,6 +27,9 @@ const DEG15 = Math.PI / 12;
     window.arrowEconomy.set({ gold: 500, wood: 500, stone: 500 });
     window.__sites = (id) => w.entities.filter((e) => e.alive && e.team === 'player' && e.unitId === id).map((e) => ({ id: e.id, x: e.x, z: e.z, site: !!e.construction, cos: e.footprintObstacle?.footprint?.cos, sin: e.footprintObstacle?.footprint?.sin }));
   });
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement
+  // d avant ; APRES l arret des Villageois (sinon l un d eux, encore en marche, s arrete sur un point de pose du test).
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   const base = await p.evaluate(() => { const b = window.__world.entities.find((e) => e.unitId === 'ballista'); return { x: b.x, z: b.z }; });
   const setView = (x, z, h = 14) => L.setView(p, { targetX: x, targetZ: z, viewHeight: h, yawDeg: 45, pitchDeg: 55 });
   const stock = () => p.evaluate(() => window.arrowEconomy.stock());
@@ -133,16 +139,25 @@ const DEG15 = Math.PI / 12;
   if (await p.evaluate(() => !!document.querySelector('.screen-pause.screen-overlay--visible'))) { await p.keyboard.press('Escape'); await L.wait(p, 150); }
   await clickEntity(vil, 0.6);
   const builders = await p.evaluate(() => window.arrowInspection.builders());
-  const spot = await p.evaluate((v) => ({ x: v.x + 3.43, z: v.z + 3.71 }), vil);
+  // PREPARATION ADAPTEE le 2026-11-23 (KI-80) : le point vise etait un decalage FIXE depuis le Villageois (+3,43 ; +3,71) ;
+  // depuis le camp de depart de G53 il tombe a 0,7 case de la Maison posee plus tot par ce test (3,27 ; 8,63), et le jeu
+  // refuse la pose a juste titre (fantome rouge, mesure). Le test prend desormais le premier point VALIDE pour le jeu
+  // (fantome vert, Maison tournee de 15°) parmi des decalages autour du Villageois, l'ancien en premier ; controles
+  // inchanges.
   const knownT = (await p.evaluate(() => window.__sites('house'))).map((h) => h.id);
   await openMenu('Maison');
-  const ptV = await moveTo(spot.x, spot.z);
   await p.keyboard.press('r'); await L.wait(p, 100);
-  await p.mouse.click(ptV.x, ptV.y); await L.wait(p, 250);
+  let spot = null, ptV = null;
+  for (const [dx, dz] of [[3.43, 3.71], [-3.43, 3.71], [3.43, -3.71], [-3.43, -3.71], [4.6, 0], [-4.6, 0], [0, 4.6], [0, -4.6]]) {
+    const cand = { x: vil.x + dx, z: vil.z + dz };
+    const pt = await moveTo(cand.x, cand.z);
+    if ((await ghost())?.color === GREEN) { spot = cand; ptV = pt; break; }
+  }
+  if (ptV) { await p.mouse.click(ptV.x, ptV.y); await L.wait(p, 250); }
   const vSite = (await p.evaluate(() => window.__sites('house'))).find((h) => !knownT.includes(h.id));
   const vOrder = await p.evaluate((id) => window.__world.getById(id).order, vil.id);
   const vDone = vSite ? await waitBuilt([vSite.id], 30) : false;
-  check('Villageois selectionne : meme pose libre tournee, chantier, ordre de construction a lui seul, Maison terminee', J(builders) === J([vil.id]) && !!vSite && Math.abs(vSite.sin - Math.sin(DEG15)) < 1e-6 && vOrder.type === 'build' && vOrder.targetEntityId === vSite?.id && vDone, { builders, vSite, vOrder, vDone });
+  check('Villageois selectionne : meme pose libre tournee, chantier, ordre de construction a lui seul, Maison terminee', J(builders) === J([vil.id]) && !!spot && !!vSite && Math.hypot(vSite.x - spot.x, vSite.z - spot.z) < 0.06 && Math.abs(vSite.sin - Math.sin(DEG15)) < 1e-6 && vOrder.type === 'build' && vOrder.targetEntityId === vSite?.id && vDone, { builders, spot, vSite, vOrder, vDone });
 
   // ==== 5. Double-clic : batiments non alignes du meme type.
   await selectHero();
@@ -178,12 +193,14 @@ const DEG15 = Math.PI / 12;
     const rs = await screen(rp.x, rp.z);
     await p.mouse.click(rs.x, rs.y, { button: 'right' }); await L.wait(p, 300);
     const rally = await p.evaluate((id) => window.__world.getById(id).rally, tav.id);
-    const units0 = await p.evaluate(() => window.__world.entities.filter((e) => e.alive && e.worker).length);
+    // ATTENTE ADAPTEE le 2026-11-21 (G63) : l'Auberge recrute le Paladin (20 s) ; elle ne produisait rien de G53 au
+    // 2026-11-21 (KI-80 : delai depasse) et produisait le Villageois avant.
+    const units0 = await p.evaluate(() => window.__world.entities.filter((e) => e.alive && e.hero).length);
     await p.locator('.entity-info-action[data-action="produceUnit"]').first().click(); await L.wait(p, 200);
     let spawned = false;
-    for (let i = 0; i < 48 && !spawned; i++) { await L.wait(p, 250); spawned = await p.evaluate((n) => window.__world.entities.filter((e) => e.alive && e.worker).length > n, units0); }
-    const unit = await p.evaluate(([id, n]) => { const e = window.__world.entities.filter((x) => x.alive && x.worker).at(-1); const f = window.__world.getById(id).footprintObstacle.footprint; const dx = e.x - f.x; const dz = e.z - f.z; const ax = Math.abs(dx * f.cos - dz * f.sin) - f.halfW; const az = Math.abs(dx * f.sin + dz * f.cos) - f.halfD; return { x: e.x, z: e.z, gap: Math.hypot(Math.max(ax, 0), Math.max(az, 0)), n }; }, [tav.id, units0]);
-    check('Auberge tournee : selection, ralliement au clic droit, Villageois produit, hors de son empreinte', insp === tav.id && !!rally && Math.hypot(rally.x - rp.x, rally.z - rp.z) < 0.1 && spawned && unit.gap > 0.2, { insp, rally, rp, spawned, unit });
+    for (let i = 0; i < 110 && !spawned; i++) { await L.wait(p, 250); spawned = await p.evaluate((n) => window.__world.entities.filter((e) => e.alive && e.hero).length > n, units0); }
+    const unit = await p.evaluate(([id, n]) => { const e = window.__world.entities.filter((x) => x.alive && x.hero).at(-1); const f = window.__world.getById(id).footprintObstacle.footprint; const dx = e.x - f.x; const dz = e.z - f.z; const ax = Math.abs(dx * f.cos - dz * f.sin) - f.halfW; const az = Math.abs(dx * f.sin + dz * f.cos) - f.halfD; return { x: e.x, z: e.z, gap: Math.hypot(Math.max(ax, 0), Math.max(az, 0)), n }; }, [tav.id, units0]);
+    check('Auberge tournee : selection, ralliement au clic droit, Paladin recrute (G63), hors de son empreinte', insp === tav.id && !!rally && Math.hypot(rally.x - rp.x, rally.z - rp.z) < 0.1 && spawned && unit.gap > 0.2, { insp, rally, rp, spawned, unit });
   }
 
   check('aucune erreur de page', errors.length === 0, errors.slice(0, 3));

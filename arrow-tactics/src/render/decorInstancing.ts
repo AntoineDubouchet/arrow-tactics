@@ -147,6 +147,21 @@ export class InstancedDecor {
     this.flush();
   }
 
+  /** Etat du decor le plus proche de (x, z) a moins de `radius` cases (tests, 2026-11-22) : revele ou non par le
+   *  brouillard, retire ; null sans decor. Lecture seule. */
+  stateAt(x: number, z: number, radius = 0.6): { revealed: boolean; removed: boolean } | null {
+    let best: DecorEntry | null = null;
+    let bestD = radius;
+    for (const entry of this.entries) {
+      const d = Math.hypot(entry.x - x, entry.z - z);
+      if (d <= bestD) {
+        best = entry;
+        bestD = d;
+      }
+    }
+    return best ? { revealed: best.revealed, removed: best.removed } : null;
+  }
+
   /** Retire le decor le plus proche de (x, z) a moins de `radius` cases
    *  (ressource epuisee, edition locale). Vrai si un decor a ete retire. */
   hide(x: number, z: number, radius = 0.6): boolean {

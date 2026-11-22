@@ -15,8 +15,12 @@
  * voit ses abords et cet or de la meme facon, la Baliste etant decalee.
  * 2026-11-20 (demande d'Antoine) : `hero` n'est plus que le rayon par defaut d'un Heros ; chaque Heros
  * peut declarer le sien (data/heroes.ts, visionRadiusTiles) : Paladin 11,7 (9 x 1,30).
+ * 2026-11-21 (demande d'Antoine) : vision des unites MOBILES x 1,40 (Heros et Villageois compris) : unite
+ * 6 -> 8,4, Heros par defaut 9 -> 12,6, Paladin 11,7 -> 16,38. Valeurs exactes, sans arrondi. Sources des
+ * batiments inchangees (Baliste, Hotel de ville, Tour, batiment, chantier) ; portees d'attaque, de sorts et
+ * d'aggro inchangees.
  */
-export const VISION_RADIUS = { unit: 6, ballista: 21, townhall: 21, hero: 9, building: 4, tower: 18, site: 3 } as const;
+export const VISION_RADIUS = { unit: 8.4, ballista: 21, townhall: 21, hero: 12.6, building: 4, tower: 18, site: 3 } as const;
 
 /** Disque deja EXPLORE (terrain memorise, pas visible) autour du camp au
  *  lancement d'une run (2026-11-02, brouillard du rendu seulement) : un peu

@@ -20,7 +20,7 @@ const STEP_WEIGHTS: Record<SurvivalGenStep, number> = {
 /** Intitules courts des etapes (ecran de chargement). */
 export const SURVIVAL_GEN_LABELS: Record<SurvivalGenStep, string> = {
   shape: 'forme du monde', relief: 'relief', water: 'mares', forests: 'forêts', paths: 'couloirs', camps: 'camps neutres',
-  deposits: 'gisements', trees: 'arbres', shapeForests: 'mise en forme des forêts', piles: 'petits tas', finish: 'camp de départ',
+  deposits: 'gisements', trees: 'arbres', shapeForests: 'mise en forme des forêts', piles: 'petits tas et baies', finish: 'camp de départ',
 };
 /** Part de la generation deja faite au debut de l'etape `step` (0 a 1). */
 export function survivalGenFractionAt(step: SurvivalGenStep): number {

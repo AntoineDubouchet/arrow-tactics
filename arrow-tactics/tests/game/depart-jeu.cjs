@@ -1,8 +1,11 @@
 // Tests EN JEU du camp de depart (2026-11-04), run reelle graine 12345 : Baliste, Auberge, 2 Maisons (A, B), 2
-// Villageois, enceinte de Palissade V2 et porte OUVERTE ; population 2 / 15 ; stock de depart inchange ; camera sur le
-// Heros ; production d'un Villageois a l'Hotel de ville (fiche, 2026-11-08) ; Heros et Villageois sortent par la porte (fermee au depart) ; recolte libre
-// (bois, pierre) sans Forge ; clic droit sur un gisement d'or : recolte directe, sans Forge (2026-11-05) ; ennemi bloque par la porte
-// ouverte ; Baliste detruite = defaite. Captures. Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/depart-jeu.cjs)
+// Villageois, enceinte de Palissade V2 et porte OUVERTE ; population 2 / 15 ; stock de depart inchange ; AUCUN Heros et
+// camera sur le centre du camp ; production d'un Villageois a l'Hotel de ville (fiche, 2026-11-08) ; Villageois sortent par la
+// porte (fermee au depart) ; recolte libre (bois, pierre) sans Forge ; clic droit sur un gisement d'or : recolte directe, sans Forge
+// (2026-11-05) ; ennemi bloque par la porte ouverte ; Baliste detruite = defaite. Captures.
+// ATTENTES ADAPTEES le 2026-11-21 (G63, depart sans Heros) : le test verifie l'ABSENCE de Heros au depart et une camera cadree
+// sur le camp (avant : Heros dans le camp, camera sur lui) ; la sortie par la porte, l'extraction de pierre et le clic droit sur
+// l'or se font avec les Villageois (avant : avec le Heros). Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/depart-jeu.cjs)
 const L = require('./lib.cjs');
 const OUT = require('./lib.cjs').OUT;
 const J = (v) => JSON.stringify(v);
@@ -27,7 +30,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const NB_TREES = await p.evaluate(() => window.__SB.getStartingBasePreset('basic-camp').trees.length);
   const GOLD_AMOUNT = await p.evaluate(() => window.__RES.HARVEST_NODE_KINDS.gold.amount);
   const camp = await p.evaluate(() => {
-    const w = window.__world; const L = window.__layout; const h = window.__hero();
+    const w = window.__world; const L = window.__layout; const heroes = w.entities.filter((e) => e.hero).length;
     const b = (id) => w.entities.filter((e) => e.alive && e.team === 'player' && e.unitId === id);
     const walls = w.entities.filter((e) => e.alive && e.wall);
     const v = window.__R.getViewState();
@@ -42,13 +45,15 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
       // Quantites initiales (75 / 250 / 250, data/resources.ts) : les Villageois autonomes ont pu entamer une source
       // d'une ou deux unites avant d'etre arretes.
       amounts: Object.fromEntries([...w.resourceNodes.values()].filter((n) => Math.hypot(n.x - L.origin.x, n.z - L.origin.z) < 15).map((n) => [n.resource, w.resourceNodeAmounts.get(n.id)])),
-      hero: { x: +h.x.toFixed(2), z: +h.z.toFixed(2), inside: h.x > L.bounds.minX && h.x < L.bounds.maxX && h.z > L.bounds.minZ && h.z < L.bounds.maxZ },
+      heroes,
       pop: document.querySelector('.economy-hud-item--pop')?.textContent ?? '', stock: window.arrowEconomy.stock(),
-      cam: { dx: +(v.targetX - h.x).toFixed(2), dz: +(v.targetZ - h.z).toFixed(2) },
+      cam: { dx: +(v.targetX - L.origin.x).toFixed(2), dz: +(v.targetZ - L.origin.z).toFixed(2) },
     };
   });
-  check(`run reelle : 1 Baliste, 1 Auberge, 2 Maisons terminees (A puis B), 2 Villageois, enceinte arrondie de 36 pieces dont 4 portes posees FERMEES en mode automatique (2026-11-08 ; ouvertes de G48 a G50) ; 1 or (250) + 1 pierre (250) + ${NB_TREES} arbres (75, >= 6) dans l enceinte ; Heros dans le camp ; Pop. 2 / 15 ; stock de depart inchange (0 bois, 0 pierre, 20 or) ; camera centree sur le Heros`,
-    camp.layout && NB_TREES >= 6 && J(camp.deposits) === J(['gold', 'stone', ...Array(NB_TREES).fill('wood')]) && 250 - camp.amounts.gold <= 3 && 250 - camp.amounts.stone <= 3 && 75 - camp.amounts.wood <= 3 && camp.ballista === 1 && camp.tavern === 1 && J(camp.houses) === J(['blue_home_A', 'blue_home_B']) && camp.houseBuilt && camp.villagers === 2 && camp.walls === 36 && J(camp.gates) === '[false,false,false,false]' && camp.hero.inside && /2\s*\/\s*15/.test(camp.pop) && camp.stock.wood === 0 && camp.stock.stone === 0 && camp.stock.gold === 20 && Math.hypot(camp.cam.dx, camp.cam.dz) < 1.5, camp);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : le camp a aussi ses 6 buissons de baies garantis (100 nourriture chacun) et le
+  // stock de depart 200 nourriture.
+  check(`run reelle : 1 Baliste, 1 Auberge, 2 Maisons terminees (A puis B), 2 Villageois, enceinte arrondie de 36 pieces dont 4 portes posees FERMEES en mode automatique (2026-11-08 ; ouvertes de G48 a G50) ; 1 or (250) + 1 pierre (250) + ${NB_TREES} arbres (75, >= 6) + 6 buissons de baies (100) dans l enceinte ; aucun Heros (2026-11-21) ; Pop. 2 / 15 ; stock de depart (200 nourriture, 0 bois, 0 pierre, 20 or) ; camera centree sur le camp`,
+    camp.layout && NB_TREES >= 6 && J(camp.deposits) === J([...Array(6).fill('food'), 'gold', 'stone', ...Array(NB_TREES).fill('wood')]) && 250 - camp.amounts.gold <= 3 && 250 - camp.amounts.stone <= 3 && 75 - camp.amounts.wood <= 3 && 100 - camp.amounts.food <= 3 && camp.stock.food >= 200 && camp.ballista === 1 && camp.tavern === 1 && J(camp.houses) === J(['blue_home_A', 'blue_home_B']) && camp.houseBuilt && camp.villagers === 2 && camp.walls === 36 && J(camp.gates) === '[false,false,false,false]' && camp.heroes === 0 && /2\s*\/\s*15/.test(camp.pop) && camp.stock.wood === 0 && camp.stock.stone === 0 && camp.stock.gold === 20 && Math.hypot(camp.cam.dx, camp.cam.dz) < 1.5, camp);
   const o = camp.layout.origin;
   await L.wait(p, 800);
   await L.setView(p, { targetX: o.x, targetZ: o.z, viewHeight: 32, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 900);
@@ -72,41 +77,42 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const pop2 = await p.evaluate(() => document.querySelector('.economy-hud-item--pop')?.textContent ?? '');
   check('fiche de l Hotel de ville : produire un Villageois -> 3e Villageois sorti, Pop. 3 / 15', !!prod && villagers === 3 && /3\s*\/\s*15/.test(pop2), { actions, villagers, pop2 });
 
-  // Sortie par la porte : Heros et les 2 Villageois de depart.
+  // Sortie par la porte : les 3 Villageois (2 de depart + 1 produit ; plus de Heros au depart).
   const exitPt = await p.evaluate(() => { const L = window.__layout; const g = L.walls.find((w) => w.gates); const mx = (g.ax + g.bx) / 2, mz = (g.az + g.bz) / 2; const dx = mx - L.origin.x, dz = mz - L.origin.z; const n = Math.hypot(dx, dz); return { x: mx + (dx / n) * 5, z: mz + (dz / n) * 5 }; });
   await p.evaluate((e) => { const w = window.__world; const ids = w.entities.filter((x) => x.alive && (x.hero || x.unitId === 'villageois')).map((x) => x.id); w.issueCommand({ kind: 'move', entityIds: ids, x: e.x, z: e.z }); }, exitPt);
   let out = null;
   for (let i = 0; i < 40; i++) { await L.wait(p, 300); out = await p.evaluate(() => { const L = window.__layout; return window.__world.entities.filter((x) => x.alive && (x.hero || x.unitId === 'villageois')).map((x) => !(x.x > L.bounds.minX && x.x < L.bounds.maxX && x.z > L.bounds.minZ && x.z < L.bounds.maxZ)); }); if (out.every(Boolean)) break; }
   await L.setView(p, { targetX: exitPt.x, targetZ: exitPt.z, viewHeight: 16, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 500);
   await p.screenshot({ path: OUT + 'depart-sortie.png' });
-  check('Heros et Villageois (3) sortent du camp par la porte (fermee au depart, elle s ouvre devant eux)', out.length === 4 && out.every(Boolean), out);
+  check('les Villageois (3) sortent du camp par la porte (fermee au depart, elle s ouvre devant eux)', out.length === 3 && out.every(Boolean), out);
 
-  // Recolte libre, sans Forge : Villageois -> arbre, Heros -> pierre.
+  // Recolte libre, sans Forge : un Villageois -> arbre, un autre -> pierre (le Heros avant le 2026-11-21).
   const harvest = await p.evaluate(async () => {
-    const w = window.__world; const h = window.__hero();
-    const v = w.entities.find((x) => x.alive && x.unitId === 'villageois');
+    const w = window.__world;
+    const [v, h] = w.entities.filter((x) => x.alive && x.unitId === 'villageois');
     const near = (res, from) => [...w.resourceNodes.values()].filter((n) => n.resource === res && !w.depletedResourceNodes.has(n.id)).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0];
     const tree = near('wood', v); const rock = near('stone', h);
     w.issueCommand({ kind: 'harvest', entityIds: [v.id], nodeId: tree.id });
     w.issueCommand({ kind: 'harvest', entityIds: [h.id], nodeId: rock.id });
     const forges = w.entities.filter((x) => x.alive && x.unitId === 'forge').length;
-    return { forges, tools: w.harvestPermissions.tools, tree: tree.id, rock: rock.id, vid: v.id };
+    return { forges, tools: w.harvestPermissions.tools, tree: tree.id, rock: rock.id, vid: v.id, sid: h.id };
   });
   let got = null;
-  for (let i = 0; i < 80; i++) { await L.wait(p, 300); got = await p.evaluate((vid) => { const v = window.__world.getById(vid); const h = window.__hero(); return { wood: v.cargo.wood, stone: h.cargo.stone, vTool: window.__uv?.views?.get(vid)?.userData?.toonTool ?? null }; }, harvest.vid); if (got.wood >= 1 && got.stone >= 1) break; }
-  check('sans Forge : outils de depart (hache, pioche) ; Villageois coupe du bois, Heros extrait de la pierre', harvest.forges === 0 && J(harvest.tools) === J(['axe', 'pickaxe']) && got.wood >= 1 && got.stone >= 1, { harvest, got });
+  for (let i = 0; i < 80; i++) { await L.wait(p, 300); got = await p.evaluate(({ vid, sid }) => { const v = window.__world.getById(vid); const h = window.__world.getById(sid); return { wood: v.cargo.wood, stone: h.cargo.stone, vTool: window.__uv?.views?.get(vid)?.userData?.toonTool ?? null }; }, harvest); if (got.wood >= 1 && got.stone >= 1) break; }
+  check('sans Forge : outils de depart (hache, pioche) ; un Villageois coupe du bois, un autre extrait de la pierre', harvest.forges === 0 && J(harvest.tools) === J(['axe', 'pickaxe']) && got.wood >= 1 && got.stone >= 1, { harvest, got });
 
-  // Clic droit sur un gisement d'or (Heros selectionne) : recolte directe, sans Forge ni message (2026-11-05, G37).
-  // Heros pose a 3 cases du gisement (vue degagee : le plus proche du camp peut etre masque par des arbres).
-  const gold = await p.evaluate(() => { const w = window.__world; const h = window.__hero(); const g = [...w.resourceNodes.values()].filter((n) => n.resource === 'gold').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; w.issueCommand({ kind: 'stop', entityIds: [h.id] }); h.x = h.prevX = g.x + 3; h.z = h.prevZ = g.z; return { x: g.x, z: g.z, id: g.id, reste: w.resourceNodeAmounts.get(g.id) }; });
-  await L.selectHero(p); await L.wait(p, 300);
+  // Clic droit sur un gisement d'or (Villageois selectionne ; le Heros avant le 2026-11-21) : recolte directe, sans Forge ni
+  // message (2026-11-05, G37). Villageois pose a 3 cases du gisement (vue degagee : le plus proche du camp peut etre masque).
+  const gold = await p.evaluate(() => { const w = window.__world; const h = w.entities.filter((x) => x.alive && x.unitId === 'villageois')[2]; const g = [...w.resourceNodes.values()].filter((n) => n.resource === 'gold').sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; w.issueCommand({ kind: 'stop', entityIds: [h.id] }); h.worker.autoRetryIn = 1e9; h.x = h.prevX = g.x + 3; h.z = h.prevZ = g.z; window.__miner = h.id; return { x: g.x, z: g.z, id: g.id, reste: w.resourceNodeAmounts.get(g.id), miner: h.id }; });
   await L.setView(p, { targetX: gold.x, targetZ: gold.z, viewHeight: 12, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 500);
+  const ms = await p.evaluate((id) => { const v = window.__world.getById(id); return window.__toScreen(v.x, v.z, window.__S.surfaceY(v.x, v.z) + 0.6); }, gold.miner);
+  await p.mouse.click(ms.x, ms.y); await L.wait(p, 300);
   const gs = await p.evaluate((g) => window.__toScreen(g.x, g.z, window.__S.surfaceY(g.x, g.z) + 0.6), gold);
   const noticesBefore = await p.evaluate(() => document.querySelector('.wave-indicator-notice')?.textContent ?? '');
   await p.mouse.move(gs.x, gs.y); await L.wait(p, 100); await p.mouse.click(gs.x, gs.y, { button: 'right' }); await L.wait(p, 300);
   let mined = null;
-  for (let i = 0; i < 40; i++) { await L.wait(p, 300); mined = await p.evaluate((g) => { const h = window.__hero(); return { order: h.order.type, gold: h.cargo.minedGold, reste: window.__world.resourceNodeAmounts.get(g.id), forges: window.__world.entities.filter((x) => x.alive && x.unitId === 'forge').length, msg: document.querySelector('.wave-indicator-notice')?.textContent ?? '' }; }, gold); if (mined.gold >= 1) break; }
-  check('clic droit sur un gisement d or sans Forge : le Heros l extrait (ordre de recolte, or dans le cargo, gisement decompte), aucun message « il faut une Forge »', mined.forges === 0 && mined.gold >= 1 && mined.reste === gold.reste - mined.gold && gold.reste <= GOLD_AMOUNT && !/Forge|prospecteur/.test(mined.msg) && !/Forge|prospecteur/.test(noticesBefore), mined);
+  for (let i = 0; i < 40; i++) { await L.wait(p, 300); mined = await p.evaluate((g) => { const h = window.__world.getById(window.__miner); return { order: h.order.type, gold: h.cargo.minedGold, reste: window.__world.resourceNodeAmounts.get(g.id), forges: window.__world.entities.filter((x) => x.alive && x.unitId === 'forge').length, msg: document.querySelector('.wave-indicator-notice')?.textContent ?? '' }; }, gold); if (mined.gold >= 1) break; }
+  check('clic droit sur un gisement d or sans Forge : le Villageois selectionne l extrait (ordre de recolte, or dans le cargo, gisement decompte), aucun message « il faut une Forge »', mined.forges === 0 && mined.gold >= 1 && mined.reste === gold.reste - mined.gold && gold.reste <= GOLD_AMOUNT && !/Forge|prospecteur/.test(mined.msg) && !/Forge|prospecteur/.test(noticesBefore), mined);
 
   // Ennemi devant la porte ouverte : n'entre pas.
   const foe = await p.evaluate((e) => { const w = window.__world; const L = window.__layout; const f = w.spawn('maraudeur', 'enemy', e.x, e.z); f.order = { type: 'move', x: L.origin.x, z: L.origin.z + 2 }; return f.id; }, exitPt);

@@ -4,6 +4,7 @@ import type { WallSegment } from '../core/wallLine';
 import { surfaceY } from './terrainSurface';
 import type { MistLightSource } from './groundMist';
 import { buildCampfire, disposeFireProp, tickFlames } from './fireProps';
+import { shareLightWithOverlays } from './fogOfWar';
 
 /**
  * SOURCES CHAUDES DU CAMP DU JOUEUR (rendu officiel 2026-11-07, Graphic Lab « ancrage et lumiere »
@@ -70,6 +71,7 @@ export class WarmLights {
     for (let i = 0; i < GATE_LIGHT_POOL; i++) {
       const light = new THREE.PointLight(LIGHT_COLOR, 0, LIGHT_DISTANCE, LIGHT_DECAY);
       light.castShadow = false;
+      shareLightWithOverlays(light);
       // Toujours dans la scene (intensite nulle au repos) : nombre de lumieres constant.
       this.group.add(light);
       this.gateLights.push({ light, anchor: -1, fade: 0 });
@@ -89,6 +91,7 @@ export class WarmLights {
     fire.group.rotation.y = townhall.rotationY;
     const light = new THREE.PointLight(LIGHT_COLOR, LIGHT_INTENSITY, LIGHT_DISTANCE, LIGHT_DECAY);
     light.castShadow = false;
+    shareLightWithOverlays(light);
     light.position.y = fire.flameY;
     fire.group.add(light);
     this.group.add(fire.group);

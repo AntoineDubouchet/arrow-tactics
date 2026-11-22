@@ -41,12 +41,12 @@ const check = (label: string, ok: boolean, extra: unknown = '') => { if (!ok) fa
   check('item ajoute au sac avec son niveau', !!inv && inv.slots[0]?.itemId === 'starter_sword' && inv.slots[0]?.level === 4, inv?.slots[0]);
   const inv9 = equipFromSlot(addItem(createHeroInventory(), 'starter_sword', 9), 0)!;
   const bonus = resolveEquipmentBonus(inv9);
-  check('Epee du debutant niveau 9 equipee : 3 + 0,5 x 8 = 7 points de degats physiques (70 internes), niveau garde a l emplacement', bonus.damage === 70 && inv9.equippedLevels.mainHand === 9, { bonus: bonus.damage, levels: inv9.equippedLevels });
+  check('Epee du debutant niveau 9 equipee : 24 + 4 x 8 = 56 points de degats physiques (560 internes, grille G65), niveau garde a l emplacement', bonus.damage === 560 && inv9.equippedLevels.mainHand === 9, { bonus: bonus.damage, levels: inv9.equippedLevels });
   const back = applyInventoryAction(inv9, { type: 'unequip', slot: 'mainHand' })!;
   check('retire : l item revient dans le sac avec son niveau 9', back.slots.find((s: any) => s?.itemId === 'starter_sword')?.level === 9 && back.equipped.mainHand === undefined, back.slots.filter(Boolean));
   const legacy: any = { slots: [{ kind: 'item', itemId: 'iron_helm' }, null], equipped: { shield: 'sturdy_shield' } };
   const lb = resolveEquipmentBonus(legacy);
-  check('inventaire sans niveaux (ancienne sauvegarde) : lu comme niveau 1 (Bouclier robuste : +8 PV)', lb.maxHp === 80 && applyInventoryAction(legacy, { type: 'equip', from: 0 })!.equippedLevels.helmet === 1, lb);
+  check('inventaire sans niveaux (ancienne sauvegarde) : lu comme niveau 1 (Bouclier robuste : +190 PV, grille G65)', lb.maxHp === 1900 && applyInventoryAction(legacy, { type: 'equip', from: 0 })!.equippedLevels.helmet === 1, lb);
 }
 
 console.log(failures ? failures + ' ECHEC(S)' : 'tout OK');

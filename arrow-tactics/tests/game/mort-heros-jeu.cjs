@@ -3,6 +3,9 @@
 // partie continue, Baliste vivante = pas de defaite, camera ni deplacee ni bloquee, retour du Heros sans nouvel effet ; capture
 // au milieu de l'effet.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/mort-heros-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const OUT = L.OUT;
 const J = (v) => JSON.stringify(v);
@@ -11,9 +14,22 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(() => {
     window.__hero = () => window.__world.entities.find((e) => e.hero);
     for (const e of window.__world.entities) if (e.team === 'enemy') e.stats.damage = 0;
+    // PREPARATION ADAPTEE le 2026-11-22 (G64) : Villageois du camp tenus inactifs. Depuis que la nourriture entre dans leur
+    // autonomie, l'un d'eux part aux baies et traverse la place du Paladin de test au moment de la mort (poussee de quelques
+    // centiemes de case entre la position relevee et le pas de la mort) ; la mesure veut un Heros immobile.
+    const w = window.__world; const vils = w.entities.filter((e) => e.worker && e.alive);
+    w.issueCommand({ kind: 'stop', entityIds: vils.map((e) => e.id) });
+    for (const e of vils) e.worker.autoRetryIn = 1e9;
+    // PREPARATION COMPLETEE le 2026-11-23 : un Villageois arrete au CONTACT du Paladin (distance 1,00 = somme des rayons,
+    // mesure) l'ecartait encore de ~0,0004 case par pas par la separation des corps, et la camera qui suit le Heros actif
+    // suivait ce glissement. Les Villageois a moins de 2 cases du Paladin sont ecartes a 3 cases : Heros immobile.
+    { const h = w.entities.find((e) => e.hero);
+      for (const v of vils) { const d = Math.hypot(v.x - h.x, v.z - h.z); if (d < 2) { const ux = d > 1e-6 ? (v.x - h.x) / d : 1, uz = d > 1e-6 ? (v.z - h.z) / d : 0; v.x = v.prevX = h.x + ux * 3; v.z = v.prevZ = h.z + uz * 3; v.path = null; } } }
     // Releve a chaque image : nombre d'effets et etat de l'effet courant.
     window.__vfx = () => {
       const roots = [];

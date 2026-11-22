@@ -63,12 +63,12 @@ async function openPage(ctx, query = '', errors = [], opts = {}) {
   return p;
 }
 
-/** Page du jeu + Mode survie (Heros preselectionne, run en temps reel), grille et voile de territoire masques. */
+/** Page du jeu + Mode survie (run en temps reel), grille et voile de territoire masques. Depuis le
+ *  2026-11-21 (G63) : lancement direct, sans ecran de choix, et SANS Heros (les Heros se recrutent a
+ *  l'Auberge) ; un test d'une mecanique de Heros en cree un dans sa preparation (addTestHero). */
 async function openSurvival(ctx, query, errors) {
   const p = await openPage(ctx, query, errors);
   await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await wait(p, 400);
-  const launchBtn = p.locator('.hero-select-launch');
-  if (await launchBtn.isVisible().catch(() => false)) await launchBtn.click();
   await wait(p, 2100);
   // Lancement derriere l'ecran de chargement (2026-11-19) : partie en place quand l'ecran est retire (le monde
   // du menu avance pendant le chargement) ; delai porte a 60 s (premiere image sans cache des shaders ~10 s).
@@ -110,6 +110,16 @@ const blur = (p) => p.evaluate(() => document.activeElement?.blur?.());
 /** Selectionne le Heros par son portrait (selection, centrage, suivi). Depuis le 2026-11-20, Espace ne le fait
  *  plus (il centre la camera sur l'Hotel de ville) : les tests qui s'en servaient passent par ici. Le zoom et
  *  l'orientation ne sont plus remis au cadrage par defaut (R le fait). */
-const selectHero = async (p) => { await p.locator('.hero-panel-portrait').click(); await blur(p); };
+const selectHero = async (p) => { await p.locator('.hero-panel-portrait').first().click(); await blur(p); };
 
-module.exports = { launch, openPage, openSurvival, mapStats, overlays, gridVisible, view, setView, shot, texturesReady, blur, selectHero, wait, OUT, BASE, J, fs };
+/** PREPARATION de test (2026-11-21, G63) : la Survie commence sans Heros ; un test d'une mecanique de Heros
+ *  cree ici un Paladin, au niveau de la ville, sans Auberge ni paiement (window.arrowHeroes.create), a
+ *  l'ancienne place du Heros de depart (ou en `at`). Renvoie son id ; son portrait apparait au HUD. */
+async function addTestHero(p, at = null) {
+  const id = await p.evaluate((at) => window.arrowHeroes.create(at?.x, at?.z), at);
+  await p.waitForFunction((id) => !!document.querySelector(`.hero-panel[data-hero-id="${id}"]`) && !document.querySelector('.hero-panels').hidden, id, { timeout: 5000 });
+  await wait(p, 300);
+  return id;
+}
+
+module.exports = { launch, openPage, openSurvival, mapStats, overlays, gridVisible, view, setView, shot, texturesReady, blur, selectHero, addTestHero, wait, OUT, BASE, J, fs };

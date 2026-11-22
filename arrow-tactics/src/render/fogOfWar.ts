@@ -52,6 +52,18 @@ const FOG_EDGE_REACH = Math.ceil(FOG_EDGE_RANGE) + 1;
  *  profondeur contre la scene opaque deja rendue (overlayDepthUniforms), pas de lumiere. */
 export const GAMEPLAY_OVERLAY_LAYER = 1;
 
+/** Lumiere de la scene du jeu, aussi sur la couche des reperes (2026-11-21, KI-88). La passe des reperes
+ *  (FogOfWarPass.render) rend la scene une seconde fois, camera sur cette seule couche : une lumiere
+ *  absente de la couche change l'ensemble des lumieres de ce rendu, donc la version de l'etat des
+ *  lumieres de la scene (three.js, WebGLLights.setup) ; au rendu principal suivant, three.js reevaluait
+ *  alors le programme de CHAQUE materiau eclaire (getProgram), a chaque image. Avec le meme ensemble
+ *  dans les deux rendus, l'etat ne change plus. Sans effet sur l'image : les reperes sont des materiaux
+ *  non eclaires, et la carte d'ombre n'est pas recalculee pendant cette passe. A appeler pour toute
+ *  lumiere ajoutee a la scene du jeu (Renderer, feux des camps, sources chaudes, reserve des effets). */
+export function shareLightWithOverlays(light: THREE.Light): void {
+  light.layers.enable(GAMEPLAY_OVERLAY_LAYER);
+}
+
 /** Profondeur opaque de la scene pour les reperes prioritaires : la DepthTexture que la passe a deja
  *  resolue pour reconstruire les positions monde, relue par chaque fragment de repere (meme camera,
  *  meme projection : comparaison directe en profondeur fenetre avec gl_FragCoord.z, aucune
@@ -949,7 +961,13 @@ export class FogOfWarPass {
     overlayDepthUniforms.tOverlayDepth.value = this.target.depthTexture;
     overlayDepthUniforms.uOverlayDepthSize.value.set(size.x, size.y);
     overlayDepthUniforms.uOverlayDepthTest.value.set(this.overlayDepthTest ? 1 : 0, this.overlayDepthBias / depthRange);
+    // Memes lumieres que la scene principale (shareLightWithOverlays) : la carte d'ombre de cette image,
+    // deja calculee par le rendu principal, n'est pas recalculee (WebGLShadowMap.render ne fait rien
+    // quand autoUpdate et needsUpdate sont faux ; needsUpdate est remis a faux par le rendu principal).
+    const shadowAutoUpdate = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
     renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = shadowAutoUpdate;
     overlayDepthUniforms.uOverlayDepthTest.value.x = 0;
     overlayDepthUniforms.tOverlayDepth.value = null;
     renderer.autoClear = autoClear;

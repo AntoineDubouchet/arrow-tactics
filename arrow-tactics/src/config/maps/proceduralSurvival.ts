@@ -3,7 +3,7 @@ import type { ObstacleDef } from '../constants';
 import type { SurfaceCellDef } from '../groundSurfaces';
 import { CAMP_CLEAR_RADIUS, type MapCampDef, type MapDef, type TerrainCellDef } from '../mapDef';
 import { DEFAULT_STARTING_BASE_PRESET, getStartingBasePreset, inGateApproach, reservedContainsCell, startingBaseReservedAt, startingBaseRotationFor } from '../startingBase';
-import type { ResourcePileDef } from '../resourceNodes';
+import { BERRY_BUSH_PROP_MODEL, type ResourcePileDef } from '../resourceNodes';
 import type { TerritoryCell } from '../territory';
 import { fbm, hash2, quantiles, smoothstep, valueNoise } from './proceduralNoise';
 import { carvePath, corridorLinks, createRouter } from './proceduralPaths';
@@ -221,6 +221,14 @@ const PROPS: readonly { model: string; scale: number }[] = [
 
 /** Tirages de tas d'une carte (voir la generation des petits tas, G50). */
 const PILE_DRAWS = { nearWood: 10, nearStone: 6, farWood: 16, farStone: 13 } as const;
+
+/** Buissons de baies (2026-11-22, G64, PROVISOIRE) : buissons par groupe, groupes proches du camp (anneau
+ *  [nearMin ; nearMax] cases), groupes disperses de la carte de reference (anneau [nearMin ; rayon - 3],
+ *  multiplies comme les tas lointains dans un grand monde), ecart minimal entre deux centres de groupe. */
+export const BERRY_GROUP_SIZE = { min: 5, max: 7 } as const;
+export const BERRY_GROUPS = { near: 3, nearMin: 27, nearMax: 40, farRef: 3 } as const;
+const BERRY_GROUP_SPACING = 12;
+const BERRY_DIRS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Distance (cases) du centre de la case (x, z) au centre de la Baliste. */
 function centerDistance(x: number, z: number): number {
@@ -990,6 +998,8 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     }
     reached = reachableCells({ ...nav, water, trees: new Set([...trees, ...depositCells]) });
   }
+  /** Cases des petits decors (lues par les buissons de baies, G64 : jamais sur un decor). */
+  const propCells = new Set<string>();
   for (const c of cells) {
     const d = centerDistance(c.x, c.z);
     if (d <= 3 || blockedForDecor(c.x, c.z) || occupied.has(key(c.x, c.z)) || nearStartZone(c.x, c.z)) continue;
@@ -998,6 +1008,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     if (hash2(seed + 71, c.x, c.z) >= 0.035) continue;
     const prop = PROPS[Math.floor(hash2(seed + 73, c.x, c.z) * PROPS.length)]!;
     obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: prop.model, scale: prop.scale, x: c.x + 0.3 + hash2(seed + 79, c.x, c.z) * 0.4, z: c.z + 0.3 + hash2(seed + 83, c.x, c.z) * 0.4 });
+    propCells.add(key(c.x, c.z));
   }
 
   step('piles');
@@ -1059,6 +1070,87 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     }
   });
 
+  // ---- Buissons de baies (2026-11-22, G64, demande d'Antoine ; valeurs PROVISOIRES) : groupes de
+  // BERRY_GROUP_SIZE buissons 1 x 1 (sources de nourriture bloquantes, comme un arbre), poses EN DERNIER sur
+  // des cases encore libres, chaque groupe sur sa propre suite aleatoire : relief, eau, forets, gisements, tas,
+  // decors, camps neutres et rotation du camp d'une graine restent exactement les memes qu'avant les baies.
+  // Un groupe : amas irregulier tire autour d'une case (5 x 5 cases au plus, sans encoche d'une case ni buisson
+  // enferme), sur des
+  // cases reliees au camp, plates, hors couloirs, abords d'acces, sentiers des portes, camps neutres, anneau
+  // des vagues, zone du camp, tas et decors ; deux cases autour de chaque buisson sans arbre, gisement, eau,
+  // camp ni falaise (aucun passage d'une case cree, KI-65) ; centres a BERRY_GROUP_SPACING cases au moins.
+  // BERRY_GROUPS.near groupes « autour du camp » (27 a 40 cases, trois directions tirees de la graine, juste
+  // au-dela de l'anneau des vagues), puis des groupes disperses (meme densite a toutes les tailles, comme
+  // les tas lointains). Hors reglage de richesse. Le groupe garanti dans l'enceinte vient du camp de depart
+  // (config/startingBase.ts). Ajoutes a la liste des obstacles apres les arbres (indices des autres inchanges).
+  const berryCells: [number, number][] = [];
+  {
+    const taken = new Set<string>();
+    const centers: { x: number; z: number }[] = [];
+    const bushOk = (x: number, z: number): boolean => {
+      const k = key(x, z);
+      return inMap.has(k) && reached.has(k) && flatAt(x, z) >= 0 && !water.has(k) && !occupied.has(k) && !pileCells.has(k) && !propCells.has(k) && !keepClear.has(k) && !campZone.has(k) && !taken.has(k) && !nearStartZone(x, z) && !inSpawnRing(centerDistance(x, z));
+    };
+    const clearAround = (blob: readonly [number, number][], blobKeys: ReadonlySet<string>): boolean => {
+      for (const [bx, bz] of blob) {
+        for (let dz = -2; dz <= 2; dz++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const x = bx + dx, z = bz + dz, k = key(x, z);
+            if (blobKeys.has(k)) continue;
+            if (!inMap.has(k) || water.has(k) || occupied.has(k) || taken.has(k) || campZone.has(k) || nearStartZone(x, z)) return false;
+            if (dx < 2 && (!inGrid(x + 1, z) || !passBetween(idx(x, z), idx(x + 1, z)))) return false;
+            if (dz < 2 && (!inGrid(x, z + 1) || !passBetween(idx(x, z), idx(x, z + 1)))) return false;
+          }
+        }
+      }
+      // Encoche (case libre entre trois buissons) ou buisson enferme par quatre autres : rejetes, l'amas reste
+      // lisible et chaque buisson a un emplacement de travail des le depart.
+      for (const [bx, bz] of blob) {
+        if (BERRY_DIRS.every(([ex, ez]) => blobKeys.has(key(bx + ex, bz + ez)))) return false;
+        for (const [dx, dz] of BERRY_DIRS) {
+          const x = bx + dx, z = bz + dz;
+          if (blobKeys.has(key(x, z))) continue;
+          if (BERRY_DIRS.filter(([ex, ez]) => blobKeys.has(key(x + ex, z + ez))).length >= 3) return false;
+        }
+      }
+      return true;
+    };
+    const tryGroup = (rng: Rng, a: number, d: number): boolean => {
+      const x0 = Math.floor(Math.cos(a) * d), z0 = Math.floor(Math.sin(a) * d);
+      if (centers.some((c) => Math.hypot(c.x - x0, c.z - z0) < BERRY_GROUP_SPACING) || !bushOk(x0, z0)) return false;
+      const size = BERRY_GROUP_SIZE.min + Math.floor(rng.next() * (BERRY_GROUP_SIZE.max - BERRY_GROUP_SIZE.min + 1));
+      const blob: [number, number][] = [[x0, z0]];
+      const blobKeys = new Set([key(x0, z0)]);
+      for (let t = 0; t < 40 && blob.length < size; t++) {
+        const [bx, bz] = blob[Math.floor(rng.next() * blob.length)]!;
+        const [dx, dz] = BERRY_DIRS[Math.floor(rng.next() * BERRY_DIRS.length)]!;
+        const x = bx + dx, z = bz + dz, k = key(x, z);
+        if (blobKeys.has(k) || Math.abs(x - x0) > 2 || Math.abs(z - z0) > 2 || !bushOk(x, z)) continue;
+        blob.push([x, z]);
+        blobKeys.add(k);
+      }
+      if (blob.length < BERRY_GROUP_SIZE.min || !clearAround(blob, blobKeys)) return false;
+      for (const k of blobKeys) taken.add(k);
+      centers.push({ x: x0, z: z0 });
+      berryCells.push(...blob);
+      return true;
+    };
+    const ring = (rng: Rng, dMin: number, dMax: number) => Math.sqrt(dMin * dMin + rng.next() * (dMax * dMax - dMin * dMin));
+    const nearTurn = hash2(seed + 661, 0, 0) * Math.PI * 2;
+    for (let g = 0; g < BERRY_GROUPS.near; g++) {
+      const rng = stream(6, g);
+      let placed = false;
+      for (let attempt = 0; attempt < 80 && !placed; attempt++) placed = tryGroup(rng, nearTurn + (g * 2 * Math.PI) / BERRY_GROUPS.near + (rng.next() - 0.5) * (Math.PI / 2), ring(rng, BERRY_GROUPS.nearMin, BERRY_GROUPS.nearMax));
+      // Direction sans place : n'importe ou dans l'anneau proche, puis un peu plus loin.
+      for (let attempt = 0; attempt < 80 && !placed; attempt++) placed = tryGroup(rng, rng.next() * Math.PI * 2, ring(rng, BERRY_GROUPS.nearMin, Math.min(R - 3, BERRY_GROUPS.nearMax + 8)));
+    }
+    const farGroups = scaled(BERRY_GROUPS.farRef, ringScale(BERRY_GROUPS.nearMin, MAP_RADIUS - 3));
+    for (let g = 0; g < farGroups; g++) {
+      const rng = stream(7, g);
+      for (let attempt = 0; attempt < 40; attempt++) if (tryGroup(rng, rng.next() * Math.PI * 2, ring(rng, BERRY_GROUPS.nearMin, R - 3))) break;
+    }
+  }
+
   step('finish');
   // ---- Camp de depart : cour tournee vers le cote le plus degage (cases dans la carte, sans eau,
   // relief ni gisement, sans arbre du tirage de reference : independant du palier de bois).
@@ -1083,6 +1175,8 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
       scale: 0.9 + hash2(seed + 61, c.x, c.z) * 0.25,
     });
   }
+  // ---- Buissons de baies (G64), apres les arbres : centres de case (cases bloquees exactes).
+  for (const [x, z] of berryCells) obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: BERRY_BUSH_PROP_MODEL, x: x + 0.5, z: z + 0.5 });
 
   // ---- Territoire du joueur : disque central.
   const territory: TerritoryCell[] = cells.filter((c) => centerDistance(c.x, c.z) <= TERRITORY_RADIUS).map((c) => ({ x: c.x, z: c.z, team: 'player' }));

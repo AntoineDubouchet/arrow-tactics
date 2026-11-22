@@ -5,6 +5,7 @@
 // camp, pour 12 directions de vague ; controle au tick REEL de l'apparition (exploration entre la preparation et le
 // groupe suivant) ; aucune case noire : rien n'apparait, la vague reste en attente ; effectifs et cadence inchanges ;
 // recherche bornee ; determinisme.
+// 2026-11-21 : seuil « hors vision » lu sur le Heros (16,38 depuis la vision des unites mobiles x 1,40 ; 11,7 en dur avant).
 // Usage : node tests/run-sim.mjs vagues-inexplore (ou npm run test:sim)
 const SRC = new URL('../../src/', import.meta.url).href;
 const { generateSurvivalMap, waveSpawnZones, ENEMY_SPAWN_RING_RADIUS } = await import(SRC + 'config/maps/proceduralSurvival.ts');
@@ -92,7 +93,7 @@ const allValid = (w: any, spawns: any[]) => spawns.length > 0 && spawns.every((s
   const explored1 = g1.every((s: any) => w.exploration.isExplored(s.x, s.z));
   const far = Math.min(...g2.map((s: any) => Math.hypot(s.x - hero.x, s.z - hero.z)));
   check('exploration entre deux groupes : la zone du groupe 1 est exploree par le Heros ; le groupe 2, controle au tick de son apparition, apparait ailleurs, sur des cases jamais explorees et hors vision ; cadence inchangee (90 pas)',
-    explored1 && g2.length === 4 && checkedAtSpawn && far > 11.7 + WAVE_SPAWN_UNEXPLORED_MARGIN && t2 - t1 === 90, { g1: c1, g2: g2.map((s: any) => [s.x, s.z]), distanceAuHeros: +far.toFixed(1), pas: t2 - t1 });
+    explored1 && g2.length === 4 && checkedAtSpawn && far > hero.hero.visionRadius + WAVE_SPAWN_UNEXPLORED_MARGIN && t2 - t1 === 90, { g1: c1, g2: g2.map((s: any) => [s.x, s.z]), distanceAuHeros: +far.toFixed(1), visionHeros: hero.hero.visionRadius, pas: t2 - t1 });
 }
 
 // ---- 4. Aucune case noire accessible : rien n'apparait, la vague reste en attente ; recherche bornee.

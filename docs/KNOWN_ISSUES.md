@@ -64,13 +64,13 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-56 | Palissade : éditeur sans retrait d'une porte ni édition partielle d'une ligne (supprimer la ligne entière) ; aucun mur en préparation (legacy) | À faire (si besoin) |
 | KI-57 | Palissade : sur un terrain irrégulier, les traverses vont droit d'un bout à l'autre du segment (pieux au sol) ; ombre de contact au pied depuis le 2026-11-07 (`render/contactMap.ts`) | Limite assumée (visuel provisoire) |
 | KI-58 | Cartes dessinées : leurs `rock` deviennent des gisements bloquants ; carte générée : placement des gisements changé (mêmes graines, autres cartes) | Limite assumée (2026-11-03) |
-| KI-59 | Écurie : modèle KayKit 2 × 3 ajusté à l'emprise 3 × 3, un peu petit et plat ; gisement d'or : pépites procédurales | Limite assumée (visuels provisoires) |
+| KI-59 | Écurie : modèle KayKit 2 × 3, un peu plat (agrandi de 20 % le 2026-11-21, emprise 4 × 4, G62) ; gisement d'or : pépites procédurales | Limite assumée (visuels provisoires) ; **taille de l'Écurie à juger par Antoine** |
 | KI-60 | Maison B : variante seulement pour les Maisons posées en jeu ; une Maison de scénario de l'éditeur reste A | Limite assumée |
 | KI-62 | Tourbillon : rotation du modèle entier (5 tours/s), sans clip dédié (arme et jambes figées dans le clip courant) ; VFX procédural provisoire (arcs, cercle de zone) | Limite assumée (prototype) |
 | KI-64 | Villageois : coupe et minage sur les clips Worker du Héros depuis le 2026-11-05 (G43) ; ramassage et dépôt toujours sur la pose de repos, sans geste accroupi dédié | Limite assumée (assets), réduite |
 | KI-74 | Montée de niveau : particules et étincelles sous le pixel, caméra orthographique | Confirmé (lecture du code) |
 | KI-73 | Placement libre : grille prudente, un passage suffisant mais mal calé peut être fermé pour A* ; plusieurs calculs passent par la boîte englobante d'un bâtiment tourné | Limite assumée |
-| KI-72 | `camp-boucle.cjs` : 3 vérifications en échec, déjà présentes avant G47 (coffre non exploré à 8 cases, annonce de nettoyage écrasée) | Confirmé (test) ; depuis la vision du Paladin à 11,7 (2026-11-20, G58), plus que l'annonce de nettoyage en échec |
+| KI-72 | `camp-boucle.cjs` : 3 vérifications en échec, déjà présentes avant G47 (coffre non exploré à 8 cases, annonce de nettoyage écrasée) | **Corrigé (2026-11-23)** : défaut du jeu, l'annonce « Camp nettoyé ! » était aussitôt remplacée par le « +N or » du ramassage au contact ; les annonces de camp gardent la ligne pendant leur affichage |
 | KI-66 | Pathfinding : la grille A* ignore le rayon des corps ; un passage d'une case (posé à la main dans l'éditeur : gisement, arbre, baril contre un obstacle ou une falaise) paraît praticable et le Héros y oscille ; le générateur n'en produit plus (G39) | Limite assumée |
 | KI-77 | Barres HTML de combat (vie, mana, files) visibles devant ou à travers un bâtiment qui masque leur porteur | Confirmé (préexistant) ; parking |
 | KI-78 | Grand monde (format standard ×20 depuis le 2026-11-19) : préparation ~18 s (cache chaud), faite au lancement depuis le 2026-11-19 (menu en ~3 s) ; tas JS ~225 Mo ; chaque run régénère la carte et reconstruit tout le plateau | Confirmé (mesuré) ; atténué le 2026-11-19 (écran de chargement, préparation à la demande ; durée de préparation inchangée) |
@@ -79,10 +79,18 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-82 | Ordres de déplacement successifs : petits arrêts quand un obstacle sépare l'unité de sa destination ; groupe qui se disperse (unités rapides devant) | Arrêts : cause établie et corrigée le 2026-11-19 (mesuré). Dispersion : cohésion souple ajoutée le 2026-11-19 (G57, PROVISOIRE). **Ressenti des deux à valider par Antoine** |
 | KI-85 | Ennemis des vagues créés sous les yeux du joueur (anneau d'apparition à 22 cases, dans la zone vue et explorée du camp) | Corrigé (2026-11-20 : cases jamais explorées seulement, mesuré) ; **carte entièrement explorée : vague en attente, cas non résolu, Ouverte (G59)** |
 | KI-86 | Minimap, première version : limites (monde entier petit en début de partie, arbres abattus toujours dessinés, pas de repère pour le butin ni les camps) | Ouverte (2026-11-20), à juger par Antoine |
+| KI-88 | Fluidité des grandes cartes : CPU de rendu limitant (état des lumières réévalué et matrices de toute la scène recalculées à chaque rendu, parcours de tout le sol), simulation qui grandit avec le nombre d'entités, compilations de shaders en partie, sol construit en entier au lancement | Diagnostiqué le 2026-11-21 (build de production, mesuré) ; **étape 1 en partie corrigée le 2026-11-21** (état des lumières entre les passes, mises à jour des matrices ; vérifié ; **gain mesuré le 2026-11-23** entre les références figées : CPU par image −25 à −31 %, images/s +31 à +44 %) ; image longue reproductible en bataille (simulation, hypothèse) ; reste du plan Ouvert (G61) |
+| KI-89 | Villageois : un clic droit sur un chantier allié (commencé par le Héros, par exemple) ne donnait qu'un déplacement ; rien n'indiquait qu'une unité pouvait le reprendre | Corrigé (2026-11-21, ordre contextuel ; testé en jeu) ; curseur marteau ajouté (G62), **à juger par Antoine** |
+| KI-90 | Héros et Villageois construisaient et réparaient à ~0,8 case de l'emprise (coups dans le vide) | Corrigé (2026-11-21, simulation ; mesuré : 0,16–0,20 case) ; **rendu à juger par Antoine** ; Maison et Tour : modèle plus petit que l'emprise (~0,3 case) |
+| KI-91 | Départ sans Héros et plusieurs Héros (G63) : or de butin, coffres et objets au sol ramassés seulement par un Héros ; outil `grantXp` sans effet visuel ; renumérotation des noms (aperçu de l'éditeur avec un Héros : corrigé le 2026-11-21) | Limite assumée (2026-11-21), à juger par Antoine |
+| KI-95 | Passe G66 (ralliement sur ressource, anneaux, visuels) : limites — anneau de décor de l'éditeur non harmonisé, unité incapable de récolter non produite en jeu, survol non mesuré sur la machine de référence | Constaté (2026-11-23) ; règles tranchées et rendu présenté validé par Antoine le même jour |
+| KI-94 | Ligne d'annonce : chaque dépôt d'un Villageois autonome affiche « Dépôt terminé — stock : … » ; avec plusieurs Villageois, la ligne en est presque toujours occupée | Observé (parcours du 2026-11-23) ; **décision d'Antoine attendue** (annoncer seulement les dépôts commandés ?) |
+| KI-93 | Grille de combat G65 : combats d'unités environ 3 fois plus longs (cadences inchangées) ; temps fixes (réparation, construction, mana, résurrection) relativement plus forts face aux dégâts ; Tourbillon du Paladin niv. 1 qui n'achève plus un groupe de Maraudeurs ; Baliste hors proportion (×12) ; Soin à 17 % des PV du Paladin ; aucune partie complète mesurée | Hypothèses à vérifier (2026-11-22), **ressenti à juger par Antoine** |
+| KI-92 | Nourriture (G64) : buisson de baies procédural provisoire (aucun modèle dans les assets), geste de cueillette emprunté (accroupi, sans outil, rien dans les mains) ; nourriture finie (ni ferme ni repousse) ; Hôtel de ville seul dépôt de nourriture ; noms des ressources masqués sous 1200 px ; économie d'une partie complète non mesurée | Limites assumées (2026-11-22), **rendu et ressenti à juger par Antoine** |
 | KI-87 | Mages et Archers immobiles sans attaquer près d'un obstacle : cible sous la portée minimale de la Boule de feu, tir coupé par un bâtiment, cible hors de portée derrière une porte verrouillée ; Féticheur ennemi inactif devant une palissade | Corrigé (2026-11-20, simulation ; mesuré et testé en jeu) ; **validé par Antoine après essai en jeu (2026-11-21)** ; **limites Ouvertes (G60)** : unités de mêlée inchangées, sorties par une porte automatique (Garde) |
 | KI-84 | Brouillard hors vision : grandes trouées presque transparentes à côté de nappes denses (cimes et plateaux au-dessus des nappes, trous du bruit) | Corrigé (2026-11-20, rendu seul, mesuré) ; **rendu validé visuellement par Antoine** (2026-11-20) |
-| KI-83 | Marqueur d'un ordre de déplacement invisible dans le brouillard (assombri dans le gris, noyé dans le noir) | Corrigé (2026-11-20, rendu seul ; vérifié à l'écran par un test) ; ressenti à juger par Antoine |
-| KI-80 | `placement-jeu.cjs` : attente antérieure à G53 (Auberge sans production), en échec au commit 93e05bf ; `editeur-procedural.cjs` recalé le 2026-11-18 | Confirmé (test) ; en partie corrigé |
+| KI-83 | Marqueur d'un ordre de déplacement invisible dans le brouillard (assombri dans le gris, noyé dans le noir) | Corrigé (2026-11-20, rendu seul ; vérifié à l'écran par un test) ; ressenti à juger par Antoine ; **mesure du test corrigée (2026-11-23)** : l'échec intermittent de `brouillard-ordre-vision-jeu` était un défaut de mesure |
+| KI-80 | `placement-jeu.cjs` : attente antérieure à G53 (Auberge sans production), en échec au commit 93e05bf ; `editeur-procedural.cjs` recalé le 2026-11-18 | **Corrigé (2026-11-23)** : la pose du Villageois visait un point fixe tombé sur une Maison posée plus tôt par le test (refus légitime du jeu) ; le test prend un point valide pour le jeu |
 
 Les identifiants ne sont pas réutilisés : une entrée traitée est retirée
 (c'est le cas de KI-05, KI-06, KI-07, KI-08, KI-13, KI-14, KI-17, KI-18, KI-19,
@@ -690,9 +698,17 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
 ### KI-59 — Visuels provisoires (Écurie, gisement d'or)
 
 - **Statut** : limite assumée.
-- **Constat** : l'Écurie (modèle 2 × 3) est ajustée à l'emprise 3 × 3 des
+- **Constat** : l'Écurie (modèle 2 × 3) était ajustée à l'emprise 3 × 3 des
   producteurs ; le gisement d'or est le Rocher E avec des pépites
   procédurales (aucun asset dédié).
+- **Mise à jour** (2026-11-21, G62, demande d'Antoine) : Écurie agrandie de
+  20 %, uniformément : modèle 2,62 × 3,0 → 3,14 × 3,6 cases. À × 1,20 dans
+  3 × 3, il aurait débordé de 0,07 et 0,3 case : emprise **4 × 4**,
+  `modelScale` 0,9, rayon 2,0 ; marges de 0,43 et 0,2 case. Aperçu, collisions,
+  grille et points de travail suivent l'emprise (vérifié par
+  `tests/game/reprise-chantier-jeu.cjs` et `tests/sim/construction-reprise.mts`).
+  Changement de jeu : elle demande plus de place pour être posée. Le modèle
+  reste un peu plat ; **taille à juger par Antoine**.
 
 ### KI-60 — Maison A/B hors de la Survie
 
@@ -872,6 +888,15 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   du test (effet direct et attendu du rayon plus grand, qui confirme la cause
   supposée ci-dessus). Reste l'annonce de nettoyage lue « +3 or » au lieu de
   « nettoyé ! 8 or au sol » : inchangée, non diagnostiquée.
+- **Corrigé** (2026-11-23) — **défaut du jeu**. Cause établie : toutes les annonces partagent une seule ligne
+  sous l'indicateur de vague (`WaveIndicator.flash`), le dernier message remplace le précédent ; le Paladin
+  achève le dernier garde et ramasse au contact (G42) l'or qu'il lâche à ses pieds, au pas suivant : « +3 or »
+  effaçait « Camp de pillards nettoyé ! 8 or au sol » avant qu'il soit lisible (règle décrite dans
+  `CURRENT_STATE.md` §6 quater : « nettoyé : annonce »). Correction : les annonces de camp (« découvert »,
+  « nettoyé ») sont **prioritaires** : elles gardent la ligne pendant leur affichage (1,6 s, durée de
+  l'animation) ; un message ordinaire arrivé entre-temps (le dernier seulement) s'affiche juste après, jamais
+  perdu. Vérifié : `camp-boucle.cjs` passe sans modification du test ; journal de la ligne : « Camp de pillards
+  nettoyé ! … » puis « +2 or » 1,56 s après. Le contrôle échoue toujours si l'annonce manque ou est écrasée.
 
 ### KI-16 — Assets inutilisés copiés dans le build
 
@@ -1040,6 +1065,375 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   jamais compilés dans ce profil), puis 2 à 4 s.
 - **Suite** : construire le sol par zones à l'approche de l'exploration (ou en tâche de fond), et
   garder le plateau d'une run à l'autre quand la carte ne change pas ; précompiler les shaders.
+  Diagnostic en production du 2026-11-21 : KI-88.
+
+### KI-95 — Passe G66 : limites du ralliement sur ressource, des anneaux et des visuels
+
+- **Statut** : constaté le 2026-11-23 (`DESIGN_DECISIONS.md` G66).
+- **Tranché le 2026-11-23** : Héros et Villageois reçoivent l'ordre de récolte à la sortie (capacité de
+  récolter) ; le clic droit ne sélectionne plus la source (cible d'ordre distincte) ; aucun anneau au dépôt.
+- **Cible de récolte** : l'anneau jaune de la source visée suit la sélection en cours ; il disparaît si l'ordre
+  de l'unité est reporté vers une source voisine (source sans place), même si elle récolte toujours.
+- **Palette** : l'orange rouge adverse est conservé.
+- **Unité incapable de récolter, en jeu** : vérifié en simulation (`tests/sim/ralliement-ressource.mts`) et
+  par le test de ralliement existant (`ergonomie-jeu`, Auberge), pas par une production réelle de soldats
+  avec un drapeau sur une ressource.
+- **Source inaccessible** : l'ordre est donné, puis abandonné avec l'annonce « Aucun accès à cette ressource »
+  (une fois par unité sortie) ; le drapeau n'est pas retiré. Chaque Villageois suivant refait l'essai.
+- **Éditeur** : les unités y prennent le nouveau style d'anneau (tons allié / adverse au lieu de la couleur du
+  camp) ; l'anneau de sélection d'un décor, d'un bâtiment ou de la Baliste de l'éditeur garde l'ancien style.
+- **Survol** : un pointage toutes les 80 ms quand la souris bouge, 250 ms curseur immobile ; mesuré sur le
+  monde ×20 (325 entités, 16 819 sources) à ~1,6 ms par pointage, en test sans tête. Non mesuré sur la
+  machine de référence en production.
+- **Visuels** : buissons, gisements d'or, icônes et anneaux contrôlés sur captures (hauteur de jeu et vue
+  rapprochée, 1600 × 900 et 1024 × 640) ; rendu présenté **validé par Antoine** (« cela rend très bien »,
+  2026-11-23). Le gisement d'or épuisé garde les gravats d'avant.
+- **Relief** : les anneaux des objets fixes épousent le sol sommet par sommet ; l'anneau d'une unité s'incline
+  avec la pente. Mesuré sur la carte de référence (graine 12345) : anneau d'un Villageois incliné de 26,6° sur une
+  pente de 0,5 par case ; anneau d'un arbre à cheval sur une marche : 0,5 d'écart de hauteur entre ses sommets,
+  partie arrière masquée par le relief. Sur une pente vue de biais, l'anneau d'unité paraît très aplati (il
+  est couché sur le sol) : lisibilité à juger en jeu.
+
+### KI-94 — Ligne d'annonce occupée par les dépôts des Villageois autonomes
+
+- **Statut** : observé le 2026-11-23 (parcours normal ×20, graine 12345, 3 à 4 Villageois autonomes) ; non
+  modifié : la règle à retenir est une décision de design.
+- **Constat** : `handleCargoEvents` (`main.ts`) annonce « Dépôt terminé — stock : … » à **chaque** dépôt complet,
+  Villageois autonomes compris : sur la fin d'un parcours de 4 min, 10 des 12 dernières annonces étaient des
+  dépôts. Une annonce ordinaire (« Vague 2 ! », « Recherche terminée », …) peut être remplacée par un dépôt
+  arrivé juste après ; seules les annonces de camp sont prioritaires depuis KI-72.
+- **Pistes** (à trancher) : n'annoncer que les dépôts commandés par le joueur ou ceux du Héros ; rendre
+  prioritaires les annonces de vague.
+
+### KI-93 — Grille de combat G65 : effets à surveiller
+
+- **Statut** : hypothèses de la passe du 2026-11-22 (duels et scénarios reproductibles mesurés avant / après,
+  trois premières vagues jouées sans joueur ; aucune partie complète). Ressenti **à juger par Antoine**.
+- **Rythme** : la référence demandée (120 PV, 8 dégâts) porte le nombre de coups pour tuer de 5 à 15 entre deux
+  Hommes d'armes ; les cadences étant conservées, les duels durent environ 3 fois plus longtemps (4,7 → 15,9 s
+  mesurés) et les vagues aussi. Les issues des duels ne changent pas.
+- **Temps fixes** : réparation (10 s pour 100 %), construction, régénération du mana, recharges, résurrection et
+  délai entre vagues ne dépendent pas des PV ; face à des dégâts 3 fois plus lents en proportion, ils pèsent
+  plus : réparer une palissade sous les coups compense environ 10 Maraudeurs au lieu de 3,4 ; le Paladin lance
+  environ 3 Soins par combat au lieu d'1.
+- **Tourbillon** : 35 % de l'attaque, inchangé : au niveau 1, environ 64 % des PV d'un Maraudeur par lancement
+  (il en achevait trois) ; au niveau 5, il les achève de nouveau.
+- **Baliste** : 24 dégâts (×12 au lieu de ×8) pour rester une arme qui compte (5 carreaux par Maraudeur au lieu
+  de 8 en stricte proportion, 3 avant) ; part estimée des dégâts d'une vague ~27 % (~20 % visé jusqu'ici).
+- **Soins** : suivent les dégâts (×8) : même rendement par seconde qu'avant, mais le Soin ne rend plus que 17 %
+  des PV d'un Paladin niv. 1 (50 % avant).
+- **Mage** : un groupe d'Archers n'est plus détruit en une Boule de feu (3 PV contre 4 dégâts avant) ; il en
+  faut 3, et le recul disperse la cible (6 mesurées sur 4 Traqueurs immobiles).
+- **Affichage** : PV actuels de la fiche arrondis au point supérieur ; dégâts avec bonus en pourcentage affichés
+  au dixième (« 9.9 », point décimal de la fiche existante).
+- **Parcours normal du 2026-11-23** (×20, graine 12345, règles normales, joueur scripté : un Villageois aux
+  baies, un à l'or, un au bois ; mesures, pas un équilibrage) : premier Paladin abordable vers 109 s de jeu
+  (150 nourriture et 50 or réellement récoltés) ; vagues 1 et 2 repoussées par la Baliste automatique et le
+  Paladin en Garde **sans qu'il perde un PV** (le Soin n'a donc pas servi) ; la ville n'a que 48 XP après deux
+  vagues (niveau 2 à 50) : avec G65, les XP de vague restent celles d'avant, la progression de la ville en
+  début de partie n'est pas accélérée.
+
+### KI-92 — Nourriture et buissons de baies : limites (G64)
+
+- **Statut** : limites assumées de la passe du 2026-11-22 (code, tests de simulation et en jeu, captures ;
+  aucune partie complète mesurée). Rendu et ressenti **à juger par Antoine**.
+- **Visuel provisoire** : aucun modèle de buisson de baies dans les assets (les six `plant_bush*` du Nature Kit
+  sont des plantes pointues sombres, proches des décors). Buisson rond procédural (quatre sphères à facettes,
+  vert feuillage) et baies rouges ; buisson épuisé : même forme, plus petit, olive, sans baies. Lisible de près
+  et à la hauteur de jeu (captures), à remplacer par un vrai modèle.
+- **Geste** : aucun clip de cueillette ; les récolteurs jouent les petits gestes accroupis du Héros (ceux de la
+  construction), sans outil et sans baies dans les mains. Cap vers le buisson pendant le geste.
+- **Économie** : nourriture finie (aucune ferme, aucune repousse) ; seul l'Hôtel de ville l'accepte (pas de
+  moulin) ; une ancienne carte dessinée ne reçoit que le groupe garanti de son camp (800 nourriture pour la
+  partie avec le stock de départ). Un Villageois ne coûte plus d'or. Démarrage mesuré
+  (`tests/sim/demarrage-economie.mts`) ; partie complète non mesurée.
+- **Interface** : sous 1200 px de large, la ligne économique masque les noms des ressources (icônes, valeurs et
+  infobulles gardées), sinon elle chevauchait l'indicateur de vague à 1024 px (mesuré).
+- **Buissons collés** : un clic droit peut désigner le voisin du buisson visé (même groupe) ; l'étiquette et
+  l'anneau montrent le buisson réellement choisi.
+- **Mesures de test** : le compteur de programmes de shader se lit sur le moteur du jeu (`__R.renderer`) : le
+  portrait d'un Héros est dessiné par un autre moteur WebGL.
+
+### KI-91 — Départ sans Héros et plusieurs Héros : limites (G63)
+
+- **Statut** : limites assumées de la passe du 2026-11-21 (lecture du code et tests ; aucune partie complète
+  mesurée).
+- **Or, coffres et objets au sol** : seuls les Héros ramassent l'or de butin (tas des ennemis tués, or des
+  camps), ouvrent les coffres et prennent les objets. Avant le premier recrutement, ce butin reste au sol
+  (il ne disparaît pas, KI-47). Les Villageois récoltent et déposent l'or des gisements, inchangé.
+- **Aperçu de la Survie dans l'éditeur** : **corrigé le 2026-11-21** (retouche de G63) : il dessinait encore un
+  Héros à l'ancienne place de départ ; il montre désormais exactement le départ d'une nouvelle partie de même
+  configuration (2 Villageois, Hôtel de ville, Auberge, 2 Maisons, aucun Héros ; vérifié par
+  `tests/game/apercu-survie-jeu.cjs`, graines 12345 ×20 et 42 ×1). Le marqueur du Départ dans l'éditeur garde
+  le Héros d'essai, celui que crée « Tester le scénario » (inchangé, G63, question ouverte).
+- **Outil `arrowTown.grantXp`** : l'expérience est ajoutée hors d'un pas de simulation ; la montée de niveau
+  qui en résulte s'applique aux Héros mais n'a ni éclat de la barre, ni message, ni effet 3D (événements
+  effacés au pas suivant). Les morts ennemies, seule source du jeu, ont tous ces retours.
+- **Noms** : « Paladin » seul, puis « Paladin 1 » et « Paladin 2 » dès le deuxième recrutement (numéros dans
+  l'ordre de recrutement, Héros à terre compris).
+- **Population** : chaque Paladin occupe 2 places ; une file d'Auberge attend la place comme toute unité
+  (« population pleine »), sans message propre aux Héros.
+
+### KI-89 — Villageois : reprise d'un chantier par clic droit
+
+- **Statut** : corrigé le 2026-11-21 (G62) ; reproduit puis vérifié en jeu
+  (`tests/game/reprise-chantier-jeu.cjs`). Curseur marteau : **à juger par
+  Antoine**.
+- **Constat** : un Villageois sélectionné, clic droit sur un chantier allié
+  (commencé par le Héros puis laissé), recevait un simple déplacement
+  (ordre `move`, mesuré sur l'état d'avant) : il ne construisait pas.
+- **Cause** : la simulation acceptait déjà l'ordre `build` d'un Villageois
+  sur tout chantier allié, et un chantier ne retient que son avancement et
+  sa durée (aucun constructeur). C'est l'ordre contextuel de `main.ts`
+  (`issueRightClickOrder`, branche des Villageois) qui n'avait pas le cas
+  « chantier » : seuls ressource, bâtiment endommagé et dépôt y étaient.
+- **Correction** : cas « chantier » ajouté (ordre `build`, après les
+  autres) ; curseur marteau au survol d'un chantier que la sélection peut
+  poursuivre ou d'un bâtiment allié endommagé qu'elle peut réparer, mêmes
+  cibles que le clic droit, sans recherche de chemin.
+- **Vérifié** : reprise Héros → Villageois et Villageois → Héros, après un
+  autre ordre, la mort ou l'arrêt (Garde) du premier : progression gardée,
+  chantier terminé par le second, coût payé une seule fois, stock inchangé
+  à la reprise (`tests/sim/construction-reprise.mts`, test en jeu).
+- **Règle de contribution** (inchangée) : chaque constructeur au contact
+  avance le chantier de dt / durée par pas, sans bonus ni plafond (deux
+  constructeurs : deux fois plus vite) ; une réparation n'a qu'un réparateur
+  par bâtiment.
+- **Limites** : le curseur ne dit pas si le stock permet la réparation ; le
+  Villageois construit avec sa hache (KI-64).
+
+### KI-90 — Constructeurs à distance de leur chantier
+
+- **Statut** : corrigé le 2026-11-21 (G62, simulation) ; mesuré en jeu et en
+  simulation ; **rendu à juger par Antoine**.
+- **Constat** (mesuré en jeu, état d'avant) : Héros et Villageois
+  construisaient et réparaient avec le corps à 0,77–0,80 case du bord de
+  l'emprise (jusqu'à ~1,1 case du modèle visible), parfois tournés de biais :
+  les coups frappaient le vide.
+- **Cause** : l'unité s'arrêtait dès l'entrée à portée de travail (0,8 case),
+  vers le point de travail le plus court à pied (souvent celui à 0,6 case, ou
+  une simple case à portée), et gardait le cap de sa marche d'arrivée.
+- **Correction** : point de travail choisi dès le début de l'ordre, même à
+  portée, avec une préférence pour le contact ; travail une fois au point ;
+  repli : gêné à portée 0,5 s, travail là où il est ; point inatteignable
+  (à moins de 3 cases, sans progrès 1 s), écarté ; cap vers le point le plus
+  proche de l'emprise. Portées de combat inchangées.
+- **Vérifié** : 64 cas (Maison, Caserne, Écurie, palissade ; Héros et
+  Villageois ; quatre côtés ; construction et réparation) : corps à 0,16–0,20
+  case du bord, jamais dans l'emprise ; trois constructeurs partis du même
+  côté : tous au travail (écarts 0 / 0 / 0,36) ; en jeu : Héros à 0,19 case,
+  tourné vers l'emprise (écart de cap 0°) ; navigation-boucle « A* borné » :
+  7 au pire (seuil 30).
+- **Limites** : Maison et Tour sont plus petites que leur emprise
+  (`modelScale` 0,8) : le corps touche l'emprise, le modèle est à ~0,26–0,31
+  case ; le démarrage du travail prend quelques dixièmes de seconde de plus.
+
+### KI-88 — Fluidité des grandes cartes : diagnostic du 2026-11-21
+
+- **Statut** : diagnostiqué (mesures en production, profils, expériences alternées). **Causes 1 et 2
+  corrigées le 2026-11-21** (G61, étape 1 sans la réserve de lumières des camps ; détail plus bas,
+  « Correction du 2026-11-21 ») ; **gain mesuré le 2026-11-23** (« Mesures du 2026-11-23 » plus bas) ; le reste
+  n'est pas corrigé.
+  Repère de travail fixé par Antoine : cadence régulière autour de 60 images/s à ×20 sur son PC (×32 pour
+  suivre la progression des coûts) ; ni atteint ni garanti.
+- **Correction du 2026-11-21** (étape 1 de G61, sans la réserve de lumières des camps, décision séparée) :
+  - **état des lumières entre les passes** : toute lumière de la scène du jeu est aussi sur la couche des
+    repères (`fogOfWar.shareLightWithOverlays`, appelé à la création : soleil, appoint et ciel du
+    `Renderer`, feux des camps, sources chaudes du camp, réserve des effets) ; la passe des repères voit
+    donc le même ensemble de lumières que la scène principale, et ne recalcule pas la carte d'ombre
+    (`shadowMap.autoUpdate` faux le temps de cette passe : three 0.185 n'y fait alors rien). Les repères
+    sont des matériaux non éclairés : aucun effet sur l'image ;
+  - **matrices** : `scene.matrixWorldAutoUpdate` faux ; `Renderer.render` met la scène à jour une seule
+    fois par image, après `fitShadow` (qui déplace le soleil), soit au même instant qu'avant ; sol et
+    décors instanciés scellés (`meshHelpers.sealStaticSubtree`) : plus parcourus, sauf une fois après la
+    reconstruction d'un morceau de sol (`ChunkedTerrainView` le signale) ; souches, gravats et autres objets
+    du plateau restent parcourus ;
+  - **effet technique mesuré** (`tests/game/couts-rendu-jeu.cjs`, carte de référence) : versions de l'état
+    des lumières d'un matériau éclairé sur 30 images : 30 avant, 1 après ; aucun nouveau programme ; carte
+    d'ombre dessinée une fois par image ; une mise à jour de la scène par image (deux avant) ; sol et décors
+    scellés : aucun parcours (à ×20, ~9 650 objets de moins par mise à jour d'après l'inventaire du
+    diagnostic) ;
+  - **image inchangée** (vérification technique) : rendus comparés au même instant, corrections actives
+    puis ancien fonctionnement rétabli dans la même page (build corrigé, Edge sans fenêtre visible) : ×20,
+    graines 12345 et 42, village (zoom 12 et 31, pivot, inclinaison 45°), marqueurs d'ordre dans le
+    visible, le gris et le noir avec l'anneau de sélection, forêt, relief, camp et son feu, aperçu vue
+    entière et intermédiaire : 0 % des pixels à plus de 3 niveaux d'écart en jeu (écart maximal 1 à 4 sur
+    255, comme entre deux rendus identiques) ; aperçu intermédiaire : 0,004 à 0,021 % des pixels, autant
+    entre deux rendus identiques (eau animée). L'appréciation visuelle d'Antoine reste à venir ;
+  - **gain de performance : mesuré le 2026-11-23** (voir « Mesures du 2026-11-23 » ci-dessous) ;
+  - **non traités** : réserve de lumières des camps (décision séparée), premier ordre coûteux, images
+    longues et compilations de shaders en partie, simulation, affichage par régions.
+- **Mesures du 2026-11-23** (références figées `tests/perf/references/rendu-avant` et `rendu-apres`, mêmes
+  règles et même vision ; `comparer.cjs` : ×20 et ×32, 2 passages par variante en ordre alterné, cache des
+  shaders chauffé d'abord ; **16 sessions valides sur 16**, aucune perte de premier plan ni du focus, poste
+  non verrouillé ; charge concurrente relevée avant chaque session : Chrome ~1 à 2 % du processeur et
+  **~16 % du moteur 3D du GPU** pendant toute la série, identique pour toutes les variantes). Médianes
+  (images/s ; intervalle médian / p95 ; CPU moyen par image) :
+
+  | Scénario | Avant | Après | Après sans lumières | Après sans matrices |
+  |---|---|---|---|---|
+  | ×20 village (défilement) | 99,5 ; 9,8 / 12,6 ms ; 9,42 ms | 132 ; 7,0 / 10,5 ; 7,06 | 116,2 ; 7,97 ms | 101,9 ; 9,01 ms |
+  | ×20 village (rotation) | 88,3 ; 10,4 / 13,7 ; 10,72 | 124,3 ; 7,4 / 10,3 ; 7,38 | 102,3 ; 9,06 | 94,5 ; 9,77 |
+  | ×20 groupe (1er ordre) | 74,4 ; 12,4 / 16,4 ; 12,82 | 102 ; 8,8 / 12,5 ; 9,06 | 87,1 ; 10,82 | 78,7 ; 11,84 |
+  | ×20 groupe (stabilisé) | 67,4 ; 13,8 / 18,8 ; 13,80 | 93,6 ; 9,7 / 14,1 ; 9,80 | 78,1 ; 11,97 | 70,2 ; 13,01 |
+  | ×20 camp | 70,8 ; 12,8 / 16,8 ; 12,83 | 98,8 ; 9,4 / 13,9 ; 9,38 | 83,5 ; 11,19 | 71,8 ; 12,57 |
+  | ×32 village (défilement) | 73,1 ; 12,7 / 17,1 ; 12,97 | 95,6 ; 9,2 / 14,5 ; 9,79 | 88,8 ; 10,57 | 71,7 ; 13,20 |
+  | ×32 village (rotation) | 65,1 ; 14,1 / 18,3 ; 14,32 | 90,9 ; 9,4 / 14,1 ; 9,93 | 78,5 ; 11,96 | 67,3 ; 14,03 |
+  | ×32 groupe (1er ordre) | 56,4 ; 18,6 / 21,3 ; 16,80 | 75,4 ; 11,0 / 16,8 ; 12,06 | 68,1 ; 13,99 | 56,7 ; 16,48 |
+  | ×32 groupe (stabilisé) | 53 ; 18,8 / 22,7 ; 17,56 | 71,3 ; 11,9 / 18,1 ; 12,83 | 63,8 ; 14,75 | 52,1 ; 17,81 |
+  | ×32 camp | 53,5 ; 18,9 / 22,9 ; 17,96 | 70,4 ; 12,5 / 19,3 ; 13,32 | 63,8 ; 14,51 | 51,5 ; 18,19 |
+
+  - **gain des deux corrections** : CPU par image −25 à −31 % (×20 : −2,4 à −4,0 ms ; ×32 : −3,2 à −4,7 ms),
+    images/s +31 à +44 % ; p95 en baisse partout ; images > 50 ms : 0 à 1 à ×20 dans les deux états, ×32 camp
+    8 → 4 ; programmes compilés pendant la partie : identiques (+6 au combat du camp, 0 ailleurs) ;
+  - **part de chaque correction** (coût de son retrait du build corrigé, protocole `PATCH`) : lumières (état
+    des lumières entre les passes) +0,9 à +2,2 ms par image à ×20, +0,8 à +2,0 ms à ×32, et +2 programmes
+    compilés ; matrices +1,9 à +3,2 ms à ×20, +3,4 à +5,0 ms à ×32 (la section « Renderer » remonte à 2 à
+    3,8 ms). Les deux parts ne s'additionnent pas exactement (elles partagent une partie du coût de la passe
+    des repères) ;
+  - **à ne pas confondre** : ces chiffres comparent les deux références entre elles ; le jeu actuel (G65) est
+    mesuré à part, ci-dessous.
+- **Jeu actuel G65 (caractérisation séparée, 2026-11-23)** : build final servi sur 4173, même protocole
+  (`session-jeu.cjs`, 2 passages par taille après une chauffe, aucune perte de premier plan ; adaptation de
+  l'outillage : départ sans écran de choix du Héros et scénarios ancrés devant l'Hôtel de ville faute de Héros
+  de départ, voir `tests/perf/README.md` ; les 20 unités du groupe et la bataille de 14 contre 14 restent
+  ajoutées, comme dans les références). Médianes : ×20 village 137 à 147 images/s (intervalle 6,3 à 6,7 /
+  p95 8,9 à 9,7 ms), groupe 101 à 108, camp 95 (p95 13,5), bataille 74 (p95 21, 1 image > 50 ms) ; ×32
+  village 102 à 108 (p95 12,5 à 13,8), groupe 72 à 80, camp 69 (p95 19,7, 5 images > 50 ms), bataille 57
+  (p95 27, 10 images > 50 ms) ; 6 programmes compilés au premier combat (camp), comme dans les références ;
+  lancement 16,6 s à ×20, 26,7 s à ×32. **Non comparable** aux références (règles, vision, départ, contenu).
+- **Image longue reproductible (hypothèse, non corrigée)** : dans la bataille artificielle, une image de
+  120 ms à ×32 (68 à 72 ms à ×20) au même instant dans les 4 passages (~21 s du scénario), dont 53 à 55 ms de
+  **simulation** pour 3 pas (33 ms pour 2 pas à ×20). Événement déterministe dont le coût croît avec la carte ;
+  non identifié. Mesuré sans navigateur au lancement d'une vague : l'accessibilité depuis le camp
+  (`World.reachableFromGoal`, inondation de toute la grille quand son cache est invalide) coûte 14,6 ms à ×20 et
+  20,4 ms à ×32 ; la recherche des cases d'apparition 2,4 à 2,7 ms ; le lancement complet 9,6 et 14,6 ms. Piste
+  pour une prochaine passe : identifier l'événement par un profil à cet instant, puis étaler ou mettre en cache
+  ce calcul (optimisation plus large que la nuit, non engagée).
+- **Conditions** : build de production (`npm run build` puis `vite preview`, sonde `?perf`,
+  `render/perfProbe.ts`), Edge 158 lancé normalement avec un profil dédié, **visible au premier
+  plan et maximisé**, une seule instance ; ANGLE Direct3D 11 sur la RTX 2070 (WebGL et composition
+  accélérés, pilote 32.0.16.1656), i9-9900K, écran 1920 × 1080 à **239 Hz** ; canvas rendu
+  1912 × 948, facteur de résolution 1 ; cache des shaders chaud (une session de chauffe d'abord).
+  Aucun ralentissement des outils : pas d'émulation de fenêtre, aucun script injecté, pas le
+  `Math.random` de `tests/game/lib.cjs`, `navigator.webdriver` faux, mesure sans appel à la page.
+  Graine 12345, ressources Moyenne. Charge concurrente : un Chrome en lecture vidéo (≈ 5 % du
+  décodeur vidéo, 3 à 4 % de CPU) pendant la session de chauffe, arrêté ensuite ; VS Code, Riot
+  Client et le Bloc-notes en fond ; à quatre reprises, Chrome ou le Bloc-notes est repassé au premier
+  plan à la fin d'un scénario (signalé, Edge remis devant avant chaque scénario). La fenêtre de
+  mesure a d'abord été fermée à la main pendant l'usage du PC : sessions refaites une fois le PC libre.
+- **Référence** (deux sessions par taille, `tests/perf/session-jeu.cjs` ; images/s, intervalle
+  médian / p95 / max en ms, images de plus de 50 ms, CPU médian par image en ms) :
+
+  | Scénario | ×20 (sessions 1 / 2) | ×32 (sessions 1 / 2) |
+  |---|---|---|
+  | Village, caméra fixe | 106 / 103 ; 8,8–9,1 / 11,5–11,8 / 17 ; 0 ; 8,4–8,7 | 76 / 71 ; 11,9–12,9 / 16–17 / 20–24 ; 0 ; 11,5–12,5 |
+  | Village, défilement par le bord | 111 / 108 ; 8,8–9 / 12–12,3 / 28–33 ; 0 | 75 / 70 ; 12–14 / 20 / 50 ; 1 |
+  | Village, rotation 90°/s | 101 / 99 ; 9,2–9,5 / 12 / 15 ; 0 | 74 / 69 ; 12,4–13,3 / 16,5–17,4 / 19–22 ; 0 |
+  | Village, zoom 12 ↔ 31 | 107 / 105 ; 8,8–9 / 11,6–11,8 / 17 ; 0 | 75 / 70 ; 12–13 / 17–18 / 30–32 ; 0 |
+  | Groupe de 20, premier ordre (forêt) | 83 / 82 ; 11,2–11,3 / 15 / 52–54 ; 1 | 62 / 57 ; 15,5–18,9 / 20–21 / 35–59 ; 0–1 |
+  | Groupe, retour au village | 79 / 78 ; 12,4–12,6 / 16,5–16,7 / 47 ; 0 | 58 / 55 ; 17–19 / 22 / 74–75 ; 2–3 |
+  | Groupe, ordre « stabilisé » | 78 / 75 ; 12,3–12,7 / 16,1–16,4 / 36 ; 0 | 57 / 56 ; 18,8–19,1 / 21–22 / 35–36 ; 0 |
+  | Combat contre un camp (règles normales) | 86 / 81 ; 10,9–11,7 / 15–16 / 40–43 ; 0 | 59 / 57 ; 17–18 / 22 / 473 et 68 ; 6–8 |
+  | Bataille 14 contre 14 (adaptation) | 69 / 63 ; 13,6–15,3 / 19–23 / 74–81 ; 5–6 | 48 / 43 ; 20–22 / 31–34 / 115 et 477 ; 15–19 |
+
+  Adaptations : 20 unités ajoutées sans coût (8 Fantassins, 6 Archers, 3 Piquiers, 3 Sentinelles) ;
+  bataille artificielle de 14 contre 14 (Fantassins, Archers, Piquiers, Mages contre Maraudeurs,
+  Traqueurs, Féticheurs), qui ne représente pas une partie normale ; le reste suit les règles
+  normales (camps, vague 1 à 120 s, brouillard). Le premier ordre de la session coûte une image de
+  52 à 54 ms à ×20 ; les premières apparitions d'effets sont traitées avec les gels (plus bas).
+  Appels de dessin de l'image complète (toutes passes) : 500 à 1 015 ; triangles 530 000 à 940 000.
+- **Le processeur limite, pas la carte graphique** (×20, village) : résolution divisée par deux,
+  images/s inchangées (96), occupation 3D du GPU 70 % → 38 % (compteurs Windows) ; temps GPU par
+  requêtes `EXT_disjoint_timer_query` 7 ms médian au village, 11 à 12 ms en forêt et en bataille,
+  surestimés (attentes du GPU entre deux envois comprises). CPU par image ≈ intervalle entre images.
+  Expériences de diagnostic (rendu seul, restaurées) : carte d'ombre figée +15 images/s, décors masqués
+  +16, sol masqué +32.
+- **Répartition du CPU d'une image** (×20, village fixe, médianes, sonde) : scène principale 4,9 ms
+  (342 appels), carte d'ombre 1,3 ms (278 appels), passe des repères 1,1 ms (**2 appels**), nappes et
+  composition du brouillard < 0,1 ms (GPU 0,3 ms), vues des unités 0,44 ms, barres de vie 0,2 ms,
+  brouillard affiché 0,1 ms, HUD 0,02 ms, minimap 0,05 ms en moyenne (jusqu'à 3 ms quand elle se
+  redessine), simulation 2,5 ms par pas (0,75 ms par image en moyenne) ; hors JavaScript (trace) :
+  styles, mise en page, peinture et composition du DOM ≈ 4 % du fil principal.
+- **Causes établies** :
+  1. **état des lumières réévalué à chaque image** (corrigé le 2026-11-21, plus haut) : la passe des repères (`FogOfWarPass.render`,
+     couche 1) rend la scène sans ses lumières ; three.js change alors la version de l'état des
+     lumières deux fois par image et réévalue le programme de chaque matériau éclairé
+     (`getParameters`, `getProgram` : ≈ 11 % du fil principal au profil). Expérience (lumières aussi
+     sur la couche 1, ombre non recalculée pendant cette passe) : −1,0 à −1,4 ms par image ;
+  2. **matrices de toute la scène recalculées à chaque rendu de la scène** (deux par image ; corrigé le
+     2026-11-21, plus haut) :
+     `updateMatrixWorld` visite les ~22 600 objets (×20 ; ~36 200 à ×32), plateau figé compris
+     (9 659 objets : 3 336 morceaux de sol, 6 316 paquets de décors dont ~6 070 masqués), ≈ 16 % du fil
+     principal ; c'est l'essentiel du coût de la passe des repères. Expérience (une mise à jour par
+     image, sous-arbres statiques sautés) : repères 0,4–0,5 ms, −0,7 à −1,2 ms par image. **Les deux
+     expériences ensemble** : village 100 → 137 images/s, forêt 91 → 123 (CPU −2,6 ms, −29 %), mêmes
+     appels de dessin et mêmes triangles (2 passages alternés par cadrage) ;
+  3. **parcours et tests de champ** de tous les objets visibles à chaque passe (`projectObject`,
+     `intersectsObject` ≈ 12 %) : les ~3 300 morceaux de sol de 16 cases sont testés à chaque passe,
+     sans exclusion par région ;
+  4. **coût par appel de dessin dans three.js** : ≈ 14 µs par appel dans la scène principale,
+     ~2 100 appels WebGL par image pour ~620 appels de dessin ;
+  5. **simulation** (sans navigateur, `tests/perf/simulation.mts`, aucun joueur actif) : pas de
+     1,9 ms à ×1 (57 entités ; 95 % dans les collisions contre les obstacles), 2,3 ms à ×20
+     (322 entités), 3,9 ms à ×32 (499 entités). À ×32 : déplacement 69 % (séparation et voisinage de
+     toutes les unités, gardes de camp au repos comprises), ciblage 20 % (1,5 % à ×1) : chaque entité
+     est comparée à toutes les autres, coût en carré du nombre d'entités.
+- **Gels** :
+  - **ramasse-miettes écarté** (traces) : 5 à 6 collectes mineures par seconde de 1 à 3 ms, une
+    majeure de 13 à 55 ms par bataille ;
+  - **compilations de shaders en partie** (`GetProgramiv`) : 30 ms (×20, bataille), **2,1 s**
+    (×32, bataille, une trace) ; 1,5 s et 336 ms pendant la session de chauffe (profil neuf). Les gels
+    d'environ 470 ms à ×32 (un par session de combat) se passent hors du JavaScript de l'image :
+    compilation probable, **non établie** pour chacun ;
+  - **lumières des camps** : une `PointLight` par camp (39 à ×20, 64 à ×32), toujours présente
+    (intensité nulle hors vue) : chaque shader éclairé est compilé avec 54 ou 79 lumières ponctuelles,
+    variantes qui changent avec la graine et la taille. Coût par image faible (feux masqués : +2 à 3 %),
+    mais tout changement du nombre de lumières recompile tous les matériaux éclairés (expérience :
+    image figée 8,9 s sans cache). Contribution aux compilations en partie et à « Préparation de
+    l'affichage » : **probable, à confirmer** ;
+  - images de 50 à 95 ms en combat : rattrapage de 2 à 7 pas de simulation (15 à 56 ms, recherches de
+    chemin) plus le rendu.
+- **Effet de la taille** (×20 → ×32 ; même cadrage, contenu différent : même graine mais monde généré
+  autrement, +30 % de triangles au village pour le même nombre d'appels) : CPU par image +2,8 ms au
+  village (simulation +0,9 ms par image, pas 2,6 → 4,1 ms ; repères +0,7 ; scène +1,1 ; ombre +0,3 ;
+  vues des unités +0,2), objets de scène 25 000 → 38 600, lumières 57 → 82. Dépend encore de la
+  taille totale :
+  - **sol** construit en entier au lancement (9,2 s à ×20, 14,5 s à ×32 : 53 % du lancement) et
+    gardé, tableaux des géométries compris (~243 Mo estimés à ×20, ~380 Mo à ×32) ;
+  - **décors** : un InstancedMesh par modèle, matériau et paquet de 32 cases (6 317 à ×20, 10 025 à
+    ×32), masqué tant qu'aucun de ses décors n'est révélé (au-delà de 1 500 paquets), mais parcouru
+    pour les matrices ; révélation une image sur six sur toutes les entrées (0,05–0,08 ms par image) ;
+  - **aucune exclusion par région** : sol et paquets parcourus et testés à chaque passe ;
+  - **vision et exploration** : brouillard par tuiles (0,1–0,2 ms par image), faible ;
+  - **unités éloignées** : simulées en entier (voulu) ; leurs vues parcourues à chaque image
+    (`UnitViews.sync`, 0,44 → 0,66 ms), animations déjà coupées sous le brouillard ;
+  - **chargement** (1re partie ; 2e partie entre parenthèses) : ×20 17,5 s (15,2), ×32 29,4 s
+    (25,3 ; 55,6 s au premier lancement ×32 de la session) ; génération 2,1 / 3,3 s, regroupement des
+    décors 1,4 / 2,5 s, préparation de l'affichage 3,1 / 6,4 s (1,2 / 2,4 s à la 2e partie) ;
+  - **nettoyage** : au retour au menu, le monde quitté reste en mémoire jusqu'à la partie suivante
+    (×20 : 193 Mo d'objets JS et 459 Mo de tableaux typés, contre 31 et 164 Mo au menu vierge) ; pas
+    d'accumulation d'une partie à l'autre ; pic pendant la construction de la partie suivante non mesuré.
+- **Mémoire** : mesurée (après ramasse-miettes forcé) : objets JS 221 Mo et tableaux typés 464 Mo à
+  ×20, 315 et 636 Mo à ×32 ; compteurs Windows : mémoire GPU dédiée du processus GPU d'Edge ~200 Mo au
+  menu, 544 Mo (×20) et 569 Mo (×32) en partie (les géométries ne partent au GPU qu'à leur premier
+  dessin) ; mémoire privée du processus de la page ~890 Mo au menu, 1,55 Go (×20), 1,73 Go (×32).
+  Estimée : cible de la scène (HalfFloat, 4 échantillons) ~104 Mo, canvas antialiasé ~55 Mo, carte
+  d'ombre 32 Mo, textures ~86 Mo. Non disponible : mémoire réelle par ressource dans le pilote.
+- **Aperçu de l'éditeur** (mesuré à part ; simulation suspendue, ombres éteintes par le fondu) : vue
+  entière 72 images/s à ×20 (3 874 appels, 4,8 millions de triangles, CPU et GPU ~13 ms), 44 à ×32
+  (6 053 appels, 7,6 millions) ; vue intermédiaire (hauteur / 3) 98 et 60 images/s.
+- **Optimisations déjà présentes, et leurs limites mesurées** : sol en morceaux de 16 cases (mais
+  ~3 300 morceaux parcourus et testés à chaque passe) ; décors instanciés par paquets et masqués tant
+  qu'ils sont inexplorés (mais ~6 300 nœuds parcourus) ; plateau figé (`freezeStaticTransforms` : plus
+  de calcul, mais toujours visité deux fois par image) ; vues masquées sans matrices ni animations
+  (`skipMatrixUpdatesWhileHidden`) ; brouillard par tuiles ; index spatial des obstacles ; ombre ajustée
+  à la vue avec fondu ; préchauffage des shaders (mais variantes liées au nombre de camps, et objets
+  apparus plus tard compilés en partie) ; mémoire des transitions limitée (`MEMO_ALL_CELLS`).
+- **Incertitudes** : attribution des gels de ~470 ms ; part réelle du GPU (requêtes surestimées) ; effet
+  d'une machine plus modeste (seule la machine de référence est mesurée ; le CPU y limite déjà) ; pic
+  mémoire au changement de partie ; deux sessions par taille seulement, sur une graine.
+- **Protocole** : `arrow-tactics/tests/perf/README.md` (sessions, aperçu, chargement, simulation).
 
 ### KI-85 — Ennemis des vagues créés sous les yeux du joueur
 
@@ -1239,6 +1633,20 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   situé devant lui (rien n'y est connu du joueur) ; une grille de groupe qui déborde du bord du monde y est
   ramenée par la simulation, ce qui situerait ce bord s'il n'est pas encore exploré (cas non vérifié,
   hypothèse). Non jugé en jeu par Antoine.
+- **Échec intermittent du test : cause établie et corrigée** (2026-11-23) — **défaut de mesure**, pas du jeu.
+  Scène maîtrisée (même préparation, 8 captures alternées avec / sans marqueur, cartes des pixels changés) : en
+  zone noire, le marqueur ne change **aucun** pixel hors de son emprise (0 à 20) ; en zone visible, l'écran
+  change autant entre deux captures **sans** marqueur (1 200 à 5 500 pixels hors emprise : Villageois
+  autonomes qui marchent et cueillent, feu de camp, unités au repos) qu'entre une capture avec et une sans.
+  Le contrôle comparait **une** paire avec / sans à **une** paire de bruit (« hors emprise ≤ max(400, 2 × bruit
+  + 200) ») : deux tirages d'un bruit très variable. Nouvelle mesure : 8 captures alternées (4 bascules, 3 paires
+  de même état) ; ne comptent que les pixels qui changent à **chaque** bascule et **jamais** entre deux captures
+  du même état ; seuils : au moins 300 pixels du marqueur dans l'emprise, écart minimal ≥ 60, **au plus 400**
+  pixels corrélés hors emprise (le plancher d'avant, sans le terme adaptatif), bruit de même état dans
+  l'emprise < 1/4. Mesuré : 1 650 à 1 665 pixels du marqueur, 0 à 176 hors emprise (6 mesures). **Capacité de
+  détection vérifiée** par fautes injectées : marqueur décalé de 3 cases (0 dans l'emprise, ~1 600 dehors) et
+  marqueur absent (0) : échec dans les deux zones. Test : 2 réussites sur 2 seul, sur un serveur neuf.
+  Hypothèse « Villageois » de G64 : ils sont bien une des sources du bruit, mais pas la seule (feu, unités).
 
 ### KI-82 — Ordres successifs : petits arrêts ; groupe qui se disperse
 
@@ -1436,6 +1844,14 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
 
 ### KI-80 — Deux tests en jeu non recalés sur G53
 
+- **Corrigé** (2026-11-23) — **préparation de test obsolète**, pas un défaut du jeu. Scène maîtrisée (copie du
+  test instrumentée) : le point visé pour la pose du Villageois était un décalage fixe depuis sa position
+  (+3,43 ; +3,71) ; depuis le camp de départ de G53, il tombe à 0,7 case de la Maison posée plus tôt par le
+  test lui-même en (3,26 ; 8,62) : fantôme rouge, refus légitime. Le test prend désormais le premier point
+  **valide pour le jeu** (fantôme vert, Maison tournée de 15°) parmi des décalages autour du Villageois, l'ancien
+  en premier, et vérifie en plus la position exacte du chantier ; contrôles inchangés (chantier, rotation, ordre
+  au Villageois seul, Maison terminée). `placement-jeu.cjs` passe (98 s, serveur neuf).
+
 - **Statut** : confirmé le 2026-11-18 : mêmes échecs sur une copie propre du commit `93e05bf` (sans les
   modifications locales) et sur la branche de travail.
 - **Constat** : `editeur-procedural.cjs` attend « les mêmes 4 portes, ouvertes » dans « Tester le
@@ -1444,6 +1860,50 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   n'existe plus depuis G53 (`TimeoutError`, dernière étape non jouée).
 - **Piste** : recaler ces deux attentes (portes fermées ; production à l'Hôtel de ville). Non fait : hors
   de la passe « grand monde ».
+- **Mise à jour** (2026-11-21, passe G63 : départ sans Héros, Auberge) : `placement-jeu.cjs` recalé en partie :
+  l'Auberge recrute le Paladin, la dernière étape attend donc un Paladin sorti hors de l'emprise de l'Auberge
+  tournée (avant : le bouton de production du Villageois, absent depuis G53, `TimeoutError`) ; elle passe. Reste
+  l'échec « Villageois sélectionné : … Maison terminée » (pose refusée, point du test sur la Maison posée plus
+  tôt), non recalé. Le Paladin de préparation de ce test est créé après l'arrêt des Villageois : créé avant, un
+  Villageois encore en marche s'arrêtait sur un point de pose (une unité bloque toute pose). Suite complète sur
+  les sources finales (serveur Vite neuf) : 38 OK sur 41 ; échecs : `camp-boucle` (KI-72 seul), `placement-jeu`
+  (ci-dessus) et `brouillard-ordre-vision-jeu` (« ancre au monde » : 676 pixels changés hors du marqueur entre
+  deux captures), qui passe deux fois sur deux relancé seul : échec intermittent observé dans la suite complète,
+  **cause non établie** (hypothèse non vérifiée : mouvement dans la scène pendant les captures sous charge) ;
+  reste **ouvert**, attentes du test inchangées.
+- **Mise à jour** (2026-11-23, nuit de consolidation) : `brouillard-ordre-vision-jeu` (mesure, KI-83),
+  `placement-jeu` (préparation, KI-80 ci-dessus) et `camp-boucle` (jeu, KI-72) corrigés. Suite complète sur les
+  sources finales (serveur Vite neuf) : **41 OK sur 42** ; seul échec : `mort-heros-jeu` (« caméra ni forcée ni
+  déplacée », écart de 0,0004 case). Cause établie (copie instrumentée, 2 reproductions) : un Villageois arrêté
+  par la préparation au **contact** du Paladin de test (distance 1,00, somme des rayons) l'écartait encore de
+  ~0,0004 case par pas (séparation des corps) et la caméra qui suit le Héros actif suivait ce glissement ;
+  préparation complétée (Villageois à moins de 2 cases écartés à 3 cases), égalité exacte de la caméra toujours
+  exigée. Relancé **seul** après la suite : 2 réussites sur 2 (résultat distinct de la suite complète).
+- **Mise à jour** (2026-11-22, passe G65) : suite complète sur les sources finales (serveur Vite neuf) : **38 OK
+  sur 42** (mêmes 42 fichiers que G64) ; échecs : `camp-boucle` (KI-72, même annonce), `placement-jeu` (même
+  contrôle du Villageois), `brouillard-ordre-vision-jeu` (« ancre au monde ») et `item-editeur` (attente
+  obsolète de la grille G65, adaptée, puis OK relancé seul : résultat distinct de la suite complète).
+  `brouillard-ordre-vision-jeu` relancé seul : 2 échecs sur 2 (« zone visible », puis « zone visible » et
+  « ancre au monde ») ; le même fichier de test contre les sources G64 (copie hors dépôt, serveur dédié) : 2
+  échecs sur 2 (« zone visible ») : **pas une régression G65**. Cause toujours **non établie**, attentes
+  inchangées.
+- **Mise à jour** (2026-11-22, passe G64) : suite complète sur les sources finales (serveur Vite neuf) : 35 OK
+  sur 42 (**correction du 2026-11-22, passe G65** : « 37 OK sur 44 » écrit d'abord était une erreur de
+  comptage — 44 est le nombre d'entrées du dossier `tests/game`, dont `lib.cjs` et `out/` ; 42 fichiers ont
+  bien été lancés, 7 en échec) ; mêmes échecs connus `camp-boucle` (KI-72, même annonce) et `placement-jeu` (même contrôle du
+  Villageois) ; `brouillard-ordre-vision-jeu` échoue cette fois sur « marqueur à l'écran en zone visible »
+  (1 665 pixels dans l'emprise du marqueur, mais 4 663 changés ailleurs contre 2 178 de bruit) ; relancé seul :
+  un échec (même contrôle), une réussite. Diagnostic hors dépôt (copie du test, serveur de développement
+  dédié) : avec les Villageois tenus inactifs, le contrôle « zone visible » échoue encore 2 fois sur 3 (≈ 1 230
+  pixels hors du marqueur contre ≈ 350 de bruit) et « ancre au monde » 3 fois sur 3 : l'hypothèse « Villageois
+  autonomes qui traversent la zone filmée » (nouvelle depuis que la nourriture entre dans leur autonomie) est
+  **écartée**. Cause toujours **non établie**, intermittent **ouvert**, attentes du test inchangées. Les quatre
+  autres échecs de cette suite étaient des attentes liées aux coûts ou à la nouvelle autonomie, adaptées et
+  revérifiées (`editeur-procedural`, `noyau-jeu`, `villageois-jeu`, `mort-heros-jeu` ; G64, KI-92).
+- **Mise à jour** (2026-11-21, passe G62 : construction, placement, vision × 1,40) : 22 tests en jeu ciblés
+  sur un serveur Vite neuf ; `placement-jeu.cjs` : mêmes échec (pose du Villageois refusée, `builders` [2],
+  ordre `guard`) et `TimeoutError` qu'au 2026-11-19 ; `camp-boucle.cjs` : seule l'annonce de nettoyage
+  (KI-72), comme avant la vision × 1,40. Tests non recalés.
 - **Mise à jour** (2026-11-20, passe G59 : vagues en zone noire, minimap, fin de vague sans gain, Espace) :
   suite `test:game` complète sur un serveur Vite neuf, 34 OK sur 36. `placement-jeu.cjs` : mêmes échec et
   `TimeoutError` (ligne 182) ; `camp-boucle.cjs` : l'annonce de nettoyage (KI-72) et, une fois, « butin au sol

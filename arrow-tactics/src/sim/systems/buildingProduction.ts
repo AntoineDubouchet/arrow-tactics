@@ -1,6 +1,6 @@
 import { obstacleBounds, type ObstacleDef } from '../../config/constants';
 import { populationOfEntities, unitPopulationCost } from '../../data/population';
-import type { Entity, Team } from '../entity';
+import type { Entity, RallyPoint, Team } from '../entity';
 import { segmentIntersectsBox } from '../geometry';
 
 /**
@@ -24,9 +24,10 @@ export interface ProductionSpawnEvent {
   team: Team;
   x: number;
   z: number;
-  /** Point de ralliement du batiment au moment de la sortie (Entity.rally) :
-   *  l'unite y marche des son apparition. */
-  rally: { x: number; z: number } | null;
+  /** Point de ralliement du batiment AU MOMENT DE LA SORTIE (copie d'Entity.rally) :
+   *  l'unite y marche des son apparition, ou recolte la source visee (RallyPoint.node).
+   *  Deplacer le drapeau ensuite ne detourne pas les unites deja sorties. */
+  rally: RallyPoint | null;
 }
 
 /**
@@ -94,7 +95,7 @@ export function buildingProductionSystem(entities: Entity[], obstacles: Obstacle
       const unitId = e.productionQueue[produced]!;
       const unitCost = costOf(unitId);
       if (unitCost > Math.max(playerRoom, 0)) break;
-      events.push({ entityId: e.id, unitId, team: e.team, x: cell.x, z: cell.z, rally: e.rally ? { ...e.rally } : null });
+      events.push({ entityId: e.id, unitId, team: e.team, x: cell.x, z: cell.z, rally: e.rally ? { x: e.rally.x, z: e.rally.z, ...(e.rally.node ? { node: { ...e.rally.node } } : {}) } : null });
       reserved.push(cell);
       playerRoom -= unitCost;
       produced++;

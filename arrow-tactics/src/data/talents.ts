@@ -79,7 +79,7 @@ export const TALENTS: Record<string, TalentDef> = {
     // explicite d'Antoine.
     name: 'Tir rapide',
     description:
-      'Augmente la vitesse de tir de la flèche du joueur de 60 %, la vitesse du projectile de 100 %, et ajoute 2 points de dégâts.',
+      'Augmente la vitesse de tir de la flèche du joueur de 60 %, la vitesse du projectile de 100 %, et ajoute 24 points de dégâts.',
     branch: 'precision',
     cost: 1,
   },

@@ -118,6 +118,9 @@ export interface BuildingDef {
    *  temps reel du batiment (2026-11-05 : duree BUILDING_UPGRADE_SECONDS,
    *  payee a la commande, jamais instantanee). */
   upgradeGoldCostBase?: number;
+  /** Nourriture de l'amelioration (2026-11-22, G64, PROVISOIRE), meme croissance que l'or (x2 par niveau) :
+   *  producteurs dont le niveau renforce les troupes (Caserne, Camp d'archerie, Sanctuaire, Ecurie). Absent = 0. */
+  upgradeFoodCostBase?: number;
   /** Portee du niveau (2026-11-05, Pass 2) :
    *   - 'instance' (defaut) : propre a CHAQUE exemplaire (OwnedBuilding.level :
    *     Mine, Tour — effet sur le batiment lui-meme) ;
@@ -134,7 +137,7 @@ export interface BuildingDef {
   /** Bonus par niveau donne aux unites de son roster (2026-11-05) : unite ->
    *  bonus par niveau, cumule lineairement, GLOBAL a la run et RETROACTIF
    *  (unites presentes et futures, run/playerUnitStats.ts). Camp d'archerie
-   *  Niv. 2 : Archers +2 PV, +1 degats. Absent = aucun. */
+   *  Niv. 2 : Archers +50 PV, +8 degats (G65 ; +2 et +1 avant). Absent = aucun. */
   rosterBonusPerLevel?: Readonly<Record<string, UnitBonus>>;
   /** Attaque automatique (Tour). Absent = batiment passif. */
   attack?: BuildingAttackConfig;
@@ -142,11 +145,16 @@ export interface BuildingDef {
    *  batiment TERMINE et allie (Heros et Villageois y vident leur sac, seul
    *  chemin vers le stock ; sim/systems/cargo.ts, nearestDropOff). Baliste :
    *  tout (point universel de depart) ; Scierie : bois ; Camp de mineur :
-   *  pierre et or extrait. Aucune logique par id de batiment : seule cette
+   *  pierre et or extrait ; nourriture : Hotel de ville seulement (G64). Aucune logique par id de batiment : seule cette
    *  liste compte. Absent : pas un point de collecte (Forge). */
   dropOff?: readonly CargoResource[];
   /** Description courte du menu Construire. Absent : aucune. */
   description?: string;
+  /** Niveau de ville requis (2026-11-21, G63, demande d'Antoine) : le joueur ne commence ce batiment
+   *  (menu Construire, puis World.canStartConstruction dans la simulation) qu'a partir de ce niveau de
+   *  la ville (sim/town.ts). Affiche sous la description (« Débloqué au niveau : X »). 1 pour tous dans
+   *  cette premiere version ; aucun palier d'age. */
+  requiredTownLevel: number;
   /** Facteur de taille VISUELLE du modele par rapport a son emprise (voir
    *  ObstacleDef.scale) ; l'emprise de collision et de placement ne change
    *  pas. Absent = 1. */
@@ -179,7 +187,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   barrel: {
     id: 'barrel',
     displayName: 'Baril',
-    maxHp: 4 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 40 * HP_PER_PIP,
     radius: 0.4,
     targetable: true,
     countsForDefeat: false,
@@ -188,11 +197,15 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     footprintTilesZ: 1,
   },
   // "15 HP" (Antoine) -> 150 interne, échelle x10 vérifiée comme partout
-  // ailleurs (voir CLAUDE.md, "Échelle des nombres").
+  // ailleurs (voir CLAUDE.md, "Échelle des nombres"). Grille G65 (2026-11-22) :
+  // PV des bâtiments et des murs x24 comme ceux des unités (360 ici), pour que
+  // les défenses tiennent face aux attaquants autant de temps RELATIF qu'avant ;
+  // seul le Baril (40) garde son repère « deux coups du Paladin ».
   mine: {
     id: 'mine',
     displayName: 'Mine',
-    maxHp: 15 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 360 * HP_PER_PIP,
     // Comparable au footprint 3x3 de son ObstacleDef (voir
     // ownedBuildingObstacle, main.ts) sans être identique — juste le
     // reach d'attaque adverse, pas la hitbox de collision physique (gérée
@@ -222,11 +235,12 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   ballista: {
     id: 'ballista',
     displayName: 'Baliste',
+    requiredTownLevel: 1,
     // Plus un point de collecte depuis le 2026-11-08 (decision d'Antoine) :
     // le depot universel du camp de depart est l'Hotel de ville ; la Baliste
     // reste la condition de defaite et le point de resurrection du Heros.
     // (2026-11-03 -> 2026-11-08 : `dropOff: ['wood', 'stone', 'minedGold']`.)
-    maxHp: 25 * HP_PER_PIP,
+    maxHp: 600 * HP_PER_PIP,
     // Légèrement plus grand que la Mine — la baliste+tour est visuellement
     // plus imposante (voir render/ballista.ts, BALLISTA_TOWER_FOOTPRINT =
     // 2.4). Valeur choisie par Claude, non donnée par Antoine.
@@ -248,7 +262,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   barracks: {
     id: 'barracks',
     displayName: 'Caserne',
-    maxHp: 25 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 600 * HP_PER_PIP,
     // Empreinte 3x3 (demande d'Antoine) : rayon d'atteinte et hauteur de
     // barre agrandis dans la meme proportion que le modele (x1,5, ajuste a
     // l'empreinte par cloneScaledToFootprint). Ancien 2x2 : 1.1 / 1.8.
@@ -267,6 +282,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // (toutes les Casernes). L'ancien bonus de Forge de l'Homme d'armes est
     // une technologie de la Caserne (data/technologies.ts, barracks_training).
     upgradeGoldCostBase: 20,
+    // G64 : Niv. 2 (debloque l'Homme d'armes) : 60 nourriture en plus de l'or. PROVISOIRE.
+    upgradeFoodCostBase: 60,
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
     // Piquier = recrue de base, Homme d'armes a la Caserne Niv. 2 (decision
@@ -283,7 +300,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   archery: {
     id: 'archery',
     displayName: 'Camp d’archerie',
-    maxHp: 25 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 600 * HP_PER_PIP,
     radius: 1.6,
     targetable: true,
     countsForDefeat: true,
@@ -296,9 +314,10 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     footprintTilesX: 3,
     footprintTilesZ: 3,
     upgradeGoldCostBase: 20,
+    upgradeFoodCostBase: 50,
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
-    rosterBonusPerLevel: { archer: { hp: 2, attack: 1 } },
+    rosterBonusPerLevel: { archer: { hp: 50, attack: 8 } },
     recruitmentUnlock: { unitIds: ['archer'] },
   },
   // Forge : technologies militaires GLOBALES (data/technologies.ts : Armes
@@ -310,7 +329,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   forge: {
     id: 'forge',
     displayName: 'Forge',
-    maxHp: 15 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 360 * HP_PER_PIP,
     // Modele (KayKit blacksmith) plus bas et plus compact que la Caserne :
     // meme rayon que la Mine.
     radius: 1.0,
@@ -336,7 +356,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   townhall: {
     id: 'townhall',
     displayName: 'Hôtel de ville',
-    maxHp: 30 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 720 * HP_PER_PIP,
     radius: 2.0,
     targetable: true,
     countsForDefeat: true,
@@ -348,11 +369,12 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // de depart (bois, pierre, or extrait ; jamais le butin RPG), a la place
     // de la Baliste ; la Scierie et le Camp de mineur s'y ajoutent sans le
     // remplacer. Aucune regle par id : seule cette liste compte.
-    dropOff: ['wood', 'stone', 'minedGold'],
+    // 2026-11-22 (G64) : et la nourriture des buissons de baies (seul point qui l'accepte).
+    dropOff: ['wood', 'stone', 'minedGold', 'food'],
     // 2026-11-08 : produit le Villageois (file temps reel standard, ralliement
     // standard ; avant : l'Auberge). Memes cout, duree et population.
     recruitmentUnlock: { unitIds: ['villageois'] },
-    description: 'Cœur du camp : dépôt des ressources, produit le Villageois',
+    description: 'Cœur du camp : dépôt des ressources (nourriture comprise), produit le Villageois',
   },
   // Maison : +5 de population maximale tant qu'elle existe (2026-11-06, G50 ; +2
   // avant ; voir data/population.ts). Cout et PV PROVISOIRES, non encore fixes par
@@ -360,7 +382,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   house: {
     id: 'house',
     displayName: 'Maison',
-    maxHp: 10 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 240 * HP_PER_PIP,
     // Emprise 2 × 2 (1 × 1 a l'origine, trop petite) : rayon aligne sur les
     // autres batiments 2 × 2 (Mine, Forge). Modele affiche a 0,8 de son
     // emprise (1,74 de haut au lieu de 2,18 : il paraissait trop gros), barre
@@ -392,7 +415,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   tower: {
     id: 'tower',
     displayName: 'Tour',
-    maxHp: 15 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 360 * HP_PER_PIP,
     radius: 1.0,
     targetable: true,
     countsForDefeat: true,
@@ -408,10 +432,13 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // la Caserne (3,14) et la tour de la Baliste (3,24) : ramene a ~3,0.
     modelScale: 0.8,
     upgradeGoldCostBase: 5,
-    hpPerLevel: 5 * HP_PER_PIP,
+    // G65 : +120 PV par niveau, 30 degats (+15 par niveau) ; 5, 4 et 2 avant.
+    // 30 contre 120 PV : 4 fleches pour un Maraudeur (2 avant), meme duree
+    // RELATIVE aux combats d'unites, 3 fois plus longs.
+    hpPerLevel: 120 * HP_PER_PIP,
     attack: {
-      damage: 4 * HP_PER_PIP,
-      damagePerLevel: 2 * HP_PER_PIP,
+      damage: 30 * HP_PER_PIP,
+      damagePerLevel: 15 * HP_PER_PIP,
       rangeTiles: 12,
       cooldownSeconds: 2.5,
       projectileSpeed: 18,
@@ -432,7 +459,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   church: {
     id: 'church',
     displayName: 'Église',
-    maxHp: 15 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 360 * HP_PER_PIP,
     radius: 1.0,
     targetable: true,
     countsForDefeat: true,
@@ -456,7 +484,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   shrine: {
     id: 'shrine',
     displayName: 'Sanctuaire',
-    maxHp: 20 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 480 * HP_PER_PIP,
     radius: 1.0,
     targetable: true,
     countsForDefeat: true,
@@ -469,32 +498,38 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     footprintTilesX: 2,
     footprintTilesZ: 2,
     upgradeGoldCostBase: 15,
+    upgradeFoodCostBase: 50,
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
-    rosterBonusPerLevel: { mage: { hp: 3, attack: 2 } },
+    rosterBonusPerLevel: { mage: { hp: 70, attack: 14 } },
     recruitmentUnlock: { unitIds: ['mage'] },
     description: 'Produit le Mage',
   },
   // Auberge (2026-11-03) : producteur standard du Villageois jusqu'au
-  // 2026-11-08 (decision d'Antoine : le Villageois sort de l'Hotel de ville ;
-  // l'Auberge ne produit plus rien, son role futur est a decider). Modele
+  // 2026-11-08 (decision d'Antoine : le Villageois sort de l'Hotel de ville),
+  // sans production ensuite ; depuis le 2026-11-21 (G63, demande d'Antoine),
+  // elle RECRUTE les Heros (le Paladin, unite `hero`) par sa file de production
+  // ordinaire (cout, population, file, annulation, ralliement). Modele
   // `blue_tavern` (taverne du pack). Valeurs PROVISOIRES.
   tavern: {
     id: 'tavern',
     displayName: 'Auberge',
-    maxHp: 20 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 480 * HP_PER_PIP,
     radius: 1.0,
     targetable: true,
     countsForDefeat: true,
     hpBarHeight: 2.6,
-    // Acces aux Villageois, bois (G45 ; 15 or, 8 bois avant).
+    // Recrutement des Heros depuis le 2026-11-21 (Villageois avant le 2026-11-08), bois (G45 ; 15 or,
+    // 8 bois avant).
     cost: 10,
     resourceCost: { wood: 20 },
     buildTime: 8,
     buildingModel: 'blue_tavern',
     footprintTilesX: 2,
     footprintTilesZ: 2,
-    description: 'Auberge du camp (ne produit plus le Villageois : Hôtel de ville)',
+    recruitmentUnlock: { unitIds: ['hero'] },
+    description: 'Recrute les Héros (Paladin)',
   },
   // Ecurie (2026-11-03) : producteur standard (comme la Caserne) du Cavalier
   // leger (unite existante `cavalier`). Niv. 2 (2026-11-05, Pass 2) :
@@ -502,11 +537,16 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // multiplicateur global), global a la run et retroactif ; plus de PV du
   // batiment. Modele KayKit `blue_stables` (2 x 3 dans l'editeur, ajuste a
   // l'emprise 3 x 3 des producteurs). Valeurs PROVISOIRES.
+  // 2026-11-21 (demande d'Antoine) : modele agrandi de 20 %, uniformement (2,62 x 3,0 -> 3,14 x 3,6 cases sans
+  // rotation). Il depassait l'emprise 3 x 3 (0,07 case sur les cotes, 0,3 aux bouts, la ou se tiennent les
+  // constructeurs) : emprise portee a 4 x 4 et modelScale 0,9 (ajustement a 4 x 0,9 = 3,6 cases sur son grand
+  // cote : exactement x 1,2 du modele d'avant) ; marges 0,43 et 0,2 case. Rayon 2,0 (Hotel de ville 4 x 4).
   stables: {
     id: 'stables',
     displayName: 'Écurie',
-    maxHp: 25 * HP_PER_PIP,
-    radius: 1.6,
+    requiredTownLevel: 1,
+    maxHp: 600 * HP_PER_PIP,
+    radius: 2.0,
     targetable: true,
     countsForDefeat: true,
     hpBarHeight: 2.6,
@@ -515,12 +555,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     resourceCost: { wood: 25, stone: 15 },
     buildTime: 10,
     buildingModel: 'blue_stables',
-    footprintTilesX: 3,
-    footprintTilesZ: 3,
+    footprintTilesX: 4,
+    footprintTilesZ: 4,
+    modelScale: 0.9,
     upgradeGoldCostBase: 20,
+    upgradeFoodCostBase: 60,
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
-    rosterBonusPerLevel: { cavalier: { hp: 5, moveSpeedPercent: 5 } },
+    rosterBonusPerLevel: { cavalier: { hp: 120, moveSpeedPercent: 5 } },
     recruitmentUnlock: { unitIds: ['cavalier'] },
     description: 'Produit le Cavalier léger',
   },
@@ -531,8 +573,9 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   sawmill: {
     id: 'sawmill',
     displayName: 'Scierie',
+    requiredTownLevel: 1,
     dropOff: ['wood'],
-    maxHp: 15 * HP_PER_PIP,
+    maxHp: 360 * HP_PER_PIP,
     radius: 1.5,
     targetable: true,
     countsForDefeat: true,
@@ -552,8 +595,9 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   miner_camp: {
     id: 'miner_camp',
     displayName: 'Camp de mineur',
+    requiredTownLevel: 1,
     dropOff: ['stone', 'minedGold'],
-    maxHp: 15 * HP_PER_PIP,
+    maxHp: 360 * HP_PER_PIP,
     radius: 1.5,
     targetable: true,
     countsForDefeat: true,
@@ -574,7 +618,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   palisade: {
     id: 'palisade',
     displayName: 'Palissade',
-    maxHp: 30 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 720 * HP_PER_PIP,
     // Portee : mesuree jusqu'a la ligne du segment (sim/geometry.ts,
     // targetDistance), pas jusqu'a son centre.
     radius: 0.25,
@@ -588,7 +633,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   palisade_gate: {
     id: 'palisade_gate',
     displayName: 'Porte de palissade',
-    maxHp: 40 * HP_PER_PIP,
+    requiredTownLevel: 1,
+    maxHp: 960 * HP_PER_PIP,
     radius: 0.25,
     targetable: true,
     countsForDefeat: false,
@@ -674,6 +720,11 @@ export function rosterBonusSourcesOf(unitId: string): { buildingId: string; perL
     if (perLevel) out.push({ buildingId: def.id, perLevel });
   }
   return out;
+}
+
+/** Niveau de ville requis pour commencer `buildingId` (BuildingDef.requiredTownLevel). */
+export function buildingRequiredTownLevel(buildingId: string): number {
+  return getBuilding(buildingId).requiredTownLevel;
 }
 
 export function getBuilding(id: string): BuildingDef {

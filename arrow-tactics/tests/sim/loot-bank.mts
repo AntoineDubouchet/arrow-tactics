@@ -28,9 +28,9 @@ const defs: any[] = Object.values(EQUIPMENT);
 // ---- 2. Determinisme des stats : aucun hasard, progression par niveau.
 {
   const a = statsAtLevel(EQUIPMENT.starter_sword, 8), b = statsAtLevel(EQUIPMENT.starter_sword, 8);
-  check('meme item + meme niveau -> memes stats (Epee du debutant, niveau 8 : 3 + 0,5 x 7 = 6,5 degats physiques)', JSON.stringify(a) === JSON.stringify(b) && a.physicalDamage === 6.5, { a, b });
+  check('meme item + meme niveau -> memes stats (Epee du debutant, niveau 8 : 24 + 4 x 7 = 52 degats physiques, grille G65)', JSON.stringify(a) === JSON.stringify(b) && a.physicalDamage === 52, { a, b });
   const l1 = statsAtLevel(EQUIPMENT.plate_cuirass, 1), l5 = statsAtLevel(EQUIPMENT.plate_cuirass, 5), l0 = statsAtLevel(EQUIPMENT.plate_cuirass, 0);
-  check(`progression : Cuirasse niveau 1 = 10 PV, niveau 5 = 16 PV ; niveau < ${ITEM_LEVEL_MIN} ramene au niveau 1 ; statsAtLevel ne lit que stats + scaling`, l1.maxHp === 10 && l5.maxHp === 16 && JSON.stringify(l0) === JSON.stringify(l1), { l1, l5 });
+  check(`progression : Cuirasse niveau 1 = 240 PV, niveau 5 = 384 PV (grille G65) ; niveau < ${ITEM_LEVEL_MIN} ramene au niveau 1 ; statsAtLevel ne lit que stats + scaling`, l1.maxHp === 240 && l5.maxHp === 384 && JSON.stringify(l0) === JSON.stringify(l1), { l1, l5 });
   // 100 appels, 100 fois le meme resultat (aucune source de hasard).
   const same = Array.from({ length: 100 }, () => JSON.stringify(statsAtLevel(EQUIPMENT.arcane_mantle, 12))).every((s, _, arr) => s === arr[0]);
   check('100 evaluations identiques (Mante arcanique, niveau 12)', same);

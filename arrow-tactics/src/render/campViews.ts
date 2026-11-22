@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Chest } from '../sim/systems/camps';
 import { surfaceY } from './terrainSurface';
 import { applyContactShading } from './contactMap';
+import { shareLightWithOverlays } from './fogOfWar';
 import type { MistLightSource } from './groundMist';
 
 /**
@@ -138,6 +139,7 @@ export class CampViews {
     const light = new THREE.PointLight(FIRE_LIGHT_COLOR, 0, FIRE_LIGHT_DISTANCE, FIRE_LIGHT_DECAY);
     light.position.y = 0.7;
     light.castShadow = false;
+    shareLightWithOverlays(light);
     // La lumiere reste dans la scene meme cachee (intensite nulle) : son
     // groupe ne doit jamais etre masque, sinon les materiaux recompilent.
     const lightHolder = new THREE.Group();

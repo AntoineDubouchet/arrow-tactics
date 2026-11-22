@@ -2,9 +2,12 @@
 // bati par le Heros ; fiche de la Forge : plus d'ecran modal ni d'« Ouvrir la Forge », deux recherches (Armes / Armures
 // forgees I) avec cout et duree ; « Rechercher » : or ET stock debites, commande en file, la simulation CONTINUE ;
 // a la fin : « Terminé », Archer deja present ameliore (+10 % degats), Heros inchange ; Baliste : « Améliorer Niv. 2 »
-// depuis sa fiche (1 or, 20 s), niveau et PV max appliques ; Camp d'archerie : fiche « Niv. 2 | Archers : +2 PV, +1
-// dégâts », amelioration par la file ; aucun clic ne fige le jeu.
+// depuis sa fiche (1 or, 20 s), niveau et PV max appliques ; Camp d'archerie : fiche « Niv. 2 | Archers : +50 PV, +8
+// dégâts » (grille G65), amelioration par la file ; aucun clic ne fige le jeu.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/forge-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const OUT = L.OUT;
 const J = (v) => JSON.stringify(v);
@@ -13,6 +16,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(() => {
     window.__toScreen = (x, z, y) => { const v = new window.THREE.Vector3(x, y ?? window.__S.surfaceY(x, z), z).project(window.__R.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; };
     window.__hero = () => window.__world.entities.find((e) => e.hero);
@@ -65,8 +70,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const f1 = await fiche();
   const weapons = f1.actions.find((a) => a.a === 'research' && /Armes forgées I/.test(a.t));
   const armor = f1.actions.find((a) => a.a === 'research' && /Armures forgées I/.test(a.t));
-  check('fiche de la Forge : « Rechercher : Armes forgées I — 20 or, 20 bois, 10 pierre · 30 s » et « Armures forgées I — 20 or, 10 bois, 20 pierre · 30 s » (G45), actives ; aucune action « openForge »',
-    /Forge/.test(f1.title ?? '') && !!weapons && !weapons.off && /20 or, 20 bois, 10 pierre · 30 s/.test(weapons.t) && !!armor && !armor.off && /20 or, 10 bois, 20 pierre · 30 s/.test(armor.t) && !f1.actions.some((a) => a.a === 'openForge'), f1);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : un seul format de cout dans le jeu, nourriture, bois, pierre puis or (memes montants).
+  check('fiche de la Forge : « Rechercher : Armes forgées I — 20 bois, 10 pierre, 20 or · 30 s » et « Armures forgées I — 10 bois, 20 pierre, 20 or · 30 s » (G45), actives ; aucune action « openForge »',
+    /Forge/.test(f1.title ?? '') && !!weapons && !weapons.off && /20 bois, 10 pierre, 20 or · 30 s/.test(weapons.t) && !!armor && !armor.off && /10 bois, 20 pierre, 20 or · 30 s/.test(armor.t) && !f1.actions.some((a) => a.a === 'openForge'), f1);
 
   // 3. Rechercher Armes forgees I : paye, en file, la simulation continue.
   await p.click('.entity-info:not([hidden]) .entity-info-action[data-action="research"]:has-text("Armes forgées")'); await L.wait(p, 300);
@@ -86,8 +92,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const after = await p.evaluate((id) => { const a = window.__world.getById(id); const h = window.__hero(); return { dmg: a.stats.damage, max: a.stats.maxHp, hero: h.stats.damage, heroMax: h.stats.maxHp }; }, archer.id);
   await clickEntity(forge);
   const f3 = await fiche();
-  check('30 s plus tard : « Armes forgées I : Terminé — Unités militaires : +10 % dégâts » ; l Archer deja present passe de 1,2 a 1,3 degats (PV intacts) ; Heros inchange (25 degats, 30 PV)',
-    done && f3.rows.some((r) => /Armes forgées I.*Terminé/.test(r)) && !f3.actions.some((a) => /Armes forgées/.test(a.t)) && after.dmg === Math.round(archer.dmg * 1.1) && after.max === archer.max && after.hero === 25 && after.heroMax === 300, { after, archer, rows: f3.rows });
+  check('30 s plus tard : « Armes forgées I : Terminé — Unités militaires : +10 % dégâts » ; l Archer deja present passe de 9 a 9,9 degats (PV intacts) ; Heros inchange (20 degats, 720 PV ; grille G65)',
+    done && f3.rows.some((r) => /Armes forgées I.*Terminé/.test(r)) && !f3.actions.some((a) => /Armes forgées/.test(a.t)) && after.dmg === Math.round(archer.dmg * 1.1) && after.max === archer.max && after.hero === 200 && after.heroMax === 7200, { after, archer, rows: f3.rows });
 
   // 5. Baliste : amelioration depuis sa fiche, par sa file ; le jeu continue.
   await clickEntity(b);
@@ -98,22 +104,25 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const sb2 = await stock();
   const tb0 = await tick(); await L.wait(p, 700); const tb1 = await tick();
   const bq = await p.evaluate(() => window.__world.entities.find((e) => e.unitId === 'ballista').productionOrders.map((o) => o.kind));
-  check('fiche de la Baliste : « Améliorer Niv. 2 — 1 or · 20 s » (ligne Niv. 2 : +10 PV, +20 % cadence) ; clic : 1 or debite, commande « upgrade » en file, simulation en marche',
-    /Baliste/.test(bf.title ?? '') && !!up && /Améliorer Niv\. 2 — 1 or · 20 s/.test(up.t) && bf.rows.some((r) => /Niv\. 2.*\+10 PV, \+20 % cadence/.test(r)) && sb2.gold === sb.gold - 1 && J(bq) === J(['upgrade']) && tb1 > tb0, { up, rows: bf.rows, sb, sb2, bq });
+  check('fiche de la Baliste : « Améliorer Niv. 2 — 1 or · 20 s » (ligne Niv. 2 : +240 PV, +20 % cadence ; grille G65) ; clic : 1 or debite, commande « upgrade » en file, simulation en marche',
+    /Baliste/.test(bf.title ?? '') && !!up && /Améliorer Niv\. 2 — 1 or · 20 s/.test(up.t) && bf.rows.some((r) => /Niv\. 2.*\+240 PV, \+20 % cadence/.test(r)) && sb2.gold === sb.gold - 1 && J(bq) === J(['upgrade']) && tb1 > tb0, { up, rows: bf.rows, sb, sb2, bq });
   let bdone = false;
   for (let i = 0; i < 70 && !bdone; i++) { await L.wait(p, 400); bdone = await p.evaluate(() => window.__world.entities.find((e) => e.unitId === 'ballista').productionOrders.length === 0); }
   await clickEntity(b);
   const bf2 = await fiche();
   const bal = await p.evaluate(() => { const e = window.__world.entities.find((x) => x.unitId === 'ballista'); return { max: e.stats.maxHp, hp: e.hp }; });
-  check('20 s plus tard : « Baliste — Niv. 2 », PV max 35 (25 + 10), prochain niveau « 2 or »', bdone && /Baliste — Niv\. 2/.test(bf2.title ?? '') && bal.max === 350 && bal.hp === 350 && bf2.actions.some((a) => a.a === 'upgradeBallista' && /Niv\. 3 — 2 or/.test(a.t)), { bf2: bf2.title, bal, actions: bf2.actions });
+  check('20 s plus tard : « Baliste — Niv. 2 », PV max 840 (600 + 240), prochain niveau « 2 or »', bdone && /Baliste — Niv\. 2/.test(bf2.title ?? '') && bal.max === 8400 && bal.hp === 8400 && bf2.actions.some((a) => a.a === 'upgradeBallista' && /Niv\. 3 — 2 or/.test(a.t)), { bf2: bf2.title, bal, actions: bf2.actions });
 
   // 6. Camp d'archerie : fiche du Niv. 2 et amelioration par la file (retroactive sur l'Archer present).
   await p.evaluate(() => window.arrowEconomy.set({ gold: 200, wood: 100, stone: 100 }));
-  const archery = await build('Camp d’archerie', 'archery', [[-6, 6], [6, 6], [-7, 2], [7, 2], [0, 8], [-3, 8], [3, 8]]);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : le groupe de baies garanti du camp occupe l'emplacement (-7, 2) qui servait
+  // jusqu'ici ; emplacements de repli ajoutes a l'est et au sud de la cour (memes regles de pose).
+  const archery = await build('Camp d’archerie', 'archery', [[-6, 6], [6, 6], [-7, 2], [7, 2], [0, 8], [-3, 8], [3, 8], [12, 2], [11, 7], [2, 10], [12, -1], [0, -6]]);
   if (archery) await clickEntity(archery);
   const af = archery ? await fiche() : null;
   const upA = af?.actions.find((a) => a.a === 'upgradeBuilding');
-  check('fiche du Camp d archerie : « Niv. 2 | Archers : +2 PV, +1 dégâts » et « Améliorer Niv. 2 — 20 or · 20 s » ; « Produire : Archer — 3 or · 9 s »', !!archery && !!upA && /Améliorer Niv\. 2 — 20 or · 20 s/.test(upA.t) && af.rows.some((r) => /Niv\. 2.*Archers : \+2 PV, \+1 dégâts/.test(r)) && af.actions.some((a) => a.a === 'produceUnit' && /Archer — 3 or · 9 s/.test(a.t)), af);
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : Niv. 2 a 50 nourriture + 20 or ; Archer 60 nourriture + 40 bois (3 or avant).
+  check('fiche du Camp d archerie : « Niv. 2 | Archers : +50 PV, +8 dégâts » (grille G65) et « Améliorer Niv. 2 — 50 nourriture, 20 or · 20 s » ; « Archer — 60 nourriture, 40 bois · 9 s »', !!archery && !!upA && /Améliorer Niv\. 2 — 50 nourriture, 20 or · 20 s/.test(upA.t) && af.rows.some((r) => /Niv\. 2.*Archers : \+50 PV, \+8 dégâts/.test(r)) && af.actions.some((a) => a.a === 'produceUnit' && /Archer — 60 nourriture, 40 bois · 9 s/.test(a.t)), af);
   if (upA) {
     const before = await p.evaluate((id) => { const a = window.__world.getById(id); return { dmg: a.stats.damage, max: a.stats.maxHp, hp: a.hp }; }, archer.id);
     await p.click('.entity-info:not([hidden]) .entity-info-action[data-action="upgradeBuilding"]'); await L.wait(p, 300);
@@ -123,8 +132,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     const afterA = await p.evaluate((id) => { const a = window.__world.getById(id); return { dmg: a.stats.damage, max: a.stats.maxHp, hp: a.hp }; }, archer.id);
     await clickEntity(archery);
     const af2 = await fiche();
-    check('Camp d archerie Niv. 2 par la file (20 s, jeu en marche) : l Archer present gagne +2 PV max (3 -> 5, PV actuels a la meme fraction) et +1 degats (x1,1 des Armes forgees) ; fiche « Camp d’archerie — Niv. 2 », « Niveau maximum »',
-      adone && ta1 > ta0 && afterA.max === before.max + 20 && afterA.hp === Math.round((before.hp * (before.max + 20)) / before.max) && afterA.dmg === Math.round((before.dmg / 1.1 + 10) * 1.1) && /Niv\. 2/.test(af2.title ?? '') && af2.rows.some((r) => /Niveau maximum/.test(r)), { before, afterA, title: af2.title });
+    check('Camp d archerie Niv. 2 par la file (20 s, jeu en marche) : l Archer present gagne +50 PV max (70 -> 120, PV actuels a la meme fraction) et +8 degats (x1,1 des Armes forgees) ; fiche « Camp d’archerie — Niv. 2 », « Niveau maximum »',
+      adone && ta1 > ta0 && afterA.max === before.max + 500 && afterA.hp === Math.round((before.hp * (before.max + 500)) / before.max) && afterA.dmg === Math.round((before.dmg / 1.1 + 80) * 1.1) && /Niv\. 2/.test(af2.title ?? '') && af2.rows.some((r) => /Niveau maximum/.test(r)), { before, afterA, title: af2.title });
   }
 
   check('aucune erreur de page', errors.length === 0, errors.slice(0, 3));

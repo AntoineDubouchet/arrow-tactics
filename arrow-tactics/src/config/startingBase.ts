@@ -1,4 +1,5 @@
 import { CAMERA, type ObstacleDef } from './constants';
+import { BERRY_BUSH_PROP_MODEL } from './resourceNodes';
 import type { MapDef, WallLineDef } from './mapDef';
 
 /**
@@ -37,6 +38,9 @@ import type { MapDef, WallLineDef } from './mapDef';
  * noyau et l'enceinte. Gisements et arbres restent sur la grille (ce sont des
  * sources de carte, cases entieres).
  *
+ * BAIES GARANTIES (2026-11-22, G64, demande d'Antoine) : un groupe de buissons de baies dans l'enceinte
+ * (`berries`), derive et ajoute comme le bosquet ci-dessous (memes regles de place).
+ *
  * GISEMENTS ET BOSQUET GARANTIS (2026-11-05, decision d'Antoine) : le preset
  * place dans l'enceinte au moins un gisement de pierre, un gisement d'or
  * (`deposits`) et un bosquet d'au moins six arbres groupes (`trees`), vers
@@ -74,6 +78,9 @@ export interface StartingBasePreset {
   /** Bosquet garanti : centres relatifs d'arbres 1 x 1 (entiers depuis le centre,
    *  lui-meme centre sur une case), au moins six, groupes. */
   trees: readonly { dx: number; dz: number }[];
+  /** Buissons de baies garantis (2026-11-22, G64) : centres relatifs de buissons 1 x 1 (entiers, comme le
+   *  bosquet), un groupe dans l'enceinte. */
+  berries: readonly { dx: number; dz: number }[];
   /** Ressource proche garantie HORS de l'enceinte (generateur) : un gisement
    *  d'or a `distance` cases du centre, visible au depart. */
   nearbyGold: { distance: number };
@@ -128,6 +135,18 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
       { dx: 3, dz: -10 }, { dx: 4, dz: -10 }, { dx: 5, dz: -10 }, { dx: 6, dz: -10 },
       { dx: 3, dz: -9 }, { dx: 4, dz: -9 }, { dx: 5, dz: -9 },
     ],
+    // Baies garanties (2026-11-22, G64, PROVISOIRE) : six buissons groupes a l'ouest-nord-ouest, derriere la
+    // Baliste (deux cases libres entre elle et le groupe), hors des axes des portes nord et ouest (le buisson le
+    // plus proche de l'axe ouest a son bord a 3,5 cases), coins a moins de 11,9 cases du centre (plus de deux
+    // cases libres devant l'enceinte : aucun passage d'une case, KI-65), loin des places d'apparition et de la
+    // cour. Pres de l'Hotel de ville (depot de la nourriture) : ~9 cases de trajet. Amas en escalier de deux
+    // rangs : chaque buisson a au moins un cote libre (aucun buisson enferme par les autres, chacun a un poste
+    // de travail des le depart).
+    berries: [
+      { dx: -9, dz: -4 }, { dx: -10, dz: -4 },
+      { dx: -8, dz: -5 }, { dx: -9, dz: -5 },
+      { dx: -8, dz: -6 }, { dx: -9, dz: -6 },
+    ],
     // Or proche garanti (2026-11-05, G46 : au moins deux gisements d'or
     // visibles au depart, celui de l'enceinte et un second dehors) : centre
     // a cette distance du centre, hors murs (>= rayon + 2), jamais devant
@@ -178,6 +197,8 @@ export interface StartingBaseLayout {
   deposits: { resource: 'stone' | 'gold'; x: number; z: number }[];
   /** Arbres du bosquet garanti (centre monde, case entiere). */
   trees: { x: number; z: number }[];
+  /** Buissons de baies garantis (centre monde, case entiere ; G64). */
+  berries: { x: number; z: number }[];
   /** Boite englobante de l'enceinte (sans marge). */
   bounds: StartingBaseRect;
   /** Zone reservee : enceinte + STARTING_BASE_MARGIN. */
@@ -302,6 +323,7 @@ export function startingBaseLayoutAt(origin: { x: number; z: number }, presetId:
     hero: at(p.hero.dx, p.hero.dz),
     deposits: p.deposits.map((d) => ({ resource: d.resource, ...at(d.dx, d.dz) })),
     trees: p.trees.map((t) => at(t.dx, t.dz)),
+    berries: p.berries.map((t) => at(t.dx, t.dz)),
     bounds: { minX: origin.x - r, maxX: origin.x + r, minZ: origin.z - r, maxZ: origin.z + r },
     reserved: startingBaseReservedAt(origin, presetId),
   };
@@ -364,14 +386,15 @@ export function startingBaseLayoutOf(map: Pick<MapDef, 'ballista' | 'survivalRul
   return startingBaseLayoutAt(map.ballista, preset, map.startingBase?.rotation ?? 0);
 }
 
-/** Gisements et bosquet garantis d'un camp derive, sous forme d'obstacles
+/** Gisements, bosquet et baies garantis d'un camp derive, sous forme d'obstacles
  *  ordinaires de carte (`rock` 2 x 2, `ore: 'gold'` pour l'or, coin =
- *  centre - 1 ; `tree` 1 x 1 au centre de sa case) : memes sources que
+ *  centre - 1 ; `tree` 1 x 1 au centre de sa case ; buisson de baies `prop` 1 x 1, G64) : memes sources que
  *  celles generees (config/resourceNodes.ts, quantites de data/resources.ts). */
 export function startingBaseObstacles(layout: StartingBaseLayout): ObstacleDef[] {
   return [
     ...layout.deposits.map((d): ObstacleDef => ({ kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: Math.round(d.x - 1), cornerZ: Math.round(d.z - 1), ...(d.resource === 'gold' ? { ore: 'gold' as const } : {}) })),
     ...layout.trees.map((t): ObstacleDef => ({ kind: 'tree', tilesX: 1, tilesZ: 1, x: t.x, z: t.z })),
+    ...layout.berries.map((b): ObstacleDef => ({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: BERRY_BUSH_PROP_MODEL, x: b.x, z: b.z })),
   ];
 }
 

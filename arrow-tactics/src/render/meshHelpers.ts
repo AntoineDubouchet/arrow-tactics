@@ -34,6 +34,42 @@ export function freezeStaticTransforms(root: THREE.Object3D): void {
   freeze(root);
 }
 
+/** Sous-arbres scelles a recalculer au prochain parcours (markStaticSubtreeDirty). */
+const staticDirty = new WeakSet<THREE.Object3D>();
+
+/**
+ * Sous-arbre STATIQUE scelle (2026-11-21, KI-88) : Object3D.updateMatrixWorld (three 0.185) visite tous
+ * les descendants a chaque appel, meme figes (freezeStaticTransforms : plus de calcul, mais toujours
+ * parcourus) ; sur le monde x20, le sol (~3 300 morceaux) et les paquets de decors (~6 300) faisaient
+ * l'essentiel des ~22 600 objets visites a chaque image. Scelle, le sous-arbre n'est plus parcouru :
+ * ses matrices monde restent celles du dernier parcours. Il l'est de nouveau, une fois, quand
+ * markStaticSubtreeDirty a ete appele (enfant ajoute, retire ou deplace) ou quand le parent force la
+ * mise a jour (`force` : le parent a bouge). `updateWorldMatrix` et `getWorldPosition` ne sont pas
+ * concernes. Refuse (renvoie faux) un sous-arbre qui contient un objet anime (squelette) ou a mise a
+ * jour automatique : seul un sous-arbre deja fige, ou gere par son proprietaire, est scelle.
+ */
+export function sealStaticSubtree(root: THREE.Object3D): boolean {
+  let animated = false;
+  root.traverse((o) => {
+    if ((o as THREE.Bone).isBone || (o as THREE.SkinnedMesh).isSkinnedMesh || o.matrixAutoUpdate) animated = true;
+  });
+  if (animated) return false;
+  root.updateMatrixWorld(true);
+  const update = root.updateMatrixWorld;
+  root.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean): void {
+    if (!force && !this.matrixWorldNeedsUpdate && !staticDirty.has(this)) return;
+    staticDirty.delete(this);
+    update.call(this, force);
+  };
+  return true;
+}
+
+/** Le sous-arbre scelle `root` a change (enfant ajoute, retire ou deplace) : ses matrices monde sont
+ *  recalculees au prochain parcours de la scene. Sans effet sur un sous-arbre non scelle. */
+export function markStaticSubtreeDirty(root: THREE.Object3D): void {
+  staticDirty.add(root);
+}
+
 /** Objet souvent masque (unite dans le brouillard, tas jamais explore ; 2026-11-18, grand monde) : ni
  *  ses matrices ni celles de ses descendants ne sont recalculees tant qu'il est invisible ; elles le
  *  sont a l'image ou il redevient visible. Une lecture de position monde (getWorldPosition) recalcule

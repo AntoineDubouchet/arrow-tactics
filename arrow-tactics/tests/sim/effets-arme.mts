@@ -66,7 +66,7 @@ function hits(w: any, hero: any, n: number) {
   const { w: w2, hero: h2, foe: f2 } = arena([magic]);
   const base = h2.stats.damage;
   const [s2] = hits(w2, h2, 1);
-  check('bonus magique seul : l attaque physique du Heros ne change pas (aucun declenchement sans effet)', base === 25 && s2!.procs.length === 0 && f2.stats.maxHp - f2.hp === base, { base, perte: f2.stats.maxHp - f2.hp });
+  check('bonus magique seul : l attaque physique du Heros ne change pas (aucun declenchement sans effet)', base === 200 && s2!.procs.length === 0 && f2.stats.maxHp - f2.hp === base, { base, perte: f2.stats.maxHp - f2.hp });
 }
 
 // ---- 3. Les six ecoles : donnees et pipeline.
@@ -117,7 +117,8 @@ function hits(w: any, hero: any, n: number) {
       procsDuring.push(...w.combatEvents.filter((c: any) => c.attackerId === hero.id && c.result === 'proc'));
     }
   }
-  const expected = (25 + 20) * 0.35;
+  // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : attaque du Paladin niv. 1 200 internes (25 avant).
+  const expected = (200 + 20) * 0.35;
   check('Tourbillon : physique, fige le bonus physique (+2) et jamais le magique (+9), aucun declenchement, compteur d effet intact', pulses.length >= 8 && pulses.every((p) => p.damageType === 'physical' && Math.abs(p.damage - expected) < 1e-6) && procsDuring.length === 0 && hero.onHit[0].count >= before, { n: pulses.length, damage: pulses[0]?.damage, expected, procsDuring: procsDuring.length, before, after: hero.onHit[0].count });
 }
 
@@ -130,9 +131,9 @@ function hits(w: any, hero: any, n: number) {
   w.queueInventoryAction(hero.id, { type: 'acquire', itemId: 'iron_helm', level: 1 });
   w.step(DT);
   const afterOther = hero.onHit[0].count;
-  const events: any[] = [];
-  (await import(SRC + 'sim/systems/hero.ts')).gainHeroXp(hero, 100, events);
-  const afterLevel = hero.onHit[0].count;
+  // Montee de niveau : celle de la ville depuis le 2026-11-21 (G63), suivie par le Heros (gainHeroXp avant).
+  w.addTownXp(100);
+  const afterLevel = hero.level >= 2 ? hero.onHit[0].count : -1;
   check('autre piece equipee, montee de niveau : le compteur de l effet ne bouge pas', three === 3 && afterOther === 3 && afterLevel === 3, { three, afterOther, afterLevel });
   w.queueInventoryAction(hero.id, { type: 'unequip', slot: 'mainHand' });
   w.step(DT);
@@ -145,7 +146,7 @@ function hits(w: any, hero: any, n: number) {
 // ---- 6. Migration et Item Editor : aller-retour strict.
 {
   const blade = EQUIPMENT.ember_blade;
-  check('banque : Lame des braises migree en N = 1, K = 1, feu 3 ; bonus resolu sans ancien champ', JSON.stringify(blade.effects) === JSON.stringify([{ every: 1, repeat: 1, effect: 'fireDamage', amount: 3 }]) && !('onHit' in blade.effects) && !('fireDamage' in resolveEquipmentBonus(equipFromSlot(addItem(createHeroInventory(), 'ember_blade', 1), 0))));
+  check('banque : Lame des braises migree en N = 1, K = 1, feu 24 (grille G65) ; bonus resolu sans ancien champ', JSON.stringify(blade.effects) === JSON.stringify([{ every: 1, repeat: 1, effect: 'fireDamage', amount: 24 }]) && !('onHit' in blade.effects) && !('fireDamage' in resolveEquipmentBonus(equipFromSlot(addItem(createHeroInventory(), 'ember_blade', 1), 0))));
   const made = { ...defaultItem(), id: 'test_nature', name: 'Test nature', effects: [{ every: 4, repeat: 3, effect: 'natureDamage', amount: 5 }] };
   const back = importItem(exportItem(made));
   check('editeur : Toutes les 4 attaques, 3 fois, nature, 5 degats : export puis import identiques', JSON.stringify(back.effects) === JSON.stringify([{ every: 4, repeat: 3, effect: 'natureDamage', amount: 5 }]), back.effects);
@@ -156,7 +157,7 @@ function hits(w: any, hero: any, n: number) {
   check('nettoyage : N et K >= 1 entiers, effet a 0 degat non exporte', JSON.stringify(cleaned.effects) === JSON.stringify([{ every: 1, repeat: 1, effect: 'fireDamage', amount: 2 }]), cleaned.effects);
   check('plusieurs effets et effet inconnu : tableau conserve, inconnu ignore', importItem(JSON.stringify({ name: 'x', effects: [{ every: 2, repeat: 1, effect: 'holyDamage', amount: 1 }, { every: 1, repeat: 1, effect: 'inconnu', amount: 1 }, { every: 3, repeat: 2, effect: 'shadowDamage', amount: 4 }] })).effects.length === 2);
   check('portabilite conservee a l aller-retour', JSON.stringify(importItem(exportItem({ ...defaultItem(), allowedHeroes: ['paladin'] })).allowedHeroes) === '["paladin"]' && !('allowedHeroes' in importItem(exportItem(defaultItem()))));
-  check('description : « A chaque attaque : 3 degats de feu » ; « Toutes les 4 attaques : 3 × 5 degats de nature »', describeTriggeredEffect(blade.effects[0]) === 'À chaque attaque : 3 dégâts de feu' && describeTriggeredEffect({ every: 4, repeat: 3, effect: 'natureDamage', amount: 5 }) === 'Toutes les 4 attaques : 3 × 5 dégâts de nature', describeTriggeredEffect(blade.effects[0]));
+  check('description : « A chaque attaque : 24 degats de feu » ; « Toutes les 4 attaques : 3 × 5 degats de nature »', describeTriggeredEffect(blade.effects[0]) === 'À chaque attaque : 24 dégâts de feu' && describeTriggeredEffect({ every: 4, repeat: 3, effect: 'natureDamage', amount: 5 }) === 'Toutes les 4 attaques : 3 × 5 dégâts de nature', describeTriggeredEffect(blade.effects[0]));
 }
 
 // ---- 7. Determinisme.

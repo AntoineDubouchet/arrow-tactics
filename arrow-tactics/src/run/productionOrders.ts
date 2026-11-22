@@ -1,18 +1,17 @@
-import type { ResourceKind } from '../config/resourceNodes';
 import { buildingUpgradeScope } from '../data/buildings';
 import { BUILDING_UPGRADE_SECONDS, producibleUnits, unitProductionSeconds } from '../data/production';
 import { getTechnology } from '../data/technologies';
-import { getUnit } from '../data/units';
 import type { Entity, ProductionOrder } from '../sim/entity';
 import type { ProductionUpgradeEvent } from '../sim/systems/buildingProduction';
 import type { World } from '../sim/world';
 import { effectiveBallistaMaxHp } from './ballistaUpgradeEffects';
 import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
-import { applyBuildingUpgrade, buildingUpgradeGoldCost, canAffordBuildingUpgrade } from './buildingUpgrades';
+import { applyBuildingUpgrade, buildingUpgradeCost, canAffordBuildingUpgrade } from './buildingUpgrades';
 import { computePlayerUnitStats } from './playerUnitStats';
 import { ballistaUpgradeGoldCost, canBallistaLevelUp, grantRunUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
-import { roundGold, type OwnedBuilding, type RunState } from './runState';
-import { canAffordTechnology, isTechnologyAcquired, isTechnologyAvailable } from './technologies';
+import type { OwnedBuilding, RunState } from './runState';
+import { canAffordCost, payCost, refundCost, stockCost, unitRecruitCost, type StockCost } from './stockCost';
+import { canAffordTechnology, isTechnologyAcquired, isTechnologyAvailable, technologyCost } from './technologies';
 
 /**
  * COMMANDES de la file temps reel des batiments du joueur (2026-11-05,
@@ -25,8 +24,8 @@ import { canAffordTechnology, isTechnologyAcquired, isTechnologyAvailable } from
  *    Camp d'archerie, Sanctuaire, Ecurie : type, global a la run) ;
  *  - amelioration de la Baliste (depuis sa propre fiche) ;
  *  - recherche d'une technologie (Forge, Caserne : data/technologies.ts).
- * Tout est paye A LA COMMANDE (or de la run, stock pour une technologie) et
- * rendu a l'annulation ; une file perdue avec son batiment n'est JAMAIS
+ * Tout est paye A LA COMMANDE, en UNE operation (run/stockCost.ts, payCost : nourriture, bois, pierre, or ;
+ * rien n'est preleve si une ressource manque, G64) et rendu a l'annulation, une fois ; une file perdue avec son batiment n'est JAMAIS
  * remboursee, mais une amelioration ou une technologie deja TERMINEE reste
  * acquise pour la run. Rien ne fige le jeu : chaque commande termine en temps
  * reel, l'orchestration (main.ts) relaie seulement World.productionUpgradeEvents
@@ -34,36 +33,31 @@ import { canAffordTechnology, isTechnologyAcquired, isTechnologyAvailable } from
  * Pur de tout DOM : utilisable par les tests sans navigateur.
  */
 
-/** Ce qu'une commande en file a coute (rendu a l'annulation). */
-export interface OrderPayment {
-  gold: number;
-  wood: number;
-  stone: number;
-}
+/** Ce qu'une commande en file a coute (rendu a l'annulation) : nourriture, bois, pierre, or (G64). */
+export type OrderPayment = StockCost;
 
 /** id de commande -> paiement. Vide a chaque nouveau monde (main.ts). */
 export type OrderLedger = Map<number, OrderPayment>;
 
+/** Paiement d'une commande deja acceptee par la file (cout verifie avant la mise en file : payCost ne peut
+ *  pas echouer ici) et note au registre, pour un remboursement unique. */
 function pay(run: RunState, ledger: OrderLedger, orderId: number, cost: OrderPayment): void {
-  run.gold = Math.max(0, roundGold(run.gold - cost.gold));
-  run.resources.wood = Math.max(0, run.resources.wood - cost.wood);
-  run.resources.stone = Math.max(0, run.resources.stone - cost.stone);
-  ledger.set(orderId, cost);
+  payCost(run, cost);
+  ledger.set(orderId, { ...cost });
 }
-
-const goldOnly = (gold: number): OrderPayment => ({ gold, wood: 0, stone: 0 });
 
 // --- Mise en file -----------------------------------------------------------
 
 /** Unite `unitId` a la file du batiment `entity` (de niveau effectif
- *  `level`) : autorisee par son roster, or suffisant, file non pleine. */
+ *  `level`) : autorisee par son roster, TOUT son cout disponible (UnitDef.recruitCost : nourriture, bois,
+ *  or ; G64), file non pleine. Refus : rien n'est preleve. */
 export function queueUnitOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, level: number, unitId: string): number | null {
   if (!producibleUnits(entity.unitId, level).includes(unitId)) return null;
-  const cost = getUnit(unitId).cost;
-  if (run.gold < cost) return null;
+  const cost = unitRecruitCost(unitId);
+  if (!canAffordCost(run, cost)) return null;
   const orderId = world.queueProduction(entity.id, { kind: 'unit', unitId }, unitProductionSeconds(unitId));
   if (orderId === null) return null;
-  pay(run, ledger, orderId, goldOnly(cost));
+  pay(run, ledger, orderId, cost);
   return orderId;
 }
 
@@ -80,11 +74,11 @@ export function isBuildingUpgradePending(world: World, entity: Entity): boolean 
  *  payee maintenant, appliquee a sa fin (completeOrders). Une seule a la
  *  fois (exemplaire ou type selon la portee). */
 export function queueBuildingUpgradeOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, level: number): number | null {
-  if (!canAffordBuildingUpgrade(entity.unitId, level, run.gold) || isBuildingUpgradePending(world, entity)) return null;
-  const cost = buildingUpgradeGoldCost(entity.unitId, level);
+  if (!canAffordBuildingUpgrade(entity.unitId, level, run) || isBuildingUpgradePending(world, entity)) return null;
+  const cost = buildingUpgradeCost(entity.unitId, level);
   const orderId = world.queueProduction(entity.id, { kind: 'upgrade' }, BUILDING_UPGRADE_SECONDS);
   if (orderId === null) return null;
-  pay(run, ledger, orderId, goldOnly(cost));
+  pay(run, ledger, orderId, cost);
   return orderId;
 }
 
@@ -99,11 +93,11 @@ export function isBallistaUpgradePending(ballista: Entity): boolean {
 export function queueBallistaUpgradeOrder(run: RunState, world: World, ledger: OrderLedger, ballista: Entity): number | null {
   const level = runUpgradeLevel(run.upgrades, 'ballista');
   if (!canBallistaLevelUp(level) || isBallistaUpgradePending(ballista)) return null;
-  const cost = ballistaUpgradeGoldCost(level);
-  if (run.gold < cost) return null;
+  const cost = stockCost({ gold: ballistaUpgradeGoldCost(level) });
+  if (!canAffordCost(run, cost)) return null;
   const orderId = world.queueProduction(ballista.id, { kind: 'upgrade' }, BUILDING_UPGRADE_SECONDS);
   if (orderId === null) return null;
-  pay(run, ledger, orderId, goldOnly(cost));
+  pay(run, ledger, orderId, cost);
   return orderId;
 }
 
@@ -127,8 +121,7 @@ export function queueTechnologyOrder(run: RunState, world: World, ledger: OrderL
   if (def.site !== entity.unitId || !isTechnologyAvailable(run.upgrades, techId, siteLevel) || isTechnologyPending(world, techId) || !canAffordTechnology(run, def)) return null;
   const orderId = world.queueProduction(entity.id, { kind: 'research', techId }, def.seconds);
   if (orderId === null) return null;
-  const res = def.resourceCost as Partial<Record<ResourceKind, number>>;
-  pay(run, ledger, orderId, { gold: def.goldCost, wood: res.wood ?? 0, stone: res.stone ?? 0 });
+  pay(run, ledger, orderId, technologyCost(def.id));
   return orderId;
 }
 
@@ -140,11 +133,7 @@ export function cancelOrder(run: RunState, world: World, ledger: OrderLedger, en
   if (!world.cancelProduction(entityId, orderId)) return false;
   const paid = ledger.get(orderId);
   ledger.delete(orderId);
-  if (paid) {
-    run.gold = roundGold(run.gold + paid.gold);
-    run.resources.wood += paid.wood;
-    run.resources.stone += paid.stone;
-  }
+  if (paid) refundCost(run, paid);
   return true;
 }
 

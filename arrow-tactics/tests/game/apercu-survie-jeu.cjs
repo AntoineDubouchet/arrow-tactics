@@ -14,6 +14,11 @@
 // saisie) ; le second demande ×1 explicitement (lien `worldArea=1`). Ecran de chargement commun (#loading-screen) :
 // affiche avant le travail, etapes de la generation puis du plateau, progression croissante, rafraichie pendant le
 // travail ; lien de partie avec la surface toujours ecrite.
+// 2026-11-21 (G63, ATTENTE ADAPTEE) : la Survie commence sans Heros ; « Mode survie » lance la partie directement (plus de
+// choix du Heros). FIDELITE du depart : l'apercu dessine exactement les unites et batiments du depart d'une nouvelle partie
+// de meme configuration (2 Villageois, aucun Heros ; avant, l'apercu dessinait un Heros a l'ancienne place de depart).
+// 2026-11-22 (G64) : FIDELITE des baies : chaque buisson de la carte apercue (groupe garanti du camp compris) est dessine par
+// l'apercu, et la partie lancee ensuite a exactement les memes sources de nourriture aux memes places.
 // Navigateur lance ici sans le Math.random de lib.cjs (pile d'appels a chaque tirage : ~20 s de plus par grand plateau).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/apercu-survie-jeu.cjs)
 const L = require('./lib.cjs');
@@ -151,20 +156,37 @@ async function runCase(ctx, seed, area, rich = { wood: 3, stone: 3, gold: 3 }, d
   check(`[${seed} ×${area}] meme graine et meme surface redemandees : aucune regeneration (meme preparation), simple retour a la vue entiere`, again.build === build0 && Date.now() - tAgain < 3000 && Math.round(again.view.pitchDeg) === 70, { build0, again });
 
   const preview = await p.evaluate(`(${SUMMARY.toString()})(window.arrowPreview.map())`);
+  // Depart dessine par l'apercu (unites et batiments du camp de depart), pour le comparer a la partie lancee ensuite.
+  const previewStart = await p.evaluate(() => window.arrowPreview.start());
+  // Baies (2026-11-22, G64) : chaque buisson de la carte apercue (groupe du camp compris) est dessine par le plateau de l'apercu.
+  const previewBerries = await p.evaluate(() => {
+    const list = window.arrowPreview.map().obstacles.filter((o) => o.kind === 'prop' && o.propModel === 'berry_bush').map((o) => [o.x, o.z]);
+    const drawn = list.filter(([x, z]) => { const d = window.arrowPreview.decorAt('apercu', x, z); return d && d.revealed && !d.removed; }).length;
+    return { positions: list.map(([x, z]) => `${x},${z}`).sort(), drawn };
+  });
   // Quitter l'apercu : edition rendue.
   await p.getByRole('button', { name: 'Quitter l’aperçu' }).click(); await L.wait(p, 1200);
   const quit = await p.evaluate(() => ({ open: window.arrowPreview.open(), far: window.__R.camera.far, panels: getComputedStyle(document.querySelector('.editor-asset-browser')).display, info: document.querySelector('.editor-generation-info')?.innerText ?? '' }));
   check(`[${seed} ×${area}] « Quitter l'aperçu » : carte vierge editable (panneaux rendus), plans de coupe du jeu (400)`, !quit.open && quit.far === 400 && quit.panels !== 'none', quit);
 
-  // Retour au menu, Mode survie -> Paladin -> partie : meme monde, brouillard normal.
+  // Retour au menu, Mode survie (lancement direct, G63) -> partie : meme monde, brouillard normal.
   await p.getByRole('button', { name: '← Retour au menu' }).click(); await L.wait(p, 800);
   await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await L.wait(p, 400);
-  const launchBtn = p.locator('.hero-select-launch');
-  if (await launchBtn.isVisible().catch(() => false)) await launchBtn.click();
   // Partie en place quand l'ecran de chargement est retire (2026-11-19 : le monde du menu avance pendant le chargement).
   await p.waitForFunction(() => window.__world && window.__world.tick > 5 && !window.arrowLoading.state().active, null, { timeout: 300000 });
   await L.wait(p, 1500);
   const game = await p.evaluate(`(${SUMMARY.toString()})((window.__maps ?? []).at(-1))`);
+  const gameStart = await p.evaluate(() => {
+    const w = window.__world;
+    const units = w.entities.filter((e) => e.alive && e.team === 'player' && !e.isBuilding).map((e) => e.unitId).sort();
+    const buildings = w.entities.filter((e) => e.alive && e.team === 'player' && e.isBuilding && !e.wall && e.unitId !== 'ballista').map((e) => e.unitId).sort();
+    return { units, buildings };
+  });
+  const gameBerries = await p.evaluate(() => [...window.__world.resourceNodes.values()].filter((n) => n.resource === 'food').map((n) => `${n.x},${n.z}`).sort());
+  check(`[${seed} ×${area}] fidelite des baies (G64) : l apercu dessine les ${previewBerries.positions.length} buissons de baies de la carte (groupe garanti du camp compris), et la partie lancee ensuite a exactement les memes sources de nourriture, aux memes places`,
+    previewBerries.positions.length > 6 && previewBerries.drawn === previewBerries.positions.length && J(previewBerries.positions) === J(gameBerries), { apercu: previewBerries.positions.length, dessines: previewBerries.drawn, partie: gameBerries.length });
+  check(`[${seed} ×${area}] fidelite du depart : l apercu dessine les memes unites (${previewStart?.units.join(', ')}) et les memes batiments du camp que la partie lancee ensuite ; aucun Heros ni dans l apercu ni dans la partie (2026-11-21, G63)`,
+    !!previewStart && J(previewStart.units) === J(gameStart.units) && J(previewStart.buildings) === J(gameStart.buildings) && !previewStart.units.includes('hero') && !gameStart.units.includes('hero') && previewStart.units.length > 0, { apercu: previewStart, partie: gameStart });
   const fog = await p.evaluate((c) => { const f = window.__R.fog; return f ? { far: f.stateAt(c.x, c.z), camp: f.stateAt(0.5, 0.5), decor: window.arrowPreview.hiddenDecor('jeu'), cameraFar: window.__R.camera.far } : null; }, farCamp);
   await p.screenshot({ path: OUT + `apercu-${seed}-x${area}-partie-apres.png` });
   check(`[${seed} ×${area}] fidelite : la carte apercue est exactement celle de la partie lancee ensuite (JSON identique : ${preview.taille}, ${preview.cases} cases, camp de depart, ${preview.camps} camps dont les plus lointains, ${preview.tas} tas, or lointain)`,

@@ -1,6 +1,7 @@
 // Test EN JEU de la premiere boucle d'exploration : camp cache sous le brouillard, decouverte, coffre verrouille,
 // combat (XP), nettoyage (or), ouverture du coffre (barre d'action), butin au sol (couche), ramassage, inventaire (I),
-// equipement (stats + visuel), la partie continue. Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/camp-boucle.cjs)
+// equipement (stats + visuel), la partie continue. ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION :
+// un Paladin cree pour ce test (L.addTestHero) ; l'XP des gardes va a la ville, que le Paladin affiche. Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/camp-boucle.cjs)
 const L = require('./lib.cjs');
 const OUT = require('./lib.cjs').OUT;
 const J = (v) => JSON.stringify(v);
@@ -10,6 +11,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
   await p.evaluate(() => { window.__toScreen = (x, z, y) => { const v = new window.THREE.Vector3(x, y ?? window.__S.surfaceY(x, z), z).project(window.__R.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; }; });
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test, a l'ancienne place du Heros de depart.
+  await L.addTestHero(p);
   const vue = () => p.evaluate(() => {
     const w = window.__world; const ids = new Set(w.camps[0].guardIds);
     let light = 0, chest = null, chestOpen = 0, guardsShown = 0, flames = null;

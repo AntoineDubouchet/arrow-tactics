@@ -1,5 +1,6 @@
 // Tests EN JEU des retours HUD du 2026-11-20 (run reelle graine 12345) :
-//  - carte du Paladin allegee a l'ecran de choix (plus de statistiques, de mana ni de sorts ; pas de grand vide) ;
+//  - (ADAPTE le 2026-11-21, G63) l'ecran de choix du Heros est retire : « Mode survie » lance la partie directement, sans
+//    Heros ; PREPARATION : un Paladin est cree pour ce test (L.addTestHero), ses raccourcis et sorts sont l'objet du test ;
 //  - surbrillance clavier des boutons a raccourci (Inventaire I, Construire B, sorts 1 a 6) : meme style calcule
 //    que le survol, appui bref perceptible (>= 150 ms), maintien, repetition du clavier sans action repetee,
 //    relachement, perte de focus et onglet masque, changement de contexte (pause), combinaison survol + clavier ;
@@ -19,24 +20,15 @@ const GOLD = 'rgb(232, 193, 92)';
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openPage(ctx, '?seed=12345', errors);
 
-  // ---- 1. Ecran de choix du Heros.
+  // ---- 1. Lancement direct (2026-11-21, G63 : plus d'ecran de choix du Heros).
   await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await L.wait(p, 600);
-  const card = await p.evaluate(() => {
-    const c = document.querySelector('.hero-select-card'); const panel = document.querySelector('.hero-select-panel');
-    const r = c.getBoundingClientRect();
-    const bottom = Math.max(...[...c.children].map((k) => k.getBoundingClientRect().bottom));
-    return { kids: [...c.children].map((k) => k.className), text: c.innerText.replace(/\s+/g, ' ').trim(), h: Math.round(r.height), videBas: Math.round(r.bottom - bottom),
-      selection: c.classList.contains('hero-select-card--selected'), listes: c.querySelectorAll('ul, li').length, panneau: Math.round(panel.getBoundingClientRect().height),
-      retour: document.querySelector('.hero-select-back')?.textContent, lancer: document.querySelector('.hero-select-launch')?.textContent };
-  });
-  await p.screenshot({ path: L.OUT + 'hud-choix-heros.png' });
-  check('choix du Heros : portrait, « Paladin », « Combattant robuste… », carte selectionnee, Retour / Lancer la partie ; ni PV, degats, mana, ni Soin / Tourbillon ; pas de grand vide sous le texte',
-    J(card.kids) === J(['hero-portrait hero-select-portrait', 'hero-select-name', 'hero-select-description']) && card.text.startsWith('Paladin Combattant robuste')
-      && !/PV|Dégâts|Mana|mana|Soin|Tourbillon/.test(card.text) && card.selection && card.listes === 0 && card.videBas <= 16 && card.retour === 'Retour' && card.lancer === 'Lancer la partie', card);
-
-  await p.locator('.hero-select-launch').click(); await L.wait(p, 2100);
+  const choiceScreen = await p.evaluate(() => !!document.querySelector('.hero-select, .hero-select-card, .hero-select-launch'));
   await p.waitForFunction(() => window.__world && window.__world.tick > 0 && window.arrowLoading && !window.arrowLoading.state().active, null, { timeout: 60000 }); await L.wait(p, 700);
+  const heroesAtStart = await p.evaluate(() => window.__world.entities.filter((e) => e.hero).length);
+  check('« Mode survie » : partie lancee sans ecran de choix du Heros, aucun Heros au depart (attente adaptee le 2026-11-21, G63)', !choiceScreen && heroesAtStart === 0, { choiceScreen, heroesAtStart });
   await L.overlays(p, false);
+  // PREPARATION : un Paladin cree pour ce test (raccourcis I et 1 a 6, sorts), a l'ancienne place du Heros de depart.
+  await L.addTestHero(p);
   await p.evaluate(() => {
     for (const e of window.__world.entities) if (e.team === 'enemy') e.stats.damage = 0;
     window.__hero = () => window.__world.entities.find((e) => e.hero && e.team === 'player');

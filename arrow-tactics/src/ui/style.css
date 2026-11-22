@@ -321,11 +321,10 @@ img {
 }
 
 /* Aucun monde avant la premiere partie (2026-11-19, main.ts, classe `no-world` du body) : le monde de la
-   Survie n'est prepare qu'au lancement ; les ecrans du menu (menu, talents, parametres...) et le choix du
-   Heros recouvrent alors la scene vide d'un fond opaque, dans les teintes de l'ecran de chargement, au
-   lieu du monde flou d'avant. Apres une partie, le monde reste visible derriere, comme avant. */
-body.no-world .screen-overlay,
-body.no-world .hero-select {
+   Survie n'est prepare qu'au lancement ; les ecrans du menu (menu, talents, parametres...) recouvrent
+   alors la scene vide d'un fond opaque, dans les teintes de l'ecran de chargement, au lieu du monde flou
+   d'avant (ecran de choix du Heros retire le 2026-11-21, G63). Apres une partie, le monde reste visible derriere, comme avant. */
+body.no-world .screen-overlay {
   background: radial-gradient(ellipse at 50% 35%, #1f242c 0%, #12151a 55%, #0a0c10 100%);
   backdrop-filter: none;
 }
@@ -2408,7 +2407,6 @@ body.no-world .hero-select {
 .hero-panel[hidden],
 .hero-xp[hidden],
 .build-menu[hidden],
-.hero-select[hidden],
 .world-label[hidden] {
   display: none;
 }
@@ -2565,103 +2563,6 @@ body.no-world .hero-select {
   transition: width 0.25s ease-out;
 }
 
-/* Ecran « Choisir votre Heros » (2026-11-02). */
-.hero-select {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(6, 8, 10, 0.86);
-  z-index: 20;
-}
-
-.hero-select-panel {
-  width: min(640px, 100%);
-  padding: 24px;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-}
-
-.hero-select-title {
-  margin: 0 0 16px;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-align: center;
-}
-
-.hero-select-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-
-.hero-select-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 220px;
-  padding: 14px 12px;
-  font-family: inherit;
-  color: var(--ink);
-  text-align: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.hero-select-card--selected {
-  border-color: var(--accent-gold);
-  background: rgba(232, 193, 92, 0.08);
-}
-
-.hero-select-portrait {
-  width: 96px;
-  height: 96px;
-}
-
-.hero-select-name {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.hero-select-description {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-dim);
-}
-
-.hero-select-actions {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 20px;
-}
-
-.hero-select-actions button {
-  min-width: 140px;
-  padding: 9px 16px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.hero-select-launch {
-  border-color: var(--accent-gold) !important;
-}
-
 /* Bouton Construire (2026-11-02), a la place de l'ancien bloc Boutique /
    Vendre ; panneau des batiments ouvert a sa gauche. */
 .build-menu {
@@ -2768,6 +2669,9 @@ body.no-world .hero-select {
   font-size: 10px;
   color: var(--ink-dim);
 }
+/* Niveau de ville requis (2026-11-21, G63) : sous la description ; dore tant qu'il verrouille le choix. */
+.build-menu-unlock { color: #cdb7f0; }
+.build-menu-item--locked .build-menu-unlock { color: #ffcf6b; font-weight: 700; }
 
 /* Etiquette d'un tas selectionne (« Bois — 3 »). */
 .world-label {
@@ -3181,12 +3085,37 @@ canvas.canvas--spell-target {
 .economy-hud[hidden] { display: none; }
 .economy-hud-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--ink-dim); }
 .economy-hud-value { color: var(--ink); min-width: 1.4em; }
-.economy-hud-icon { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
-.economy-hud-icon--wood { background: #b07a45; border-radius: 3px 1px; }
-.economy-hud-icon--stone { background: #9aa3ad; border-radius: 50% 40% 50% 35%; }
-.economy-hud-icon--gold { background: radial-gradient(circle at 35% 35%, #fff2b0, #f2c94c 55%, #b8860b); border-radius: 50%; }
-.economy-hud-icon--pop { background: #8fb7ff; border-radius: 50% 50% 3px 3px; }
+/* Icones des ressources (2026-11-23) : UNE famille de silhouettes, dessinee pour 14 a 18 px — grappe de baies
+   (nourriture), deux buches (bois), bloc de roche a facettes (pierre), pieces d'or (or), buste (population).
+   SVG en data URI, une variable par ressource : la ligne economique, les couts des boutons et les fiches lisent
+   les memes images (ui/resourceIcons.ts). */
+:root {
+  --res-icon-food: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8.3 5.3C8 3.3 9.3 1.7 12 1.3c.4 2.4-1 4-3.7 4z' fill='%236cc24a' stroke='%231f3d17' stroke-width='.9' stroke-linejoin='round'/%3E%3Ccircle cx='4.9' cy='8.6' r='3.5' fill='%23e8243f' stroke='%234f0a15' stroke-width='.9'/%3E%3Ccircle cx='11.1' cy='8.9' r='3.3' fill='%23e8243f' stroke='%234f0a15' stroke-width='.9'/%3E%3Ccircle cx='8' cy='11.9' r='3.2' fill='%23c81c35' stroke='%234f0a15' stroke-width='.9'/%3E%3Ccircle cx='3.9' cy='7.5' r='1' fill='%23ffa3ae'/%3E%3Ccircle cx='10.2' cy='7.9' r='.9' fill='%23ffa3ae'/%3E%3Ccircle cx='7.1' cy='11' r='.8' fill='%23ff8f9c'/%3E%3C/svg%3E");
+  --res-icon-wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2.6' y='2.6' width='10.8' height='5' rx='2.5' fill='%238a5a30' stroke='%2333200f' stroke-width='.9'/%3E%3Cellipse cx='12.4' cy='5.1' rx='1.9' ry='2.5' fill='%23e6bd82' stroke='%2333200f' stroke-width='.9'/%3E%3Crect x='1' y='8' width='12.6' height='5.6' rx='2.8' fill='%23a9703d' stroke='%2333200f' stroke-width='.9'/%3E%3Cellipse cx='12.7' cy='10.8' rx='2.1' ry='2.8' fill='%23f3cf95' stroke='%2333200f' stroke-width='.9'/%3E%3Cellipse cx='12.7' cy='10.8' rx='.8' ry='1.1' fill='none' stroke='%23b17a44' stroke-width='.7'/%3E%3Cpath d='M3.4 10h5.2M4.4 12h3.4' stroke='%236f4322' stroke-width='.8' stroke-linecap='round'/%3E%3C/svg%3E");
+  --res-icon-stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1.8 12.6 3.5 6.2 7.6 2.6 12.3 4.2 14.5 9.6 12.6 13.6H3.2z' fill='%238b949e'/%3E%3Cpath d='M7.6 2.6 8.8 7.8 3.5 6.2z' fill='%23cfd6dd'/%3E%3Cpath d='M8.8 7.8 12.3 4.2 14.5 9.6z' fill='%23aeb6bf'/%3E%3Cpath d='M8.8 7.8 14.5 9.6 12.6 13.6H7z' fill='%23737c86'/%3E%3Cpath d='M1.8 12.6 3.5 6.2 7.6 2.6 12.3 4.2 14.5 9.6 12.6 13.6H3.2z' fill='none' stroke='%2322272d' stroke-width='.9' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --res-icon-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cellipse cx='6' cy='12.2' rx='4.9' ry='2.3' fill='%23b8860b' stroke='%233f2a00' stroke-width='.9'/%3E%3Cellipse cx='6' cy='10.6' rx='4.9' ry='2.3' fill='%23f2c94c' stroke='%233f2a00' stroke-width='.9'/%3E%3Ccircle cx='10.4' cy='5.9' r='4.5' fill='%23f9d65c' stroke='%233f2a00' stroke-width='.9'/%3E%3Ccircle cx='10.4' cy='5.9' r='2.7' fill='none' stroke='%23c2921a' stroke-width='.9'/%3E%3Cpath d='M8.4 4.2a2.9 2.9 0 0 1 2-1.1' stroke='%23fff7cc' stroke-width='.9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  --res-icon-pop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='4.9' r='3.1' fill='%23a9c8ff' stroke='%23162849' stroke-width='.9'/%3E%3Cpath d='M2.4 14.2c.3-3.4 2.6-5.3 5.6-5.3s5.3 1.9 5.6 5.3z' fill='%237ea9f6' stroke='%23162849' stroke-width='.9' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.economy-hud-icon, .res-icon { display: inline-block; flex: none; background: center / contain no-repeat; }
+.economy-hud-icon { width: 17px; height: 17px; }
+.economy-hud-icon--food, .res-icon--food { background-image: var(--res-icon-food); }
+.economy-hud-icon--wood, .res-icon--wood { background-image: var(--res-icon-wood); }
+.economy-hud-icon--stone, .res-icon--stone { background-image: var(--res-icon-stone); }
+.economy-hud-icon--gold, .res-icon--gold { background-image: var(--res-icon-gold); }
+.economy-hud-icon--pop { background-image: var(--res-icon-pop); }
+/* Cout dans un texte (bouton, fiche) : icone a la taille du texte, valeur collee, mot masque a l'ecran seulement
+   (il reste dans le document : lecteurs d'ecran, textContent, innerText). */
+.res-amount { white-space: nowrap; }
+.res-amount + .res-amount { margin-left: 0.6em; }
+.res-icon { width: 1.25em; height: 1.25em; margin-right: 0.2em; vertical-align: -0.28em; }
+.res-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .economy-hud--pop-full .economy-hud-item--pop .economy-hud-value { color: #ffb36b; }
+/* HUD compact (largeur < 1200 px, meme seuil que ui/hudDefaultLayout.ts HUD_COMPACT_BELOW ; 2026-11-22, G64) : avec la
+   nourriture, la ligne touchait l'indicateur de vague a 1024 px ; noms masques, icones, valeurs et infobulles gardes. */
+@media (max-width: 1199.98px) {
+  .economy-hud { gap: 10px; }
+  .economy-hud-label { display: none; }
+}
 
 .hero-panel { top: 50px; left: auto; right: 12px; }
 .entity-info { top: 128px; }
@@ -3294,6 +3223,12 @@ body.debug-mode .debug-panel { display: block; top: auto; bottom: 150px; }
    cherche sa cible ; masque a la validation (2026-11-02 : plus de pulse, il
    derivait — retour de cible validee sous l'unite, spellTargetFeedback). */
 canvas.canvas--spell-target { cursor: default; }
+/* Curseur de travail (2026-11-21) : fleche + petit marteau au survol d'un chantier allie que la selection peut
+   poursuivre ou d'un batiment allie endommage qu'elle peut reparer (main.ts, updateWorkCursor). Point actif :
+   la pointe de la fleche, comme le curseur normal. */
+canvas.canvas--work-cursor {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L2 19 L6.5 15 L9.5 21.5 L12 20.4 L9.2 14 L15 14 Z' fill='white' stroke='black' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cg transform='rotate(-38 23 22)'%3E%3Crect x='21.7' y='19' width='2.6' height='11.5' rx='1' fill='%23a3743f' stroke='black' stroke-width='1'/%3E%3Crect x='17' y='14.5' width='12' height='5.4' rx='1.2' fill='%23cfd5dd' stroke='black' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E") 2 2, pointer;
+}
 .spell-cursor-ring {
   position: fixed;
   left: -14px;
@@ -3396,6 +3331,70 @@ canvas.canvas--spell-target { cursor: default; }
 }
 .hero-panel { bottom: var(--hud-bottom-row); }
 .hero-actions { bottom: calc(var(--hud-bottom-row) + 74px); }
+
+/* Plusieurs Heros (2026-11-21, G63, demande d'Antoine) : une carte par Heros recrute, la premiere en bas
+   (place de l'ancien encart unique), les suivantes empilees au-dessus ; la pile est le bloc « Heros » du
+   HUD. Carte du Heros ACTIF (barre de sorts, inventaire) : bord dore. Valeurs PROVISOIRES. */
+.hero-panels {
+  position: fixed;
+  left: 12px;
+  bottom: var(--hud-bottom-row);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+  z-index: 5;
+}
+.hero-panels[hidden] { display: none; }
+.hero-panels .hero-panel {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+}
+.hero-panel--active {
+  border-color: rgba(255, 211, 107, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 211, 107, 0.35), 0 0 10px rgba(255, 196, 64, 0.25);
+}
+.hero-panel-name {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-dim);
+}
+.hero-panel--active .hero-panel-name { color: #ffe08a; }
+/* Nom du Heros dont la barre montre les sorts : au-dessus de la barre, hors de sa boite. */
+.hero-actions-owner {
+  position: absolute;
+  left: 4px;
+  bottom: calc(100% + 3px);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #ffe08a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.hero-actions-owner:empty { display: none; }
+/* Montee de niveau de la ville : « VILLE NIVEAU N » bref au-dessus de la barre de la ville. */
+.town-level-up-text {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #e6c8ff;
+  text-shadow: 0 0 6px rgba(170, 110, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.town-level-up-text[hidden] { display: none; }
+.town-level-up-text.is-level-up { animation: hero-level-text 1.4s ease-out forwards; }
 .action-progress { bottom: var(--hud-bottom-row); width: clamp(220px, 30vw, 420px); height: 16px; }
 .build-menu { right: 12px; bottom: var(--hud-bottom-row); }
 .hud-inventory-button {

@@ -1,4 +1,5 @@
 import { teamColor } from '../render/unitSelectionRing';
+import { setTextWithResourceIcons } from './resourceIcons';
 import type { EntityInfoAction, EntityInfoRow, EntityInfoViewModel } from '../run/entityInfo';
 import { createProgressBar, setProgressBar, type ProgressBarRefs } from './actionProgress';
 
@@ -157,7 +158,8 @@ export class EntityInfoPanel {
       button.type = 'button';
       button.className = 'entity-info-action';
       button.dataset['action'] = action.id;
-      button.textContent = action.label;
+      // Cout : icone et valeur de chaque ressource (ui/resourceIcons.ts), texte inchange dans le document.
+      setTextWithResourceIcons(button, action.label);
       button.addEventListener('click', () => {
         // Le focus ne doit pas rester sur le bouton : Espace/Entree le
         // redeclencheraient.
@@ -195,7 +197,7 @@ export class EntityInfoPanel {
   private setText(target: HTMLElement, text: string): void {
     if (this.shownText.get(target) === text) return;
     this.shownText.set(target, text);
-    target.textContent = text;
+    setTextWithResourceIcons(target, text);
   }
 
   private setWidth(target: HTMLElement, fraction: number): void {

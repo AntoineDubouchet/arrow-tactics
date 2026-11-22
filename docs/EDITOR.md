@@ -161,6 +161,7 @@ L'éditeur n'a jamais de brouillard de guerre : toute la carte est visible
   camp dérivé est **affiché** sous le marqueur (bâtiments, palissade, 4 portes,
   Héros, Villageois et, depuis le 2026-11-05, les **deux gisements
   garantis** — pierre et or — et le **bosquet garanti** de sept arbres,
+  depuis le 2026-11-22 (G64) le **groupe garanti de six buissons de baies**,
   qui suivent le Départ et ne sont jamais
   enregistrés dans la carte : des rochers et des arbres dérivés, pas des
   objets de l'éditeur ; leurs cases comptent comme occupées dans la
@@ -246,8 +247,9 @@ lancée ensuite avec les mêmes paramètres) et **même plateau que le jeu**
 (`createBoard` : sol, relief et parois, eau, sols, forêts, gisements,
 petits décors, décor des camps, touffes, ombre de contact). Ce que la
 partie crée en entités est dessiné par les marqueurs de l'éditeur : camp de
-départ (bâtiments, palissade et portes, Héros et Villageois, contour bleu
-de l'emprise), camps neutres (bannière, coffre, gardes), barils, petits tas
+départ (bâtiments, palissade et portes, Villageois, contour bleu de l'emprise ;
+**aucun Héros** depuis le 2026-11-21, G63 : la Survie commence sans Héros, l'aperçu
+montre les mêmes unités et bâtiments qu'une nouvelle partie), camps neutres (bannière, coffre, gardes), barils, petits tas
 (**disques** brun et gris, pas les modèles de tas du jeu). Pas de feux de
 camp allumés ni de lumières des portes (vues du jeu).
 
@@ -665,7 +667,7 @@ est ouverte au départ) :
 
 | Catégorie | Contenu |
 |---|---|
-| Arbres et rochers | Rochers, arbres ; « Gisement de pierre (2×2 / 3×3) » et « Gisement d’or (2×2) » (2026-11-03 : bloquants, Rocher E ; pas de bâtiment posable dessus) |
+| Arbres et rochers | Rochers, arbres ; « Gisement de pierre (2×2 / 3×3) » et « Gisement d’or (2×2) » (2026-11-03 : bloquants, Rocher E ; pas de bâtiment posable dessus) ; section « Baies » : « Buisson de baies (nourriture) » (2026-11-22, G64 : source de 100 nourriture, 1 × 1, bloquant en jeu comme un arbre, buisson procédural provisoire ; compté dans les informations de la carte ; enregistré comme tout décor, `propModel: 'berry_bush'`) |
 | Végétation | Buissons et plantes, champignons |
 | Fleurs | Fleurs |
 | Bois | Bûches, souches |
@@ -1105,8 +1107,12 @@ identiques).
   (aucun Départ Survie, Départ ou camp invalide) **bloque** le test, avec
   un message qui la rappelle ; un avertissement ne bloque pas.
 - **Héros** (2026-11-04) : sur une carte de Survie (`hero-rts`), le Héros
-  apparaît **à côté du Départ Survie** (même formation qu'en vraie run),
-  sauf si la carte le place déjà comme unité de scénario.
+  apparaît **à côté du Départ Survie** (même formation qu'en vraie run
+  jusqu'au 2026-11-21), sauf si la carte le place déjà comme unité de
+  scénario. Depuis le 2026-11-21 (G63), la vraie Survie et son aperçu
+  commencent sans Héros ; « Tester le scénario » garde ce Héros d'essai
+  (inchangé, question ouverte de G63), et le marqueur du Départ en édition
+  le dessine toujours.
 - **Camp de départ** (2026-11-04) : le même camp qu'en vraie run, dérivé du
   Départ (deux Maisons A et B et Auberge en bâtiments de scénario terminés,
   enceinte de 24 pièces avec la porte ouverte, deux Villageois dans la

@@ -2,8 +2,9 @@ import { orientedBoxBounds, orientedBoxContains, type ContinuousFootprint } from
 
 /**
  * Toutes les valeurs de reglage du jeu. Aucun nombre magique ailleurs dans le code.
- * Regle d'or : les stats sont stockees x10 en interne (50 PV = 5 coeurs affiches)
- * pour pouvoir equilibrer a +/- 5% sans casser les entiers.
+ * Regle d'or : les stats sont stockees x10 en interne (120 PV affiches = 1 200
+ * internes depuis la grille G65 ; 50 = 5 coeurs avant) pour pouvoir equilibrer
+ * finement sans casser les entiers.
  */
 
 // --- Simulation ---
@@ -60,11 +61,12 @@ export const HEALTH_BAR_WIDTH_MIN = 24;
 export const HEALTH_BAR_WIDTH_MAX = 40;
 /** Un trait de segment tous les N PV AFFICHES (pips) — purement decoratif,
  *  ne change jamais le remplissage reel. Uniquement au-dela de
- *  HEALTH_BAR_SEGMENT_MIN_PIPS pips pour ne pas surcharger les petites
- *  unites (Fantassin 5 pips, Archer 3, Mage 5 restent sans segment ;
- *  Sentinelle 50 pips de base en a 4, un tous les 10). */
-export const HEALTH_BAR_SEGMENT_INTERVAL = 10;
-export const HEALTH_BAR_SEGMENT_MIN_PIPS = 20;
+ *  HEALTH_BAR_SEGMENT_MIN_PIPS PV pour ne pas surcharger les petites
+ *  unites. Grille G65 (PV x24) : 250 et 500 au lieu de 10 et 20, meme rendu
+ *  qu'avant (Homme d'armes 120, Archer 70, Cavalier 430 sans segment ; Heros
+ *  720 : 2 traits ; Sentinelle 1 200 : 4 traits). */
+export const HEALTH_BAR_SEGMENT_INTERVAL = 250;
+export const HEALTH_BAR_SEGMENT_MIN_PIPS = 500;
 
 /** Vague a partir de laquelle le Mage apparait dans les rangs ENNEMIS (voir
  *  run/runState.ts, computeEnemyWaveComposition). Aucun rapport avec le
@@ -143,8 +145,9 @@ export const TAUNT_DURATION = 5.0;
 export const SHIELD_DURATION = 10.0;
 /** Points de bouclier AFFICHES (pas l'echelle interne) gagnes PAR ENNEMI
  *  effectivement provoque, avant amelioration permanente (voir
- *  data/unitUpgrades.ts, +1 par niveau de production de la Sentinelle). */
-export const SHIELD_PER_TAUNTED_ENEMY = 3;
+ *  data/unitUpgrades.ts, +1 par niveau de production de la Sentinelle).
+ *  G65 : 25 (3 avant) ; un bouclier absorbe des DEGATS, il suit leur echelle (x8). */
+export const SHIELD_PER_TAUNTED_ENEMY = 25;
 /** Verrou initial de Provocation (2026-08-14, demande d'Antoine : "elle se
  *  declenche actuellement trop tot au debut d'une bataille") — secondes de
  *  TEMPS DE SIMULATION (voir World.time, jamais Date.now()/performance.now())
@@ -188,8 +191,9 @@ export const TALENT_PROJECTILE_SPEED_BONUS = 1.0;
 /** tir_rapide : +2 degats affiches (+20 internes) AJOUTES au degat de la
  *  fleche du joueur (2026-08-13, demande d'Antoine : "ajoute 2 point de
  *  degats d'attaque sur le projectile") — nouveau volet du talent, en plus
- *  de la cadence/vitesse ci-dessus. Voir main.ts, effectivePlayerArrowDamage. */
-export const TALENT_PROJECTILE_DAMAGE_BONUS = 20;
+ *  de la cadence/vitesse ci-dessus. Voir main.ts, effectivePlayerArrowDamage.
+ *  G65 : +24 affiches (240 internes), toujours +100 % du carreau de base. */
+export const TALENT_PROJECTILE_DAMAGE_BONUS = 24 * HP_PER_PIP;
 /** butin_de_guerre : or supplementaire dans le tas lache par chaque unite
  *  ennemie tuee (World.goldDropBonus, voir data/loot.ts ENEMY_GOLD_DROPS). */
 export const TALENT_BONUS_GOLD_PER_KILL = 1;
@@ -929,8 +933,12 @@ export const ARCHER_ATTACK_RELEASE_FRACTION = 0.6;
  */
 export const PLAYER_ARROW_COOLDOWN = 3 / 1.3;
 /** Degats internes (x10) : 2 degats affiches, cible ~20 % des degats d'une
- *  vague — assez pour compter, pas assez pour rendre l'armee decorative. */
-export const PLAYER_ARROW_DAMAGE = 20;
+ *  vague — assez pour compter, pas assez pour rendre l'armee decorative.
+ *  G65 : 24 affiches (x12, pas x8 comme les unites) : x8 demanderait 8
+ *  carreaux vises a la main par Maraudeur (3 avant) ; 24 en demande 5, et la
+ *  part de la Baliste dans les degats d'une vague passe d'environ 20 % a
+ *  environ 27 %, les combats d'unites durant 3 fois plus longtemps. PROVISOIRE. */
+export const PLAYER_ARROW_DAMAGE = 24 * HP_PER_PIP;
 /** Vitesse de vol, en cases/seconde. Beaucoup plus lente qu'une fleche
  *  d'archer (quasi instantanee) : le trait doit rester visible et suivable
  *  a l'oeil tout au long de sa trajectoire, pas juste un flash.

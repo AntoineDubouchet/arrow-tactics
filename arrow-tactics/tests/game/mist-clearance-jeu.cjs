@@ -132,14 +132,15 @@ const spawnHouse = (p, x, z, site) => p.evaluate(async ({ x, z, site }) => {
   const clU = (await clearance(p, [UNSEEN]))[0];
   const covU1 = (await coverage(p, [UNSEEN]))[0];
   check('Maison au bord de l\'inexplore : la clairiere couvre le point inexplore voisin (masque > 0) mais la couverture des nappes n\'y change pas (facteur coupe hors zone exploree)', stU[1] === 0 && clU > 0 && covU0 > 0.8 && Math.abs(covU1 - covU0) <= 0.05, { stU, clU, covU0, covU1 });
-  // Zone VISIBLE : le Heros (vision 9) est place entre la Maison et le point lointain ; les deux
-  // deviennent visibles, seul le pied de la Maison est dans la clairiere.
+  // Zone VISIBLE : une source de vision est placee entre la Maison et le point lointain (9 a 14 cases : chacun a 7 cases
+  // au plus) ; les deux deviennent visibles, seul le pied de la Maison est dans la clairiere. ADAPTE le 2026-11-21 (G63 :
+  // la partie commence sans Heros) : un Villageois (vision 8,4) au lieu du Heros de depart (vision 16,38) ; aucun Heros ajoute.
   // Heros fige : un camp neutre voisin tire sur la Maison de test, la defense locale l'attirerait hors de portee du point lointain.
-  await p.evaluate(([mx, mz]) => { const h = window.__world.entities.find((e) => e.hero && e.alive); h.x = h.prevX = mx; h.z = h.prevZ = mz; h.path = null; h.order = { type: 'guard' }; h.stats.moveSpeed = 0; }, [(HOUSE[0] + FAR[0]) / 2, (HOUSE[1] + FAR[1]) / 2]);
+  await p.evaluate(([mx, mz]) => { const h = window.__world.entities.find((e) => e.worker && e.alive); h.worker.autoRetryIn = 1e9; h.x = h.prevX = mx; h.z = h.prevZ = mz; h.path = null; h.order = { type: 'guard' }; h.stats.moveSpeed = 0; }, [(HOUSE[0] + FAR[0]) / 2, (HOUSE[1] + FAR[1]) / 2]);
   await L.wait(p, 800);
   const stV = await states(p, [HOUSE, FAR]);
   const covV = await coverage(p, [HOUSE, FAR]);
-  check('zone visible (Heros a cote) : Maison et point lointain VISIBLES ; couverture au pied de la Maison < 0,6 x celle du point visible sans batiment (niveau cible sous le niveau visible)', J(stV) === J([2, 2]) && !!covV && covV[1] > 0.15 && covV[0] < covV[1] * 0.6, { stV, covV });
+  check('zone visible (Villageois a cote) : Maison et point lointain VISIBLES ; couverture au pied de la Maison < 0,6 x celle du point visible sans batiment (niveau cible sous le niveau visible)', J(stV) === J([2, 2]) && !!covV && covV[1] > 0.15 && covV[0] < covV[1] * 0.6, { stV, covV });
   await p.evaluate(async (saved) => { const mc = await import('/src/render/mistClouds.ts'); mc.mistCloudUniforms.uCloudLow.value = saved[0]; mc.mistCloudUniforms.uCloudHigh.value = saved[1]; }, flat);
   await L.setView(p, { targetX: -13, targetZ: 0.5, viewHeight: 20 }); await L.wait(p, 700);
   await p.screenshot({ path: L.OUT + 'mist-clearance-palissade.png' });

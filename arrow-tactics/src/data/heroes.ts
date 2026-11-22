@@ -4,11 +4,13 @@ import type { EquipmentDef } from './equipment';
 import { VISION_RADIUS } from './vision';
 
 /**
- * Heros jouables (2026-11-02, ecran « Choisir votre Heros ») : donnees pures.
- * Un seul aujourd'hui, le Paladin (le Heros existant). Chaque entree decrit
- * ce qui distinguera les futurs heros : unite de simulation (stats de base,
- * niveaux de data/hero.ts), modele et portrait, mana, sorts, equipement de
- * depart. Valeurs PROVISOIRES.
+ * Heros jouables (2026-11-02) : donnees pures. Un seul aujourd'hui, le Paladin
+ * (le Heros existant). Chaque entree decrit ce qui distinguera les futurs
+ * heros : unite de simulation (stats de base, niveaux de data/hero.ts), modele
+ * et portrait, mana, sorts, equipement de depart. Valeurs PROVISOIRES.
+ * Depuis le 2026-11-21 (G63, demande d'Antoine) : plus d'ecran de choix avant
+ * la Survie ; un Heros se recrute a l'Auberge (son unite `unitId` dans la file
+ * du batiment, heroForUnit), plusieurs a la fois, au niveau de la ville.
  */
 export interface HeroManaDef {
   max: number;
@@ -46,9 +48,10 @@ export const HEROES: readonly HeroDef[] = [
     // Niveau 1 : 20 (2026-11-02, demande d'Antoine ; 100 avant). Les niveaux
     // suivants ne changent pas encore le mana (decision ouverte).
     mana: { max: 20, initial: 20, regenPerSecond: 2 },
-    // Vision (2026-11-20, demande d'Antoine) : rayon de 9 cases (VISION_RADIUS.hero) x 1,30 = 11,7,
-    // valeur exacte, sans arrondi ; le Paladin seul, portees d'attaque, de sorts et d'aggro inchangees.
-    visionRadiusTiles: 11.7,
+    // Vision (2026-11-20, demande d'Antoine) : rayon de 9 cases x 1,30 = 11,7 ; puis (2026-11-21) vision des
+    // unites mobiles x 1,40 : 11,7 x 1,40 = 16,38, valeur exacte, sans arrondi. Portees d'attaque, de sorts et
+    // d'aggro inchangees.
+    visionRadiusTiles: 16.38,
     // Tourbillon (2026-11-03) : deuxieme case de la barre des sorts.
     spells: ['heal', 'whirlwind'],
     startingEquipment: [],
@@ -66,6 +69,12 @@ export const DEFAULT_HERO_ID = 'paladin';
 
 export function getHero(id: string): HeroDef {
   return HEROES.find((h) => h.id === id) ?? HEROES[0]!;
+}
+
+/** Heros recrute quand la file d'un batiment produit l'unite `unitId` (premier Heros de cette unite :
+ *  le Paladin pour `hero`), null pour une unite ordinaire. */
+export function heroForUnit(unitId: string): HeroDef | null {
+  return HEROES.find((h) => h.unitId === unitId) ?? null;
 }
 
 /** Parametres resolus copies sur le Heros a son apparition (World.spawnHero) :

@@ -1,4 +1,4 @@
-import type { ResourceKind } from '../config/resourceNodes';
+import { RESOURCE_KINDS, type ResourceKind } from '../config/resourceNodes';
 import { getBuilding } from '../data/buildings';
 
 /**
@@ -18,20 +18,20 @@ export type MaterialCost = Record<ResourceKind, number>;
  *  ressource absente du cout). */
 export function buildingMaterialCost(buildingId: string, times = 1): MaterialCost {
   const cost = getBuilding(buildingId).resourceCost ?? {};
-  return { wood: (cost.wood ?? 0) * times, stone: (cost.stone ?? 0) * times };
+  // Nourriture (G64) : aucun batiment n'en coute aujourd'hui ; lue comme le reste si une donnee en ajoute.
+  return { food: (cost.food ?? 0) * times, wood: (cost.wood ?? 0) * times, stone: (cost.stone ?? 0) * times };
 }
 
 /** Vrai si le stock depose couvre la matiere de `buildingId` (`times`
  *  fois). L'or est verifie a part. */
 export function canAffordMaterials(resources: Readonly<Record<ResourceKind, number>>, buildingId: string, times = 1): boolean {
   const cost = buildingMaterialCost(buildingId, times);
-  return resources.wood >= cost.wood && resources.stone >= cost.stone;
+  return RESOURCE_KINDS.every((r) => (resources[r] ?? 0) >= cost[r]);
 }
 
 /** Debite EXACTEMENT la matiere de `buildingId` (`times` fois) du stock,
  *  jamais sous zero. A appeler apres canAffordMaterials. */
 export function payMaterials(resources: Record<ResourceKind, number>, buildingId: string, times = 1): void {
   const cost = buildingMaterialCost(buildingId, times);
-  resources.wood = Math.max(0, resources.wood - cost.wood);
-  resources.stone = Math.max(0, resources.stone - cost.stone);
+  for (const r of RESOURCE_KINDS) resources[r] = Math.max(0, (resources[r] ?? 0) - cost[r]);
 }

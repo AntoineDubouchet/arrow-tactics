@@ -15,3 +15,7 @@ arrow-tactics/public/assets/units/toon/
 
 # Tests en jeu : captures et telechargements (tests/game/out/)
 arrow-tactics/tests/game/out/
+
+# Mesures de performance : etats de reference locaux (sources figees et builds, ~370 Mo chacun ;
+# tests/perf/README.md)
+arrow-tactics/tests/perf/references/

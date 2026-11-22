@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { Entity } from '../sim/entity';
-import { createAnimatedUnitRing, placeUnitRing, teamColor } from './unitSelectionRing';
+import { createAnimatedUnitRing, placeUnitRing, unitRingColor } from './unitSelectionRing';
 
 /**
  * Retour visuel d'un ordre d'attaque accepte en bataille : sous la cible,
  * l'anneau d'unite commun (meme geometrie, meme taille, meme hauteur que
  * l'anneau de selection ou d'inspection, render/unitSelectionRing.ts), a la
- * couleur du camp de la cible, qui clignote brievement puis disparait.
+ * couleur de l anneau du camp de la cible (unitRingColor), qui clignote brievement puis disparait.
  * Seule l'opacite varie : la geometrie reste fixe. Inspection = anneau
  * stable, ordre d'attaque = anneau qui clignote.
  *
@@ -61,7 +61,7 @@ export class AttackOrderFeedback {
         continue;
       }
       const pos = renderedPosition(target.id) ?? { x: target.x, z: target.z };
-      marker.material.color.setHex(teamColor(target.team));
+      marker.material.color.setHex(unitRingColor(target.team));
       placeUnitRing(marker.ring, pos.x, pos.z, target.stats.radius);
       marker.material.opacity = Math.floor(marker.elapsed / BLINK_STEP_SECONDS) % 2 === 0 ? BRIGHT_OPACITY : DIM_OPACITY;
       marker.elapsed += dt;

@@ -136,7 +136,8 @@ const fight = (seed: number) => {
   const refus = w.commandResults[0]?.rejection;
   w.issueCommand({ kind: 'move', entityIds: [h.id], x: def.x, z: def.z });
   run(w, 90, () => {
-    for (const ev of w.heroEvents) if (ev.type === 'xp') xp += ev.amount;
+    // Experience de la VILLE depuis le 2026-11-21 (G63 ; celle du Heros avant) : memes montants par mort.
+    for (const ev of w.townEvents) if (ev.type === 'xp') xp += ev.amount;
     events.push(...w.campEvents);
     if (h.order.type === 'guard' && h.targetId === null) { const g = guards().find((g: any) => g.alive); if (g) w.issueCommand({ kind: 'attack', entityIds: [h.id], targetEntityId: g.id }); }
     return camp.state === 'cleared' || !h.alive;
@@ -144,9 +145,9 @@ const fight = (seed: number) => {
   return { ...s, refus, xp, events };
 };
 {
-  const results = [1, 2, 3, 4, 5].map((seed) => { const f = fight(seed); return { seed, cleared: f.camp.state, hp: Math.round(f.h.hp), max: f.h.stats.maxHp, xp: f.xp, level: f.h.hero.level, refus: f.refus, cleared_ev: f.events.filter((e: any) => e.type === 'campCleared') }; });
-  check('combat (5 graines) : Paladin niveau 1 seul gagne, PV restants entre 25 % et 90 % (accessible, pas gratuit) ; XP des 4 kills (58 = 8 + 8 + 12 + 30, plafond par kill respecte) -> niveau 2 ; un seul evenement de nettoyage avec 8 or ; coffre refuse avant (locked)',
-    results.every((r) => r.cleared === 'cleared' && r.hp / r.max > 0.25 && r.hp / r.max < 0.9 && r.xp === 58 && r.level === 2 && r.refus === 'locked' && r.cleared_ev.length === 1 && r.cleared_ev[0].gold === 8), results);
+  const results = [1, 2, 3, 4, 5].map((seed) => { const f = fight(seed); return { seed, cleared: f.camp.state, hp: Math.round(f.h.hp), max: f.h.stats.maxHp, xp: f.xp, town: { ...f.w.town }, level: f.h.hero.level, refus: f.refus, cleared_ev: f.events.filter((e: any) => e.type === 'campCleared') }; });
+  check('combat (5 graines) : Paladin niveau 1 seul gagne, PV restants entre 25 % et 90 % (accessible, pas gratuit) ; XP des 4 kills a la VILLE (58 = 8 + 8 + 12 + 30, plafond par kill respecte ; attente adaptee le 2026-11-21, G63) -> ville et Paladin niveau 2 ; un seul evenement de nettoyage avec 8 or ; coffre refuse avant (locked)',
+    results.every((r) => r.cleared === 'cleared' && r.hp / r.max > 0.25 && r.hp / r.max < 0.9 && r.xp === 58 && r.town.xp === 58 && r.town.level === 2 && r.level === 2 && r.refus === 'locked' && r.cleared_ev.length === 1 && r.cleared_ev[0].gold === 8), results);
 }
 {
   const { w, h, camp } = fight(3);
@@ -213,7 +214,8 @@ const fight = (seed: number) => {
   const res = big ? [1, 2].map((lvl) => {
     const w = new World(3); w.setMap(map); const camp = w.addCamp(campSpecOf(big)); const l = Math.hypot(big.x, big.z);
     const h = w.spawnHero('player', big.x - (big.x / l) * 9, big.z - (big.z / l) * 9, { xp: lvl === 2 ? 58 : 0, level: lvl, deaths: 0 });
-    if (lvl === 2) w.queueHeroEquipment(h.id, { maxHp: 0, maxMana: 0, manaRegen: 0, damage: 30, magicDamage: 0, attackSpeed: 0, moveSpeed: 0, procs: [] });
+// ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : Epee du debutant +24 (240 internes ; 30 avant).
+    if (lvl === 2) w.queueHeroEquipment(h.id, { maxHp: 0, maxMana: 0, manaRegen: 0, damage: 240, magicDamage: 0, attackSpeed: 0, moveSpeed: 0, procs: [] });
     w.issueCommand({ kind: 'move', entityIds: [h.id], x: big.x, z: big.z });
     run(w, 90, () => { if (h.order.type === 'guard' && h.targetId === null) { const g = camp.guardIds.map((id: number) => w.getById(id)).find((g: any) => g.alive); if (g) w.issueCommand({ kind: 'attack', entityIds: [h.id], targetEntityId: g.id }); } return camp.state === 'cleared' || !h.alive; });
     return { lvl, gardes: camp.guardIds.map((id: number) => w.getById(id).unitId).join(), state: camp.state, alive: h.alive, hp: Math.round(h.hp), chest: w.chests[0].lootTableId };

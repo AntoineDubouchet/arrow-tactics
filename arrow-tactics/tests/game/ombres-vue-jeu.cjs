@@ -50,7 +50,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
       return { view: v, state: box, points: pts.length, outside, outsideOld, halfX: sc.right, halfY: sc.top, far: sc.far, texel: Math.max(tx, ty), snap: Math.max(Math.abs(u - Math.round(u)), Math.abs(w - Math.round(w))), sunDot: sunDir.dot(back), bias: sh.bias };
     };
   });
-  const hero = await p.evaluate(() => { const h = window.__world.entities.find((e) => e.hero); return { x: h.x, z: h.z }; });
+  // Repere des vues (ADAPTE le 2026-11-21, G63 : la partie commence sans Heros, dont la position servait de repere) : point a
+  // 3,4 cases de l'Hotel de ville, comme l'ancienne place du Heros de depart ; aucun Heros n'est ajoute (rien a mesurer sur lui).
+  const hero = await p.evaluate(() => { const h = window.__world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall'); return { x: h.x, z: h.z + 3.4 }; });
   const base = { yawDeg: 18, pitchDeg: 28, viewHeight: 28, targetX: hero.x, targetZ: hero.z };
 
   // ---- 1. Vue de jeu par defaut.

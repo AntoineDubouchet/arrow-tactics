@@ -213,6 +213,9 @@ const HUMAN_TOON_UNITS: Record<HumanToonKind, ToonUnitDef> = {
       mine: { ...loop('workingB'), from: 'hero' },
       // Construire (2026-11-05, G46) : petits coups accroupi du Heros.
       build: { ...loop('workingC'), from: 'hero' },
+      // Cueillette des baies (2026-11-22, G64) : petits gestes accroupis du Heros (memes que construire), sans
+      // outil : aucun clip de cueillette dans les assets (limite visuelle, PROVISOIRE).
+      forage: { ...loop('workingC'), from: 'hero' },
       gather: loop('idle'),
       deposit: loop('idle'),
     },
@@ -262,6 +265,8 @@ const HUMAN_TOON_UNITS: Record<HumanToonKind, ToonUnitDef> = {
       build: loop('workingC'),
       // Ramasser un petit tas : meme geste accroupi que construire.
       gather: loop('workingC', 1.3),
+      // Cueillir les baies (G64) : meme geste accroupi, sans outil.
+      forage: loop('workingC', 1.3),
       // Deposer le sac a la Baliste (2026-11-02, 0,5 s par unite) : idem.
       deposit: loop('workingC', 1.3),
       // Soin (2026-11-02) : le GLB n'a pas de clip d'incantation ; garde de

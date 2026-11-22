@@ -23,10 +23,15 @@ const PULSE_MS = 240;
 const pulseCurve = (e) => (e >= 0 && e < PULSE_MS ? 1 + 0.22 * Math.sin(Math.PI * (e / PULSE_MS)) : 1);
 
 /** Demarre, dans la page, un echantillonneur par image de l'echelle (scale.x) du premier anneau visible
- *  `which` ('unit' : couche overlay ; 'building' : anneau d'inspection de la scene). */
+ *  `which` ('unit' : anneau d'unite ; 'building' : anneau d'inspection du batiment).
+ *  REPERAGE ADAPTE le 2026-11-23 (style commun des anneaux, render/groundRing.ts) : les anneaux de selection ne sont
+ *  plus des RingGeometry et l'anneau d'un batiment est lui aussi un repere prioritaire (couche overlay) ; tous portent
+ *  userData.groundRing === 'selected' (le survol : 'hover', ignore ici). Un seul anneau de selection est visible a la
+ *  fois dans ce test (la selection d'un batiment retire celle de l'unite) : `which` ne sert plus qu'a nommer la
+ *  mesure. Courbe et seuils inchanges. */
 const startSampler = (p, which) => p.evaluate(async (which) => {
   const fog = await import('/src/render/fogOfWar.ts');
-  const find = () => { let s = null; window.__R.scene.traverse((o) => { if (s !== null || !o.visible || o.geometry?.type !== 'RingGeometry') return; const overlay = o.layers.mask === 1 << fog.GAMEPLAY_OVERLAY_LAYER; if (which === 'unit' ? overlay : !overlay && o.parent === window.__R.scene) s = o.scale.x; }); return s; };
+  const find = () => { let s = null; window.__R.scene.traverse((o) => { if (s !== null || !o.visible || o.userData?.groundRing !== 'selected' || o.layers.mask !== 1 << fog.GAMEPLAY_OVERLAY_LAYER) return; void which; s = o.scale.x; }); return s; };
   window.__samples = [];
   window.__sampling = true;
   let last = performance.now();
@@ -86,7 +91,10 @@ const pulseLabel = (a) => (a.inWindow < 3 ? ` — rythme d'images insuffisant po
     const pu = BS.prototype.pulse; BS.prototype.pulse = function (...a) { window.__pulseAt = performance.now(); return pu.apply(this, a); };
   });
   await p.evaluate(() => { for (const e of window.__world.entities) if (!e.isBuilding) { e.order = { type: 'guard' }; e.stats.aggroRange = 0; e.stats.moveSpeed = 0; } });
-  const hero = await p.evaluate(() => { const h = window.__world.entities.find((e) => e.hero); return { id: h.id, x: h.x, z: h.z }; });
+  // Unite selectionnee pour la mesure (ADAPTE le 2026-11-21, G63 : la partie commence sans Heros) : un Villageois, place au
+  // meme point degage qu'avant (4 cases a l'ouest et 2 au sud de l'ancienne place du Heros, a 3,4 cases de l'Hotel de ville) ;
+  // aucun Heros ajoute (l'anneau de selection est le meme pour toute unite).
+  const hero = await p.evaluate(() => { const h = window.__world.entities.find((e) => e.worker && e.alive); h.worker.autoRetryIn = 1e9; const t = window.__world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall'); return { id: h.id, x: t.x, z: t.z + 3.43 }; });
   const open = { x: hero.x - 4, z: hero.z + 2 };
   await p.evaluate(({ id, x, z }) => { const e = window.__world.getById(id); e.x = e.prevX = x; e.z = e.prevZ = z; e.path = null; }, { id: hero.id, ...open });
   await L.setView(p, { targetX: open.x, targetZ: open.z, viewHeight: 10 }); await L.wait(p, 400);
@@ -98,13 +106,13 @@ const pulseLabel = (a) => (a.inWindow < 3 ? ` — rythme d'images insuffisant po
   await p.mouse.click(c.x, c.y);
   const at1 = await p.evaluate(() => window.__pulseAt ?? null);
   const pulse = analysePulse(await stopSampler(p, at1 ?? 0, 500), at1 ?? 0);
-  check(`clic sur le Heros : l'anneau de selection gonfle (max >= 1,1 x final) puis revient a une echelle stable, chaque echelle sur la courbe attendue${pulseLabel(pulse)}`, at1 !== null && pulseOk(pulse), { steady: steady1, ...pulse });
+  check(`clic sur l unite (Villageois) : l'anneau de selection gonfle (max >= 1,1 x final) puis revient a une echelle stable, chaque echelle sur la courbe attendue${pulseLabel(pulse)}`, at1 !== null && pulseOk(pulse), { steady: steady1, ...pulse });
   const holdFrom = await p.evaluate(() => performance.now());
   await startSampler(p, 'unit');
   const holdSamples = (await stopSampler(p, holdFrom, 500)).filter((x) => x.s !== null).map((x) => x.s);
   const hold = { n: holdSamples.length, max: Math.max(...holdSamples), min: Math.min(...holdSamples) };
   check('selection maintenue sans nouveau clic : aucun pulse (variation < 1 %)', hold.n >= 5 && hold.max <= 1.01 * hold.min, hold);
-  // Inspection d'un batiment : clic sur l'Hotel de ville, anneau d'inspection (scene, hors couche overlay).
+  // Inspection d'un batiment : clic sur l'Hotel de ville, anneau d'inspection (style commun, couche overlay).
   const th = await p.evaluate(() => { const t = window.__world.entities.find((e) => e.unitId === 'townhall'); return { x: t.x, z: t.z }; });
   await L.setView(p, { targetX: th.x, targetZ: th.z, viewHeight: 12 }); await L.wait(p, 400);
   const ct = await p.evaluate(({ x, z }) => window.__toScreen(x, z, window.__S.surfaceY(x, z) + 1.5), th);

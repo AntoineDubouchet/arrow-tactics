@@ -85,6 +85,8 @@ const COLORS = {
   wood: [38, 82, 48],
   stone: [142, 146, 150],
   gold: [214, 176, 60],
+  // Buissons de baies (G64) : rouge baie, distinct de l'or et de la foret.
+  food: [196, 52, 72],
 } as const;
 
 /** Couleur d'une surface peinte, par categorie de texture (config/groundSurfaces.ts). */

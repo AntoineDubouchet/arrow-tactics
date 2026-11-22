@@ -1,6 +1,7 @@
 import { buildingUpgradeScope, getBuilding } from '../data/buildings';
 import { grantRunUpgradeLevel, runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
-import { roundGold, type OwnedBuilding } from './runState';
+import { roundGold, type OwnedBuilding, type RunState } from './runState';
+import { canAffordCost, stockCost, type StockCost } from './stockCost';
 
 /**
  * Ameliorations de BATIMENT (niveau affiche « Niv. 2 »...), commandees
@@ -57,13 +58,23 @@ export function buildingUpgradeGoldCost(buildingId: string, level: number): numb
   return roundGold((getBuilding(buildingId).upgradeGoldCostBase ?? 0) * BUILDING_UPGRADE_GOLD_COST_GROWTH ** level);
 }
 
+/** Nourriture de la prochaine amelioration (2026-11-22, G64) : BuildingDef.upgradeFoodCostBase x 2^niveau. */
+export function buildingUpgradeFoodCost(buildingId: string, level: number): number {
+  return (getBuilding(buildingId).upgradeFoodCostBase ?? 0) * BUILDING_UPGRADE_GOLD_COST_GROWTH ** level;
+}
+
+/** Cout complet (or et nourriture) de la prochaine amelioration de `buildingId` au niveau `level`. */
+export function buildingUpgradeCost(buildingId: string, level: number): StockCost {
+  return stockCost({ gold: buildingUpgradeGoldCost(buildingId, level), food: buildingUpgradeFoodCost(buildingId, level) });
+}
+
 /** Vrai si une amelioration peut etre COMMANDEE pour `buildingId` au niveau
- *  `level` avec `gold` or : batiment ameliorable, plafond non atteint, or
- *  suffisant. La file (une seule amelioration a la fois pour ce
+ *  `level` avec le stock `run` : batiment ameliorable, plafond non atteint, or et
+ *  nourriture suffisants (G64). La file (une seule amelioration a la fois pour ce
  *  batiment ou ce type) est verifiee par l'orchestration. */
-export function canAffordBuildingUpgrade(buildingId: string, level: number, gold: number): boolean {
+export function canAffordBuildingUpgrade(buildingId: string, level: number, run: Pick<RunState, 'gold' | 'resources'>): boolean {
   if (!isUpgradableBuilding(buildingId) || isBuildingAtMaxLevel(buildingId, level)) return false;
-  return gold >= buildingUpgradeGoldCost(buildingId, level);
+  return canAffordCost(run, buildingUpgradeCost(buildingId, level));
 }
 
 /** Niveau suivant, deja paye a la commande, a la fin de sa duree :

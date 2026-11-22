@@ -34,7 +34,7 @@ import {
   type ObstacleBounds,
   type ObstacleDef,
 } from '../../config/constants';
-import { HARVEST_RESERVE_RANGE } from '../../data/hero';
+import { BUILD_REACH, HARVEST_RESERVE_RANGE, WORK_APPROACH_DONE, WORK_APPROACH_PROGRESS, WORK_APPROACH_STALL, WORK_STAND_FAIL, WORK_STAND_NEAR } from '../../data/hero';
 import { clamp } from '../../core/math';
 import { closestOnSegment } from '../../core/wallLine';
 import { bodyPathNearStructure, bodyPathNearTerrainCliff, boundsInBox, boundsNearSegment, crossesTerrainCliff, findBlockingObstacle, getObstacleBoundsList, getShrunkObstacleBoundsList, isMeleeAttack, obstaclesForUnit, segmentIntersectsBox, targetDistance, terrainObstacles } from '../geometry';
@@ -47,7 +47,7 @@ import { distanceToBox, workGoal, type HeroWorkContext } from './hero';
 import { pushCircleOutOfOrientedBox } from '../../core/orientedBox';
 import { cachedPathGrid, findPath, isTileBlockedAt, nearestFreeTileAt, nearestReachableTile, pathSearchStats, sameWalkRegion, tileAt, tileToWorldX, tileToWorldZ, type PathGrid } from '../pathfinding';
 import { findRedirectHarvestSource, harvestReservationOf, harvestStandSlots, isHarvestAnchored, releaseHarvestStand, reserveHarvestStand, syncHarvestReservations } from '../harvestStands';
-import { bodyFitsAt, chooseWorkStand, freeTileNear, type WorkStand } from '../workStand';
+import { bodyFitsAt, chooseWorkStand, distanceToSite, freeTileNear, type WorkStand } from '../workStand';
 import { SpatialGrid } from '../spatialGrid';
 
 /** Distance (cases) sous laquelle un point de cheminement est considere
@@ -153,6 +153,15 @@ interface NavState {
   fireWait: number;
   /** L'unite a distance attend sur place par choix (recherche differee, echec recent) : pas un blocage. */
   fireHold: boolean;
+  /** Approche du point de contact d'un chantier ou d'une reparation (Entity.workApproach, 2026-11-21) :
+   *  meilleure distance au point depuis l'entree a portee, et temps sans progres. */
+  approachBest: number;
+  approachStall: number;
+  /** Point de travail dont l'approche est terminee (atteint, ou abandonnee faute de progres) : jamais repris. */
+  approachDone: WorkStand | null;
+  /** Ordre pour lequel le point de contact a ete choisi : un nouvel ordre (meme cible, autre cote) en
+   *  choisit un autre depuis la position de l'unite. */
+  approachOrder: UnitOrder | null;
 }
 
 /** Examen en cours pour UNE cible, UNE case de cette cible et UNE liste d'obstacles : tout changement le
@@ -192,7 +201,7 @@ const navStates = new WeakMap<Entity, NavState>();
 function navOf(e: Entity): NavState {
   let st = navStates.get(e);
   if (!st) {
-    st = { stand: null, standKey: null, standChoices: 0, standRetry: 0, failedStands: [], standObstacles: null, searchCooldown: 0, order: null, watchTimer: 0, watchX: e.x, watchZ: e.z, bestRemaining: Infinity, noGainSeconds: 0, orderBest: Infinity, stuckCount: 0, straight: null, dropped: null, pace: null, routeRef: null, routeLen: 0, routeSum: 0, fire: null, fireWait: 0, fireHold: false };
+    st = { stand: null, standKey: null, standChoices: 0, standRetry: 0, failedStands: [], standObstacles: null, searchCooldown: 0, order: null, watchTimer: 0, watchX: e.x, watchZ: e.z, bestRemaining: Infinity, noGainSeconds: 0, orderBest: Infinity, stuckCount: 0, straight: null, dropped: null, pace: null, routeRef: null, routeLen: 0, routeSum: 0, fire: null, fireWait: 0, fireHold: false, approachBest: Infinity, approachStall: 0, approachDone: null, approachOrder: null };
     navStates.set(e, st);
   }
   return st;
@@ -583,7 +592,9 @@ export function movementSystem(
       // rejoint la source ou le chantier par le meme chemin que la poursuite
       // d'une cible, puis s'arrete au contact (heroWorkSystem travaille).
       if (isWorkOrder(e.order) && e.tauntSourceId === null) {
-        const goal = workGoal(e, heroWork, byId);
+        let goal = workGoal(e, heroWork, byId);
+        // Chantier, reparation (2026-11-21) : approche jusqu'au point de contact avant le travail.
+        if (updateWorkApproach(e, goal, subDt, teamObstacles, teamGrid)) goal = workGoal(e, heroWork, byId);
         if (!goal || goal.reached) {
           if (goal) settleOnHarvestStand(e, subDt);
           e.path = null;
@@ -865,6 +876,81 @@ function passesHarvestWorkers(e: Entity): boolean {
 
 /** Unite arrivee a portee de son emplacement de recolte : finit de s'y placer (sans
  *  depasser le point), pour que le voisin ait sa place et qu'elle y reste ancree. */
+/**
+ * Approche du point de contact d'un chantier ou d'une reparation (2026-11-21, demande d'Antoine : l'unite
+ * s'arretait des qu'elle entrait a portee de travail, BUILD_REACH, et frappait le vide). Au premier pas de
+ * l'ordre, le point de travail est choisi (sim/workStand.ts : contre l'emprise, le plus proche a pied), meme
+ * si l'unite est deja a portee ; Entity.workApproach le designe tant qu'elle ne l'a pas rejoint, et workGoal
+ * ne la dit pas « au travail ». L'approche finale suit la poursuite habituelle vers ce point. Arrivee a
+ * WORK_APPROACH_DONE pres : au travail. A portee mais sans progres pendant WORK_APPROACH_STALL s (place prise
+ * par un autre constructeur, coin, poussee) : l'approche s'arrete et l'unite travaille la ou elle est, comme
+ * avant. Aucun point (enclave) : travail a portee, comme avant. Vrai si l'etat a change (workGoal a relire).
+ */
+function updateWorkApproach(e: Entity, goal: ReturnType<typeof workGoal>, subDt: number, teamObstacles: (e: Entity) => ObstacleDef[], teamGrid: (e: Entity) => PathGrid): boolean {
+  const order = e.order;
+  if (!goal || !goal.target || (order.type !== 'build' && order.type !== 'repair')) {
+    if (e.workApproach === null) return false;
+    e.workApproach = null;
+    return true;
+  }
+  const nav = navOf(e);
+  const key = workStandKey(order, goal);
+  let changed = false;
+  if (nav.approachOrder !== order) {
+    nav.approachOrder = order;
+    nav.standKey = null;
+    nav.stand = null;
+    nav.approachDone = null;
+  }
+  if (key !== null && nav.standKey !== key) {
+    nav.standChoices++;
+    nav.stand = chooseWorkStand(e, goal.target, teamObstacles(e), teamGrid(e), nav.failedStands);
+    nav.standKey = key;
+    nav.standObstacles = teamObstacles(e);
+    e.path = null;
+    if (e.workApproach !== null) changed = true;
+    e.workApproach = null;
+  }
+  // Point garde pour cet ordre (choisi ici, ou rechoisi par l'approche habituelle quand la route est perdue).
+  const stand = nav.standKey === key ? nav.stand : null;
+  if (stand && stand !== nav.approachDone && (e.workApproach === null || e.workApproach.x !== stand.x || e.workApproach.z !== stand.z)) {
+    e.workApproach = { x: stand.x, z: stand.z };
+    nav.approachBest = Infinity;
+    nav.approachStall = 0;
+    changed = true;
+  }
+  if (e.workApproach === null) return changed;
+  const d = Math.hypot(e.workApproach.x - e.x, e.workApproach.z - e.z);
+  if (d <= WORK_APPROACH_DONE) {
+    e.workApproach = null;
+    nav.approachDone = stand;
+    return true;
+  }
+  if (d < nav.approachBest - WORK_APPROACH_PROGRESS) {
+    nav.approachBest = d;
+    nav.approachStall = 0;
+  } else nav.approachStall += subDt;
+  if (distanceToSite(e, goal.target) <= e.stats.radius + BUILD_REACH) {
+    // A portee : place prise ou poussee, l'unite travaille la ou elle est.
+    if (nav.approachStall >= WORK_APPROACH_STALL) {
+      e.workApproach = null;
+      nav.approachDone = stand;
+      return true;
+    }
+  } else if (stand && d <= WORK_STAND_NEAR && nav.approachStall >= WORK_STAND_FAIL) {
+    // Hors de portee, tout pres d'un point que le corps ne rejoint pas : point ecarte, un autre est choisi
+    // aussitot par l'approche habituelle (nav.stand nul, failedStands evites).
+    nav.failedStands.push({ x: stand.x, z: stand.z });
+    nav.stand = null;
+    e.workApproach = null;
+    e.path = null;
+    nav.approachBest = Infinity;
+    nav.approachStall = 0;
+    return true;
+  }
+  return changed;
+}
+
 function settleOnHarvestStand(e: Entity, subDt: number): void {
   const stand = harvestReservationOf(e);
   if (!stand) return;

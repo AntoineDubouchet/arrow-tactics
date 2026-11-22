@@ -9,6 +9,8 @@
 //  - gisements garantis du camp (2026-11-05) : 1 pierre + 1 or dans l'enceinte, hors batiments / Baliste / places /
 //    axe de la porte, a >= 1 case des murs (4 rotations) ; dans le monde : sources presentes, atteintes par le Heros
 //    depuis la cour, aucun passage d'une case, jamais ecrits dans la carte (expandStartingBase a la consommation).
+// ATTENTE ADAPTEE le 2026-11-21 (G63, depart sans Heros) : le Paladin des mesures de deplacement est une sonde creee par
+// le test, plus une unite du depart ; la population du depart (2 Villageois sur 15) se compte sans lui.
 // Usage : node --import ../ts-register.mjs depart-camp.mts (ou npm run test:sim)
 const SRC = new URL('../../src/', import.meta.url).href;
 const { World } = await import(SRC + 'sim/world.ts');
@@ -136,13 +138,15 @@ for (const seed of SEEDS) {
   for (const b of L.buildings) { const { tilesX, tilesZ } = buildingFootprintTiles(b.buildingId); w.spawnBuilding(getBuilding(b.buildingId), 'player', b.x, b.z, { kind: 'building', x: b.x, z: b.z, tilesX, tilesZ }); }
   for (const line of L.walls) w.spawnWallLine('player', line.type, line, { gates: line.gates, openGates: line.openGates });
   for (const d of map.destructibles ?? []) w.addDestructible(d.kind, d.x, d.z);
+  // SONDE de deplacement (2026-11-21, G63 : la Survie commence sans Heros) : ce Paladin n'est plus une unite du depart ;
+  // il est cree pour ce test (sortie par la porte, camps, gisements) et n'entre pas dans la population du depart.
   const hero = w.spawnHero('player', L.hero.x, L.hero.z, { xp: 0, level: 1, deaths: 0 });
   const vils = L.units.map((u: any) => w.spawn(u.unitId, 'player', u.x, u.z));
   const gateDir = SB.startingBaseLayoutAt({ x: 0, z: 0 }, 'basic-camp', L.rotation).walls.find((wl: any) => wl.gates)!;
   const gm = { x: (gateDir.ax + gateDir.bx) / 2, z: (gateDir.az + gateDir.bz) / 2 };
   const glen = Math.hypot(gm.x, gm.z);
   const exit = { x: L.origin.x + gm.x + (gm.x / glen) * 5, z: L.origin.z + gm.z + (gm.z / glen) * 5 };
-  row.pop = populationOfEntities(w.entities);
+  row.pop = populationOfEntities(w.entities.filter((e: any) => e !== hero));
   const goTo = (u: any, x: number, z: number, maxS: number, reach: number) => {
     w.issueCommand({ kind: 'move', entityIds: [u.id], x, z });
     for (let i = 0; i < Math.round(maxS * 30); i++) { w.step(DT); if (Math.hypot(u.x - x, u.z - z) <= reach) return true; if (i > 30 && u.order.type !== 'move' && Math.hypot(u.x - x, u.z - z) > reach + 0.6) return false; }
@@ -176,7 +180,8 @@ for (const seed of SEEDS) {
   let campReached = 0; let campNarrow = 0;
   for (const n of campNodes) {
     const ring: { x: number; z: number; ox: number; oz: number }[] = [];
-    if (n.resource === 'wood') {
+    // Arbres et buissons de baies (G64) : sources 1 x 1.
+    if (n.resource === 'wood' || n.resource === 'food') {
       const cx = Math.floor(n.x), cz = Math.floor(n.z);
       ring.push({ x: cx, z: cz - 1, ox: 0, oz: -1 }, { x: cx, z: cz + 1, ox: 0, oz: 1 }, { x: cx - 1, z: cz, ox: -1, oz: 0 }, { x: cx + 1, z: cz, ox: 1, oz: 0 });
     } else {
@@ -212,9 +217,11 @@ check('Heros : atteint le pied de CHAQUE gisement (pierre et or) depuis la sorti
 check('aucun passage d une case contre un gisement (KI-65)', summary.every((r) => r.passagesUneCase === 0), summary.map((r) => [r.seed, r.passagesUneCase]));
 check('ennemi (Maraudeur) a la porte : elle se ferme, il n entre jamais tant qu elle tient', summary.every((r) => r.ennemiBloque), summary.map((r) => [r.seed, r.ennemiBloque]));
 const NB_TREES = SB.getStartingBasePreset('basic-camp').trees.length;
+// ATTENTE ADAPTEE le 2026-11-22 (G64) : le camp ajoute aussi son groupe garanti de buissons de baies (6), memes regles.
+const NB_BERRIES = SB.getStartingBasePreset('basic-camp').berries.length;
 check('or proche garanti (G46, chaque graine) : au moins 1 gisement d or hors de l enceinte, entierement dans la vision initiale de l Hotel de ville (21) ; cour libre constructible >= 500 cases (241 avant, rayon 10,5)', summary.every((r) => r.orProche >= 1 && r.courLibre >= 500), summary.map((r) => [r.seed, r.orProche, r.courLibre]));
-check(`gisements et bosquet garantis du camp (chaque graine) : aucun dans la carte brute, 2 + ${NB_TREES} ajoutes a la consommation (expandStartingBase, avec les 20 lignes de murs) ; dans le monde : 1 pierre + 1 or + ${NB_TREES} arbres (>= 6) dans l enceinte`, NB_TREES >= 6 && summary.every((r) => r.gisementsCamp?.brut === 0 && r.gisementsCamp?.monde === 2 + NB_TREES && r.gisementsCamp?.murs === 20 && r.sourcesCamp?.join() === ['gold', 'stone', ...Array(NB_TREES).fill('wood')].join()), summary.map((r) => [r.seed, r.gisementsCamp, r.sourcesCamp]));
-check(`sources du camp : toutes atteintes par le Heros depuis la cour (${2 + NB_TREES}), aucun passage d une case autour (KI-65)`, summary.every((r) => r.campAtteints === `${2 + NB_TREES}/${2 + NB_TREES}` && r.campPassagesUneCase === 0), summary.map((r) => [r.seed, r.campAtteints, r.campPassagesUneCase]));
+check(`gisements, bosquet et baies garantis du camp (chaque graine) : aucun dans la carte brute, 2 + ${NB_TREES} + ${NB_BERRIES} ajoutes a la consommation (expandStartingBase, avec les 20 lignes de murs) ; dans le monde : 1 pierre + 1 or + ${NB_TREES} arbres (>= 6) + ${NB_BERRIES} buissons de baies dans l enceinte`, NB_TREES >= 6 && NB_BERRIES === 6 && summary.every((r) => r.gisementsCamp?.brut === 0 && r.gisementsCamp?.monde === 2 + NB_TREES + NB_BERRIES && r.gisementsCamp?.murs === 20 && r.sourcesCamp?.join() === [...Array(NB_BERRIES).fill('food'), 'gold', 'stone', ...Array(NB_TREES).fill('wood')].join()), summary.map((r) => [r.seed, r.gisementsCamp, r.sourcesCamp]));
+check(`sources du camp : toutes atteintes par le Heros depuis la cour (${2 + NB_TREES + NB_BERRIES}), aucun passage d une case autour (KI-65)`, summary.every((r) => r.campAtteints === `${2 + NB_TREES + NB_BERRIES}/${2 + NB_TREES + NB_BERRIES}` && r.campPassagesUneCase === 0), summary.map((r) => [r.seed, r.campAtteints, r.campPassagesUneCase]));
 console.log('PERF generation moyenne', (genMs / SEEDS.length).toFixed(1), 'ms ; rotations', JSON.stringify(summary.map((r) => r.rotation)));
 check('determinisme : meme graine -> meme carte (camp de depart compris)', JSON.stringify(generateSurvivalMap(42)) === JSON.stringify(generateSurvivalMap(42)) && JSON.stringify(generateSurvivalMap(42).startingBase) === JSON.stringify({ preset: 'basic-camp', rotation: generateSurvivalMap(42).startingBase.rotation }));
 

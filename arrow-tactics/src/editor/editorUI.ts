@@ -1,4 +1,5 @@
 import { isBlockingMapObstacle, obstacleCenter, type ObstacleDef } from '../config/constants';
+import { BERRY_BUSH_PROP_MODEL } from '../config/resourceNodes';
 import { VISUAL_FACTIONS } from '../config/factions';
 import { GROUND_SURFACE_PALETTE, GROUND_TEXTURE_CATEGORIES, GROUND_TEXTURES, isWaterSurface, WATER_SURFACE_IDS, type GroundTextureId, type SurfaceBrushSize } from '../config/groundSurfaces';
 import type { TerrainType } from '../config/mapDef';
@@ -110,6 +111,11 @@ interface AssetEntry {
 
 /** Gros gisements (`kind: 'rock'`, 2026-11-02) : pierre (40) ou or (25),
  *  BLOQUANTS en jeu, rendus avec le « Rocher E » (render/rocks.ts). */
+/** Buisson de baies (2026-11-22, G64) : source de nourriture, BLOQUANTE en jeu comme un arbre (render/props.ts). */
+const BERRY_ASSETS: AssetEntry[] = [
+  { label: 'Buisson de baies (nourriture)', template: { kind: 'prop', tilesX: 1, tilesZ: 1, propModel: BERRY_BUSH_PROP_MODEL } },
+];
+
 const ROCK_ASSETS: AssetEntry[] = [
   { label: 'Gisement de pierre (2×2)', template: { kind: 'rock', tilesX: 2, tilesZ: 2 } },
   { label: 'Gisement de pierre (3×3)', template: { kind: 'rock', tilesX: 3, tilesZ: 3 } },
@@ -530,6 +536,7 @@ const DECOR_CATALOG: CatalogCategory[] = [
     open: true,
     sections: [
       { label: 'Rochers', assets: ROCK_ASSETS },
+      { label: 'Baies', assets: BERRY_ASSETS },
       { label: 'Arbres', assets: TREE_ASSETS },
     ],
   },

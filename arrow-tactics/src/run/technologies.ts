@@ -1,9 +1,9 @@
-import type { ResourceKind } from '../config/resourceNodes';
 import { getTechnology, TECHNOLOGIES, technologiesAt, type TechnologyDef } from '../data/technologies';
 import { sumUnitBonuses, type UnitBonus } from '../data/unitBonus';
 import { isMilitaryUnit } from '../data/units';
 import { runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
 import type { RunState } from './runState';
+import { canAffordCost, stockCost, type StockCost } from './stockCost';
 
 /**
  * Technologies de run (data/technologies.ts) cote etat de run : acquise ou
@@ -24,12 +24,14 @@ export function isTechnologyAvailable(levels: Readonly<RunUpgradeLevels>, techId
   return !isTechnologyAcquired(levels, techId) && siteLevel >= (def.requiresSiteLevel ?? 0);
 }
 
+/** Cout complet d'une technologie : or et stock (nourriture, bois, pierre ; G64). */
+export function technologyCost(techId: string): StockCost {
+  const def = getTechnology(techId);
+  return stockCost({ ...def.resourceCost, gold: def.goldCost });
+}
+
 export function canAffordTechnology(run: Pick<RunState, 'gold' | 'resources'>, def: TechnologyDef): boolean {
-  if (run.gold < def.goldCost) return false;
-  for (const [kind, amount] of Object.entries(def.resourceCost) as [ResourceKind, number][]) {
-    if ((run.resources[kind] ?? 0) < amount) return false;
-  }
-  return true;
+  return canAffordCost(run, technologyCost(def.id));
 }
 
 /** Technologies de `siteId` avec leur etat pour la fiche : acquise, en

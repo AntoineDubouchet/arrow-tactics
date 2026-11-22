@@ -5,6 +5,8 @@
 //    nouveau ; ressources insuffisantes -> aucun batiment gratuit, sortie du mode ;
 //  - double-clic sur une Maison : les Maisons visibles a l'ecran du meme camp sont inspectees en groupe (anneaux, fiche
 //    « Maison ×N »), pas celle hors ecran, pas l'Auberge, pas un batiment ennemi.
+// ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION de la partie 2 : un Paladin cree pour ce test
+// (L.addTestHero), puis selectionne par son portrait.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/construction-jeu.cjs)
 const L = require('./lib.cjs');
 const OUT = L.OUT;
@@ -87,6 +89,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   check('chantier fini : le Villageois redevient autonome ~1 s apres (ordre de recolte choisi seul)', after.order === 'harvest' && after.auto !== null, after);
 
   // ---- 2. Maj + placement repete (Heros selectionne par Espace : plus de Heros implicite depuis G47).
+  // PREPARATION (2026-11-21, G63 : depart sans Heros) : Paladin cree pour cette partie du test.
+  await L.addTestHero(p);
   await setView(base.x, base.z - 3, 14); await L.wait(p, 300); await clickGround(base.x, base.z - 3);
   await p.evaluate(() => { const w = window.__world; const h = window.__hero(); h.x = h.prevX = w.entities.find((e) => e.unitId === 'ballista').x; h.z = h.prevZ = w.entities.find((e) => e.unitId === 'ballista').z + 8; w.issueCommand({ kind: 'stop', entityIds: [h.id] }); });
   await L.blur(p); await L.selectHero(p); await L.wait(p, 200);

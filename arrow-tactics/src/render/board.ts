@@ -6,7 +6,7 @@ import { buildSurfaceIndex } from '../config/groundSurfaces';
 import { FLAT_TERRAIN, resolveMapHeightField, type TerrainHeightField } from '../config/terrainElevation';
 import { resolveMapTerritory, type TerritoryCell, type TerritoryTeam } from '../config/territory';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys } from './assetLibrary';
-import { box, freezeStaticTransforms } from './meshHelpers';
+import { box, freezeStaticTransforms, sealStaticSubtree } from './meshHelpers';
 import { currentGroundLook } from './groundLook';
 import { GrassTufts } from './grassTufts';
 import { GroundMist, groundMistMode, setActiveGroundMist } from './groundMist';
@@ -186,6 +186,12 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   // Plateau statique (2026-11-18, grand monde) : matrices calculees une fois (meshHelpers.ts). Les
   // morceaux de terrain reconstruits et les souches ajoutees plus tard gardent leur mise a jour.
   freezeStaticTransforms(group);
+  // Sol et decors instancies scelles (2026-11-21, KI-88) : plus parcourus par la mise a jour des matrices
+  // de chaque image ; le sol se signale lui-meme quand un morceau est reconstruit (terrainChunks.ts), les
+  // decors ne bougent jamais (revelation et retrait : matrices d'instance). Souches, gravats et objets
+  // ajoutes ensuite sous `group` restent parcourus.
+  sealStaticSubtree(terrain.group);
+  if (decor) sealStaticSubtree(decor.group);
   await progress?.('finish', 1, 1);
 
   return { group, gridLines, zones, obstacles, decor, terrain, tufts, mist, contact };

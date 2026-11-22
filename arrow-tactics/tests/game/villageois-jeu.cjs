@@ -1,6 +1,10 @@
-// Tests EN JEU de la priorite 3 : Auberge au menu (sans production depuis le 2026-11-08), Villageois produit a l'Hotel de ville, Villageois selectionne comme une unite,
+// Tests EN JEU de la priorite 3 : Auberge au menu (sans production du 2026-11-08 au 2026-11-21 ; recrute le Paladin depuis, G63 :
+// ATTENTE ADAPTEE), Villageois produit a l'Hotel de ville, Villageois selectionne comme une unite,
 // clic droit sur un arbre sans Forge : recolte directe (hache des le depart, 2026-11-04), depot a l'Hotel de ville (2026-11-08),
 // stock +5 bois, retour a l'arbre ; fiche (charge portee, ni XP ni mana). Auberge et Villageois du camp de depart exclus. Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/villageois-jeu.cjs)
+// ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
+// le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
+// portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
 const L = require('./lib.cjs');
 const OUT = require('./lib.cjs').OUT;
 const J = (v) => JSON.stringify(v);
@@ -9,6 +13,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
   const p = await L.openSurvival(ctx, '?seed=12345', errors);
+  // PREPARATION (2026-11-21, G63) : Paladin cree pour ce test (la partie commence sans Heros), selectionne comme au lancement d avant.
+  await L.addTestHero(p); await L.blur(p); await L.selectHero(p); await L.wait(p, 300);
   await p.evaluate(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
     window.__toScreen = (x, z, y) => { const v = new window.THREE.Vector3(x, y ?? window.__S.surfaceY(x, z), z).project(window.__R.camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; };
@@ -63,7 +69,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await L.wait(p, 900);
   const vil = await p.evaluate((old) => { const e = window.__world.entities.find((e) => e.unitId === 'villageois' && e.team === 'player' && e.alive && !old.includes(e.id)); return e ? { id: e.id, x: e.x, z: e.z, hero: !!e.hero, level: e.level, worker: !!e.worker } : null; }, pre.vil);
   check('camp de depart : 1 Auberge et 2 Villageois deja presents (exclus de la suite)', pre.tav.length === 1 && pre.vil.length === 2, pre);
-  check('Auberge : au menu, posee et achevee ; sa fiche n offre plus ni production ni ralliement (2026-11-08)', tav !== null && !aTav.some((x) => x.a === 'produceUnit') && !aTav.some((x) => x.a === 'setRally'), { aTav: aTav.map((x) => x.t) });
+  // ATTENTE ADAPTEE le 2026-11-22 (G64) : Paladin a 150 nourriture et 50 or (30 or avant).
+  check('Auberge : au menu, posee et achevee ; sa fiche propose le recrutement du Paladin et le ralliement (2026-11-21, G63 ; rien du 2026-11-08 au 2026-11-21)', tav !== null && aTav.some((x) => x.a === 'produceUnit' && /Paladin — 150 nourriture, 50 or · 20 s/.test(x.t)) && !aTav.some((x) => x.a === 'produceUnit' && /Villageois/.test(x.t)) && aTav.some((x) => x.a === 'setRally'), { aTav: aTav.map((x) => x.t) });
   check('Hotel de ville : fiche -> Produire Villageois + Ralliement ; un Villageois sort (unite simple, pas Heros, niveau 1, transport)', aHall.some((x) => x.a === 'produceUnit' && /Villageois/.test(x.t)) && aHall.some((x) => x.a === 'setRally') && vil && !vil.hero && vil.worker && vil.level === 1, { aHall: aHall.map((x) => x.t), vil });
 
   // 2. Selection du Villageois (clic) ; arbre le plus proche.

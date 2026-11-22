@@ -75,12 +75,13 @@ export const TECHNOLOGIES: Readonly<Record<string, TechnologyDef>> = {
     name: 'Entraînement des hommes d’armes',
     site: 'barracks',
     requiresSiteLevel: 1,
-    // G45 : matiere ajoutee (7 or seul avant) ; l'or reste modeste.
+    // G45 : matiere ajoutee (7 or seul avant) ; l'or reste modeste. G64 (2026-11-22) : 40 nourriture en plus
+    // (entrainement des troupes), PROVISOIRE. Les technologies de la Forge (metal) restent sans nourriture.
     goldCost: 7,
-    resourceCost: { wood: 10, stone: 5 },
+    resourceCost: { food: 40, wood: 10, stone: 5 },
     seconds: 20,
-    effects: [{ target: { kind: 'unit', unitId: 'fantassin' }, bonus: { hp: 3, attack: 1 } }],
-    description: 'Hommes d’armes : +3 PV, +1 dégâts',
+    effects: [{ target: { kind: 'unit', unitId: 'fantassin' }, bonus: { hp: 70, attack: 8 } }],
+    description: 'Hommes d’armes : +70 PV, +8 dégâts',
   },
 };
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Entity } from '../sim/entity';
 import { surfaceY } from './terrainSurface';
 import { markGameplayOverlay } from './fogOfWar';
+import { circleShape, createRingMesh, RING_LIFT, RING_TONE_COLORS, ringGeometry, ringMaterial } from './groundRing';
 
 /**
  * Points de ralliement des batiments producteurs (2026-11-02), rendu : petit
@@ -9,16 +10,25 @@ import { markGameplayOverlay } from './fogOfWar';
  * depuis le batiment ; sinon marqueur tres discret. Rendu seulement
  * (Entity.rally dans la simulation). Aucune recherche : un marqueur par
  * batiment qui a un point, mis a jour a chaque image.
+ *
+ * Deux lectures distinctes (2026-11-23) :
+ *  - ralliement sur un POINT DU TERRAIN : drapeau au point, petit cercle a son pied ;
+ *  - ralliement sur une RESSOURCE identifiee (RallyPoint.node, source encore exploitable) : contour fin autour
+ *    de la source (style commun des anneaux, render/groundRing.ts) et drapeau plante a son bord, du cote du
+ *    batiment (jamais dans le tronc ou le rocher). Source epuisee : le drapeau redevient un simple point.
  */
 interface Marker {
   root: THREE.Group;
   ring: THREE.Mesh;
   flag: THREE.Mesh;
   line: THREE.Line;
+  /** Contour de la source visee (ralliement sur une ressource), a part du drapeau. */
+  source: THREE.Mesh;
+  sourceMaterial: THREE.MeshBasicMaterial;
 }
 
-const ringGeometry = new THREE.RingGeometry(0.22, 0.32, 24);
-ringGeometry.rotateX(-Math.PI / 2);
+const footGeometry = new THREE.RingGeometry(0.22, 0.32, 24);
+footGeometry.rotateX(-Math.PI / 2);
 const poleGeometry = new THREE.CylinderGeometry(0.025, 0.025, 0.8, 6);
 poleGeometry.translate(0, 0.4, 0);
 const flagGeometry = new THREE.PlaneGeometry(0.32, 0.2);
@@ -28,22 +38,40 @@ export class RallyMarkers {
   readonly group = new THREE.Group();
   private readonly markers = new Map<number, Marker>();
 
-  sync(entities: readonly Entity[], selectedIds: ReadonlySet<number>, visible: boolean): void {
+  /** `sourceRadiusOf` : rayon de l'anneau de la source d'id donne, null si elle n'est plus exploitable. */
+  sync(entities: readonly Entity[], selectedIds: ReadonlySet<number>, visible: boolean, sourceRadiusOf: (nodeId: number) => number | null = () => null): void {
     this.group.visible = visible;
     const seen = new Set<number>();
     for (const b of entities) {
       if (!b.alive || !b.isBuilding || b.team !== 'player' || !b.rally) continue;
       seen.add(b.id);
       const m = this.markers.get(b.id) ?? this.create(b.id);
-      const y = surfaceY(b.rally.x, b.rally.z);
-      m.root.position.set(b.rally.x, y, b.rally.z);
       const selected = selectedIds.has(b.id);
+      const radius = b.rally.node ? sourceRadiusOf(b.rally.node.id) : null;
+      // Pied du drapeau : le point, ou le bord de la source du cote du batiment.
+      let fx = b.rally.x;
+      let fz = b.rally.z;
+      if (radius !== null) {
+        const dx = b.x - b.rally.x;
+        const dz = b.z - b.rally.z;
+        const d = Math.hypot(dx, dz) || 1;
+        fx += (dx / d) * radius;
+        fz += (dz / d) * radius;
+        const geometry = ringGeometry(circleShape(Math.round(radius * 100) / 100), 'hover');
+        if (m.source.geometry !== geometry) m.source.geometry = geometry;
+        m.source.position.set(b.rally.x, surfaceY(b.rally.x, b.rally.z) + RING_LIFT, b.rally.z);
+        m.sourceMaterial.opacity = selected ? 0.9 : 0.3;
+      }
+      m.source.visible = radius !== null;
+      m.ring.visible = radius === null;
+      const y = surfaceY(fx, fz);
+      m.root.position.set(fx, y, fz);
       (m.ring.material as THREE.MeshBasicMaterial).opacity = selected ? 0.85 : 0.25;
       (m.flag.material as THREE.MeshBasicMaterial).opacity = selected ? 0.95 : 0.3;
       m.line.visible = selected;
       if (selected) {
         const pos = m.line.geometry.getAttribute('position') as THREE.BufferAttribute;
-        pos.setXYZ(0, b.x - b.rally.x, surfaceY(b.x, b.z) - y + 0.15, b.z - b.rally.z);
+        pos.setXYZ(0, b.x - fx, surfaceY(b.x, b.z) - y + 0.15, b.z - fz);
         pos.setXYZ(1, 0, 0.15, 0);
         pos.needsUpdate = true;
         m.line.computeLineDistances();
@@ -51,14 +79,15 @@ export class RallyMarkers {
     }
     for (const [id, m] of this.markers) {
       if (seen.has(id)) continue;
-      this.group.remove(m.root);
+      this.group.remove(m.root, m.source);
+      m.sourceMaterial.dispose();
       this.markers.delete(id);
     }
   }
 
   private create(id: number): Marker {
     const root = new THREE.Group();
-    const ring = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(footGeometry, new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     ring.position.y = 0.03;
     const pole = new THREE.Mesh(poleGeometry, new THREE.MeshBasicMaterial({ color: 0xd8d8d8, transparent: true, opacity: 0.6 }));
     const flag = new THREE.Mesh(flagGeometry, new THREE.MeshBasicMaterial({ color: 0x4f8dff, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
@@ -69,7 +98,14 @@ export class RallyMarkers {
     // (render/fogOfWar.ts).
     markGameplayOverlay(root);
     this.group.add(root);
-    const marker = { root, ring, flag, line };
+    // Contour de la source : materiau propre (opacite selon la selection du batiment), ton allie.
+    const sourceMaterial = ringMaterial('ally', 'hover').clone();
+    sourceMaterial.color.setHex(RING_TONE_COLORS.ally);
+    const source = createRingMesh(ringGeometry(circleShape(1), 'hover'), sourceMaterial, 'hover');
+    source.userData['groundRing'] = 'rally';
+    source.visible = false;
+    this.group.add(source);
+    const marker = { root, ring, flag, line, source, sourceMaterial };
     this.markers.set(id, marker);
     return marker;
   }

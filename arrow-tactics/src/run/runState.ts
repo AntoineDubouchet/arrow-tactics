@@ -5,8 +5,6 @@ import {
   EXTRA_ENEMY_MAGE_START_WAVE,
   MAGE_UNLOCK_WAVE,
 } from '../config/constants';
-import { DEFAULT_HERO_ID, getHero } from '../data/heroes';
-import { createHeroInventory, type HeroInventory } from './heroEquipment';
 import { getUnit } from '../data/units';
 import type { ResourceKind } from '../config/resourceNodes';
 import type { RunUpgradeLevels } from './runUpgrades';
@@ -114,32 +112,19 @@ export function isBuildingBuilt(b: Pick<OwnedBuilding, 'constructionProgress'>):
   return b.constructionProgress === undefined;
 }
 
-/** Progression du Heros sur la run (data/hero.ts) : Heros choisi
- *  (data/heroes.ts), XP totale, niveau, nombre de morts (delai de
- *  resurrection), mana, inventaire RPG. */
-export interface HeroProgress {
-  heroId: string;
-  xp: number;
-  level: number;
-  deaths: number;
-  mana: number;
-  /** Inventaire unique (2026-11-02, sim/inventory.ts) : equipements du sac,
-   *  items equipes. Recopie depuis l'entite du Heros a chaque image en jeu
-   *  (main.ts, updateHeroUi). */
-  inventory: HeroInventory;
-}
-
-/** Stock de depart de bois et de pierre d'une run : rien (2026-11-01,
- *  demande d'Antoine) — le joueur doit explorer et deposer a la Baliste avant
- *  tout chantier. PROVISOIRE. */
-export const STARTING_RESOURCES: Readonly<Record<ResourceKind, number>> = { wood: 0, stone: 0 };
+/** Stock de depart d'une run : ni bois ni pierre (2026-11-01, demande d'Antoine) — le joueur doit explorer
+ *  et deposer avant tout chantier ; 200 nourriture (2026-11-22, G64, demande d'Antoine, PROVISOIRE) : de quoi
+ *  recruter les premiers Villageois avant la premiere cueillette. Remis a neuf a chaque nouvelle partie
+ *  (createNewRun, copie). */
+export const STARTING_RESOURCES: Readonly<Record<ResourceKind, number>> = { food: 200, wood: 0, stone: 0 };
 
 export interface RunState {
   gold: number;
-  /** Armee de DEPART de la run (Heros, unites du camp de depart) : lue une
-   *  seule fois au lancement (main.ts, startSurvivalWorld) pour creer les
-   *  entites ; les unites produites ensuite ne sont jamais ajoutees ici
-   *  (elles ne vivent que comme entites). */
+  /** Armee de DEPART de la run (unites du camp de depart ; aucun Heros depuis
+   *  le 2026-11-21, G63 : ils se recrutent a l'Auberge) : lue une seule fois au
+   *  lancement (main.ts, startSurvivalWorld) pour creer les entites ; les unites
+   *  produites ensuite ne sont jamais ajoutees ici (elles ne vivent que comme
+   *  entites). */
   army: OwnedUnit[];
   /** Batiments POSSEDES par le joueur (2026-08-17) — voir OwnedBuilding.
    *  Jamais la Baliste (toujours presente hors de ce tableau). */
@@ -158,10 +143,11 @@ export interface RunState {
    *  Instantane propre a la run, jamais partage avec MetaProgress : le
    *  modifier ne touche pas la progression permanente, et inversement. */
   upgrades: RunUpgradeLevels;
-  /** Heros : progression de la run (2026-11-01). */
-  hero: HeroProgress;
-  /** Bois et pierre en stock (DEPOSES a un point de collecte, couts des
-   *  batiments et des murs). */
+  /** (2026-11-21, G63) Plus de progression de Heros dans la run : l'experience et le niveau sont ceux de
+   *  la ville (World.town, sim/town.ts, remis a zero avec le monde a chaque partie) ; mana, sac et morts
+   *  sont propres a chaque Heros recrute (Entity.hero). */
+  /** Nourriture, bois et pierre en stock (DEPOSES a un point de collecte ; couts des
+   *  batiments, des murs, des recrutements et de certaines ameliorations). */
   resources: Record<ResourceKind, number>;
   /** Quantites restantes des petits tas deja entames de la carte
    *  (MapDef.resourcePiles, id -> quantite) : un tas vide ne revient pas. */
@@ -188,12 +174,12 @@ export function applyWaveVictory(run: RunState): void {
 export const STARTING_GOLD = 20;
 
 /** Hommes d'armes (identifiant `fantassin`) de l'armee de depart : aucun
- *  depuis la passe Hero RTS du 2026-11-01 (Heros et Baliste seuls ; 3 puis 4
- *  avant). Pop. 0 / 5 au depart (le Heros ne compte pas) ; le camp de depart
- *  (config/startingBase.ts) ajoute ensuite ses Villageois. */
+ *  depuis la passe Hero RTS du 2026-11-01 (3 puis 4 avant). Aucun Heros non
+ *  plus depuis le 2026-11-21 (G63 : il se recrute a l'Auberge) ; le camp de
+ *  depart (config/startingBase.ts) ajoute ses Villageois. */
 export const STARTING_FANTASSIN_COUNT = 0;
 
-/** Etat de depart d'une toute nouvelle run : le Heros choisi, a pleins PV.
+/** Etat de depart d'une toute nouvelle run : sans Heros (2026-11-21, G63).
  *  `startingGoldBonus` optionnel (par defaut 0) : talent permanent "Or de
  *  depart" (voir data/talents.ts, config/constants.ts
  *  TALENT_STARTING_GOLD_BONUS) — ce module ne sait pas ce qu'est un talent,
@@ -202,16 +188,14 @@ export const STARTING_FANTASSIN_COUNT = 0;
  *  de depart de la run, COPIES (jamais la meme reference que l'objet recu).
  *  Les Hommes d'armes de depart (STARTING_FANTASSIN_COUNT, 0) partiraient
  *  avec les PV max de BASE de l'unite. */
-export function createNewRun(startingGoldBonus = 0, upgrades: RunUpgradeLevels = {}, heroId: string = DEFAULT_HERO_ID): RunState {
-  const hero = getHero(heroId);
+export function createNewRun(startingGoldBonus = 0, upgrades: RunUpgradeLevels = {}): RunState {
   return {
     gold: roundGold(STARTING_GOLD + startingGoldBonus),
-    army: [{ unitId: hero.unitId, hp: getUnit(hero.unitId).stats.maxHp }, ...Array.from({ length: STARTING_FANTASSIN_COUNT }, () => ({ unitId: 'fantassin', hp: getUnit('fantassin').stats.maxHp }))],
+    army: Array.from({ length: STARTING_FANTASSIN_COUNT }, () => ({ unitId: 'fantassin', hp: getUnit('fantassin').stats.maxHp })),
     buildings: [],
     waveNumber: 1,
     ballistaPosition: null,
     upgrades: { ...upgrades },
-    hero: { heroId: hero.id, xp: 0, level: 1, deaths: 0, mana: hero.mana.initial, inventory: createHeroInventory() },
     resources: { ...STARTING_RESOURCES },
     resourcePileAmounts: {},
     mapSeed: 0,
