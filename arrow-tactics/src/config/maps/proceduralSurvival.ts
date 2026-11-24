@@ -3,11 +3,13 @@ import type { ObstacleDef } from '../constants';
 import type { SurfaceCellDef } from '../groundSurfaces';
 import { CAMP_CLEAR_RADIUS, type MapCampDef, type MapDef, type TerrainCellDef } from '../mapDef';
 import { DEFAULT_STARTING_BASE_PRESET, getStartingBasePreset, inGateApproach, reservedContainsCell, startingBaseReservedAt, startingBaseRotationFor } from '../startingBase';
-import { BERRY_BUSH_PROP_MODEL, type ResourcePileDef } from '../resourceNodes';
+import { BERRY_BUSH_PROP_MODEL } from '../resourceNodes';
 import type { TerritoryCell } from '../territory';
 import { fbm, hash2, quantiles, smoothstep, valueNoise } from './proceduralNoise';
 import { carvePath, corridorLinks, createRouter } from './proceduralPaths';
 import { generateRelief } from './proceduralRelief';
+import { chamfer, generateWater } from './proceduralWater';
+import { BIOME_IDS, BIOMES, biomeChoice, biomeDef, type BiomeChoice } from '../../data/biomes';
 
 /**
  * Carte de Survie PROCEDURALE (2026-11-01, direction Hero RTS) : disque de
@@ -54,6 +56,9 @@ export interface SurvivalWorldOptions {
   wood?: number;
   stone?: number;
   gold?: number;
+  /** Biome (2026-11-24, G83, data/biomes.ts) : un biome, `auto` (tire de la graine par une suite dediee) ; absent :
+   *  environnement de reference G79. */
+  biome?: BiomeChoice;
   /** Chargement visible (2026-11-18) : appele au debut de chaque etape de la generation, dans l'ordre
    *  de SURVIVAL_GEN_STEPS. Sans effet sur la carte produite. */
   onStep?: (step: SurvivalGenStep) => void;
@@ -103,13 +108,18 @@ export function richnessLevel(v: unknown): number {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= RICHNESS_LABELS.length ? n : RICHNESS_DEFAULT;
 }
-export interface SurvivalRichness { wood: number; stone: number; gold: number }
-export function survivalRichness(o: { wood?: unknown; stone?: unknown; gold?: unknown } = {}): SurvivalRichness {
-  return { wood: richnessLevel(o.wood), stone: richnessLevel(o.stone), gold: richnessLevel(o.gold) };
+/** Reglages du monde genere : paliers de richesse (G56) et, depuis le 2026-11-24 (G83), biome (absent : reference). */
+export interface SurvivalRichness { wood: number; stone: number; gold: number; biome?: BiomeChoice }
+export function survivalRichness(o: { wood?: unknown; stone?: unknown; gold?: unknown; biome?: unknown; biomeAuto?: unknown } = {}): SurvivalRichness {
+  // Carte enregistree avec un biome tire de la graine (`biomeAuto`) : meme reglage, `auto`.
+  const biome = o.biomeAuto === true ? 'auto' : biomeChoice(o.biome);
+  return { wood: richnessLevel(o.wood), stone: richnessLevel(o.stone), gold: richnessLevel(o.gold), ...(biome ? { biome } : {}) };
 }
-/** Parametres de lien de jeu (`wood=4&stone=2`), paliers moyens omis ; '' si tout est moyen. */
+/** Parametres de lien de jeu (`wood=4&stone=2&biome=foret`), paliers moyens et biome de reference omis ; '' sinon. */
 export function richnessQuery(r: SurvivalRichness): string {
-  return (['wood', 'stone', 'gold'] as const).filter((k) => r[k] !== RICHNESS_DEFAULT).map((k) => `${k}=${r[k]}`).join('&');
+  const parts = (['wood', 'stone', 'gold'] as const).filter((k) => r[k] !== RICHNESS_DEFAULT).map((k) => `${k}=${r[k]}`);
+  if (r.biome) parts.push(`biome=${r.biome}`);
+  return parts.join('&');
 }
 export const SURVIVAL_WORLD_AREA_MAX = 32;
 export function survivalWorldDims(area = 1): { area: number; radius: number; size: number } {
@@ -119,6 +129,14 @@ export function survivalWorldDims(area = 1): { area: number; radius: number; siz
 }
 /** Plaine centrale garantie : sans relief, eau, arbre ni rocher. */
 const CLEAR_RADIUS = 11;
+/** Eau (2026-11-24, G83, proceduralWater.ts) : aucune case d'eau a moins de ce rayon (cases) du camp : plaine,
+ *  anneau des vagues (18-26) et abords constructibles (18-30) restent secs. PROVISOIRE. */
+const WATER_CLEAR_RADIUS = 31;
+/** Grands mondes (rayon >= 90) : l'eau commence plus loin, l'anneau des buissons de baies proches (27 a 40 cases, G64)
+ *  reste sec et libre. PROVISOIRE. */
+const WATER_CLEAR_RADIUS_LARGE = 38;
+/** Bosquets garantis d'un biome pauvre en arbres (data/biomes.ts `groves`) : anneau (cases) autour du camp. */
+const GROVE_RING = [26, 45] as const;
 /** Territoire du joueur (pose des batiments et de l'armee). */
 const TERRITORY_RADIUS = 8;
 /** Anneau des apparitions ennemies (main.ts, computeEnemyWavePlan) : sans
@@ -219,7 +237,26 @@ const PROPS: readonly { model: string; scale: number }[] = [
   { model: 'stump_round', scale: 0.37 },
 ];
 
-/** Tirages de tas d'une carte (voir la generation des petits tas, G50). */
+/** Abords de l'eau de la reference G79 (2026-11-24, G83) : ceux de la clairiere (roseaux, nenuphars). */
+const SHORE_REFERENCE = BIOMES.clairiere.shore;
+/** Gues (G83) : part des cases qui recoivent une pierre plate affleurante (decor traversable). PROVISOIRE. */
+const FORD_STONES = 0.3;
+const FORD_STONE_MODELS = ['rock_smallFlatA', 'rock_smallFlatB', 'rock_smallFlatC'] as const;
+
+/** Decor tire selon les poids de la liste (`u` dans [0 ; 1[). */
+function pickDecor<T extends { weight: number }>(list: readonly T[], u: number): T {
+  const total = list.reduce((s, d) => s + d.weight, 0);
+  let t = u * total;
+  for (const d of list) {
+    t -= d.weight;
+    if (t < 0) return d;
+  }
+  return list[list.length - 1]!;
+}
+
+/** Part des gisements du monde tires en PETITS gisements (2026-11-24, G71, PROVISOIRE : environ un tiers). */
+const SMALL_DEPOSIT_SHARE = 1 / 3;
+/** Tirages des anciens petits tas d'une carte (G50) : ne servent plus qu'a reserver leurs cases (G69). */
 const PILE_DRAWS = { nearWood: 10, nearStone: 6, farWood: 16, farStone: 13 } as const;
 
 /** Buissons de baies (2026-11-22, G64, PROVISOIRE) : buissons par groupe, groupes proches du camp (anneau
@@ -476,7 +513,6 @@ function carveCorridor(g: NavGrid, pocket: readonly number[], reached: Uint8Arra
 export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions = {}): MapDef {
   const step = options.onStep ?? (() => undefined);
   step('shape');
-  const rng = new Rng(seed);
   // Taille du monde (2026-11-18, PROVISOIRE) : rayon et grille ; a la taille de reference, MAP_RADIUS
   // et PROCEDURAL_MAP_SIZE exactement. `grow` : cases ajoutees au rayon. `ringScale` : rapport des
   // surfaces d'un anneau [dMin ; dMaxRef + grow] et de l'anneau de reference [dMin ; dMaxRef] ; les
@@ -498,6 +534,10 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   const key = (x: number, z: number) => `${x},${z}`;
   const inGrid = (x: number, z: number) => x >= -half && x < half && z >= -half && z < half;
   const idx = (x: number, z: number) => (z + half) * SIZE + (x + half);
+  // Biome (2026-11-24, G83, data/biomes.ts) : choisi, ou tire de la graine par une suite dediee (`auto`, aucun autre
+  // tirage decale) ; absent : reference G79 (generation d'avant les biomes, eau comprise).
+  const biomeId = options.biome === 'auto' ? BIOME_IDS[Math.floor(stream(950).next() * BIOME_IDS.length)]! : options.biome;
+  const biome = biomeDef(biomeId);
 
   // ---- Forme : disque de cases.
   const cells: TerrainCellDef[] = [];
@@ -507,8 +547,8 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     for (let x = -half; x < half; x++) {
       const d = centerDistance(x, z);
       if (d > R) continue;
-      // Terre battue par plaques, seulement dans le monde exterieur.
-      const dirt = d > CLEAR_RADIUS + 3 && fbm(seed + 7, x / 7, z / 7) > 0.72;
+      // Terre battue par plaques, seulement dans le monde exterieur (reference ; un biome porte sa terre dans ses sols).
+      const dirt = (!biome || biome.dirtPatches) && d > CLEAR_RADIUS + 3 && fbm(seed + 7, x / 7, z / 7) > 0.72;
       cells.push({ x, z, terrain: dirt ? 'dirt' : 'grass' });
       inMap.add(key(x, z));
       inMapGrid[idx(x, z)] = 1;
@@ -521,8 +561,6 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   const startOrigin = { x: 0.5, z: 0.5 };
   const startZone = startingBaseReservedAt(startOrigin, DEFAULT_STARTING_BASE_PRESET);
   const inStartZone = (x: number, z: number) => reservedContainsCell(startZone, x, z);
-  /** Rayon a garder sans relief ni eau autour du centre (zone reservee + 1). */
-  const START_CLEAR = startZone.radius + 1;
   /** Arbres, decors et petits tas : une case et demie de marge en plus,
    *  pour que l'editeur puisse deplacer le Depart d'une ou deux cases sans
    *  que son emprise ne touche la foret (2026-11-05, G46). */
@@ -564,39 +602,28 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   }
 
   step('water');
-  // ---- Mares (eau infranchissable), uniformement sur la surface hors du camp : la mare et deux
-  // cases autour en basses terres plates (niveau 0, sans pente ni abord d'acces), loin des autres.
+  // ---- EAU (2026-11-24, G83, refonte : config/maps/proceduralWater.ts) : lacs a rives irregulieres, rivieres et
+  // fleuves qui suivent les basses terres, gues praticables, toute terre reliee au camp ; jamais a moins de
+  // WATER_CLEAR_RADIUS cases du camp ni contre un relief. Avant : mares rondes de 1,4 a 3 cases de rayon.
+  //  - `water` : eau PROFONDE (infranchissable, surface `eau`) : lue par la navigation de la generation ;
+  //  - `fords` : GUES (surface `eau-gue`) : praticables, mais jamais d'arbre, de gisement, de baies, de decor ni de
+  //    camp ; `wet` (les deux) sert a toutes ces regles de pose.
+  const waterGen = generateWater({ seed, size: SIZE, radius: R, inMap: inMapGrid, flat: relief.flat, passE: relief.passE, passS: relief.passS, clearRadius: R >= 90 ? WATER_CLEAR_RADIUS_LARGE : WATER_CLEAR_RADIUS, ...(biome ? { params: biome.water } : {}) });
   const water = new Set<string>();
-  const ponds: { x: number; z: number; r: number }[] = [];
-  const pondScale = ringScale(18, 43);
-  for (let attempt = 0; attempt < scaled(200, pondScale) && ponds.length < scaled(6, pondScale); attempt++) {
-    const a = rng.next() * Math.PI * 2;
-    const d = Math.sqrt(18 * 18 + rng.next() * ((R - 2) ** 2 - 18 * 18));
-    const r = 1.4 + rng.next() * 1.6;
-    const cx = Math.round(Math.cos(a) * d), cz = Math.round(Math.sin(a) * d);
-    if (Math.abs(d - ENEMY_SPAWN_RING_RADIUS) < SPAWN_RING_CLEARANCE + r) continue;
-    if (d + r > R - 2 || d - r < START_CLEAR) continue;
-    if (ponds.some((p) => Math.hypot(p.x - cx, p.z - cz) < p.r + r + 8)) continue;
-    let lowland = true;
-    for (let z = Math.floor(cz - r - 2); z <= Math.ceil(cz + r + 2) && lowland; z++) {
-      for (let x = Math.floor(cx - r - 2); x <= Math.ceil(cx + r + 2) && lowland; x++) {
-        if (Math.hypot(x - cx, z - cz) > r + 2) continue;
-        if (flatAt(x, z) !== 0 || accessClear.has(key(x, z))) lowland = false;
-      }
-    }
-    if (lowland) ponds.push({ x: cx, z: cz, r });
+  const fords = new Set<string>();
+  const surfaceCells: SurfaceCellDef[] = [];
+  for (let i = 0; i < N; i++) {
+    if (!waterGen.water[i] && !waterGen.ford[i]) continue;
+    const x = (i % SIZE) - half, z = Math.floor(i / SIZE) - half;
+    if (!inMapGrid[i]) continue;
+    (waterGen.water[i] ? water : fords).add(key(x, z));
+    surfaceCells.push({ x, z, surface: waterGen.water[i] ? 'eau' : 'eau-gue' });
   }
-  for (const p of ponds) {
-    for (let z = Math.floor(p.z - p.r); z <= Math.ceil(p.z + p.r); z++) {
-      for (let x = Math.floor(p.x - p.r); x <= Math.ceil(p.x + p.r); x++) {
-        if (inMap.has(key(x, z)) && Math.hypot(x - p.x, z - p.z) <= p.r) water.add(key(x, z));
-      }
-    }
-  }
-  const surfaceCells: SurfaceCellDef[] = [...water].map((k) => {
-    const [x, z] = k.split(',').map(Number) as [number, number];
-    return { x, z, surface: 'eau' };
-  });
+  const wet = new Set<string>([...water, ...fords]);
+  // Distance (cases) a l'eau la plus proche (gues compris) : arbres d'oasis, decors des rives.
+  const wetGrid = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (waterGen.water[i] || waterGen.ford[i]) wetGrid[i] = 1;
+  const waterDist = chamfer(SIZE, wetGrid);
 
   step('forests');
   // ---- Densite des forets (2026-11-18) : champ boise = bois locaux (~26 cases) + regions
@@ -604,13 +631,17 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // graine, dont FOREST_MEDIUM_PART au moins en bois moyen et FOREST_DENSE_PART en foret dense.
   // Probabilite d'arbre interpolee entre les classes (lisieres progressivement plus clairsemees),
   // clairieres dans les bois, abords du camp plus degages, anneau des vagues et versants allegés.
-  const forestShare = FOREST_SHARE_MIN + (FOREST_SHARE_MAX - FOREST_SHARE_MIN) * hash2(seed + 601, 0, 0);
+  // Biome (G83) : sa part boisee et ses multiplicateurs de probabilite par classe de foret.
+  const shareMin = biome ? biome.forest.shareMin : FOREST_SHARE_MIN;
+  const shareMax = biome ? biome.forest.shareMax : FOREST_SHARE_MAX;
+  const chanceK = biome ? biome.forest.chance : ([1, 1, 1, 1, 1] as const);
+  const forestShare = shareMin + (shareMax - shareMin) * hash2(seed + 601, 0, 0);
   const wood = new Float32Array(N);
   const woodSample: number[] = [];
   for (const c of cells) {
     const v = 0.5 * fbm(seed + 31, c.x / 30, c.z / 30) + 0.5 * fbm(seed + 223, c.x / 80, c.z / 80) + 0.14 * (fbm(seed + 37, c.x / 6, c.z / 6) - 0.5);
     wood[idx(c.x, c.z)] = v;
-    if (centerDistance(c.x, c.z) > CLEAR_RADIUS + 6 && !water.has(key(c.x, c.z))) woodSample.push(v);
+    if (centerDistance(c.x, c.z) > CLEAR_RADIUS + 6 && !wet.has(key(c.x, c.z))) woodSample.push(v);
   }
   const [tSparse, tMedium, tDense, tCore, tTop] = quantiles(woodSample, [1 - forestShare, 1 - forestShare * FOREST_MEDIUM_PART, 1 - forestShare * FOREST_DENSE_PART, 1 - forestShare * FOREST_DENSE_PART * FOREST_CORE_PART, 0.995]) as [number, number, number, number, number];
   const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
@@ -619,13 +650,16 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   for (const c of cells) {
     const i = idx(c.x, c.z), w = wood[i]!, d = centerDistance(c.x, c.z);
     let p: number;
-    if (w < tSparse - FOREST_EDGE_FADE) p = TREE_CHANCE.open;
-    else if (w < tSparse) p = lerp(TREE_CHANCE.open, TREE_CHANCE.sparse, (w - tSparse + FOREST_EDGE_FADE) / FOREST_EDGE_FADE);
-    else if (w < tMedium) p = lerp(TREE_CHANCE.sparse, TREE_CHANCE.medium, (w - tSparse) / Math.max(1e-6, tMedium - tSparse));
-    else if (w < tDense) p = lerp(TREE_CHANCE.medium, TREE_CHANCE.dense, (w - tMedium) / Math.max(1e-6, tDense - tMedium));
-    else p = lerp(TREE_CHANCE.dense, TREE_CHANCE.core, (w - tDense) / Math.max(1e-6, tTop - tDense));
+    const T = TREE_CHANCE, K = chanceK;
+    if (w < tSparse - FOREST_EDGE_FADE) p = T.open * K[0];
+    else if (w < tSparse) p = lerp(T.open * K[0], T.sparse * K[1], (w - tSparse + FOREST_EDGE_FADE) / FOREST_EDGE_FADE);
+    else if (w < tMedium) p = lerp(T.sparse * K[1], T.medium * K[2], (w - tSparse) / Math.max(1e-6, tMedium - tSparse));
+    else if (w < tDense) p = lerp(T.medium * K[2], T.dense * K[3], (w - tMedium) / Math.max(1e-6, tDense - tMedium));
+    else p = lerp(T.dense * K[3], T.core * K[4], (w - tDense) / Math.max(1e-6, tTop - tDense));
     if (w >= tCore) dense[i] = 1;
     if (w >= tSparse && fbm(seed + 611, c.x / 9, c.z / 9) > CLEARING_THRESHOLD) p *= 0.08;
+    // Oasis (biome `waterTrees`, G83) : arbres pres de l'eau, quelle que soit la classe de foret.
+    if (biome?.waterTrees && waterDist[i]! >= 1) p = Math.max(p, biome.waterTrees.chance * (1 - smoothstep(1.5, biome.waterTrees.range, waterDist[i]!)));
     p *= 0.3 + 0.7 * smoothstep(CLEAR_RADIUS + 2, CLEAR_RADIUS + 22, d);
     if (inSpawnRing(d)) p *= 0.35;
     if (relief.flat[i] === -1) p *= 0.5;
@@ -766,7 +800,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // un palier de richesse ne les deplace pas). Sites choisis sur le relief, l'eau et la densite
   // de foret de reference ; lies au reseau par un couloir (plus court chemin vers un couloir, jamais
   // une falaise ni l'eau) ; clairiere et abords (CAMP_RADIUS + 2,5) sans arbre, gisement ni tas tire.
-  const camps = placeCampSites(seed, { inMap, water, flatAt, step: (x, z, dx, dz) => inGrid(x + dx, z + dz) && passBetween(idx(x, z), idx(x + dx, z + dz)), accessClear, treeChance: (x, z) => (inGrid(x, z) ? treeChance[idx(x, z)]! : 0) }, R);
+  const camps = placeCampSites(seed, { inMap, water: wet, flatAt, step: (x, z, dx, dz) => inGrid(x + dx, z + dz) && passBetween(idx(x, z), idx(x + dx, z + dz)), accessClear, treeChance: (x, z) => (inGrid(x, z) ? treeChance[idx(x, z)]! : 0) }, R);
   const campZone = new Set<string>();
   {
     const goal = Uint8Array.from(corridor);
@@ -782,21 +816,23 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // camp de depart, couloirs des portes, couloirs, abords des acces, camps neutres.
   const obstacles: ObstacleDef[] = [];
   const occupied = new Set<string>();
-  const blockedForDecor = (x: number, z: number) => water.has(key(x, z)) || isSlope(x, z) || accessClear.has(key(x, z));
+  const blockedForDecor = (x: number, z: number) => wet.has(key(x, z)) || isSlope(x, z) || accessClear.has(key(x, z));
   const trees = new Set<string>();
   const forestArea = new Set<string>();
   const keepClear = new Set<string>();
   for (const c of cells) {
     const k = key(c.x, c.z), i = idx(c.x, c.z);
-    if (centerDistance(c.x, c.z) <= CLEAR_RADIUS || water.has(k)) continue;
+    if (centerDistance(c.x, c.z) <= CLEAR_RADIUS || wet.has(k)) continue;
     if (nearStartZone(c.x, c.z) || onGateApproach(c.x, c.z)) { keepClear.add(k); continue; }
     if (dense[i]) forestArea.add(k);
     if (corridor[i] || accessClear.has(k) || campZone.has(k)) keepClear.add(k);
   }
+  // Gues (G83) : passages gardes degages (jamais combles par la mise en forme des forets).
+  for (const k of fords) keepClear.add(k);
   /** Arbre du tirage de reference (palier moyen, avant mise en forme) : sert aux choix qui ne
    *  doivent pas dependre du palier de bois (or proche, rotation du camp). */
   const staticClear = new Set(keepClear);
-  const refTree = (x: number, z: number): boolean => inGrid(x, z) && inMapGrid[idx(x, z)] === 1 && centerDistance(x, z) > CLEAR_RADIUS && !water.has(key(x, z)) && !staticClear.has(key(x, z)) && hash2(seed + 41, x, z) < treeChance[idx(x, z)]!;
+  const refTree = (x: number, z: number): boolean => inGrid(x, z) && inMapGrid[idx(x, z)] === 1 && centerDistance(x, z) > CLEAR_RADIUS && !wet.has(key(x, z)) && !staticClear.has(key(x, z)) && hash2(seed + 41, x, z) < treeChance[idx(x, z)]!;
   const depositCells = new Set<string>();
 
   step('deposits');
@@ -815,7 +851,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     const baseAngle = hash2(seed + 131, 0, 0) * Math.PI * 2;
     const corner = (a: number) => ({ x: Math.round(Math.cos(a) * D + startOrigin.x) - 1, z: Math.round(Math.sin(a) * D + startOrigin.z) - 1 });
     const cellsOf = (x: number, z: number, ring: number) => { const out: [number, number][] = []; for (let dz = -ring; dz <= 1 + ring; dz++) for (let dx = -ring; dx <= 1 + ring; dx++) out.push([x + dx, z + dz]); return out; };
-    const ground = ([x, z]: [number, number]) => inMap.has(key(x, z)) && !water.has(key(x, z)) && !reliefCells.has(key(x, z));
+    const ground = ([x, z]: [number, number]) => inMap.has(key(x, z)) && !wet.has(key(x, z)) && !reliefCells.has(key(x, z));
     let best: { x: number; z: number; score: number } | null = null;
     for (let i = 0; i < 36; i++) {
       const a = baseAngle + (i * Math.PI) / 18;
@@ -866,7 +902,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // 4 cases) avant d'etre abandonne. Or (plus loin du camp), puis pierre : nombres selon les
   // paliers de richesse (G56), chacun sur sa propre suite aleatoire ; l'or ne lit pas la pierre.
   // Valeurs PROVISOIRES.
-  const solid = (x: number, z: number) => !inGrid(x, z) || !inMapGrid[idx(x, z)] || water.has(key(x, z)) || depositCells.has(key(x, z));
+  const solid = (x: number, z: number) => !inGrid(x, z) || !inMapGrid[idx(x, z)] || wet.has(key(x, z)) || depositCells.has(key(x, z));
   const depositFits = (x: number, z: number, dMin: number, dMax: number): boolean => {
     const d = Math.hypot(x + 1, z + 1);
     if (d < dMin || d > dMax || inSpawnRing(d)) return false;
@@ -920,8 +956,41 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // palier plus bas), hors cases gardees degagees et gisements.
   for (const c of cells) {
     const k = key(c.x, c.z);
-    if (centerDistance(c.x, c.z) <= CLEAR_RADIUS || water.has(k) || keepClear.has(k) || depositCells.has(k)) continue;
+    if (centerDistance(c.x, c.z) <= CLEAR_RADIUS || wet.has(k) || keepClear.has(k) || depositCells.has(k)) continue;
     if (hash2(seed + 41, c.x, c.z) < Math.min(TREE_CHANCE_MAX, treeChance[idx(c.x, c.z)]! * woodFactor)) trees.add(k);
+  }
+  // Bosquets GARANTIS d'un biome pauvre en arbres (2026-11-24, G83, data/biomes.ts `groves` : plaine aride, desert) :
+  // `count` amas irreguliers d'environ `size` arbres a GROVE_RING cases du camp, directions reparties a partir d'un
+  // angle tire de la graine, chacun sur sa propre suite aleatoire ; jamais sur l'eau, un gue, un couloir, un abord
+  // d'acces, un gisement, une pente ni dans l'anneau des vagues. Demarrage jouable : du bois proche du camp. Hors
+  // palier de richesse (minimum jouable). PROVISOIRE.
+  if (biome && biome.groves.count > 0) {
+    const turn = hash2(seed + 671, 0, 0) * Math.PI * 2;
+    const okCell = (x: number, z: number) => {
+      const k = key(x, z);
+      return inMap.has(k) && !wet.has(k) && !keepClear.has(k) && !depositCells.has(k) && flatAt(x, z) >= 0 && !inSpawnRing(centerDistance(x, z)) && !nearStartZone(x, z) && centerDistance(x, z) > CLEAR_RADIUS + 6;
+    };
+    for (let g = 0; g < biome.groves.count; g++) {
+      const draw = stream(8, g);
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const a = turn + (g * 2 * Math.PI) / biome.groves.count + (draw.next() - 0.5) * 1.2;
+        const d = GROVE_RING[0] + draw.next() * (GROVE_RING[1] - GROVE_RING[0]);
+        const x0 = Math.floor(Math.cos(a) * d), z0 = Math.floor(Math.sin(a) * d);
+        if (!okCell(x0, z0)) continue;
+        const blob: [number, number][] = [[x0, z0]];
+        const seen = new Set([key(x0, z0)]);
+        for (let t = 0; t < biome.groves.size * 8 && blob.length < biome.groves.size; t++) {
+          const [bx, bz] = blob[Math.floor(draw.next() * blob.length)]!;
+          const x = bx + Math.round((draw.next() - 0.5) * 3), z = bz + Math.round((draw.next() - 0.5) * 3);
+          if (seen.has(key(x, z)) || Math.hypot(x - x0, z - z0) > 4.5 || !okCell(x, z)) continue;
+          seen.add(key(x, z));
+          blob.push([x, z]);
+        }
+        if (blob.length < Math.ceil(biome.groves.size * 0.7)) continue;
+        for (const [x, z] of blob) trees.add(key(x, z));
+        break;
+      }
+    }
   }
   // Mise en forme : gisements = obstacles fixes (comme l'eau : jamais
   // retires, jamais traverses par un couloir).
@@ -1005,26 +1074,56 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     if (d <= 3 || blockedForDecor(c.x, c.z) || occupied.has(key(c.x, c.z)) || nearStartZone(c.x, c.z)) continue;
     // Clairiere d'un camp neutre : sans petit decor.
     if (camps.some((camp) => Math.hypot(c.x + 0.5 - camp.x, c.z + 0.5 - camp.z) <= CAMP_RADIUS + 1)) continue;
-    if (hash2(seed + 71, c.x, c.z) >= 0.035) continue;
-    const prop = PROPS[Math.floor(hash2(seed + 73, c.x, c.z) * PROPS.length)]!;
+    // Biome (G83) : ses decors et leur densite ; reference : les decors d'avant, memes tirages.
+    if (hash2(seed + 71, c.x, c.z) >= (biome ? biome.decorDensity : 0.035)) continue;
+    const prop = biome ? pickDecor(biome.decor, hash2(seed + 73, c.x, c.z)) : PROPS[Math.floor(hash2(seed + 73, c.x, c.z) * PROPS.length)]!;
     obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: prop.model, scale: prop.scale, x: c.x + 0.3 + hash2(seed + 79, c.x, c.z) * 0.4, z: c.z + 0.3 + hash2(seed + 83, c.x, c.z) * 0.4 });
     propCells.add(key(c.x, c.z));
   }
+  // ---- ABORDS DE L'EAU (2026-11-24, G83) : roseaux sur les cases de terre qui touchent l'eau (hors couloirs, camps,
+  // zone du camp, decors et ressources), nenuphars sur l'eau des lacs pres de la rive ; decors traversables, tires
+  // par hachage de la case (aucune suite decalee). Biome : ses decors et densites ; reference : ceux de la clairiere.
+  {
+    const shore = biome ? biome.shore : SHORE_REFERENCE;
+    const landSrc = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (inMapGrid[i] && !waterGen.water[i]) landSrc[i] = 1;
+    const landDist = shore.lilies > 0 ? chamfer(SIZE, landSrc) : null;
+    for (const c of cells) {
+      const k = key(c.x, c.z), i = idx(c.x, c.z);
+      if (fords.has(k)) {
+        // Gue : quelques pierres plates affleurantes (decor traversable), pour que le passage se lise de loin.
+        if (hash2(seed + 699, c.x, c.z) >= FORD_STONES) continue;
+        const stone = FORD_STONE_MODELS[Math.floor(hash2(seed + 701, c.x, c.z) * FORD_STONE_MODELS.length)]!;
+        obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: stone, scale: 0.45 + hash2(seed + 703, c.x, c.z) * 0.2, x: c.x + 0.2 + hash2(seed + 705, c.x, c.z) * 0.6, z: c.z + 0.2 + hash2(seed + 707, c.x, c.z) * 0.6 });
+        continue;
+      }
+      if (wet.has(k)) {
+        if (!landDist || !waterGen.lake[i] || landDist[i]! < 1.2 || landDist[i]! > 3.5 || hash2(seed + 691, c.x, c.z) >= shore.lilies) continue;
+        const lily = hash2(seed + 693, c.x, c.z) < 0.5 ? 'kaykit_waterlily_A' : 'kaykit_waterlily_B';
+        obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: lily, scale: 0.55, x: c.x + 0.25 + hash2(seed + 695, c.x, c.z) * 0.5, z: c.z + 0.25 + hash2(seed + 697, c.x, c.z) * 0.5 });
+        continue;
+      }
+      if (waterDist[i]! > 1.5 || occupied.has(k) || propCells.has(k) || keepClear.has(k) || campZone.has(k) || nearStartZone(c.x, c.z) || isSlope(c.x, c.z)) continue;
+      // Entree d'un gue laissee lisible.
+      if ([key(c.x + 1, c.z), key(c.x - 1, c.z), key(c.x, c.z + 1), key(c.x, c.z - 1)].some((n) => fords.has(n))) continue;
+      if (hash2(seed + 681, c.x, c.z) >= shore.density) continue;
+      const reed = pickDecor(shore.decor, hash2(seed + 683, c.x, c.z));
+      obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: reed.model, scale: reed.scale, x: c.x + 0.2 + hash2(seed + 685, c.x, c.z) * 0.6, z: c.z + 0.2 + hash2(seed + 687, c.x, c.z) * 0.6 });
+      propCells.add(k);
+    }
+  }
 
   step('piles');
-  // ---- Petits tas de bois et de pierre (finis, ramasses par le Heros),
-  // trois fois plus rares (2026-11-02, demande d'Antoine : il faut explorer),
-  // toujours sur une case RELIEE au camp (plateaux compris, jamais une pente).
-  // Garantie de depart : des tas proches (9 a 18 cases, hors de la plaine du
-  // camp) jusqu'a au moins NEAR_WOOD bois et NEAR_STONE pierre ; le reste
-  // disperse, un peu plus fourni au loin. Deux fois moins de tas (2026-11-06,
-  // G50, decision d'Antoine) : les budgets reduits decident des tas poses
-  // (`placed`), jamais une suppression apres coup, donc meme dispersion ;
-  // quantite par tas inchangee. Valeurs PROVISOIRES.
-  const resourcePiles: ResourcePileDef[] = [];
+  // ---- PETITS TAS DE BOIS ET DE PIERRE RETIRES (2026-11-23, G69, decision d'Antoine : ramassage peu agreable) : la
+  // carte n'en pose plus aucun. Leurs CASES sont encore calculees, exactement comme avant (memes suites aleatoires,
+  // memes refus), et restent reservees (`pileCells`) : les buissons de baies, tires ensuite sur les cases encore
+  // libres, tombent aux memes places qu'avant pour une meme graine. Rien d'autre ne lit ces cases. Rappel de
+  // l'ancien tirage : des tas proches (9 a 18 cases) jusqu'aux budgets PILE_DRAWS, puis des tas disperses (grand
+  // monde : memes densites), puis deux cases a cote de chaque camp neutre.
   const pileCells = new Set<string>();
   let pileCount = 0;
-  const placePile = (resource: ResourcePileDef['resource'], dMin: number, dMax: number, minAmount: number | undefined, placed: boolean): number => {
+  /** Reserve la case d'un ancien tas ; renvoie la quantite qu'il aurait eue (elle borne les tirages proches). */
+  const reservePileCell = (dMin: number, dMax: number, minAmount: number | undefined): number => {
     // Une suite aleatoire par tas (G56) : un tas refuse ici ou la (arbre, gisement) ne decale pas les suivants.
     const rng = stream(4, pileCount++);
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -1035,40 +1134,23 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
       if (!reached.has(k) || isSlope(x, z) || occupied.has(k) || pileCells.has(k) || nearStartZone(x, z) || campZone.has(k)) continue;
       const far = d > 24;
       const amount = minAmount !== undefined ? minAmount + Math.floor(rng.next() * 2) : (far ? 2 : 1) + Math.floor(rng.next() * 3);
-      const pile = { x: x + 0.3 + rng.next() * 0.4, z: z + 0.3 + rng.next() * 0.4, resource, amount };
-      if (placed) resourcePiles.push(pile);
       pileCells.add(k);
       return amount;
     }
     return 0;
   };
-  const NEAR_WOOD = 5;
-  const NEAR_STONE = 3;
-  for (let wood = 0, i = 0; wood < PILE_DRAWS.nearWood && i < 8; i++) wood += placePile('wood', 9, 18, 3, wood < NEAR_WOOD);
-  for (let stone = 0, i = 0; stone < PILE_DRAWS.nearStone && i < 8; i++) stone += placePile('stone', 9, 18, 3, stone < NEAR_STONE);
-  // ~18 tas en tout (~36 avant G50, 111 avant le 2026-11-02).
-  // Grand monde (2026-11-18, PROVISOIRE) : tirages et tas poses multiplies par le rapport des
-  // anneaux [12 ; rayon - 1,5] (meme densite).
+  for (let wood = 0, i = 0; wood < PILE_DRAWS.nearWood && i < 8; i++) wood += reservePileCell(9, 18, 3);
+  for (let stone = 0, i = 0; stone < PILE_DRAWS.nearStone && i < 8; i++) stone += reservePileCell(9, 18, 3);
   const pileScale = ringScale(12, MAP_RADIUS - 1.5);
-  const FAR_WOOD_PILES = scaled(7, pileScale);
-  const FAR_STONE_PILES = scaled(6, pileScale);
-  for (let i = 0; i < scaled(PILE_DRAWS.farWood, pileScale); i++) placePile('wood', 12, R - 1.5, undefined, i < FAR_WOOD_PILES);
-  for (let i = 0; i < scaled(PILE_DRAWS.farStone, pileScale); i++) placePile('stone', 12, R - 1.5, undefined, i < FAR_STONE_PILES);
-
-  // ---- Un tas a cote de chaque camp neutre (PROVISOIRE ; un de chaque par camp avant G50), bois
-  // puis pierre d'un camp a l'autre : cases reliees, libres, celle de l'autre reste reservee.
-  camps.forEach((camp, n) => {
+  for (let i = 0; i < scaled(PILE_DRAWS.farWood, pileScale); i++) reservePileCell(12, R - 1.5, undefined);
+  for (let i = 0; i < scaled(PILE_DRAWS.farStone, pileScale); i++) reservePileCell(12, R - 1.5, undefined);
+  for (const camp of camps) {
     const cx = Math.floor(camp.x), cz = Math.floor(camp.z);
     const ring: [number, number][] = [];
     for (let z = cz - 7; z <= cz + 7; z++) for (let x = cx - 7; x <= cx + 7; x++) { const d = Math.hypot(x - cx, z - cz); if (d > CAMP_RADIUS + 0.5 && d <= CAMP_RADIUS + 3 && reached.has(key(x, z)) && !occupied.has(key(x, z)) && !pileCells.has(key(x, z)) && flatAt(x, z) >= 0) ring.push([x, z]); }
     ring.sort((u, v) => hash2(seed + 149, u[0], u[1]) - hash2(seed + 149, v[0], v[1]));
-    for (const [resource, amount] of [['wood', 3], ['stone', 2]] as const) {
-      const cell = ring.shift();
-      if (!cell) break;
-      if (resource === (n % 2 === 0 ? 'wood' : 'stone')) resourcePiles.push({ x: cell[0] + 0.5, z: cell[1] + 0.5, resource, amount });
-      pileCells.add(key(cell[0], cell[1]));
-    }
-  });
+    for (const cell of ring.slice(0, 2)) pileCells.add(key(cell[0], cell[1]));
+  }
 
   // ---- Buissons de baies (2026-11-22, G64, demande d'Antoine ; valeurs PROVISOIRES) : groupes de
   // BERRY_GROUP_SIZE buissons 1 x 1 (sources de nourriture bloquantes, comme un arbre), poses EN DERNIER sur
@@ -1089,7 +1171,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     const centers: { x: number; z: number }[] = [];
     const bushOk = (x: number, z: number): boolean => {
       const k = key(x, z);
-      return inMap.has(k) && reached.has(k) && flatAt(x, z) >= 0 && !water.has(k) && !occupied.has(k) && !pileCells.has(k) && !propCells.has(k) && !keepClear.has(k) && !campZone.has(k) && !taken.has(k) && !nearStartZone(x, z) && !inSpawnRing(centerDistance(x, z));
+      return inMap.has(k) && reached.has(k) && flatAt(x, z) >= 0 && !wet.has(k) && !occupied.has(k) && !pileCells.has(k) && !propCells.has(k) && !keepClear.has(k) && !campZone.has(k) && !taken.has(k) && !nearStartZone(x, z) && !inSpawnRing(centerDistance(x, z));
     };
     const clearAround = (blob: readonly [number, number][], blobKeys: ReadonlySet<string>): boolean => {
       for (const [bx, bz] of blob) {
@@ -1097,7 +1179,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
           for (let dx = -2; dx <= 2; dx++) {
             const x = bx + dx, z = bz + dz, k = key(x, z);
             if (blobKeys.has(k)) continue;
-            if (!inMap.has(k) || water.has(k) || occupied.has(k) || taken.has(k) || campZone.has(k) || nearStartZone(x, z)) return false;
+            if (!inMap.has(k) || wet.has(k) || occupied.has(k) || taken.has(k) || campZone.has(k) || nearStartZone(x, z)) return false;
             if (dx < 2 && (!inGrid(x + 1, z) || !passBetween(idx(x, z), idx(x + 1, z)))) return false;
             if (dz < 2 && (!inGrid(x, z + 1) || !passBetween(idx(x, z), idx(x, z + 1)))) return false;
           }
@@ -1143,6 +1225,9 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
       for (let attempt = 0; attempt < 80 && !placed; attempt++) placed = tryGroup(rng, nearTurn + (g * 2 * Math.PI) / BERRY_GROUPS.near + (rng.next() - 0.5) * (Math.PI / 2), ring(rng, BERRY_GROUPS.nearMin, BERRY_GROUPS.nearMax));
       // Direction sans place : n'importe ou dans l'anneau proche, puis un peu plus loin.
       for (let attempt = 0; attempt < 80 && !placed; attempt++) placed = tryGroup(rng, rng.next() * Math.PI * 2, ring(rng, BERRY_GROUPS.nearMin, Math.min(R - 3, BERRY_GROUPS.nearMax + 8)));
+      // G83 : l'eau (lacs et rivieres des 38 cases) et ses abords prennent de la place pres du camp ; essais en plus,
+      // memes regles (sans effet sur une graine dont le groupe est deja pose : meme suite).
+      for (let attempt = 0; attempt < 320 && !placed; attempt++) placed = tryGroup(rng, rng.next() * Math.PI * 2, ring(rng, BERRY_GROUPS.nearMin, Math.min(R - 3, BERRY_GROUPS.nearMax + 8)));
     }
     const farGroups = scaled(BERRY_GROUPS.farRef, ringScale(BERRY_GROUPS.nearMin, MAP_RADIUS - 3));
     for (let g = 0; g < farGroups; g++) {
@@ -1156,7 +1241,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // relief ni gisement, sans arbre du tirage de reference : independant du palier de bois).
   const startRotation = startingBaseRotationFor(startOrigin, DEFAULT_STARTING_BASE_PRESET, (x, z) => {
     const k = key(x, z);
-    return inMap.has(k) && !water.has(k) && !reliefCells.has(k) && !depositCells.has(k) && !refTree(x, z);
+    return inMap.has(k) && !wet.has(k) && !reliefCells.has(k) && !depositCells.has(k) && !refTree(x, z);
   });
 
   // ---- Arbres de la carte jouee.
@@ -1168,7 +1253,8 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
       kind: 'tree',
       tilesX: 1,
       tilesZ: 1,
-      treeModel: TREE_MODELS[Math.floor(hash2(seed + 53, c.x, c.z) * TREE_MODELS.length)]!,
+      // Biome (G83) : ses essences et leurs poids ; reference : le melange d'avant, memes tirages.
+      treeModel: biome ? pickDecor(biome.trees, hash2(seed + 53, c.x, c.z)).model : TREE_MODELS[Math.floor(hash2(seed + 53, c.x, c.z) * TREE_MODELS.length)]!,
       x: c.x + 0.5 + Math.cos(a) * r,
       z: c.z + 0.5 + Math.sin(a) * r,
       rotationY: hash2(seed + 59, c.x, c.z) * Math.PI * 2,
@@ -1178,11 +1264,25 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // ---- Buissons de baies (G64), apres les arbres : centres de case (cases bloquees exactes).
   for (const [x, z] of berryCells) obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: BERRY_BUSH_PROP_MODEL, x: x + 0.5, z: z + 0.5 });
 
+  // ---- PETITS GISEMENTS (2026-11-24, G71, repartition PROVISOIRE) : environ un tiers des gisements tires dans le
+  // monde (jamais ceux du camp de depart ni l'or proche garanti, qui restent normaux) deviennent de petits
+  // gisements d'une case. Decide EN DERNIER, par un hachage de la position du gisement (suite independante de
+  // tous les autres tirages) : emplacements, nombre (curseurs de richesse), arbres, baies, relief et camps sont
+  // exactement ceux d'avant ; les quatre cases reservees restent reservees pendant la generation, le petit
+  // gisement occupe la premiere (meme coin : son emplacement d'origine reste lisible dans la carte, et les deux
+  // cases libres garanties autour de l'emplacement le restent autour de lui).
+  for (const r of rockDefs) {
+    if (hash2(seed + 211, r.cornerX!, r.cornerZ!) >= SMALL_DEPOSIT_SHARE) continue;
+    r.tilesX = 1;
+    r.tilesZ = 1;
+    r.deposit = 'small';
+  }
+
   // ---- Territoire du joueur : disque central.
   const territory: TerritoryCell[] = cells.filter((c) => centerDistance(c.x, c.z) <= TERRITORY_RADIUS).map((c) => ({ x: c.x, z: c.z, team: 'player' }));
 
   return {
-    name: world.area === 1 ? `Survie procédurale (graine ${seed})` : `Survie procédurale (graine ${seed}, monde ×${world.area})`,
+    name: `Survie procédurale (graine ${seed}${world.area === 1 ? '' : `, monde ×${world.area}`}${biome ? `, ${biome.label.toLowerCase()}` : ''})`,
     version: 1,
     width: SIZE,
     height: SIZE,
@@ -1195,9 +1295,10 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     territory,
     elevationCells,
     surfaceCells,
-    resourcePiles,
     camps,
-    generator: { kind: 'survival-procedural', seed, ...(world.area === 1 ? {} : { area: world.area }), ...(richness.wood === RICHNESS_DEFAULT ? {} : { wood: richness.wood }), ...(richness.stone === RICHNESS_DEFAULT ? {} : { stone: richness.stone }), ...(richness.gold === RICHNESS_DEFAULT ? {} : { gold: richness.gold }) },
+    generator: { kind: 'survival-procedural', seed, ...(world.area === 1 ? {} : { area: world.area }), ...(richness.wood === RICHNESS_DEFAULT ? {} : { wood: richness.wood }), ...(richness.stone === RICHNESS_DEFAULT ? {} : { stone: richness.stone }), ...(richness.gold === RICHNESS_DEFAULT ? {} : { gold: richness.gold }), ...(biome ? { biome: biome.id, ...(options.biome === 'auto' ? { biomeAuto: true as const } : {}) } : {}) },
+    // Cours d'eau (G83) : trace des rivieres pour le rendu du courant.
+    ...(waterGen.rivers.length > 0 ? { rivers: waterGen.rivers } : {}),
     survivalRules: 'hero-rts',
   };
 }

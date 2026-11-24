@@ -3,6 +3,7 @@ import { obstacleCenter, TILE, type ObstacleDef } from '../config/constants';
 import { BERRY_BUSH_PROP_MODEL } from '../config/resourceNodes';
 import { cloneScaledTo, createMissingModelPlaceholder, isLazyModel, type EnvironmentAssets } from './assetLibrary';
 import { isTreePropModel, TREE_VISUAL_SCALE } from './trees';
+import { ambiance } from './ambiance';
 
 /**
  * Prop independant : un seul modele .glb (buche, souche, champignon,
@@ -77,14 +78,16 @@ const BUSH_VARIANTS: readonly (readonly BushBlob[])[] = [
   // Haute, dissymetrique.
   [{ x: 0, y: 0.33, z: 0, r: 0.26 }, { x: 0.14, y: 0.2, z: 0.14, r: 0.22 }, { x: -0.18, y: 0.2, z: 0.05, r: 0.22 }, { x: 0.02, y: 0.18, z: -0.2, r: 0.21 }, { x: 0.05, y: 0.5, z: 0, r: 0.15 }, { x: -0.12, y: 0.42, z: -0.08, r: 0.14 }],
 ];
-const LEAF_DARK = new THREE.Color(0x2f6e2f);
-const LEAF_MID = new THREE.Color(0x4f9a3c);
-const LEAF_LIGHT = new THREE.Color(0x86c24a);
-const EMPTY_DARK = new THREE.Color(0x5a6032);
-const EMPTY_MID = new THREE.Color(0x848a48);
-const EMPTY_LIGHT = new THREE.Color(0xaaae5e);
-const BERRY_BRIGHT = new THREE.Color(0xe8243f);
-const BERRY_DEEP = new THREE.Color(0xa8122b);
+// Proposition d'essai `?ambiance=` (render/ambiance.ts, `berryLeaves`) : feuillage du buisson ; baies inchangees.
+const BERRY_LEAVES = ambiance()?.berryLeaves;
+const LEAF_DARK = new THREE.Color(BERRY_LEAVES?.full[0] ?? 0x2f6e2f);
+const LEAF_MID = new THREE.Color(BERRY_LEAVES?.full[1] ?? 0x4f9a3c);
+const LEAF_LIGHT = new THREE.Color(BERRY_LEAVES?.full[2] ?? 0x86c24a);
+const EMPTY_DARK = new THREE.Color(BERRY_LEAVES?.empty[0] ?? 0x5a6032);
+const EMPTY_MID = new THREE.Color(BERRY_LEAVES?.empty[1] ?? 0x848a48);
+const EMPTY_LIGHT = new THREE.Color(BERRY_LEAVES?.empty[2] ?? 0xaaae5e);
+const BERRY_BRIGHT = new THREE.Color(BERRY_LEAVES?.berries[0] ?? 0xe8243f);
+const BERRY_DEEP = new THREE.Color(BERRY_LEAVES?.berries[1] ?? 0xa8122b);
 const TWIG_COLOR = new THREE.Color(0x6b4a2e);
 const BERRY_RADIUS = 0.058;
 

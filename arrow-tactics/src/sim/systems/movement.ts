@@ -66,6 +66,33 @@ function waypointReachDist(e: Entity): number {
   return PATH_WAYPOINT_REACHED_DIST + Math.max(0, e.stats.radius - 0.5);
 }
 
+/** Part du troncon vers le point suivant a parcourir, au-dela du centre de la case, pour qu'un point de
+ *  cheminement soit tenu pour depasse (voir waypointReached). */
+const PATH_WAYPOINT_PASSED_SHARE = 0.05;
+
+/**
+ * Vrai si l'unite a FRANCHI le point de cheminement `next` (centre d'une case de son chemin) :
+ *  - elle est a moins de waypointReachDist de ce centre (regle d'origine) ; ou
+ *  - elle se trouve dans la case de ce point et l'a deja depasse en direction du point suivant `after`
+ *    (2026-11-25, KI-98).
+ * Le second cas evite un blocage mutuel : dans un passage d'une seule case (porte de palissade, couloir), plusieurs
+ * corps visent le MEME centre ; des corps de rayon 0,6 ne peuvent pas s'en approcher a 0,3 case en meme temps. Une
+ * unite poussee au-dela du centre par la file y revenait, face a celles qui arrivaient : trois Sentinelles sont
+ * restees immobiles 5 s dans une porte ouverte (mesure, tests/sim/deplacement-groupe.mts). Depasse dans sa propre
+ * case, le point n'a plus a etre rejoint : de la, la ligne vers le point suivant ne traverse que ces deux cases
+ * (un pas en diagonale n'existe dans un chemin que si ses deux cases d'angle sont libres), donc aucun obstacle.
+ * Sans point suivant (dernier point du chemin) : regle d'origine seulement.
+ */
+function waypointReached(e: Entity, next: { x: number; z: number }, after: { x: number; z: number } | undefined): boolean {
+  const dx = e.x - next.x;
+  const dz = e.z - next.z;
+  if (Math.hypot(dx, dz) < waypointReachDist(e)) return true;
+  if (!after || Math.floor(e.x) !== Math.floor(next.x) || Math.floor(e.z) !== Math.floor(next.z)) return false;
+  const sx = after.x - next.x;
+  const sz = after.z - next.z;
+  return dx * sx + dz * sz > PATH_WAYPOINT_PASSED_SHARE * (sx * sx + sz * sz);
+}
+
 /** En dessous de ce nombre d'unites vivantes, la boucle O(n^2) directe reste
  *  plus rapide en pratique que la grille (cout d'allocation de la Map/des
  *  buckets par sous-passe superieur au gain) — mesure en headless (script
@@ -442,7 +469,7 @@ export function movementSystem(
   /** Recoit les fins d'ordres manuels du pas (voir sim/orders.ts). */
   orderEvents: OrderEndEvent[] = [],
   /** Sources de ressources (ordres de recolte du Heros). */
-  heroWork: HeroWorkContext = { canReachSite: () => false, harvestStandCapacity: () => 0, nodes: new Map(), nodeAmounts: new Map(), depleted: [], canHarvest: () => false, isVisible: () => true, piles: [], drops: [], chests: [], chestLocked: () => true, openChest: () => ({ itemId: null, dropId: null }) },
+  heroWork: HeroWorkContext = { canReachSite: () => false, harvestStandCapacity: () => 0, nodes: new Map(), nodeAmounts: new Map(), depleted: [], canHarvest: () => false, isVisible: () => true, drops: [], chests: [], chestLocked: () => true, openChest: () => ({ itemId: null, dropId: null }) },
   /** Marche des vagues vers le camp (null : marche neutre historique). */
   march: MarchContext | null = null,
 ): void {
@@ -1623,7 +1650,7 @@ function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: Obsta
   }
 
   let next = e.path[0]!;
-  if (Math.hypot(next.x - e.x, next.z - e.z) < waypointReachDist(e)) {
+  if (waypointReached(e, next, e.path[1])) {
     e.path.shift();
     if (e.path.length === 0) {
       moveStraightTowards(e, aim.x, aim.z, subDt);
@@ -1895,7 +1922,7 @@ function followMoveOrder(
       }
       if (carry !== null) {
         if (e.path !== null && cachedPathBlocked(e, grid)) e.path = null;
-        if (e.path !== null && e.path.length > 0 && Math.hypot(e.path[0]!.x - e.x, e.path[0]!.z - e.z) < waypointReachDist(e)) e.path.shift();
+        if (e.path !== null && e.path.length > 0 && waypointReached(e, e.path[0]!, e.path[1])) e.path.shift();
         if (e.path !== null && e.path.length > 0) {
           moveStraightTowards(e, e.path[0]!.x, e.path[0]!.z, subDt, speed);
           return;
@@ -1922,7 +1949,7 @@ function followMoveOrder(
   }
 
   let next = e.path[0]!;
-  if (Math.hypot(next.x - e.x, next.z - e.z) < waypointReachDist(e)) {
+  if (waypointReached(e, next, e.path[1])) {
     e.path.shift();
     if (e.path.length === 0) {
       moveStraightTowards(e, order.x, order.z, subDt, speed);
@@ -2034,7 +2061,7 @@ function marchToGoal(e: Entity, march: MarchContext, obstacles: ObstacleDef[], g
     return;
   }
   let next = e.path[0]!;
-  if (Math.hypot(next.x - e.x, next.z - e.z) < waypointReachDist(e)) {
+  if (waypointReached(e, next, e.path[1])) {
     e.path.shift();
     if (e.path.length === 0) {
       moveStraightTowards(e, goal.x, goal.z, subDt);
@@ -2061,7 +2088,7 @@ function marchToGoal(e: Entity, march: MarchContext, obstacles: ObstacleDef[], g
 function pursueNeutralWithPathfinding(e: Entity, obstacles: ObstacleDef[], subDt: number): void {
   if (e.path && e.path.length > 0) {
     let next = e.path[0]!;
-    if (Math.hypot(next.x - e.x, next.z - e.z) < waypointReachDist(e)) {
+    if (waypointReached(e, next, e.path[1])) {
       e.path.shift();
       if (e.path.length === 0) {
         const probeZ = e.z + forwardDir(e.team) * OBSTACLE_LOOKAHEAD;

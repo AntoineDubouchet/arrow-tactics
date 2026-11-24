@@ -88,7 +88,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const doorPanel = await p.evaluate(() => { const r = document.querySelector('.entity-info'); return { title: r?.querySelector('.entity-info-title')?.textContent ?? null, actions: [...(r?.querySelectorAll('.entity-info-action') ?? [])].map((b) => b.textContent), text: r?.innerText ?? '' }; });
   // 2026-11-08 (G53) : deux modes seulement, AUTO ou verrouillee fermee ; en AUTO, un seul bouton « Fermer et verrouiller »,
   // aucun Ouvrir / Fermer / Maintenir ; ligne « Porte : Automatique — ... ».
-  check('fiche de la porte (AUTO) : un seul bouton « Fermer et verrouiller », ni Ouvrir ni Fermer seul, ligne « Porte : Automatique »', /Porte/.test(doorPanel.title ?? '') && doorPanel.actions.length === 1 && doorPanel.actions[0] === 'Fermer et verrouiller' && !/Ouvrir|Maintenir/.test(doorPanel.actions.join(' ')) && /Automatique/.test(doorPanel.text), doorPanel);
+  // ATTENTE ADAPTEE le 2026-11-24 (G72, Pieux defensifs) : la fiche d'une porte batie propose aussi la recherche des pieux ; cote porte, toujours un seul bouton.
+  check('fiche de la porte (AUTO) : un seul bouton de porte « Fermer et verrouiller » (plus la recherche « Pieux défensifs »), ni Ouvrir ni Fermer seul, ligne « Porte : Automatique »', /Porte/.test(doorPanel.title ?? '') && doorPanel.actions.filter((t) => !/Pieux défensifs/.test(t)).length === 1 && doorPanel.actions.filter((t) => /Pieux défensifs/.test(t)).length === 1 && doorPanel.actions[0] === 'Fermer et verrouiller' && !/Ouvrir|Maintenir/.test(doorPanel.actions.join(' ')) && /Automatique/.test(doorPanel.text), doorPanel);
   await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
 
   // Portes automatiques (2026-11-06) : hostile proche -> fermee ; allie qui approche -> ouverte ; puis refermee.

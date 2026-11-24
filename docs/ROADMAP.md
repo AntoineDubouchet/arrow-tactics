@@ -7,6 +7,12 @@ Rien ici n'est une fonctionnalité garantie. Pour l'existant, voir
 `CURRENT_STATE.md` ; pour les bugs et dettes, `KNOWN_ISSUES.md` ; pour le
 fonctionnement technique, `ARCHITECTURE.md`.
 
+**Phase actuelle (depuis le 2026-11-24, clôture de G83) : test par le
+joueur.** Antoine joue pour évaluer le plaisir de jeu, l'équilibrage,
+l'ergonomie, les performances et les bugs. Aucun nouveau chantier avant ses
+retours : les prochaines passes partiront de ses impressions. Points à
+juger : `DESIGN_DECISIONS.md` (« Clôture de G83 ») et §6 bis ci-dessous.
+
 **Légende**
 
 - **Direction forte** : chantier voulu, dont la forme précise reste à définir.
@@ -514,7 +520,7 @@ Construit le 2026-11-02 (`DESIGN_DECISIONS.md` G16). À faire :
   à la Garde (une unité en Garde suit sa cible tant qu'elle reste dans son
   aggro), nombre maximal de défenseurs par alerte, priorité entre deux
   alertes proches ;
-- fusion des tas d'or proches (KI-47).
+- ~~fusion des tas d'or proches (KI-47)~~ : sans objet depuis G70 (plus aucun tas au sol).
 
 ## 6 decies. Murs V2 (Palissade) — suites
 
@@ -693,6 +699,35 @@ exporter chaque emplacement comme maillage séparé nommé (comme
 `tool_<nom>`), choisi à l'exécution par l'item équipé. Les stats d'item
 passeront par le pipeline de stats existant (base → talents → achats →
 buffs), jamais par la simulation directement.
+
+## 6 bis. Direction artistique sombre — suites (G72)
+
+- matières du sol (historique) : l'essai limité de G77 a mené à G78–G83 : herbe G79 devenue le sol officiel de la
+  Survie, 22 matières validées dans l'éditeur, biomes ; reste à juger en partie la terre mate des chemins de nuit,
+  appliquée par défaut depuis G83 (comparaison : `?ambiance=sousbois-nuit&matieres=terre`, F7) ;
+- fenêtres de nuit : décider s'il faut allumer aussi les ouvertures identiques de la Tour, de la Caserne et du Camp
+  d'archerie (G78 : tour de la Baliste seulement) ;
+- habillage de nuit : décider du raccord des parvis des Maisons au chemin (défaut G77, KI-102 ; l'Auberge est
+  raccordée depuis G79, par son agrandissement) ;
+- feu de camp : dans les autres rotations du camp de départ, le feu n'est pas dégagé (rotation 2 : la tour de la
+  Baliste cache la flamme ; rotations 1 et 3 : une Maison devant le feu, flamme visible de justesse, calcul non
+  vérifié en jeu) ; décider s'il faut le dégager aussi (G79) ;
+- sols, biomes et eau (G83, tout PROVISOIRE, `DESIGN_DECISIONS.md` G83) : juger les cinq biomes (matières,
+  essences, densités, décors, touffes) et leur équilibrage en bois (désert 10 à 20 fois moins d'arbres) ; décider du
+  biome par défaut (référence G79 ou Automatique) ; juger la génération de l'eau (lacs, rivières, fleuves, gués,
+  distance au camp) et son rendu (réglages à chaud dans `?essai=1`) ; décider si un gué ralentit les unités et si
+  l'eau peinte dans l'éditeur reçoit un courant (KI-108) ; affiner la palette des 22 matières à l'usage ; KI-106
+  (Héros coincé contre la palissade) et KI-107 (baies proches du camp) ;
+- lumières des portes (G81) : remesurer PC libre le coût du réservoir de quatre lumières (environ +0,1 ms de GPU par
+  image mesuré PC chargé) ; au-delà de quatre portes utiles à la fois (portes construites, KI-104), décider entre un
+  réservoir plus grand et l'approximation shader (A5) ;
+- Sous-bois crépusculaire retenu comme base (G75, 2026-11-27) ; juger la variante de nuit fixe
+  (`?ambiance=sousbois-nuit`) ; **cycle jour/nuit** et ses effets de jeu éventuels : chantier distinct, à cadrer ;
+- (historique) choisir entre les deux propositions d'ambiance, abouties le 2026-11-26 (G74 : sols, végétation, minimap, foyers
+  chauds ; `?ambiance=sousbois`, `?ambiance=cendres`), une troisième voie ou le rendu actuel ;
+- **eau** : génération et rendu refaits en G83 (lacs, rivières, gués) ; suites possibles : ponts, berges en pente,
+  cascades au bord du monde, flaques peu profondes compatibles avec la construction ;
+- ennemis : remplacement par les futurs modèles de squelettes (passe ultérieure).
 
 ## 7. En attente volontaire
 

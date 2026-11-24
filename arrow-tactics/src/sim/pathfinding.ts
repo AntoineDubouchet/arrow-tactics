@@ -44,6 +44,11 @@ export interface PathGrid {
   /** Region connexe de chaque case libre (0 = bloquee), calculee a la premiere
    *  demande : la grille change seulement avec les obstacles. Voir walkRegions. */
   regions: Int32Array | null;
+  /** Decalage du point de cheminement des cases qu'un bout de rocher de gisement occupe en partie (2026-11-25 ;
+   *  cle : indice de case) : le point propose est le milieu de la partie LIBRE de la case, pas son centre. Sans
+   *  lui, un corps arrete par le bout (0,23 a 0,35 case de profondeur) restait hors de la tolerance du centre et
+   *  attendait le watchdog de navigation. null : aucune case concernee. */
+  waypointShift: Map<number, { x: number; z: number }> | null;
 }
 
 const EDGE_EAST = 1;
@@ -60,7 +65,14 @@ export function buildPathGrid(obstacles: ObstacleDef[], boardWidth: number, boar
   const blocked = new Uint8Array(boardWidth * boardHeight);
   const edges = new Uint8Array(boardWidth * boardHeight);
 
+  const pads: ObstacleDef[] = [];
   for (const obstacle of obstacles) {
+    // Bout de collision d'un gisement (2026-11-25) : aucune case bloquee par lui-meme ; les passages trop
+    // etroits qu'il cree sont fermes apres cette boucle.
+    if (obstacle.bodyPad !== undefined) {
+      pads.push(obstacle);
+      continue;
+    }
     // Piece de mur V2 : cases couvertes par sa ligne et son epaisseur
     // (core/wallLine.ts, wallLineCells) — une diagonale ne bloque pas tout son
     // rectangle, la chaine de cases reste etanche pour un A* sans coupe de
@@ -93,7 +105,47 @@ export function buildPathGrid(obstacles: ObstacleDef[], boardWidth: number, boar
     }
   }
 
-  return { width: boardWidth, height: boardHeight, halfW, halfH, blocked, edges, regions: null };
+  // PASSAGES TROP ETROITS contre un gisement agrandi (2026-11-25) : le rocher deborde de ses cases par ses deux
+  // bouts, et sa collision avec (bodyPad : boite collee au cote, direction vers l'exterieur). Les cases qui bordent
+  // un bout ne gardent qu'un passage de (1 - debord) case, moins que le plus petit corps (0,8), si la case
+  // suivante vers l'exterieur ou l'une de ses deux voisines le long du cote est bouchee : ces cases de bord sont
+  // alors fermees, pour que les chemins ne proposent pas un espace que les corps ne peuvent pas franchir. Degagees
+  // devant elles, elles restent libres : le corps s'y decale vers l'exterieur.
+  const at = (tx: number, tz: number): boolean => tx < 0 || tz < 0 || tx >= boardWidth || tz >= boardHeight || blocked[tz * boardWidth + tx] === 1;
+  const close: number[] = [];
+  const bitten: { i: number; x: number; z: number }[] = [];
+  for (const pad of pads) {
+    const b = obstacleBounds(pad);
+    const { dx, dz } = pad.bodyPad!;
+    // Cases que le bout occupe en partie : une rangee, le long du cote.
+    const x0 = Math.floor(b.minX + 1e-6 + halfW), x1 = Math.ceil(b.maxX - 1e-6 + halfW) - 1;
+    const z0 = Math.floor(b.minZ + 1e-6 + halfH), z1 = Math.ceil(b.maxZ - 1e-6 + halfH) - 1;
+    for (let tz = z0; tz <= z1; tz++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        if (at(tx, tz)) continue;
+        // Devant (vers l'exterieur) et de part et d'autre le long du cote.
+        const narrow = at(tx + dx, tz + dz) || at(tx + dx + dz, tz + dz + dx) || at(tx + dx - dz, tz + dz - dx);
+        if (narrow) close.push(tz * boardWidth + tx);
+        else bitten.push({ i: tz * boardWidth + tx, x: (dx * (b.maxX - b.minX)) / 2, z: (dz * (b.maxZ - b.minZ)) / 2 });
+      }
+    }
+  }
+  // Fermees ensemble, apres le releve : la decision d'une case ne depend pas de l'ordre des gisements.
+  for (const i of close) blocked[i] = 1;
+  // Cases de bord restees libres : leur point de cheminement recule de la moitie du debord, au milieu de l'espace
+  // que les corps peuvent vraiment occuper (deux bouts sur la meme case : decalages cumules).
+  let waypointShift: Map<number, { x: number; z: number }> | null = null;
+  for (const c of bitten) {
+    if (blocked[c.i] === 1) continue;
+    waypointShift ??= new Map();
+    const s = waypointShift.get(c.i);
+    if (s) {
+      s.x += c.x;
+      s.z += c.z;
+    } else waypointShift.set(c.i, { x: c.x, z: c.z });
+  }
+
+  return { width: boardWidth, height: boardHeight, halfW, halfH, blocked, edges, regions: null, waypointShift };
 }
 
 /** Grilles en cache par REFERENCE de tableau d'obstacles (2026-11-02) :
@@ -401,7 +453,8 @@ export function findPath(grid: PathGrid, fromX: number, fromZ: number, toX: numb
       while (c !== startKey) {
         const cx = c % width;
         const cz = (c - cx) / width;
-        path.push({ x: tileToWorldX(grid, cx), z: tileToWorldZ(grid, cz) });
+        const shift = grid.waypointShift?.get(c);
+        path.push({ x: tileToWorldX(grid, cx) + (shift?.x ?? 0), z: tileToWorldZ(grid, cz) + (shift?.z ?? 0) });
         c = cameFrom[c]!;
       }
       path.reverse();

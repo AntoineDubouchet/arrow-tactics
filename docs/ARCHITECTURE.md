@@ -1156,9 +1156,12 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     `MIST_GLSL` : uniforms et fonctions des nappes de bruit, partagés par tous
     les matériaux ; `GroundMist` : configuration d'un plateau, activée par
     `setActiveGroundMist` ; `setFogOfWar` : lecture seule de la grille du
-    brouillard ; `setMistLights` : 4 sources au plus) ;
-    `render/warmLights.ts` (`WarmLights` : deux `PointLight` du camp du
-    joueur, placées depuis `startingBaseLayoutOf`, sources pour la brume).
+    brouillard ; `setMistLights` : 8 sources au plus depuis G81, dans deux paires de
+    `mat4` partagées `uMistLightPos` / `uMistLightPos2` et `uMistLightCol` / `uMistLightCol2`,
+    relues par `render/mistClouds.ts`) ;
+    `render/warmLights.ts` (`WarmLights` : `PointLight` du feu de camp et
+    réservoir de 4 `PointLight` de portes depuis G81, placées depuis
+    `startingBaseLayoutOf`, sources pour la brume).
     Le rendu ne lit le `World` que pour les empreintes et les feux ; la
     simulation ignore tout cela.
   - Mist Clouds et repères depth-aware (2026-11-08, `DESIGN_DECISIONS.md`
@@ -1269,9 +1272,13 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     `CAMPFIRE_LOCAL` = (+0,8 ; +3,0) de l'Hôtel de ville, convention
     `core/orientedBox.ts` ; sous l'axe du clocher depuis le 2026-11-08),
     reçoit chaque image
-    les portes vivantes du joueur (`syncGates`, `main.ts`) et le point visé
-    (`setFocus`), affecte un réservoir de deux PointLights aux portes les plus
-    proches (`animate`), et fournit feu et portes comme `MistLightSource`
+    les portes vivantes du joueur (`syncGates`, `main.ts`), le point visé et
+    la caméra de l'image (`setFocus(x, z, renderer.camera)` : champ de vue,
+    G81), affecte un réservoir de quatre PointLights (`GATE_LIGHT_POOL`) aux
+    portes dont la portée atteint le cadre puis aux plus proches (`animate` :
+    jamais d'échange entre deux portes utiles ; lumière libérée aussitôt quand
+    sa portée quitte le cadre ; chaque lumière suit sa porte par la position du
+    segment, `anchorKey`), et fournit feu et portes comme `MistLightSource`
     (`sources`). Le rendu ne lit du `World` que les segments de porte
     vivants.
   - Habillage du relief (`render/reliefLook.ts`, `setReliefLook`,
@@ -2469,6 +2476,306 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   matériaux) restent compatibles avec `render/decorInstancing.ts`.
 - **Icônes** : variables CSS `--res-icon-*` (`ui/style.css`) ; `ui/resourceIcons.ts`
   (`setTextWithResourceIcons`) transforme à l'affichage les coûts produits en texte par `run/stockCost.ts`.
+
+## 13 novovicies. Passe du 2026-11-22 (G67) : HUD V1 de la partie
+
+- **Style** : `ui/index.css` importe `ui/style.css` dans la couche CSS `base` puis `ui/hud.css` hors couche.
+  Toute règle de `hud.css` l'emporte donc sur l'ancien style, quelle que soit la spécificité ; les éléments
+  refondus sont d'abord remis à zéro (`all: unset`). `hud.css` ne vise que des classes du HUD de partie.
+  `main.ts` importe `ui/index.css`.
+- **Blocs** : `ui/heroHud.ts` (bloc Héros `.hero-block` : cartes, classe `.hero-panels--scroll` posée quand
+  la pile des cartes défile, montage de la barre d'action
+  `ActionProgressBar.mount`, sorts, inventaire ; progression de la ville `.town-xp`), `ui/waveIndicator.ts`
+  (vague et pastille d'annonce), `ui/economyHud.ts`, `ui/entityInfoPanel.ts` (fiche : illustration, type,
+  actions regroupées par `id`, lignes « quoi — coût · durée » mises en colonnes), `ui/buildMenu.ts` (tuiles
+  et cartes, `placeTips`), `ui/minimap.ts` (publie `--hud-right` et `--hud-minimap`).
+- **Modèle de la fiche** (`run/entityInfo.ts`) : champs facultatifs `illustration`, `EntityInfoAction.icon`,
+  `GroupInfo.compositionUnitIds` / `compositionIcons`, et type `ResourceInfo` (`resourceNodeInfo`). Toujours
+  pur : les images sont fournies par `main.ts` (`withIllustrations`).
+- **Vignettes** : `render/hudThumbnails.ts` (`hudThumbnail(clé, fabrique, options)`) — moteur de rendu hors
+  écran créé à la demande, file, cache par clé, libération quand la file est vide ; matériaux clonés (sauf
+  unités, qui portent la teinte du camp). Fabriques dans `main.ts` : `buildingThumbnail`, `unitThumbnail`,
+  `resourceNodeThumbnail`, `buildChoiceThumbnail`, avec les fonctions de construction du jeu.
+- **Simulation** : seul ajout, le champ `auto` de l'événement `cargoDeposit` (`sim/systems/cargo.ts`), lu par
+  `main.ts` pour n'annoncer que les dépôts commandés. Aucune règle modifiée.
+- **Disposition** : `ui/hudDefaultLayout.ts` n'impose plus de position (celles de `hud.css`) ;
+  `HUD_OBSOLETE_BLOCKS` liste les blocs dont les réglages locaux sont retirés (`currentHudLayoutSave`).
+- **Finition du 2026-11-23** :
+  - `ui/minimap.ts` : `.minimap` (boîte sans événements) contient `.minimap-disc` (canvas découpé en cercle) et
+    les boutons `.minimap-zoom--in` / `--out`. Une seule transformation monde → disque (`MinimapView` : centre
+    et rayon de vue en cases) sert au terrain (partie vue de l'image d'un pixel par case, jamais recalculée au
+    zoom), aux repères, au cadre de la caméra, aux alertes et au pointeur ; `frozen` la fige pendant un
+    glisser. `MinimapFrame.focus` (point visé par la caméra) vient de `main.ts`. Lecture pour les tests :
+    `zoomState`, `canvasOf`, `clientOf`.
+  - Alertes : `Minimap.alert(x, z)`, appelée par `main.ts` dans le pas de simulation pour chaque entité du
+    joueur de `World.damageEvents`. Ce tableau (`sim/world.ts`) relève `Entity.damageTaken` juste avant la
+    défense locale, qui le remet à zéro : lecture seule pour l'interface, aucune règle ne s'en sert.
+  - `ui/heroHud.ts` : quatre emplacements (`HERO_ACTION_SLOTS`, raccourcis `Digit1` à `Digit4`), le quatrième
+    marqué `hero-action-slot--ultimate` ; un emplacement vide garde `hero-action-slot--empty` et
+    `aria-disabled`. Médaillon : masque = le bouton rond, anneau = `::after` intérieur.
+- **Complément du 2026-11-23 (G68)** :
+  - `render/fogOfWar.ts` : le test des repères (`makeOverlayDepthAware`) ajoute `OVERLAY_DEPTH_SLOPE` ×
+    `fwidth(gl_FragCoord.z)` au biais (profondeur de la scène multi-échantillonnée, KI-97). Un seul endroit :
+    tous les repères prioritaires en profitent.
+  - `render/groundRing.ts` : `ownRingMaterial(couleur, rôle, masqué)` — matériau d'anneau propre à un marqueur
+    animé, avec ou sans test de profondeur ; l'épaisseur suivant le zoom est factorisée (`addRingZoom`).
+  - `render/moveOrderFeedback.ts` : l'anneau du point visé réutilise `ringGeometry` ; pastilles en disque à
+    alpha par sommet. Même cycle de vie et mêmes règles de brouillard.
+  - Reprise du 2026-11-23 : `data/settlementShapes.ts` (formes de terre : abords orientés, parvis, capsules,
+    union lissée `smoothUnion`, tracé `dirtCells`, îlots `smallHoles`) partagé par `data/villagePaths.ts`
+    (`villageDirt` : terre du camp de départ dans la carte) et `render/settlementGround.ts` (constructions du
+    joueur ; les sites du camp de départ sont ignorés, `main.ts` `repaintSettlementGround`).
+  - Vignettes : `render/hudThumbnails.ts` `prepareHudThumbnails(specs)` (file, un moteur auxiliaire, images
+    décodées, compteurs `hudThumbnailStats`) ; `main.ts` `hudThumbnailCatalog` (specs partagées avec l'affichage),
+    `prepareHeroPortraits`, `warmHudPanels` (fiches types affichées derrière l'écran, classe `hud-panel-warmup`),
+    étape de chargement `thumbnails` dans `launchNewRun` ; lecture `window.arrowThumbnails.stats()`.
+  - `data/villagePaths.ts` (`withVillagePaths`, `villagePathCells`) : chemins du village calculés depuis
+    `startingBaseLayoutOf`, ajoutés en `surfaceCells` par `run/survivalWorld.ts` (`survivalWorldMap`, donc
+    aperçu, partie et Worker de génération). `data/` peut lire `config/` ; `config/` reste sans `data/`.
+
+## 13 tricies. Passe du 2026-11-23 (G69) : or des ennemis et petits tas de carte retires
+
+- `data/loot.ts` : `ENEMY_GOLD_DROPS` supprime ; `sim/entity.ts` : `Entity.goldDrop` supprime ; `sim/world.ts` :
+  `goldDropBonus` et `applyResourcePileAmounts` supprimes, `setMap` ignore `MapDef.resourcePiles` (champ garde dans
+  `config/mapDef.ts`, marque OBSOLETE, pour lire les anciennes cartes). `World.resourcePiles`, `dropGold`,
+  `dropResource`, l'ordre `pickup` et les evenements `lootGold` / `pilePickup` restaient pour l'or des camps et
+  les barils : supprimes par G70 (§13 untricies).
+- `run/runState.ts` : `resourcePileAmounts` et `TalentEconomyHooks` supprimes ; `run/talentEffects.ts` :
+  `computeTalentEconomyHooks` supprime (« Butin de guerre » sans effet).
+- `config/maps/proceduralSurvival.ts` : l'etape `piles` ne fait plus que reserver les cases des anciens tas
+  (`reservePileCell`, memes suites aleatoires) ; aucune sortie `resourcePiles`.
+- Editeur : `EditorFeature` sans `pile`, gabarits `pile-wood` / `pile-stone` retires, `mapSerializer` ne lit
+  ni n'ecrit plus de tas.
+
+## 13 untricies. Passe du 2026-11-23 (G70) : mecanisme des tas au sol supprime, « Butin de guerre » retire
+
+- Simulation : `World.resourcePiles`, `dropGold`, `dropResource`, `dropCampGold` supprimes ; `rollDeathLoot` ne
+  traite plus que les tables d'equipement (un baril a `lootPending = false`) ; `DESTRUCTIBLE_LOOT` (`data/loot.ts`)
+  et `clearGold` (`data/camps.ts`, `CampSpec`, `CampState`) supprimes ; evenement `campCleared` sans `gold` ;
+  `LootDropEvent.source` = `chest | enemy`. `sim/orders.ts` : ordre et commande `pickup` supprimes
+  (`WorkLookups.hasPile` aussi) ; `sim/systems/cargo.ts` : plus de branche tas, `CargoState.returnTo` ne vise
+  qu'une source ; `sim/systems/hero.ts` : `ResourcePile`, `HeroWorkContext.piles` et le ramassage d'or au contact
+  supprimes ; `CargoEvent` sans `lootGold` / `pilePickup` ; `data/resources.ts` : `PileResource` supprime.
+- Jeu (`main.ts`) : `resourcePileViews`, `selectedPileId`, `resourcePileNear`, choix `pile` de `BattlePick`, anneau de
+  survol, clic droit, empreinte de contact et annonces des tas supprimes ; `pileLabel` (classe `pile-label`) reste
+  l'etiquette des sources. `render/resourcePiles.ts` ne garde que le sac porte (`updateCarryBundle`, modele interne
+  `buildBundleModel`) ; `ResourcePileViews`, eclats, anneaux et modele de pieces d'or supprimes.
+- Talents : `butin_de_guerre` retire de `TALENTS`, ajoute a `REMOVED_TALENT_REFUNDS` (1) ; `listFounderTalents`
+  ignore une branche sans talent (Economie). `TALENT_TREE_VERSION` inchange.
+
+## 13 duotricies. Passe du 2026-11-24 (G71) : gisements, defilement de la camera, minimap
+
+- Gisements : `ObstacleDef.deposit` (`'small'`) et `ObstacleDef.resourceAmount` (`config/constants.ts`) ;
+  `ResourceNode.size` / `amount` et `isSmallDeposit` (`config/resourceNodes.ts`) ; `DEPOSIT_AMOUNTS`,
+  `harvestNodeCapacity` (REGLE UNIQUE de la reserve initiale : carte, sinon taille, sinon type) et
+  `harvestNodeName` (`data/resources.ts`) ; `World.setMap` lit `harvestNodeCapacity`. Generateur : choix des
+  petits gisements en fin de `generateSurvivalMap` (`SMALL_DEPOSIT_SHARE`, hachage `hash2(seed + 211, coin)`).
+  Rendu : `render/rocks.ts` (`SMALL_DEPOSIT_WIDTH`). Anneaux, emplacements de travail et vignettes derivent de
+  l'emprise et de la definition du decor, sans cas particulier.
+- Camera : `render/cameraGlide.ts` (module pur : `CameraGlide.step(vitesse visee, dt)` rend le deplacement de
+  l'image, `stop()`) ; `main.ts` `updateEdgeScroll` fournit la vitesse visee et applique `Renderer.pan`. Les
+  recentrages (`centerCameraOnTown`, `followHero`, clic sur la minimap), le glisser, la perte du focus appellent
+  `cameraGlide.stop()`.
+- Minimap (`ui/minimap.ts`) : `buildMinimapTerrain` produit des DONNEES par case (classe de sol, niveau, arbres,
+  sources), immuables et mises en cache par carte ; `Minimap` en tire un fond en cache (`renderBase`, champs
+  adoucis `softField`, `minimapBasePixels` pixels par case), une image de brouillard d'un pixel par case
+  (`refreshFog`, lignes modifiees seulement), puis dessine symboles et reperes. `Minimap.resourceDepleted(id)`
+  (appele par `handleDepletedResources`) met a jour le fond localement ou retire le symbole. `MinimapFrame.camps` :
+  camps decouverts fournis par `main.ts` ; `MinimapDot.line` : segment d'une piece de mur.
+
+## 13 tertricies. Passe du 2026-11-24 (G72) : reserves, gisements agrandis, pieux defensifs
+
+- Reserves : `HARVEST_NODE_KINDS` (bois 250, nourriture 350). Taille des rochers : `config/resourceNodes.ts`
+  (`DEPOSIT_MODEL_SCALE`, `depositModelWidth`, lu par `render/rocks.ts` ; `depositBodyPad` -> `ResourceBlock.pad`,
+  affichage seulement : anneaux). Collisions et emplacements de travail inchanges.
+- Pieux defensifs : donnees `data/walls.ts` (`WALL_SPIKES`) ; technologie `wall_spikes`
+  (`data/technologies.ts`, `extraSites` / `isTechnologySite` : plusieurs batiments pour une meme recherche) ;
+  simulation `sim/systems/wallSpikes.ts` (`wallSpikeSystem`, apres les deplacements et avant le releve des degats ;
+  `Entity.spikeCooldown` ; `World.wallSpikes`, parametres resolus poses par `main.ts` `syncWallSpikesRule`) ;
+  cote exterieur `core/wallLine.ts` `wallOutwardSide` (meme calcul pour la simulation et le rendu) ; rendu
+  `render/palisade.ts` (`buildPalisadeSegmentSpikes`, `addPalisadeGateSpikes`, `removePalisadeSpikes`), vues
+  tenues par `main.ts` `syncWallSpikeView` ; fiche et achat `main.ts` (`wallSpikesFiche`,
+  `realtimeBuildingAction`, annulation depuis toute piece).
+- Propositions d'ambiance (`?ambiance=`) : voir `render/ambiance.ts`.
+
+## 13 quaterquadragies. Passe du 2026-11-24 (G83) : éditeur de terrain, biomes, refonte de l'eau
+
+- **Eau générée** : `config/maps/proceduralWater.ts` `generateWater` (pur, suites aléatoires propres, sels 901 et 911) :
+  lacs (forme anisotrope, domaine déformé, rive modulée, lissage, composante unique sans trou), rivières et fleuves
+  (routeur de `proceduralPaths.ts` sur les basses terres, coût de méandre, fond de vallée, bord du monde évité ; tracé
+  lissé, méandres, rééchantillonné à une case ; largeur variable), gués (`eau-gue`, tranches de 5 cases mesurées le long
+  du cours), garantie de connexité (BFS du camp avec les pas du relief ; poche < 10 cases comblée, sinon gué de 5 cases
+  le long du plus court passage), `chamfer` exporté. Appelé par `generateSurvivalMap` à l'étape `water` : `water` (eau
+  profonde : navigation de la génération), `fords`, `wet` (les deux : règles de pose), `waterDist` (oasis, rives).
+  Distance au camp : 38 cases (rayon ≥ 90), 31 sinon.
+- **Données de carte** : surface `eau-gue` (catégorie `gue`, `isFordSurface`, `isLiquidWaterSurface`, `liquidCellKeys`
+  dans `config/groundSurfaces.ts`) ; `MapDef.rivers` (points et demi-largeurs, rendu du courant) et
+  `MapDef.generator.biome` / `biomeAuto` (`editor/mapSerializer.ts` `readRivers`, `readBiome` ; `EditorState.rivers`).
+  Règles : la simulation ne bloque que `eau` (`waterCellKeys`) ; `main.ts` `isWaterTile` et `EditorState.isWaterCell`
+  lisent eau et gué (pose des bâtiments, murs, Baliste, terre du village).
+- **Biomes** : `data/biomes.ts` (données : sols, essences, forêt, oasis, décors, rives, touffes, eau, bosquets garantis ;
+  `biomeChoice`, `biomeDef`) ; `config/biomeGround.ts` `biomeGroundField(map)` (poids des couches par case : bruit,
+  abords de l'eau, sous-bois, clairières ; densité des touffes), `biomeGroundAt`, `biomeTuftDensity`. Générateur :
+  `SurvivalWorldOptions.biome`, `SurvivalRichness.biome` (plombé par `survivalWorld.ts`, le worker, `?biome=`, l'éditeur),
+  `stream(950)` pour `auto`, `pickDecor`, bosquets `stream(8, g)`, abords de l'eau (roseaux, nénuphars, pierres des gués).
+- **Sol naturel et G79 officiel** (`render/groundDemo.ts`) : mode `village` par défaut (`?matieres=off` pour le sol
+  d'avant) ; `setGroundNatural(map)` (texture des poids `natWeights`, matières `natTex0..3`, teintes, `natOn`, sol du
+  village du biome), `groundNaturalField()` ; `OFFICIAL_EXPOSURE` (`natExposure`). GLSL (`render/groundLook.ts`) :
+  `groundNatural` (lectures `textureGrad`, couches sautées quand leur poids est nul) ; l'herbe `living` reçoit
+  `GROUND_DEMO` sans masque des chemins ; `applyMatiere` multiplie par `matiereExposure`. `render/board.ts` :
+  `setGroundNatural` puis `placeGroundDemo` (exporté) à chaque plateau ; `main.ts` `restoreBoardGround`,
+  `refreshEditorWaterField` (éditeur).
+- **Rendu de l'eau** (`render/waterField.ts`) : `WaterField` (texture RGBA, 2 texels par case : rive signée, profondeur,
+  courant), `setActiveWaterField`, `waterUniforms`, `WATER_PARAMS` et `applyWaterParams` (réglages à chaud) ;
+  `applyWater` (matériau Lambert : `WATER_MAP`, `WATER_NORMAL`, `RE_Direct_Water`, `WATER_AFTER_LIGHTS`) choisi par
+  `applyGroundLayer` pour l'eau et le gué (le gué est dessiné comme l'eau : `groundRenderSurface`) ; `applyWetBank`
+  (berge humide) sur les matériaux du sol et des transitions. `Board.water`, réactivé avec la carte de contact.
+- **Éditeur** : `SURFACE_BRUSH_SIZES`, `surfaceBrushKeeps` (disque, bord naturel), `EditorUI.setSurfaceEdge`,
+  `noteRecentSurface`, `attachSurfacePreview`, sélecteur de biome (ligne « Biome » du panneau « Richesse »,
+  `buildRichnessPanel` : dans la barre du haut, il la faisait déborder à 1 280 px) ; biome de la carte générée dans
+  le panneau d'informations (`editorInfoLines`, `survivalPreviewInfoLines` de `main.ts`) ; `groundSwatchUrl(id,
+  { px, crop })` ; pipette dans `handleEditorClick` (Alt).
+- **Divers** : `ui/minimap.ts` (classe `G_FORD`, sol du biome) ; `render/grassTufts.ts` (densité et teinte du biome) ;
+  `render/assetLibrary.ts` (petits rochers Kenney aussi dans `propsByName`) ; `ui/trialPanel.ts` (`?essai`,
+  `trialHooks`, `trialVision`).
+- Tests : `tests/sim/eau-biomes.mts` ; `tests/game/sols-editeur-jeu.cjs` (22 matières, eau, gué).
+
+## 13 triquadragies. Passe du 2026-11-24 (G82) : matières de sol dans l'éditeur, G79 prolongé, motif G79
+
+- `config/groundSurfaces.ts` : 19 entrées `GROUND_TEXTURES` de catégories `sol-herbe`, `sol-terre`, `sol-sable`,
+  avec `dir` (dossier de la texture : `gamme`, `matieres`) et `matiere` (`tint` linéaire, classe `minimap`) ;
+  `groundMatiere(id)`, `groundTextureDir(t)`, `GROUND_MATIERE_SECTIONS` (sections de l'outil Surface).
+- Rendu « matière » (`render/groundLook.ts` `applyMatiere`) : `applyGroundLayer` le choisit pour toute matière, dans
+  tous les modes ; `MATIERE_MAP_FRAGMENT` (deux lectures en coordonnées monde, `vGroundXZ`, cycle `matiereTiles`,
+  variation lente) ; `groundLookTint` neutre pour une matière (couleur du matériau = sa teinte,
+  `render/groundSurfaces.ts`) ; masque des chemins de nuit et terre du secteur d'essai par-dessus quand ils sont
+  actifs (`PATH_MASK_GLSL`, `GROUND_DEMO_GLSL`, `PATH_MASK_COLOR_FRAGMENT`, `pathMaskShaderUniforms`, partagés avec
+  l'herbe `living`). Vignettes : `groundSwatchUrl` lit le dossier de la texture.
+- `render/textures.ts` `loadGroundVariantTexture(file, nearest, dir)` (anisotropie 8 hors `variants`) ;
+  `render/surfaceBlend.ts` `BLEND_PRIORITY` : matières entre les herbes et les terres ; `render/grassTufts.ts` :
+  touffes sur les matières ; `ui/minimap.ts` `surfaceClass` : classe de la matière ; `editor/editorUI.ts` : sections
+  sous « Eau » (rendus `living`), chemin `dir/fichier` des vignettes hors `living`.
+- Secteur d'essai (`render/groundDemo.ts`) : uniforme `demoEdge` (fondu, irrégularité ; `groundDemoWeight` bruité) ;
+  `setGroundDemoVillage` et `G79_EXTENT` (bande 5, fondu 7, bruit 2,5) pour `terre` et `gamme` (`render/board.ts`
+  `placeGroundDemo`) ; `GROUND_RANGE` : famille `motif` (M1 à M3, `dir: 'matieres'`), même teinte et même étendue que
+  le témoin (`villageLook`).
+- Générateur : `sparseGrassMoss(soil, grain)` et `G79_MOTIF` (`--motif`) ; `herbe-mousse.png` inchangé octet pour octet.
+- Test : `tests/game/sols-editeur-jeu.cjs` ; carte de contrôle `tests/maps/controle-sols.json`.
+
+## 13 duoquadragies. Passe du 2026-11-24 (G80) : gamme de sols (essai)
+
+- Essai `?matieres=gamme` (`render/groundDemo.ts`, mode `gamme`) : actif avec `ambiance=sousbois-nuit` (nuit) ou
+  `ambiance=sousbois` (jour ; `render/ambiance.ts` `ambianceId()`). `GROUND_RANGE` (témoin G79 et 18 prototypes :
+  identifiant, nom, famille, fichier de `public/textures/ground/gamme/`) ; `selectGroundRange(id)` (appliqué quand la
+  texture est chargée, le dernier choix l'emporte), `stepGroundRange(±1)`, `groundRangeCurrent`,
+  `onGroundRangeChange`. Valeurs d'uniformes seulement (`demoGrass`, `demoGrassTint`, `demoSector`) : ni
+  reconstruction, ni recompilation, ni mouvement de caméra. Témoin : herbe d'essai G79 et secteur du village (comme
+  `terre`) ; prototype : teinte neutre (couleur finale dans la texture) et secteur étendu à toute la carte.
+  Terre mate G78 des chemins dans les deux cas. Textures préchargées au lancement de l'essai.
+- `render/pathMask.ts` : masque continu des chemins actif aussi en `gamme` de jour (`groundDemoMode`) ;
+  `render/board.ts` `placeGroundDemo` : `gamme` place le secteur du village comme `terre`.
+- `ui/groundRangePanel.ts` (importé par `main.ts`, inactif hors essai) : panneau de choix par famille, F7 / Maj+F7,
+  bouton jour / nuit (recharge la page avec `?sol=`) ; `window.arrowMatieres.choisir`, `liste`, `pret`, `panneau`.
+- Générateur : `tools/ground-textures/generate-matieres.mjs` (`GROUND_RANGE` du générateur : couleurs CIELAB,
+  couvertures ; `--gamme`).
+
+## 13 unquadragies. Passe du 2026-11-24 (G81) : éclairage des portes stable en mouvement
+
+- `render/warmLights.ts` : `GATE_LIGHT_POOL` = 4 (2 avant). `setFocus(x, z, camera?)` calcule le champ de la caméra
+  (`THREE.Frustum`) ; `animate` classe les portes (portée de lumière `LIGHT_DISTANCE` contre le champ, puis distance
+  au point visé), garde la lumière de toute porte voulue ou dont la portée atteint le cadre, libère aussitôt une
+  lumière dont la portée quitte le cadre ; sans caméra, ancienne extinction en fondu. `GateLight.anchorKey` : position
+  du segment, relue par `syncGates` quand la liste des portes change.
+- `render/groundMist.ts` : `MIST_LIGHT.maxLights` = 8 ; `mistShared` gagne `uMistLightPos2` et `uMistLightCol2`
+  (sources 5 à 8, `mat4` comme les deux premières : valeurs gardées en cache par three.js) ; `mistLitColor` boucle sur 8.
+  `render/mistClouds.ts` : `uCloudLightPos2` / `uCloudLightCol2`, même boucle.
+- `main.ts` (`updateFogOfWar`) : `warmLights.setFocus(view.targetX, view.targetZ, renderer.camera)`.
+
+## 13 quadragies. Passe du 2026-11-24 (G79) : vitres entières, Auberge agrandie et décalée
+
+- Fenêtres : `render/windowGlow.ts` `BANDS` couvre toute la case de l'atlas de chaque famille (u 0,751 à 0,874 et
+  `vFlip` 0,501 à 0,749 pour `glass` ; u 0,376 à 0,499 et `vFlip` 0,751 à 0,999 pour `tower`) ; facteur d'émission
+  constant `GLOW_FACTOR` (0,8) au lieu de 0,55 + 0,9 × luminance du texel ; même clé de programme `|windows`.
+- Auberge : `data/buildings.ts` `tavern` en 3 × 3, rayon 1,5, barre 3,9 (le modèle suit l'emprise par
+  `render/assetLibrary.ts` `cloneScaledToFootprint`) ; `config/startingBase.ts` `basic-camp` : Auberge en (6 ; 5).
+- Chemins : `data/villagePaths.ts` inchangé ; le parvis de l'Auberge en 3 × 3 rejoint sa liaison dans le masque de nuit
+  sans forme ajoutée.
+
+## 13 novies tricies. Passe du 2026-11-23 (G78) : terre des chemins, fenêtres de la tour
+
+- Essai de la terre : `render/groundDemo.ts`, mode `terre` (`?matieres=terre`, `groundDemoMode`) : texture
+  `terre-mate.png` et sa teinte posées dans les uniformes `demoEarth` / `demoEarthTint` au chargement ; F7 les échange
+  avec la terre G77 (valeurs d'uniformes seulement : shader de l'herbe inchangé). Secteur : tout le village
+  (`render/board.ts` `placeGroundDemo`, enceinte + 3 cases). Mode `demo` (G77) inchangé.
+- Fenêtres : `render/windowGlow.ts` `WindowAtlasKind` (`glass` | `tower`) : `markWindowAtlas(root, kind)` écrit la
+  famille dans `userData.windowAtlas` ; `applyWindowGlow` choisit la bande et le gain de la famille. Même GLSL et même
+  clé de programme `|windows` pour toutes les familles : seules les valeurs des uniformes du matériau changent.
+  `render/assetLibrary.ts` `loadBuildingFamily` marque `tower_base` (plateforme de la Baliste) en `tower`.
+  `render/buildingView.ts` `reset` rallume les vitres (vue unique de la Baliste, remise à zéro entre les batailles).
+
+## 13 octies tricies. Passe du 2026-11-29 (G77) : chemins continus, essai de matieres
+
+- Sol G76 retire de `render/groundLook.ts` et `render/ambiance.ts` (plus de `soil`, de `GROUND_SOIL` ni de 5e valeur
+  de `GroundStates`).
+- Formes : `data/settlementShapes.ts` (forme `path` : distance exacte a une polyligne ; `ApronStyle`,
+  `CELL_APRON`, `COMPACT_APRON`) ; `data/villagePaths.ts` (simplification, lissage, ondulation ; `maskShapes` ;
+  `villageMask`) ; `render/settlementGround.ts` `settlementGroundShapes`.
+- Habillage continu : `render/pathMask.ts` (distance signee en texture R8, 4 points par case, paquets de formes ;
+  cases cachees). Branche par `render/board.ts` (village, a la construction du plateau) et `main.ts`
+  `repaintSettlementGround` (constructions) ; shader de l'herbe `GROUND_PATHMASK` (apres `color_fragment`).
+  Actif seulement avec `AmbianceSettings.pathMask` (Sous-bois de nuit).
+- Essai de matieres : `render/groundDemo.ts` (`?matieres=demo`, uniformes et textures, F7), shader de l'herbe
+  `GROUND_DEMO` ; secteur choisi par `render/board.ts` `placeGroundDemo`.
+
+## 13 septies tricies. Passe du 2026-11-28 (G76) : matiere des sols, fenetres allumees
+
+- **Sol retire le 2026-11-29 (G77)** ; le reste de cette section (fenetres) reste valable.
+
+- Sols : `AmbianceSettings.soil` (`render/ambiance.ts`) ; shader du sol `render/groundLook.ts` : bloc GLSL
+  `GROUND_SOIL` (`soilFacetAt`, `groundSoil`, uniformes `soil*`), normales inclinees apres
+  `normal_fragment_maps` (`groundFacetTilt`), cle de programme `-soil`. `GroundStates` : 5e valeur par coin
+  (proximite de l'herbe), 2e canal de la terre ; portee comprise dans `groundRepaintReach`.
+- Fenetres : `render/windowGlow.ts` (`markWindowAtlas` au chargement des batiments du joueur dans
+  `render/assetLibrary.ts` ; `applyWindowGlow` sur les materiaux clones de `render/buildingView.ts`, avant
+  l'ombre de contact ; etat par vue : chantier, termine, detruit). Aucune lumiere, aucun appel de dessin en plus.
+
+## 13 sexies tricies. Passe du 2026-11-27 (G75) : Sous-bois de nuit
+
+- Troisieme jeu de valeurs du meme systeme (`render/ambiance.ts`, id `sousbois-nuit`) : aucune logique nouvelle
+  pour la nuit (lumieres, brume, sols, foyers, minimap passent par les accroches de G74).
+- Vignettes : `AmbianceSettings.thumbnailLift`, applique par `render/hudThumbnails.ts` aux materiaux clones dont le
+  nom est dans `AMBIANCE_TINTED_MATERIALS` (`render/assetLibrary.ts`).
+- Tests en jeu : `TEST_QUERY_EXTRA` (`tests/game/lib.cjs`) ajoute un parametre d'adresse a toutes les pages.
+
+## 13 quinquetricies. Passe du 2026-11-26 (G74) : ambiances sombres, systeme commun
+
+- Palettes : `render/ambiance.ts` (`AmbianceSettings`, `ambiance()` lu une fois a l'import, null sans
+  `?ambiance=`). Aucune logique de rendu dans ce module ; chaque point d'accroche garde sa valeur d'origine sans
+  ambiance.
+- Sol : `render/groundLook.ts` — `groundMacro` (grandes nuances `broad`), `setGroundCanopy` (proximite des
+  arbres par case, appelee par `render/board.ts` `createBoard` avant le sol), `GroundStates` (etat « dense »
+  de l'herbe = max(herbe dense, couvert) ; terre : part de terre battue dans le 1er canal), shader `living`
+  (`GROUND_AMBIANCE` : litiere, calme des chemins ; cle de programme `-ambiance`).
+- Vegetation : `render/assetLibrary.ts` `tintNatureModel` (materiaux Kenney `leafsGreen`, `leafsDark`,
+  `woodBark`, `woodBarkDark`, `grass`, au chargement) ; buissons de baies `render/props.ts`.
+- Lumieres chaudes `render/warmLights.ts` ; minimap `ui/minimap.ts` (fond seulement).
+
+## 13 quatertricies. Passe du 2026-11-25 (G73) : recherche de la ville, volume des rochers, points de passage
+
+- Recherche de la ville : `World.townResearch` (liste de `TownResearchOrder`, `sim/entity.ts`),
+  `World.queueTownResearch` / `cancelTownResearch`, avancee par `tickTownResearch`
+  (`sim/systems/buildingProduction.ts`) au meme endroit du pas que les files des batiments ; fin signalee dans
+  `World.productionUpgradeEvents` (variante `townResearch`, sans batiment hote) ; videe par `World.clear`. La
+  simulation ne connait ni le cout ni l'effet (`techId` opaque). Orchestration : `run/productionOrders.ts`
+  (`queueTechnologyOrder` aiguille selon `TechnologyDef.town`, `cancelTownResearch`, `townResearchOrder`,
+  `isTechnologyPending`, `completeOrders`) ; fiches : `main.ts` `wallSpikesFiche('wall' | 'townhall')`.
+- Volume des rochers : `config/resourceNodes.ts` (`depositAxis`, `depositYaw`, `depositBodyPad`,
+  `depositEndCaps`, `ResourceBlock.pad` / `padAxis`) ; collision : obstacles synthetiques `bodyPad`
+  (`World.setMap`, `computeResourceObstacles`) ; grille : `sim/pathfinding.ts` `buildPathGrid` (cases de bord
+  fermees si le passage restant est trop etroit, sinon `PathGrid.waypointShift`, applique par `findPath`) ;
+  emplacements : `sim/harvestStands.ts` `harvestStandSlots` ; rendu : `render/rocks.ts` `createRock`.
+- Points de passage : `sim/systems/movement.ts` `waypointReached` (a portee du centre, ou dans la case et deja
+  depasse vers le point suivant) remplace le seul test de distance sur les cinq sites de suivi de chemin.
 
 ## 14. Audio
 

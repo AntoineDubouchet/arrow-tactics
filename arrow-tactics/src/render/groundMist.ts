@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '../config/mapDef';
+import { ambiance } from './ambiance';
 
 /**
  * GROUND MIST OFFICIELLE (2026-11-07, Graphic Lab « ancrage et lumiere » clos, DESIGN_DECISIONS.md
@@ -95,8 +96,11 @@ const STRONG = { strength: 1.9, low: -0.1 };
 const FOG = { visibleGain: 0.5, exploredGain: 1.3, exploredLow: -0.06, exploredLive: 0.1 };
 
 /** Lumieres dans la brume : part de la teinte de la source au coeur de son rayon, et supplement
- *  d'alpha (la brume eclairee parait plus dense). Plafond de sources envoyees au shader. PROVISOIRE. */
-const MIST_LIGHT = { tint: 0.8, alphaBoost: 0.8, maxLights: 4 };
+ *  d'alpha (la brume eclairee parait plus dense). Plafond de sources envoyees au shader. PROVISOIRE.
+ *  2026-11-24 (G81) : 8 au lieu de 4. Le feu de camp et les quatre portes du camp de depart font 5 sources :
+ *  avec 4 places, le halo de brume d'une porte s'eteignait d'un coup selon le point vise (mesure : jusqu'a 10 000
+ *  pixels changes nettement autour d'une porte en 1280 x 720). */
+const MIST_LIGHT = { tint: 0.8, alphaBoost: 0.8, maxLights: 8 };
 
 const zeroMatrix = (): THREE.Matrix4 => new THREE.Matrix4().fromArray(new Array<number>(16).fill(0));
 
@@ -112,7 +116,8 @@ export const mistShared = {
   uExploredGain: { value: FOG.exploredGain },
   uExploredLow: { value: FOG.exploredLow },
   uExploredLive: { value: FOG.exploredLive },
-  uMistColor: { value: new THREE.Color(MIST_COLOR) },
+  // Proposition d'essai `?ambiance=` (render/ambiance.ts) : couleur des nappes ; sinon MIST_COLOR.
+  uMistColor: { value: new THREE.Color(ambiance()?.mist.color ?? MIST_COLOR) },
   /** Couche basse / haute : scale, low, high, strength (strength 0 : aucun voile). */
   uMistP0: { value: new THREE.Vector4(1, 0, 1, 0) },
   uMistP1: { value: new THREE.Vector4(1, 0, 1, 0) },
@@ -121,10 +126,12 @@ export const mistShared = {
   uMistOD1: { value: new THREE.Vector4() },
   /** Lift des deux couches. */
   uMistLift: { value: new THREE.Vector2(LAYERS[0]!.lift, LAYERS[1]!.lift) },
-  /** Sources, une colonne chacune : x, y, z, rayon (0 = aucune). */
+  /** Sources, une colonne chacune : x, y, z, rayon (0 = aucune). Sources 1 a 4, puis 5 a 8 (G81). */
   uMistLightPos: { value: zeroMatrix() },
+  uMistLightPos2: { value: zeroMatrix() },
   /** Sources, une colonne chacune : couleur x intensite relative, 0. */
   uMistLightCol: { value: zeroMatrix() },
+  uMistLightCol2: { value: zeroMatrix() },
   uMistTint: { value: MIST_LIGHT.tint },
   uMistAlphaBoost: { value: MIST_LIGHT.alphaBoost },
 };
@@ -147,6 +154,8 @@ uniform vec4 uMistOD1;
 uniform vec2 uMistLift;
 uniform mat4 uMistLightPos;
 uniform mat4 uMistLightCol;
+uniform mat4 uMistLightPos2;
+uniform mat4 uMistLightCol2;
 uniform float uMistTint;
 uniform float uMistAlphaBoost;
 
@@ -201,13 +210,13 @@ float mistLayerAlpha(vec4 P, vec4 OD, vec2 world, float vis, float explored, flo
 vec3 mistLitColor(vec2 world, inout float alpha) {
   float warm = 0.0;
   vec3 warmColor = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
-    vec4 L = uMistLightPos[i];
+  for (int i = 0; i < 8; i++) {
+    vec4 L = i < 4 ? uMistLightPos[i] : uMistLightPos2[i - 4];
     if (L.w <= 0.0) continue;
     float w = 1.0 - smoothstep(0.0, L.w, distance(world, L.xz));
     w *= w;
     warm += w;
-    warmColor += uMistLightCol[i].rgb * w;
+    warmColor += (i < 4 ? uMistLightCol[i].rgb : uMistLightCol2[i - 4].rgb) * w;
   }
   if (warm <= 0.0) return uMistColor;
   float t = clamp(warm, 0.0, 1.0);
@@ -234,8 +243,10 @@ export class GroundMist {
     const strong = mode === 'strong';
     const seed = (map.generator?.seed ?? 0) >>> 0;
     const seedOffset: [number, number] = [(seed % 977) * 1.37, ((seed >>> 8) % 991) * 0.91];
+    // Proposition d'essai `?ambiance=` : force des nappes multipliee (1 sans ambiance).
+    const ambianceStrength = ambiance()?.mist.strength ?? 1;
     for (const layer of LAYERS) {
-      this.params.push(new THREE.Vector4(layer.scale, layer.low + (strong ? STRONG.low : 0), layer.high, layer.strength * (strong ? STRONG.strength : 1)));
+      this.params.push(new THREE.Vector4(layer.scale, layer.low + (strong ? STRONG.low : 0), layer.high, layer.strength * (strong ? STRONG.strength : 1) * ambianceStrength));
       this.offsets.push(new THREE.Vector4(layer.offset[0] + seedOffset[0], layer.offset[1] + seedOffset[1], layer.drift[0], layer.drift[1]));
     }
     this.visibleGain = this.fogMode ? FOG.visibleGain : 1;
@@ -285,19 +296,19 @@ export interface MistLightSource {
   level: number;
 }
 
-/** Les quatre sources les plus proches du point vise par la camera, chaque frame (main.ts) : une
- *  colonne par source dans les deux mat4 partagees. */
+/** Les MIST_LIGHT.maxLights sources les plus proches du point vise par la camera, chaque frame (main.ts) :
+ *  une colonne par source dans les mat4 partagees (sources 1 a 4, puis 5 a 8). */
 export function setMistLights(sources: readonly MistLightSource[], nearX: number, nearZ: number): void {
   const picked = sources
     .filter((s) => s.level > 0)
     .map((s) => ({ s, d: Math.hypot(s.x - nearX, s.z - nearZ) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, MIST_LIGHT.maxLights);
-  const pos = mistShared.uMistLightPos.value.elements;
-  const col = mistShared.uMistLightCol.value.elements;
   for (let i = 0; i < MIST_LIGHT.maxLights; i++) {
     const p = picked[i];
-    const o = i * 4;
+    const pos = (i < 4 ? mistShared.uMistLightPos : mistShared.uMistLightPos2).value.elements;
+    const col = (i < 4 ? mistShared.uMistLightCol : mistShared.uMistLightCol2).value.elements;
+    const o = (i % 4) * 4;
     if (p) {
       pos[o] = p.s.x; pos[o + 1] = p.s.y; pos[o + 2] = p.s.z; pos[o + 3] = p.s.radius;
       col[o] = p.s.color.r * p.s.level; col[o + 1] = p.s.color.g * p.s.level; col[o + 2] = p.s.color.b * p.s.level; col[o + 3] = 0;

@@ -1,6 +1,6 @@
 /**
  * Petite etiquette HTML posee au-dessus d'un point du monde (2026-11-02 :
- * tas de ressources selectionne, « Bois — 3 »). main.ts fournit la position
+ * source selectionnee ou visee, « Arbre — 75 bois » ; petits tas retires le 2026-11-23). main.ts fournit la position
  * ecran a chaque frame ; aucun etat de jeu lu ici.
  */
 export class WorldLabel {

@@ -146,8 +146,9 @@ const fight = (seed: number) => {
 };
 {
   const results = [1, 2, 3, 4, 5].map((seed) => { const f = fight(seed); return { seed, cleared: f.camp.state, hp: Math.round(f.h.hp), max: f.h.stats.maxHp, xp: f.xp, town: { ...f.w.town }, level: f.h.hero.level, refus: f.refus, cleared_ev: f.events.filter((e: any) => e.type === 'campCleared') }; });
-  check('combat (5 graines) : Paladin niveau 1 seul gagne, PV restants entre 25 % et 90 % (accessible, pas gratuit) ; XP des 4 kills a la VILLE (58 = 8 + 8 + 12 + 30, plafond par kill respecte ; attente adaptee le 2026-11-21, G63) -> ville et Paladin niveau 2 ; un seul evenement de nettoyage avec 8 or ; coffre refuse avant (locked)',
-    results.every((r) => r.cleared === 'cleared' && r.hp / r.max > 0.25 && r.hp / r.max < 0.9 && r.xp === 58 && r.town.xp === 58 && r.town.level === 2 && r.level === 2 && r.refus === 'locked' && r.cleared_ev.length === 1 && r.cleared_ev[0].gold === 8), results);
+  check('combat (5 graines) : Paladin niveau 1 seul gagne, PV restants entre 25 % et 90 % (accessible, pas gratuit) ; XP des 4 kills a la VILLE (58 = 8 + 8 + 12 + 30, plafond par kill respecte ; attente adaptee le 2026-11-21, G63) -> ville et Paladin niveau 2 ; un seul evenement de nettoyage, sans or (G70) ; coffre refuse avant (locked)',
+    // ATTENTE ADAPTEE le 2026-11-23 (G70, tas au sol des barils et des camps retires, mecanisme des tas supprime) : l'evenement de nettoyage ne porte plus d'or (avant : 8 or au sol).
+    results.every((r) => r.cleared === 'cleared' && r.hp / r.max > 0.25 && r.hp / r.max < 0.9 && r.xp === 58 && r.town.xp === 58 && r.town.level === 2 && r.level === 2 && r.refus === 'locked' && r.cleared_ev.length === 1 && !('gold' in r.cleared_ev[0])), results);
 }
 {
   const { w, h, camp } = fight(3);

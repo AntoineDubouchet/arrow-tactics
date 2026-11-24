@@ -28,7 +28,7 @@ export class EconomyHud {
       ['food', 'Nourriture', 'Nourriture de la ville : cueillie aux buissons de baies, déposée à l’Hôtel de ville ; paie le recrutement de toutes les unités et quelques améliorations'],
       ['wood', 'Bois', 'Bois du joueur : crédité dès la récolte ou le ramassage'],
       ['stone', 'Pierre', 'Pierre du joueur : créditée dès la récolte ou le ramassage'],
-      ['gold', 'Or', 'Or du joueur (monnaie) : tas ramassés d’un clic, gisements d’or, Mines'],
+      ['gold', 'Or', 'Or du joueur (monnaie) : gisements d’or, Mines'],
       ['pop', 'Pop.', 'Population : unités du joueur / maximum (+5 par Maison)'],
     ];
     for (const [key, label, title] of entries) {

@@ -496,6 +496,13 @@ pépites au pied. Deux géométries fusionnées par variante (trois variantes), 
 population), écrits à la main pour le projet, en SVG `data:` dans `ui/style.css` (variables `--res-icon-*`).
 Aucun fichier importé, aucun droit tiers.
 
+**Vignettes du HUD (2026-11-22, G67)** : images calculées en jeu à partir des modèles déjà chargés
+(`render/hudThumbnails.ts`), gardées en mémoire pour la session ; aucun fichier ajouté. Depuis le 2026-11-23, tout
+le catalogue est préparé au lancement d'une partie (`prepareHudThumbnails`, `main.ts` `hudThumbnailCatalog`) :
+une nouvelle apparence (bâtiment, variante, unité, source) doit y figurer pour ne pas être rendue au clic. Pictogrammes du HUD
+(bouclier de la ville, sac, marteau, cadenas ; les épées de la vague sont retirées depuis le 2026-11-23) : dessins vectoriels originaux en SVG `data:`
+dans `ui/hud.css`. Aucun droit tiers.
+
 **Anneaux au sol (2026-11-23, G66)** : géométries procédurales (`render/groundRing.ts`), aucune texture.
 
 > Avant une commercialisation publique, conserver/archiver les justificatifs
@@ -535,6 +542,82 @@ Pratique actuelle, telle qu'elle se dégage du code :
   par `loadVfxTexture(nom)`.
 - **Droits** : noter la provenance et archiver la preuve de droits dès l'ajout
   (§8).
+
+## 9 bis. Fenêtres des bâtiments (atlas `hexagons_medieval.png`, 2026-11-28)
+
+- Tous les bâtiments du joueur (OBJ de `models/buildings/`, glTF KayKit chargés à la demande) n'ont qu'un
+  matériau : l'atlas de nuanciers 8 × 4. Inspection (rendu des faces par case de l'atlas, passe G76) : la plupart des
+  **vitres** (toutes sauf les ouvertures en arc, voir ci-dessous) utilisent la même bande étroite de la colonne 7,
+  ligne 2 (v ≈ 0,60 à 0,64 dans les OBJ, lus avec `flipY` ; 1 − v dans les glTF). Mesure G79 : leurs UV vont en fait de
+  0,549 à 0,708, et le masque couvre depuis toute la case (voir « Vitre entière »). Aucune autre pièce des bâtiments du
+  joueur ne l'utilise ; les cadrans d'horloge
+  (Hôtel de ville), les cibles (camp de tir) et l'entrée de la mine sont sur d'autres cases.
+- **Correction du 2026-11-23 (G78)** : les ouvertures en arc des tours, que G76 prenait pour des meurtrières, sont les
+  **mêmes fenêtres** que celles des maisons (même éventail de 10 points d'UV, 9 triangles), placées sur une autre case
+  de l'atlas (3 colonnes à gauche, 1 ligne plus haut : u − 0,375, v + 0,25 ; case ardoise de la colonne 4, ligne 1).
+  C'est le cas de la tour de la Baliste (`building_tower_base_blue.obj`, 10 ouvertures, allumées depuis G78), de la
+  base de la Tour (`building_tower_A_blue`) et de `building_tower_B_blue`, de `building_tower_catapult_blue`, de la
+  Caserne (13 ouvertures) et de 4 fenêtres du Camp d'archerie. Cette bande décalée touche aussi des cheminées (maisons,
+  Hôtel de ville), la forge, l'entrée de la mine et le bas de l'Écurie et du Camp de mineur : elle ne s'applique qu'au
+  modèle `tower_base`.
+- **Vitre entière (2026-11-24, G79)** : chaque vitre est un éventail de 9 triangles dont le sommet central a une UV
+  HORS du contour de la vitre (v 0,708 pour un contour de 0,549 à 0,613 dans la case des vitres). Une bande étroite
+  n'allume donc qu'un anneau ; le masque couvre maintenant toute la case de chaque famille. Mesure sur tous les
+  modèles : dans les bâtiments du jeu, la case des vitres ne porte que des vitres ; la case ardoise, allumée sur la
+  seule tour de la Baliste, n'y porte que ses ouvertures (elle porte d'autres pièces ailleurs, voir ci-dessus). Les
+  décors d'éditeur marqués qui ont d'autres faces dans la case des vitres (auvent du Marché, caisse du Chantier naval)
+  ne reçoivent jamais l'émission.
+- Usage : émission des fenêtres en mode nuit (`render/windowGlow.ts`). **Aucun fichier de modèle ni d'UV
+  modifié** ; les sources restent celles du pack. Si un nouveau bâtiment utilise cette case pour autre chose que
+  des vitres, il s'allumera aussi : le vérifier à l'import.
+
+## 9 ter. Matières d'essai du sol (`textures/ground/matieres/`, 2026-11-29)
+
+| Fichier | Matière | Taille | Cases par image |
+|---|---|---|---|
+| `terre-tassee.png` | terre de chemin tassée : mottes moyennes, cailloux, rares fissures | 512 | 4 |
+| `herbe-mousse.png` | herbe clairsemée (touffes, trouées de terre), plaques de mousse sombre | 512 | 4 |
+| `litiere.png` | litière forestière : humus, aiguilles, feuilles, brindilles, points de mousse | 512 | 4 |
+| `terre-mate.png` | (G78) terre tassée mate, brun-gris légèrement chaud, grain fin, environ deux petits cailloux par case, sans plaques | 512 | 4 |
+
+- **Provenance** : création du projet, générées par `tools/ground-textures/generate-matieres.mjs` (procédural, graine
+  fixe, sans dépendance, raccordables). Aucune source extérieure, aucune licence tierce.
+- **Usage** : secteur de démonstration du Sous-bois de nuit seulement (`render/groundDemo.ts`, `?matieres=demo` ;
+  `?matieres=terre` pour la comparaison des deux terres, G78).
+- **Examiné, non importé** (2026-11-23) : `dirt.png` de Drummyfish, « 4 hand-painted ground textures »
+  (OpenGameArt, licence CC0, attribution non requise ; 512 × 512, SHA-256 `356c83de…`). Argile craquelée en plaques
+  d'environ 0,8 case, sans cailloux : à l'échelle du jeu, elle se lit comme un dallage. Rien n'est copié dans le dépôt.
+- **Ce qui manque pour aller plus loin** : aucune texture peinte à la main de ce style dans le dépôt (les variantes de
+  `textures/ground/variants/` sont aussi procédurales et plus simples) ; des textures dessinées par un artiste, ou un
+  pack libre au style low-poly cohérent, donneraient des formes plus riches (touffes, feuilles) que la génération.
+
+## 9 quater. Gamme de sols, prototypes (`textures/ground/gamme/`, 2026-11-24, G80)
+
+- 18 PNG de 512 pixels (4 cases par image), environ 8,5 Mo en tout : `h1-vert-frais.png` à `h6-vert-pale.png`,
+  `t1-herbe-terre-brune.png` à `t6-terre-chaude.png`, `s1-herbe-sable-beige.png` à `s6-sable-dore.png`.
+- **Provenance** : création du projet, `tools/ground-textures/generate-matieres.mjs` (procédural, graine fixe par
+  prototype, raccordables). Aucune source extérieure, aucune licence tierce.
+- **Usage** : essai `?matieres=gamme` (`render/groundDemo.ts`) et, depuis le 2026-11-24 (G82, les 18 validés par
+  Antoine), **matières peignables de l'éditeur** (`config/groundSurfaces.ts`, identifiants `sol-…`) ; couleur
+  finale dans la texture (teinte neutre), calibrée pour le Sous-bois de nuit et de jour.
+- **Poids** : copiés dans chaque build (`public/`), environ 8,5 Mo ; tous gardés (validés).
+- **Motif G79** (G82, `textures/ground/matieres/`) : `g79-verdoyante.png`, `g79-naturelle.png`, `g79-seche.png`, même
+  dessin que `herbe-mousse.png` (même générateur, même graine), zones de terre changées en herbe ; essai seulement
+  en G82. `herbe-mousse.png` est aussi la texture de la matière « G79 Herbe d'essai » de l'éditeur (teinte 1,55 ; 1,6 ;
+  1,42) et, depuis G83, du **sol officiel de la Survie** autour du camp. Depuis G83 (2026-11-24, validés par Antoine) :
+  matières de l'éditeur M1 à M3 (`sol-m1-prairie-verdoyante`, `sol-m2-prairie-naturelle`, `sol-m3-prairie-seche`,
+  même teinte que G79) et sols des biomes (`data/biomes.ts`). Les 7 fichiers de `textures/ground/matieres/` et les
+  18 de `textures/ground/gamme/` sont tous utilisés par le code (vérifié à la clôture de G83) et versionnés.
+
+## 9 quinquies. Eau et biomes (2026-11-24, G83)
+
+- **Aucun nouveau fichier** : la texture des ondulations de l'eau est calculée au chargement (bruit périodique, 128 ×
+  128, `render/waterField.ts`) ; le fond visible en eau peu profonde réutilise `variants/sable.png` ; la surface garde
+  `variants/eau.png` en détail atténué.
+- **Décors réutilisés** : palmiers, pins, feuillus, cactus, champignons, rondins, souches et fleurs du Kenney Nature Kit
+  (`assetLibrary.ts`, déjà importés) ; roseaux `kaykit_waterplant_A/B/C` et nénuphars `kaykit_waterlily_A/B` (KayKit,
+  déjà importés) ; petits rochers Kenney `rock_small*` et `rock_smallFlat*` (déjà chargés pour les gisements) désormais
+  aussi posables comme décors traversables (`propsByName`, pierres des gués et décors des biomes).
 
 ## 10. Pièges connus
 

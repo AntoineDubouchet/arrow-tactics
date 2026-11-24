@@ -31,8 +31,16 @@
  * bataille, eux-memes retires) et Recyclage (revente d'unites, retiree avec
  * la Boutique de run). Les branches Soigneur et Glace disparaissent avec eux.
  * Les sauvegardes qui les avaient debloques sont remboursees au chargement
- * (run/metaProgress.ts, REMOVED_TALENT_REFUNDS). Restent les cinq talents
+ * (run/metaProgress.ts, REMOVED_TALENT_REFUNDS). Restaient les cinq talents
  * actifs : Or de depart, Butin de guerre, Tir rapide, Mitraillette,
+ * Reflexes de veteran.
+ *
+ * 2026-11-23 (G70, decision d'Antoine) : « Butin de guerre » (+1 or par tas
+ * d'un ennemi tue, sans effet depuis G69) est RETIRE, rembourse au chargement
+ * comme les precedents (REMOVED_TALENT_REFUNDS, 1 point). Aucun talent ne
+ * l'avait pour prerequis ; la branche Economie, dont il etait le seul talent,
+ * reste declaree mais vide (listFounderTalents l'ignore) : Or de depart reste
+ * la racine. Restent quatre talents : Or de depart, Tir rapide, Mitraillette,
  * Reflexes de veteran.
  */
 
@@ -63,13 +71,6 @@ export const TALENTS: Record<string, TalentDef> = {
     name: 'Or de départ',
     description: 'Chaque run commence avec plus d’or.',
     branch: null,
-    cost: 1,
-  },
-  butin_de_guerre: {
-    id: 'butin_de_guerre',
-    name: 'Butin de guerre',
-    description: 'Chaque unité ennemie tuée rapporte 1 or supplémentaire.',
-    branch: 'economie',
     cost: 1,
   },
   tir_rapide: {
@@ -137,13 +138,13 @@ export function getTalent(id: string): TalentDef {
 export const TALENT_BRANCH_ORDER: TalentBranch[] = ['economie', 'precision', 'armee'];
 
 /** Le talent "fondateur" de chaque branche, dans TALENT_BRANCH_ORDER — un
- *  seul par branche aujourd'hui (voir TALENTS), leve si une branche listee
- *  ici n'en a pas (ne devrait jamais arriver). */
+ *  seul par branche aujourd'hui (voir TALENTS). Une branche sans talent est
+ *  ignoree (2026-11-23, G70 : Economie, vide depuis le retrait de « Butin de
+ *  guerre »). */
 export function listFounderTalents(): TalentDef[] {
-  return TALENT_BRANCH_ORDER.map((branch) => {
+  return TALENT_BRANCH_ORDER.flatMap((branch) => {
     const founder = Object.values(TALENTS).find((t) => t.branch === branch);
-    if (!founder) throw new Error(`Aucun talent fondateur pour la branche ${branch}`);
-    return founder;
+    return founder ? [founder] : [];
   });
 }
 

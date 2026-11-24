@@ -160,6 +160,10 @@ export type ProductionOrder =
   | { id: number; kind: 'upgrade'; remaining: number; total: number }
   | { id: number; kind: 'research'; techId: string; remaining: number; total: number };
 
+/** Recherche de la VILLE (2026-11-25, World.townResearch) : meme forme qu'une recherche en file de batiment, mais
+ *  portee par le monde — elle n'appartient a aucun batiment. */
+export type TownResearchOrder = Extract<ProductionOrder, { kind: 'research' }>;
+
 /** Effet declenche porte par une entite (equipement du Heros aujourd'hui),
  *  avec son compteur d'attaques : avance par combatSystem a chaque attaque de
  *  base qui touche, remis a zero au seuil. Le compteur appartient a l'effet
@@ -201,12 +205,12 @@ export interface WorkerState {
 
 /** Cargo economique (data/resources.ts ResourceCargo) et boucle de travail :
  *  `returnTo` : tache de recolte a reprendre apres un depot automatique
- *  (source ou tas) ; `auto` : le depot en cours vient de la boucle (il
+ *  (source) ; `auto` : le depot en cours vient de la boucle (il
  *  enchaine sur d'autres points de collecte tant qu'il reste quelque chose
  *  a deposer), faux pour un depot manuel (un seul point). Tout ordre manuel
  *  remet les deux a zero (sim/orders.ts). */
 export interface CargoState extends ResourceCargo {
-  returnTo: { kind: 'node'; nodeId: number } | { kind: 'pile'; pileId: number } | null;
+  returnTo: { kind: 'node'; nodeId: number } | null;
   auto: boolean;
 }
 
@@ -457,18 +461,14 @@ export interface Entity {
   huntZone: { x: number; z: number; radius: number } | null;
   /** Table de butin tiree a la mort (data/loot.ts), une seule fois. */
   lootTableId: string | null;
-  /** Or lache au sol a la mort (data/loot.ts, ENEMY_GOLD_DROPS) : resolu a
-   *  l'apparition (par type d'unite ; vagues : par role, voir main.ts),
-   *  null : aucun. */
-  goldDrop: { min: number; max: number } | null;
-  /** Ennemi dont l'or et le butin restent a lacher a sa mort (une fois). */
+  /** Ennemi dont le butin reste a lacher a sa mort (une fois). */
   lootPending: boolean;
   /** Point de ralliement d'un batiment producteur (2026-11-02) : chaque
    *  unite produite sort devant lui puis y marche. null : aucun. */
   rally: RallyPoint | null;
   /** Objet neutre destructible (baril : type de BUILDINGS), null sinon :
-   *  jamais cible automatiquement, ni XP ni prime ; butin a sa destruction
-   *  (data/loot.ts, DESTRUCTIBLE_LOOT). */
+   *  jamais cible automatiquement, ni XP ni prime ; aucun butin a sa
+   *  destruction (2026-11-23, G70). */
   destructible: string | null;
 
   /** Statut ROOT/MOVEMENT LOCK generique (2026-08-14) : secondes RESTANTES
@@ -507,6 +507,10 @@ export interface Entity {
    *  ciblage normal) si la source meurt. */
   tauntTimer: number;
   tauntSourceId: number | null;
+
+  /** Pieux defensifs (2026-11-24, G72, sim/systems/wallSpikes.ts) : secondes restantes avant que cette unite puisse
+   *  de nouveau etre blessee par les pieux d'un mur. Decompte a chaque pas, dans la zone des pieux ou non. */
+  spikeCooldown: number;
 
   /** Reserve de bouclier temporaire (Provocation, Sentinelle) — absorbe les
    *  degats AVANT hp, voir sim/damage.ts, applyDamageToEntity. Echelle

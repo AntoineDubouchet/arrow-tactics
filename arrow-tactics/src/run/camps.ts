@@ -19,7 +19,6 @@ export function campSpecOf(def: MapCampDef): CampSpec {
     detectRadius: kind.detectRadius,
     leashRadius: kind.leashRadius,
     regenPerSecond: kind.regenPerSecond,
-    clearGold: kind.clearGold,
     guards: kind.guards.map((unitId, i) => ({
       unitId,
       x: layout.guardPosts[i]?.x ?? def.x,

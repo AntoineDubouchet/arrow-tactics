@@ -42,7 +42,10 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const pre = await p.evaluate(() => ({ tav: window.__world.entities.filter((e) => e.unitId === 'tavern').map((e) => e.id), vil: window.__world.entities.filter((e) => e.unitId === 'villageois' && e.team === 'player').map((e) => e.id) }));
   await setView(base.x - 7, base.z + 12); await L.wait(p, 250);
   let tav = null;
-  for (const [dx, dz] of [[0, 0], [1, 1], [-1, 1], [2, 0], [0, 2]]) {
+  // PREPARATION ADAPTEE le 2026-11-24 (G79) : l'Auberge est passee en 3 x 3 (modele x 1,5) ; les cinq points d'origine,
+  // pres de l'enceinte, sont tous refuses (trop pres de la palissade). Points valides mesures avec la regle de pose
+  // ajoutes a la suite, les anciens en premier ; controles inchanges.
+  for (const [dx, dz] of [[0, 0], [1, 1], [-1, 1], [2, 0], [0, 2], [2.9, -0.78], [3.5, 0], [3.03, -1.75]]) {
     await p.locator('.build-menu-button').click(); await L.wait(p, 200);
     await p.locator('.build-menu-item', { hasText: 'Auberge' }).first().click(); await L.wait(p, 200);
     const s = await p.evaluate(([x, z]) => window.__toScreen(x, z), [base.x - 7 + dx, base.z + 12 + dz]);

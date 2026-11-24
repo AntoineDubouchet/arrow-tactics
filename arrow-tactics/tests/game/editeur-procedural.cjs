@@ -59,11 +59,15 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const m1b = await save('gen-12345-b.json');
   await generate(777);
   const m2 = await save('gen-777.json');
-  check('generer graine 12345 : carte = vrai generateur de la Survie (cases, decors, relief, sols, tas, camps, barils, territoire, Baliste) ; regeneree : identique ; graine 777 : differente',
-    concrete(m1) === concrete(ref) && concrete(m1b) === concrete(m1) && concrete(m2) !== concrete(m1) && m1.generator?.seed === 12345 && m1.survivalRules === 'hero-rts' && s1.camps === ref.camps.length && s1.piles === ref.resourcePiles.length && s1.barrels === (ref.destructibles ?? []).length,
-    { s1, ref: { obstacles: ref.obstacles.length, camps: ref.camps.length, piles: ref.resourcePiles.length, barrels: (ref.destructibles ?? []).length } });
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, petits tas retires) : la carte generee n'a plus de tas (ni dans l'editeur, ni dans la carte).
+  check('generer graine 12345 : carte = vrai generateur de la Survie (cases, decors, relief, sols, camps, barils, territoire, Baliste), aucun petit tas ; regeneree : identique ; graine 777 : differente',
+    concrete(m1) === concrete(ref) && concrete(m1b) === concrete(m1) && concrete(m2) !== concrete(m1) && m1.generator?.seed === 12345 && m1.survivalRules === 'hero-rts' && s1.camps === ref.camps.length && s1.piles === 0 && ref.resourcePiles === undefined && m1.resourcePiles === undefined && s1.barrels === (ref.destructibles ?? []).length,
+    { s1, ref: { obstacles: ref.obstacles.length, camps: ref.camps.length, piles: (ref.resourcePiles ?? []).length, barrels: (ref.destructibles ?? []).length } });
   // 2026-11-18 (G56) : 10 gisements de pierre au palier moyen (26 avant), 6 d'or et l'or proche.
-  check('panneau d informations : graine, arbres, gisements pierre / or, tas, camps, relief', /Graine 12345/.test(info1 ?? '') && /Arbres \d+ · gisements : pierre 10, or 7/.test(info1 ?? '') && /Camps \d+ \(petits \d+, grands \d+\)/.test(info1 ?? '') && /Relief/.test(info1 ?? ''), info1);
+  // ATTENTE ADAPTEE le 2026-11-24 (G71, petits gisements) : le panneau precise combien de gisements sont petits (memes totaux : 10 et 7).
+  // ATTENTE ADAPTEE le 2026-11-24 (G83, nouvelle eau) : les gisements tires sont places apres l'eau, donc ailleurs ; le
+  // hachage de leur position designe maintenant 3 petits gisements de pierre et aucun d'or (avant : 1 et 2). Memes totaux.
+  check('panneau d informations : graine, arbres, gisements pierre / or (dont petits), camps, relief', /Graine 12345/.test(info1 ?? '') && /Arbres \d+ · gisements : pierre 10 \(dont 3 petits\), or 7 · /.test(info1 ?? '') && /Camps \d+ \(petits \d+, grands \d+\)/.test(info1 ?? '') && /Relief/.test(info1 ?? ''), info1);
   check('aucun etat de partie dans la carte (ni Heros, ni unites, ni vague, ni minuteur) : seulement le monde ; la Baliste n y est qu une position', m1.playerUnits.length === 0 && m1.enemyUnits.length === 0 && !('hero' in m1) && !('waves' in m1) && !('timers' in m1) && m1.ballista?.x === 0.5, Object.keys(m1));
 
   // 1 bis. Gisements et bosquet garantis du camp de depart (2026-11-05) : visibles dans l'apercu (2 rochers et >= 6
@@ -152,42 +156,48 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const gold = await ev(() => window.__ed.obstacles.find((o) => o.kind === 'rock' && o.ore === 'gold').id);
   await ev((id) => window.__ed.select({ kind: 'obstacle', id }), gold);
   await page.keyboard.press('Delete'); await wait(300);
-  await page.locator('.editor-asset-card', { hasText: /^Tas de bois \(5\)$/ }).first().click(); await wait(200);
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, petits tas retires) : le catalogue ne propose plus de tas ; un baril est pose a la place.
+  const pileCards = await page.locator('.editor-asset-card', { hasText: /^Tas de (bois|pierre)/ }).count();
+  await page.locator('.editor-asset-card', { hasText: /^Baril$/ }).first().click(); await wait(200);
   const spot = await ev(() => { const e = window.__ed; for (let r = 3; r < 9; r++) for (let x = -r; x <= r; x++) { const z = r; if (e.hasCellAt(x, z) && !e.isWaterCell(x, z) && !e.features.some((f) => Math.floor((f.pile ?? f.destructible ?? f.camp).x) === x && Math.floor((f.pile ?? f.destructible ?? f.camp).z) === z)) return { x: x + 0.5, z: z + 0.5 }; } return null; });
   await page.getByRole('button', { name: 'Vue globale' }).click(); await wait(400);
   const ps = await ev((s) => window.__toScreen(s.x, s.z), spot);
   await page.mouse.click(ps.x, ps.y); await wait(300);
   await page.keyboard.press('Escape'); await wait(200);
   const edited = await state();
-  check('edition : clic sur le marqueur d un camp -> selection, Suppr -> camp retire, Ctrl+Z -> revenu ; gisement d or supprime ; tas de bois pose (outil « Survie »)',
-    picked?.kind === 'feature' && afterDel.camps === before.camps - 1 && afterUndo.camps === before.camps && edited.camps === before.camps - 1 && edited.obstacles === before.obstacles - 1 && edited.piles === before.piles + 1, { picked, before, afterDel, afterUndo, edited });
+  check('edition : clic sur le marqueur d un camp -> selection, Suppr -> camp retire, Ctrl+Z -> revenu ; gisement d or supprime ; baril pose (outil « Survie ») ; plus aucun « Tas de bois / pierre » dans le catalogue',
+    picked?.kind === 'feature' && afterDel.camps === before.camps - 1 && afterUndo.camps === before.camps && edited.camps === before.camps - 1 && edited.obstacles === before.obstacles - 1 && edited.barrels === before.barrels + 1 && edited.piles === 0 && pileCards === 0, { picked, before, afterDel, afterUndo, edited, pileCards });
 
   // 5. Sauvegarde, rechargement.
   const sv = await save('gen-12345-edite.json');
   const goldLeft = sv.obstacles.filter((o) => o.kind === 'rock' && o.ore === 'gold').length;
-  check('sauvegarde : MapDef ordinaire avec l etat concret (camps -1, or -1 sur 7, tas +1), graine en metadonnee, regles Hero RTS', sv.camps.length === ref.camps.length - 1 && goldLeft === 6 && sv.resourcePiles.length === ref.resourcePiles.length + 1 && sv.generator?.seed === 12345 && sv.survivalRules === 'hero-rts' && (sv.destructibles ?? []).length === (ref.destructibles ?? []).length, { camps: sv.camps.length, goldLeft, piles: sv.resourcePiles.length });
+  check('sauvegarde : MapDef ordinaire avec l etat concret (camps -1, or -1 sur 7, baril +1, aucun tas), graine en metadonnee, regles Hero RTS', sv.camps.length === ref.camps.length - 1 && goldLeft === 6 && sv.resourcePiles === undefined && sv.generator?.seed === 12345 && sv.survivalRules === 'hero-rts' && (sv.destructibles ?? []).length === (ref.destructibles ?? []).length + 1, { camps: sv.camps.length, goldLeft, barils: (sv.destructibles ?? []).length });
   await page.getByRole('button', { name: 'Nouvelle carte' }).click(); await wait(800);
   const blank2 = { ...(await state()), info: await info() };
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Charger une carte' }).click()]);
   await chooser.setFiles(OUT + 'gen-12345-edite.json'); await wait(2000);
   const reloaded = await state();
   const reSaved = await save('gen-12345-recharge.json');
-  check('carte vierge toujours disponible (aucun element, aucun panneau) ; rechargement : memes elements, meme carte reenregistree', blank2.features === 0 && /Départ Survie absent/.test(blank2.info ?? '') && blank.features === 0 && reloaded.camps === sv.camps.length && reloaded.piles === sv.resourcePiles.length && concrete(reSaved) === concrete(sv), { blank2, reloaded });
+  check('carte vierge toujours disponible (aucun element, aucun panneau) ; rechargement : memes elements, meme carte reenregistree', blank2.features === 0 && /Départ Survie absent/.test(blank2.info ?? '') && blank.features === 0 && reloaded.camps === sv.camps.length && reloaded.barrels === (sv.destructibles ?? []).length && concrete(reSaved) === concrete(sv), { blank2, reloaded });
 
-  // 6. Tester le scenario : meme pipeline (camps, tas, barils en jeu).
-  fs.writeFileSync(OUT + 'gen-12345-test.json', JSON.stringify({ ...sv, playerUnits: [{ unitId: 'fantassin', x: 3.5, z: 2.5 }], enemyUnits: [{ unitId: 'maraudeur', x: 30.5, z: 30.5 }] }));
+  // 6. Tester le scenario : meme pipeline (camps, barils en jeu).
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, petits tas retires) : la carte testee est une ANCIENNE carte : deux petits tas (bois, pierre) y sont
+  // ajoutes ; elle doit se charger normalement, ses tas ignores, tout le reste present.
+  fs.writeFileSync(OUT + 'gen-12345-test.json', JSON.stringify({ ...sv, resourcePiles: [{ x: 6.5, z: 6.5, resource: 'wood', amount: 5 }, { x: 7.5, z: 6.5, resource: 'stone', amount: 4 }], playerUnits: [{ unitId: 'fantassin', x: 3.5, z: 2.5 }], enemyUnits: [{ unitId: 'maraudeur', x: 30.5, z: 30.5 }] }));
   const [c2] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Charger une carte' }).click()]);
   await c2.setFiles(OUT + 'gen-12345-test.json'); await wait(2000);
+  const oldMap = await state();
   await page.getByRole('button', { name: 'Tester le scénario' }).click(); await wait(400);
   await ev(() => { for (const e of window.__world.entities) if (!e.isBuilding) { e.stats.maxHp = 1e6; e.hp = 1e6; e.stats.moveSpeed = 0; e.stats.damage = 0; } }); await wait(1500);
-  const inTest = await ev(() => { const w = window.__world; const b = w.entities.find((e) => e.unitId === 'townhall' && e.team === 'player'); const inCamp = (n) => Math.hypot(n.x - b.x, n.z - b.z) < 15; return { camps: w.camps.length, piles: w.resourcePiles.length, barrels: w.entities.filter((e) => e.destructible).length, gold: [...w.resourceNodes.values()].filter((n) => n.resource === 'gold').length, campSources: [...w.resourceNodes.values()].filter(inCamp).map((n) => n.resource).sort(), ticks: w.tick, heroes: w.entities.filter((e) => e.hero && e.team === 'player').length, units: w.entities.filter((e) => e.alive && e.team === 'player' && !e.isBuilding).map((e) => e.unitId).sort() }; });
+  const inTest = await ev(() => { const w = window.__world; const b = w.entities.find((e) => e.unitId === 'townhall' && e.team === 'player'); const inCamp = (n) => Math.hypot(n.x - b.x, n.z - b.z) < 15; return { camps: w.camps.length, piles: (w.resourcePiles ?? []).length, barrels: w.entities.filter((e) => e.destructible).length, gold: [...w.resourceNodes.values()].filter((n) => n.resource === 'gold').length, campSources: [...w.resourceNodes.values()].filter(inCamp).map((n) => n.resource).sort(), ticks: w.tick, heroes: w.entities.filter((e) => e.hero && e.team === 'player').length, units: w.entities.filter((e) => e.alive && e.team === 'player' && !e.isBuilding).map((e) => e.unitId).sort() }; });
   await page.screenshot({ path: OUT + 'editeur-test-scenario.png' });
   // Recale le 2026-11-18 (KI-80) sur G53 (2026-11-08, regle validee) : les portes du camp de depart sont posees FERMEES
   // en mode automatique (ni ouvertes ni verrouillees), comme en run (depart-jeu) ; avant G53 elles etaient posees ouvertes.
   const testGates = await ev(() => window.__world.entities.filter((e) => e.alive && e.wall?.door).map((e) => [e.wall.door.open, e.wall.door.locked]));
   check('« Tester le scénario » : les memes 4 portes, posees fermees en mode automatique (G53) ; carte enregistree sans mur ajoute (aucun doublon au rechargement)', J(testGates) === J([[false, false], [false, false], [false, false], [false, false]]) && (sv.walls ?? []).length === 0, { testGates, walls: (sv.walls ?? []).length });
   // ATTENTE ADAPTEE le 2026-11-22 (G64) : le camp de depart derive aussi ses 6 buissons de baies garantis, comme en run.
-  check(`« Tester le scénario » sur la carte generee puis modifiee : camps, tas, barils et gisements (6 d or de la carte dont l or proche garanti + 1 du camp de depart, 2026-11-05) en jeu ; meme bosquet que la run (${NB_TREES} arbres + pierre + or dans l enceinte) et memes 6 buissons de baies garantis (G64)`, inTest.camps === sv.camps.length && inTest.piles === sv.resourcePiles.length && (() => { const exp = sv.camps.reduce((n, c) => n + (c.kind === 'raiders_large' ? 3 : 2), 0) + (sv.destructibles ?? []).length; return inTest.barrels <= exp && inTest.barrels >= exp - 1; })() && inTest.gold === 7 && J(inTest.campSources) === J([...Array(6).fill('food'), 'gold', 'stone', ...Array(NB_TREES).fill('wood')]) && inTest.ticks > 0, inTest);
+  check('ancienne carte avec deux petits tas : chargee dans l editeur, tas ignores (aucun element « tas »), camps et barils tous presents', oldMap.piles === 0 && oldMap.camps === sv.camps.length && oldMap.barrels === (sv.destructibles ?? []).length, oldMap);
+  check(`« Tester le scénario » sur l ancienne carte (generee, modifiee, deux tas ajoutes) : aucun tas en jeu ; camps, barils et gisements (6 d or de la carte dont l or proche garanti + 1 du camp de depart, 2026-11-05) en jeu ; meme bosquet que la run (${NB_TREES} arbres + pierre + or dans l enceinte) et memes 6 buissons de baies garantis (G64)`, inTest.camps === sv.camps.length && inTest.piles === 0 && (() => { const exp = sv.camps.reduce((n, c) => n + (c.kind === 'raiders_large' ? 3 : 2), 0) + (sv.destructibles ?? []).length; return inTest.barrels <= exp && inTest.barrels >= exp - 1; })() && inTest.gold === 7 && J(inTest.campSources) === J([...Array(6).fill('food'), 'gold', 'stone', ...Array(NB_TREES).fill('wood')]) && inTest.ticks > 0, inTest);
 
   // 2026-11-21 (G63) : la Survie commence sans Heros, l'apercu aussi ; « Tester le scenario » garde son fonctionnement : son
   // Heros d'essai automatique (distinct de l'apercu), l'unite placee dans la carte et les Villageois du camp.

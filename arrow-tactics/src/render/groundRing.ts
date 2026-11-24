@@ -254,15 +254,31 @@ function prepareRingMaterial(material: THREE.Material, biasScale: number): void 
   if (preparedMaterials.has(material)) return;
   preparedMaterials.add(material);
   makeOverlayDepthAware(material, biasScale);
-  const overlay = material.onBeforeCompile;
+  addRingZoom(material, 'groundRing');
+}
+
+/** Epaisseur qui suit le zoom : decalage `ringOffset` x uRingZoom dans le shader de sommets (apres le shader
+ *  eventuellement deja pose, comme le test de profondeur des reperes). */
+function addRingZoom(material: THREE.Material, cacheKey: string): void {
+  const previous = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
-    overlay.call(material, shader, renderer);
+    previous.call(material, shader, renderer);
     shader.uniforms['uRingZoom'] = ringZoomUniform;
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'attribute vec3 ringOffset;\nuniform float uRingZoom;\nvoid main() {')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed += ringOffset * uRingZoom;');
   };
-  material.customProgramCacheKey = () => 'groundRing';
+  material.customProgramCacheKey = () => cacheKey;
+}
+
+/** Materiau d'anneau PROPRE a un marqueur anime (opacite et couleur modifiables), meme dessin que les anneaux.
+ *  `masked` : test de profondeur des reperes (terrain connu : masque derriere un mur, une falaise) ; sinon aucun
+ *  test de profondeur (case inexploree : un relief cache ne decoupe rien, render/moveOrderFeedback.ts). */
+export function ownRingMaterial(color: number, role: RingRole, masked: boolean): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: ROLE_OPACITY[role], depthWrite: false, depthTest: masked, side: THREE.DoubleSide });
+  if (masked) prepareRingMaterial(material, 1);
+  else addRingZoom(material, 'groundRingFree');
+  return material;
 }
 
 /** Materiau PARTAGE d'un ton et d'un role (couleur libre : `color`), jamais modifie apres creation : changer

@@ -4,6 +4,7 @@ import { CAMERA } from '../config/constants';
 import { clamp, degToRad } from '../core/math';
 import { createBackgroundVeil, type AtmosphereSettings, type LookSettings } from './look';
 import type { VisualPresetSettings } from './visualPreset';
+import { ambiance } from './ambiance';
 
 /** Distance camera -> point vise. En orthographique elle n'affecte pas la taille : on la garde
  *  grande pour que rien ne soit jamais coupe par le plan proche. Sert aussi de zero a la brume. */
@@ -214,6 +215,17 @@ export class Renderer {
     this.sun.intensity = preset.sun.intensity * Renderer.LIGHT_LEVEL;
     this.fill.color.set(preset.fill.color);
     this.fill.intensity = preset.fill.intensity * Renderer.LIGHT_LEVEL;
+    // Proposition d'essai `?ambiance=` (render/ambiance.ts) : couleurs des trois lumieres, intensites du preset
+    // multipliees. Sans ambiance : rien.
+    const a = ambiance();
+    if (!a) return;
+    this.hemisphere.color.set(a.light.hemisphereSky);
+    this.hemisphere.groundColor.set(a.light.hemisphereGround);
+    this.hemisphere.intensity *= a.light.hemisphere;
+    this.sun.color.set(a.light.sunColor);
+    this.sun.intensity *= a.light.sun;
+    this.fill.color.set(a.light.fillColor);
+    this.fill.intensity *= a.light.fill;
   }
 
   /** Eclairement d'un sol plat a decouvert (lineaire, divise par pi : ce que
@@ -490,6 +502,8 @@ export class Renderer {
    * couleur de brume dessinerait un halo gris.
    */
   enableAtmosphere(settings: AtmosphereSettings): void {
+    // Proposition d'essai `?ambiance=` (render/ambiance.ts) : sa brume de distance et son fond remplacent ceux du preset.
+    settings = ambiance()?.atmosphere ?? settings;
     this.atmosphere = settings;
     this.scene.fog = new THREE.Fog(settings.color, ATMOSPHERE_OFF_NEAR, ATMOSPHERE_OFF_NEAR * 2);
     for (const name of ['basic', 'dashed', 'points', 'sprite'] as const) {

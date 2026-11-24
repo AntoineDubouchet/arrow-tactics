@@ -102,6 +102,14 @@ function referencePath(grid: any, fromX: number, fromZ: number, toX: number, toZ
   return null;
 }
 
+/** ATTENTE ADAPTEE le 2026-11-25 : le point de cheminement d'une case mordue par un bout de rocher de gisement est
+ *  decale dans la partie libre de la case (PathGrid.waypointShift). Le contrat de l'A* porte sur les CASES
+ *  parcourues : cout optimal et meme suite de cases que l'algorithme d'avant. Les chemins sont donc ramenes au
+ *  centre de leurs cases avant comparaison ; le decalage lui-meme est controle a part (section 1 bis). */
+function byCells(grid: any, path: { x: number; z: number }[] | null): { x: number; z: number }[] | null {
+  return path ? path.map((p) => ({ x: Math.floor(p.x + grid.halfW) - grid.halfW + 0.5, z: Math.floor(p.z + grid.halfH) - grid.halfH + 0.5 })) : null;
+}
+
 // ---- 1. A* : cout optimal, chemins d'avant, repetable, deux grilles alternees.
 const big = makeWorld(12345, 20);
 const small = makeWorld(12345, 1);
@@ -110,17 +118,19 @@ const small = makeWorld(12345, 1);
   const reach = PF.reachableTiles(grid, 0.5, 0.5)!;
   const free: number[] = []; for (let i = 0; i < reach.length; i++) if (reach[i]) free.push(i);
   const pick = () => { const k = free[Math.floor(rnd() * free.length)]!; const x = k % grid.width; return { tx: x, tz: (k - x) / grid.width }; };
-  let bad = 0, n = 0, repeat = true;
+  let bad = 0, n = 0, repeat = true, shifted = 0, shiftBad = 0;
   const sample: unknown[] = [];
   for (let i = 0; i < 40; i++) {
     const a = pick(), b = i % 2 ? pick() : { tx: Math.min(grid.width - 1, Math.max(0, a.tx + Math.floor((rnd() - 0.5) * 80))), tz: Math.min(grid.height - 1, Math.max(0, a.tz + Math.floor((rnd() - 0.5) * 80))) };
     if (!reach[b.tz * grid.width + b.tx]) continue;
     const wx = (t: number) => t - grid.halfW + 0.5, wz = (t: number) => t - grid.halfH + 0.5;
-    const path = PF.findPath(grid, wx(a.tx), wz(a.tz), wx(b.tx), wz(b.tz));
+    const raw = PF.findPath(grid, wx(a.tx), wz(a.tz), wx(b.tx), wz(b.tz));
+    const path = byCells(grid, raw);
+    if (raw) for (const p of raw) { const q = byCells(grid, [p])![0]!; const s = grid.waypointShift?.get((q.z - 0.5 + grid.halfH) * grid.width + (q.x - 0.5 + grid.halfW)); shifted += s ? 1 : 0; if (Math.abs(p.x - q.x - (s?.x ?? 0)) > 1e-9 || Math.abs(p.z - q.z - (s?.z ?? 0)) > 1e-9 || Math.hypot(p.x - q.x, p.z - q.z) > 0.2) shiftBad++; }
     // Autre grille entre deux appels identiques : tampons a la bonne taille, meme resultat.
     PF.findPath(small.grid, 3.5, 3.5, -6.5, 5.5);
     const again = PF.findPath(grid, wx(a.tx), wz(a.tz), wx(b.tx), wz(b.tz));
-    if (JSON.stringify(path) !== JSON.stringify(again)) repeat = false;
+    if (JSON.stringify(raw) !== JSON.stringify(again)) repeat = false;
     n++;
     let cost = 0, px = wx(a.tx), pz = wz(a.tz);
     for (const p of path ?? []) { cost += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z; }
@@ -131,6 +141,9 @@ const small = makeWorld(12345, 1);
   }
   check(`A* (x20, graine 12345) : ${n} recherches, cout optimal (Dijkstra de reference), case d'arrivee exacte, chemin identique a l'algorithme d'avant`, n >= 30 && bad === 0, sample);
   check('A* : meme chemin pour la meme demande, y compris apres une recherche sur une grille d\'une autre taille (x1)', repeat);
+  // 1 bis. Points de cheminement : centre de la case, sauf les cases mordues par un bout de rocher (decalage de la
+  // grille, 0,2 case au plus, toujours dans la case).
+  check(`points de cheminement : centre de case, ou decale de la valeur de la grille (${grid.waypointShift?.size ?? 0} cases mordues par un bout de rocher dans ce monde, ${shifted} rencontrees), jamais de plus de 0,2 case`, shiftBad === 0 && (grid.waypointShift?.size ?? 0) > 0, { shiftBad, shifted });
 }
 
 // ---- 2. Groupe de 20 unites : village -> lointain, ordre change, retour.
@@ -151,7 +164,7 @@ const small = makeWorld(12345, 1);
 
   // Ordre lointain : chaque unite depuis sa case, meme chemin que l'algorithme d'avant (copie ci-dessus).
   let same = 0;
-  for (const u of units) { const a = PF.findPath(grid, u.x, u.z, far.x, far.z); if (JSON.stringify(a) === JSON.stringify(referencePath(grid, u.x, u.z, far.x, far.z))) same++; }
+  for (const u of units) { const a = byCells(grid, PF.findPath(grid, u.x, u.z, far.x, far.z)); if (JSON.stringify(a) === JSON.stringify(referencePath(grid, u.x, u.z, far.x, far.z))) same++; }
   check(`A* : ordre lointain (~175 cases), ${same}/20 chemins identiques a ceux de l'algorithme d'avant`, same === 20, { far });
 
   // Obstacles le long d'un segment : rien d'oublie, bien moins de candidats que le rectangle.

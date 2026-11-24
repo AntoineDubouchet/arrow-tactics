@@ -1,0 +1,974 @@
+/* =====================================================================================
+   HUD V1 de la partie (2026-11-22, direction d'Antoine : capture de reference jointe a sa demande)
+   -------------------------------------------------------------------------------------
+   Organisation :
+     - bandeau superieur : progression de la VILLE (gauche), VAGUE et annonces (centre),
+       ECONOMIE (droite) ;
+     - bloc HEROS en bas a gauche (cartes, action en cours, sorts, inventaire) ;
+     - FICHE contextuelle de la selection a droite ;
+     - barre CONSTRUIRE en bas au centre, entre le bloc Heros et la minimap ;
+     - MINIMAP en bas a droite.
+   Style : panneaux bleu nuit, fin contour dore, angles legerement arrondis, texte sans
+   empattement. La zone centrale reste libre : un panneau n'apparait que s'il sert.
+
+   Cascade : ui/style.css est charge dans la couche `base` (ui/index.css). Ce fichier n'est
+   dans aucune couche : chacune de ses regles l'emporte sur l'ancien style du HUD, quelle
+   que soit la specificite. Les elements refondus sont d'abord remis a zero (`all: unset`)
+   pour qu'aucune propriete de l'ancienne disposition ne fuie, puis redecrits ici. Seules
+   des classes du HUD de partie sont visees : editeur, menus, inventaire et ecrans gardent
+   ui/style.css tel quel.
+   ===================================================================================== */
+
+:root {
+  --hud-bg: rgba(12, 17, 29, 0.93);
+  --hud-bg-soft: rgba(26, 34, 54, 0.95);
+  --hud-inset: rgba(5, 8, 15, 0.62);
+  --hud-gold: #c8a04a;
+  --hud-gold-bright: #f2cf78;
+  --hud-line: rgba(200, 160, 74, 0.46);
+  --hud-line-soft: rgba(200, 160, 74, 0.2);
+  --hud-ink: #ece7d8;
+  --hud-dim: #9aa2b6;
+  --hud-good: #4fc35a;
+  --hud-mana: #3f93e6;
+  --hud-bad: #f08a76;
+  --hud-radius: 10px;
+  --hud-edge: 12px;
+  --hud-font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Largeurs reservees a gauche (bloc Heros) et a droite (minimap) : la barre Construire tient entre les deux. */
+  --hud-left: 332px;
+  --hud-right: 272px;
+  /* Largeur reservee a la fiche contextuelle (sa largeur et ses marges) : la barre Construire, ouverte avec un
+     constructeur selectionne donc avec sa fiche affichee, ne passe jamais dessous. */
+  --hud-fiche: 342px;
+}
+
+/* ---- Remise a zero des elements refondus ------------------------------------------- */
+:is(
+  .town-xp, .hero-xp-line, .hero-xp-level, .hero-xp-text, .hero-xp-bar, .hero-xp-fill, .town-level-up-text,
+  .wave-indicator, .wave-indicator-detail, .wave-indicator-notice,
+  .economy-hud, .economy-hud-item, .economy-hud-label, .economy-hud-value,
+  .hero-block, .hero-panels, .hero-panel, .hero-portrait-frame, .hero-panel-portrait, .hero-panel-respawn,
+  .hero-panel-bars, .hero-panel-head, .hero-panel-name, .hero-level-badge, .hero-level-up-text,
+  .hero-bar, .hero-bar-fill, .hero-bar-text, .hero-panel-cast, .hero-panel-cast-bar, .hero-panel-cast-fill,
+  .hero-block-action, .action-progress, .hero-block-commands, .hero-actions, .hero-action-slot, .hero-action-icon,
+  .hero-action-cast, .hero-action-timer, .hero-action-key, .hero-action-cost,
+  .hud-inventory-button, .hud-inventory-icon, .hud-inventory-label,
+  .build-menu, .build-menu-button, .build-menu-button-icon, .build-menu-panel, .build-menu-title, .build-menu-grid,
+  .build-menu-item, .build-menu-thumb, .build-menu-name, .build-menu-cost, .build-menu-tip, .build-menu-tip-name,
+  .build-menu-tip-cost, .build-menu-hint,
+  .entity-info, .entity-info-header, .entity-info-illustration, .entity-info-heading, .entity-info-title,
+  .entity-info-kind, .entity-info-team, .entity-info-body, .entity-info-composition, .entity-info-composition-line,
+  .entity-info-composition-text, .entity-info-hp, .entity-info-row, .entity-info-label, .entity-info-value,
+  .entity-info-section, .entity-info-section-title, .entity-info-status, .entity-info-actions, .entity-info-group,
+  .entity-info-group-title, .entity-info-action, .entity-info-action-icon, .entity-info-action-name,
+  .entity-info-action-sep, .entity-info-action-cost, .entity-info-action-time, .entity-info-action-reason,
+  .entity-info-progress
+) {
+  all: unset;
+  box-sizing: border-box;
+}
+:is(.build-menu-button, .hud-inventory-button) kbd,
+.entity-info :is(.health-bar-track, .health-bar-fill, .shield-bar, .shield-bar-fill),
+:is(.action-progress, .entity-info-progress) :is(.hero-progress-fill, .hero-progress-text) {
+  all: unset;
+  box-sizing: border-box;
+}
+
+/* ---- Panneau commun --------------------------------------------------------------- */
+.town-xp, .wave-indicator, .economy-hud, .hero-block, .entity-info, .build-menu-panel, .build-menu-button {
+  font-family: var(--hud-font);
+  color: var(--hud-ink);
+  background: linear-gradient(180deg, var(--hud-bg-soft), var(--hud-bg));
+  border: 1px solid var(--hud-line);
+  border-radius: var(--hud-radius);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  pointer-events: auto;
+  user-select: none;
+}
+
+/* =====================================================================================
+   Bandeau superieur
+   ===================================================================================== */
+
+/* ---- Ville : niveau et experience (gauche) ---------------------------------------- */
+.town-xp {
+  position: fixed;
+  top: 10px;
+  left: var(--hud-edge);
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  width: 276px;
+  padding: 7px 14px 9px 10px;
+}
+.town-xp::before {
+  content: '';
+  grid-row: 1 / 3;
+  width: 30px;
+  height: 34px;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 34'%3E%3Cpath d='M15 1.5 27.5 6v10.5c0 7.4-5 13-12.5 16C7.5 29.500 2.500 23.900 2.500 16.500V6z' fill='%23233a6e' stroke='%23c8a04a' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 22v-6l6-5 6 5v6h-4v-4h-4v4z' fill='%23f2cf78'/%3E%3C/svg%3E");
+}
+.hero-xp-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hero-xp-level {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.hero-xp-text {
+  font-size: 11px;
+  color: var(--hud-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hero-xp-bar {
+  display: block;
+  height: 7px;
+  margin-top: 5px;
+  overflow: hidden;
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line-soft);
+  border-radius: 4px;
+}
+.hero-xp-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #6a49d6, #a988ff);
+  border-radius: 3px;
+}
+.town-xp.is-level-up .hero-xp-fill { animation: hero-xp-shine 1s ease-out; }
+.town-level-up-text {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #e6c8ff;
+  text-shadow: 0 0 6px rgba(170, 110, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.town-level-up-text.is-level-up { animation: hero-level-text 1.4s ease-out forwards; }
+
+/* ---- Vague : numero, etat, compte a rebours (centre) ; annonces en dessous ---------- */
+.wave-indicator {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: min(460px, calc(100vw - 2 * 300px));
+  min-height: 40px;
+  /* Sans pictogramme devant « Vague N » (finition du 2026-11-23) : marges egales, l'ensemble reste centre. */
+  padding: 6px 18px;
+  white-space: nowrap;
+}
+.wave-indicator > span:first-child {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.wave-indicator-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--hud-dim);
+  font-variant-numeric: tabular-nums;
+}
+/* Zone d'annonce : pastille distincte SOUS le compteur de vague, qui reste lisible ; un message a la fois
+   (ui/waveIndicator.ts), en fondu, jamais cliquable. */
+.wave-indicator-notice {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  /* Reste dans la bande centrale libre, entre la ville et la fiche : un long message passe a la ligne. */
+  width: max-content;
+  max-width: min(680px, calc(100vw - 2 * (var(--hud-fiche) + var(--hud-edge)) - 16px));
+  padding: 5px 14px;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #ffe2a8;
+  background: rgba(12, 17, 29, 0.88);
+  border: 1px solid var(--hud-line-soft);
+  border-radius: 14px;
+  opacity: 0;
+  pointer-events: none;
+}
+.wave-indicator-notice:empty { display: none; }
+.wave-indicator-notice--visible { animation: wave-indicator-notice 1.6s ease-out forwards; }
+
+/* ---- Economie : nourriture, bois, pierre, or, population (droite) ------------------ */
+.economy-hud {
+  position: fixed;
+  top: 10px;
+  right: var(--hud-edge);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  padding: 6px 14px;
+}
+.economy-hud-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.economy-hud-icon { width: 20px; height: 20px; }
+.economy-hud-label { font-size: 13px; color: var(--hud-dim); }
+.economy-hud-value {
+  min-width: 1.2em;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.economy-hud--pop-full .economy-hud-item--pop .economy-hud-value { color: #ffb36b; }
+
+/* =====================================================================================
+   Bloc Heros (bas a gauche)
+   ===================================================================================== */
+.hero-block {
+  position: fixed;
+  left: var(--hud-edge);
+  bottom: var(--hud-edge);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 308px;
+  padding: 10px;
+}
+/* Cartes : les Heros inactifs en vignettes compactes sur une rangee (retour a la ligne, puis defilement), la
+   carte du Heros actif detaillee en dessous. */
+.hero-panels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  max-height: 232px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hud-line) transparent;
+}
+.hero-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 52px;
+  padding: 3px;
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line-soft);
+  border-radius: 8px;
+}
+/* Carte active : derniere de la pile et collee au bas de la zone des cartes. Quand les cartes compactes passent
+   sur plusieurs rangees et defilent (.hero-panels--scroll, pose par ui/heroHud.ts), elle reste entierement
+   visible, sur un fond opaque : rien ne transparait dessous. */
+.hero-panel--active {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  order: 99;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.hero-panels--scroll .hero-panel--active {
+  padding-top: 5px;
+  background: #101626;
+  box-shadow: 0 -7px 8px -6px rgba(0, 0, 0, 0.7);
+}
+.hero-portrait-frame { position: relative; display: block; flex: none; }
+/* Medaillon (corrige le 2026-11-23) : le MASQUE est le bouton lui-meme (cercle, contenu decoupe) ; le CONTOUR est
+   un anneau dessine PAR-DESSUS, a l'interieur du cercle (::after). Aucun anneau ni halo ne deborde : la pile des
+   cartes, qui defile et decoupe ce qui depasse, ne peut plus le rogner. */
+.hero-panel-portrait {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #33466f, #141b2c);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.hero-panel-portrait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--hud-line);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(8, 11, 19, 0.85);
+  pointer-events: none;
+}
+.hero-panel--active .hero-panel-portrait { width: 78px; height: 78px; }
+.hero-panel--active .hero-panel-portrait::after {
+  border: 3px solid var(--hud-gold);
+  box-shadow: inset 0 0 0 1px rgba(8, 11, 19, 0.9), inset 0 0 10px rgba(0, 0, 0, 0.45);
+}
+.hero-panel-portrait:is(:hover, :focus-visible) { outline: none; }
+.hero-panel-portrait:is(:hover, :focus-visible)::after {
+  border-color: var(--hud-gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(8, 11, 19, 0.9), inset 0 0 10px rgba(242, 207, 120, 0.55);
+}
+.hero-panel--down .hero-panel-portrait::after { border-color: rgba(240, 138, 118, 0.7); }
+.hero-panel-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hero-panel--down .hero-panel-portrait img { filter: grayscale(1) brightness(0.45); }
+.hero-panel-respawn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+.hero-panel--active .hero-panel-respawn { font-size: 18px; }
+.hero-panel-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.hero-panel--active .hero-panel-bars { gap: 5px; }
+.hero-panel-head { display: none; }
+.hero-panel--active .hero-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hero-panel-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 700;
+}
+.hero-panel--down .hero-panel-name { color: var(--hud-bad); }
+.hero-level-badge { flex: none; font-size: 12px; color: var(--hud-dim); font-variant-numeric: tabular-nums; }
+.hero-level-badge::before { content: 'Niv. '; }
+.hero-level-badge.is-level-up { animation: hud-level-flash 0.9s ease-out; }
+@keyframes hud-level-flash {
+  0% { color: #fff3c4; text-shadow: 0 0 10px rgba(255, 211, 107, 0.95); }
+  100% { color: var(--hud-dim); text-shadow: none; }
+}
+.hero-level-up-text {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffe08a;
+  text-shadow: 0 0 6px rgba(255, 196, 64, 0.8), 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.hero-level-up-text.is-level-up { animation: hero-level-text 1.4s ease-out forwards; }
+/* Barres de PV et de mana : fines sur une carte compacte, chiffrees sur la carte active. */
+.hero-bar {
+  position: relative;
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  background: var(--hud-inset);
+  border-radius: 4px;
+}
+.hero-panel--active .hero-bar { height: 19px; border: 1px solid rgba(0, 0, 0, 0.55); border-radius: 6px; }
+.hero-bar-fill { position: absolute; inset: 0 auto 0 0; display: block; width: 0; }
+.hero-bar--hp .hero-bar-fill { background: linear-gradient(180deg, #6fdb6f, #2f9e3d); }
+.hero-bar--mana .hero-bar-fill { background: linear-gradient(180deg, #5fb0ff, #2468c4); }
+.hero-bar-text { display: none; }
+.hero-panel--active .hero-bar-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.hero-panel-cast { display: none; }
+.hero-panel--active .hero-panel-cast { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--hud-dim); }
+.hero-panel-cast-bar { display: block; flex: 1; height: 5px; overflow: hidden; background: var(--hud-inset); border-radius: 3px; }
+.hero-panel-cast-fill { display: block; height: 100%; width: 0; background: var(--hud-gold-bright); }
+
+/* Action en cours du Heros actif (duree seulement). */
+.hero-block-action { display: block; }
+.hero-block-action:empty { display: none; }
+.action-progress, .entity-info-progress {
+  position: relative;
+  display: block;
+  height: 15px;
+  overflow: hidden;
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line);
+  border-radius: 7px;
+  pointer-events: none;
+}
+:is(.action-progress, .entity-info-progress) .hero-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: block;
+  width: 0;
+  background: linear-gradient(180deg, #f2cf78, #b98a2e);
+}
+:is(.action-progress, .entity-info-progress) .hero-progress-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* Sorts du Heros actif et inventaire : une rangee sous ses informations. Quatre emplacements fixes qui se partagent
+   la largeur (carres), puis le bouton carre de l'inventaire : rien ne defile, aucune bordure n'est coupee. */
+.hero-block-commands { display: grid; grid-template-columns: minmax(0, 1fr) 50px; align-items: stretch; gap: 8px; }
+.hero-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hero-action-slot {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #2a3654, #10151f);
+  border: 2px solid var(--hud-line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+/* Emplacement sans sort : visible, vide, inactif. */
+.hero-action-slot--empty {
+  background: rgba(5, 8, 15, 0.55);
+  border-style: dashed;
+  border-color: var(--hud-line-soft);
+  cursor: default;
+}
+.hero-action-slot--empty .hero-action-key { color: var(--hud-dim); border-color: var(--hud-line-soft); }
+/* Emplacement 4, reserve au futur sort ultime : liseré violet-or et petit losange, legerement distingue. */
+.hero-action-slot--ultimate { border-color: rgba(190, 150, 230, 0.55); }
+.hero-action-slot--ultimate.hero-action-slot--empty::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid rgba(190, 150, 230, 0.55);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.hero-action-slot--off { cursor: default; }
+.hero-action-slot--off .hero-action-icon { filter: grayscale(1) brightness(0.55); }
+.hero-action-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+}
+.hero-action-cast { position: absolute; left: 0; right: 0; top: 0; height: 0; background: rgba(0, 0, 0, 0.55); pointer-events: none; }
+.hero-action-timer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+  pointer-events: none;
+}
+.hero-action-key {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  color: var(--hud-ink);
+  background: rgba(8, 11, 19, 0.88);
+  border: 1px solid var(--hud-line);
+  border-radius: 4px;
+}
+.hero-action-cost {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  line-height: 1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9fd0ff;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+.hud-inventory-button, .build-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--hud-font);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hud-ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+/* Inventaire : bouton carre a droite des sorts (sac, touche I en bas), a la hauteur des emplacements. */
+.hud-inventory-button {
+  position: relative;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 8px;
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line);
+  border-radius: 9px;
+}
+.hud-inventory-button kbd { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); }
+.hud-inventory-icon {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 3h6l-1 3h2c3 0 5 3 5 7v5c0 2-1 3-3 3H6c-2 0-3-1-3-3v-5c0-4 2-7 5-7h2z' fill='%23c98f4e' stroke='%233a2412' stroke-width='1.4'/%3E%3Cpath d='M8 13h8' stroke='%233a2412' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+:is(.hud-inventory-button, .build-menu-button) kbd {
+  min-width: 18px;
+  padding: 0 5px;
+  font-family: var(--hud-font);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  color: var(--hud-dim);
+  border: 1px solid var(--hud-line);
+  border-radius: 4px;
+}
+
+/* =====================================================================================
+   Barre Construire (bas au centre, entre le bloc Heros et la minimap)
+   ===================================================================================== */
+.build-menu {
+  position: fixed;
+  left: var(--hud-left);
+  right: max(var(--hud-right), var(--hud-fiche));
+  bottom: var(--hud-edge);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.build-menu-button {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+.build-menu-button:disabled { color: var(--hud-dim); cursor: default; filter: saturate(0.5); opacity: 0.8; }
+.build-menu-button--open { border-color: var(--hud-gold-bright); color: var(--hud-gold-bright); }
+.build-menu-button-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13.500 3.500 20.500 7l-2 4-3.500-1.700L7 21.500l-3-2.500 9-11-2.500-1.300z' fill='%23f2cf78' stroke='%233a2a0c' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.build-menu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Huit tuiles par rangee au plus ; moins si la place entre le bloc Heros et la fiche manque. Largeur lue sur
+     la fenetre, pas sur la barre : elle reste la meme si la barre est deplacee (disposition personnalisee). */
+  width: min(calc(100vw - var(--hud-left) - max(var(--hud-right), var(--hud-fiche))), calc(8 * 92px + 7 * 6px + 22px));
+  padding: 8px 10px 10px;
+}
+.build-menu-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hud-dim);
+}
+.build-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 92px);
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-height: min(46vh, 330px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hud-line) transparent;
+}
+.build-menu-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 92px;
+  padding: 5px 3px 6px;
+  font-family: var(--hud-font);
+  color: var(--hud-ink);
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line-soft);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.build-menu-item:disabled { cursor: default; }
+.build-menu-item:disabled :is(.build-menu-thumb, .build-menu-name) { filter: grayscale(0.55) brightness(0.72); }
+.build-menu-item:disabled .build-menu-cost { color: var(--hud-bad); }
+.build-menu-item--locked::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 15px;
+  height: 15px;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' y='7' width='10' height='7.500' rx='1.500' fill='%23c8a04a' stroke='%232a1d06'/%3E%3Cpath d='M5.500 7V5a2.500 2.500 0 0 1 5 0v2' fill='none' stroke='%23c8a04a' stroke-width='1.600'/%3E%3C/svg%3E");
+}
+.build-menu-thumb { display: block; width: 58px; height: 58px; }
+.build-menu-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.build-menu-name {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.build-menu-cost { display: block; font-size: 11.5px; font-weight: 700; white-space: nowrap; color: var(--hud-gold-bright); }
+.build-menu-cost .res-icon { width: 1.1em; height: 1.1em; margin-right: 1px; vertical-align: -0.2em; }
+.build-menu-cost .res-amount + .res-amount { margin-left: 0.35em; }
+/* Carte d'une tuile : au survol ou au focus, au-dessus d'elle, en coordonnees d'ecran (ui/buildMenu.ts,
+   placeTips : --tip-left, --tip-bottom) : elle sort de la grille defilante et reste dans la fenetre. */
+.build-menu-tip {
+  position: fixed;
+  z-index: 8;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 250px;
+  padding: 9px 11px 10px;
+  text-align: left;
+  white-space: normal;
+  color: var(--hud-ink);
+  background: rgba(8, 12, 21, 0.97);
+  border: 1px solid var(--hud-line);
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.build-menu-item:is(:hover, :focus-visible) .build-menu-tip {
+  left: var(--tip-left, 8px);
+  bottom: var(--tip-bottom, 120px);
+  display: flex;
+}
+.build-menu-tip-name { display: block; font-size: 14px; font-weight: 700; color: var(--hud-gold-bright); }
+.build-menu-tip-cost { display: block; font-size: 13px; font-weight: 700; }
+.build-menu-hint { display: block; font-size: 12px; line-height: 1.35; color: var(--hud-dim); }
+.build-menu-description { color: var(--hud-ink); }
+.build-menu-item--locked .build-menu-unlock, .build-menu-reason { color: var(--hud-bad); }
+
+/* =====================================================================================
+   Fiche contextuelle (droite)
+   ===================================================================================== */
+.entity-info {
+  position: fixed;
+  top: 62px;
+  right: var(--hud-edge);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 318px;
+  /* Jamais sur la minimap : hauteur bornee, le corps defile. */
+  max-height: calc(100vh - 62px - var(--hud-minimap, 252px) - 2 * var(--hud-edge));
+  overflow: hidden;
+}
+/* En-tete : vignette a gauche ; le titre prend toute la largeur restante, le type et le camp sont dessous. */
+.entity-info-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'figure title title' 'figure kind team';
+  align-items: center;
+  row-gap: 3px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--hud-line-soft);
+}
+.entity-info-illustration {
+  display: block;
+  grid-area: figure;
+  width: 60px;
+  height: 60px;
+  margin-right: 10px;
+  background: radial-gradient(circle at 50% 40%, #2a3859, #111725);
+  border: 1px solid var(--hud-line-soft);
+  border-radius: 8px;
+}
+/* Pas de vignette (groupe, image pas encore prete) : pas de cadre vide. */
+.entity-info-illustration:has(img[hidden]) { display: none; }
+.entity-info-body:empty { display: none; }
+.entity-info-header:last-child { border-bottom: 0; }
+.entity-info-illustration.entity-info-portrait { overflow: hidden; border-radius: 50%; border-color: var(--hud-gold); }
+.entity-info-illustration img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.entity-info-portrait img { object-fit: cover; }
+.entity-info-heading { display: contents; }
+.entity-info-title { display: block; grid-area: title; align-self: end; font-size: 16px; font-weight: 700; line-height: 1.2; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.entity-info-kind { display: block; grid-area: kind; align-self: start; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--hud-dim); }
+.entity-info-team {
+  grid-area: team;
+  align-self: start;
+  justify-self: end;
+  margin-left: 8px;
+  padding: 1px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--entity-team-color, var(--hud-ink));
+  border: 1px solid var(--entity-team-color, var(--hud-line));
+  border-radius: 999px;
+}
+.entity-info-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  padding: 9px 12px 11px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hud-line) transparent;
+}
+.entity-info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; }
+.entity-info-label { color: var(--hud-dim); white-space: nowrap; }
+.entity-info-value { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.entity-info-hp { display: flex; flex-direction: column; gap: 4px; margin-bottom: 2px; }
+.entity-info .health-bar-track { display: block; height: 9px; overflow: hidden; background: var(--hud-inset); border: 1px solid rgba(0, 0, 0, 0.5); border-radius: 5px; }
+.entity-info .health-bar-fill { display: block; height: 100%; width: 0; background: linear-gradient(180deg, #6fdb6f, #2f9e3d); }
+.entity-info--resource .health-bar-fill { background: linear-gradient(180deg, #f2cf78, #b98a2e); }
+.entity-info .shield-bar { display: block; height: 4px; overflow: hidden; background: var(--hud-inset); border-radius: 3px; }
+.entity-info .shield-bar-fill { display: block; height: 100%; width: 0; background: #8fd3ff; }
+/* Groupe : une pastille par type d'unite (vignette et effectif). */
+.entity-info-composition { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.entity-info-composition-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 3px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line-soft);
+  border-radius: 999px;
+}
+.entity-info-composition-line img { display: block; width: 30px; height: 30px; object-fit: contain; }
+.entity-info-composition-line img[hidden] { display: none; }
+.entity-info-composition-text { padding-left: 4px; }
+.entity-info-section { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--hud-line-soft); }
+.entity-info-section-title, .entity-info-group-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hud-gold);
+}
+.entity-info-status { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; }
+.entity-info-status--ready { color: var(--hud-good); }
+.entity-info-status--busy { color: var(--hud-gold-bright); }
+.entity-info-status--muted { color: var(--hud-dim); }
+.entity-info-status--danger { color: var(--hud-bad); }
+.entity-info-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.entity-info-group { display: flex; flex-direction: column; gap: 5px; padding-top: 7px; border-top: 1px solid var(--hud-line-soft); }
+.entity-info-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-family: var(--hud-font);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hud-ink);
+  background: var(--hud-inset);
+  border: 1px solid var(--hud-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.entity-info-action:disabled { color: var(--hud-dim); border-color: var(--hud-line-soft); cursor: default; }
+.entity-info-action:disabled .entity-info-action-icon { filter: grayscale(0.55) brightness(0.72); }
+.entity-info-action--rich { padding-left: 6px; }
+.entity-info-action-icon { display: block; flex: none; width: 38px; height: 38px; margin-right: 4px; object-fit: contain; }
+.entity-info-action-icon[hidden] { display: none; }
+.entity-info-action-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.entity-info-action-sep { color: transparent; font-size: 0; }
+.entity-info-action-cost { flex: none; font-weight: 700; color: var(--hud-gold-bright); white-space: nowrap; }
+.entity-info-action:disabled .entity-info-action-cost { color: var(--hud-bad); }
+.entity-info-action-time { flex: none; min-width: 34px; margin-left: 8px; font-size: 12px; color: var(--hud-dim); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.entity-info-action-reason { display: block; margin: -2px 2px 2px; font-size: 11.5px; line-height: 1.3; color: var(--hud-dim); }
+.entity-info-action-reason--blocked { color: var(--hud-bad); }
+/* File de production : commande en cours avec sa barre, suivantes en attente ; un clic annule. */
+.entity-info-action[data-action='cancelProduction'] { flex-wrap: wrap; justify-content: space-between; border-style: dashed; }
+.entity-info-progress { flex: 0 0 100%; margin-top: 4px; }
+
+/* =====================================================================================
+   Minimap (bas a droite) : disque a contour dore, boutons de zoom dans les coins
+   -------------------------------------------------------------------------------------
+   La boite (.minimap) ne capte rien : ses coins hors du disque laissent passer vers le jeu. Seuls le disque
+   (navigation, molette) et les boutons recoivent les evenements (ui/minimap.ts).
+   ===================================================================================== */
+.minimap {
+  right: var(--hud-edge);
+  bottom: var(--hud-edge);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+.minimap[hidden] { display: none; }
+.minimap-disc {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #06070a;
+  border: 3px solid var(--hud-gold);
+  border-radius: 50%;
+  /* Fin liseré sombre de part et d'autre de l'or : contour lisible sur l'herbe comme sur le brouillard. */
+  box-shadow: 0 0 0 1px rgba(8, 11, 19, 0.95), inset 0 0 0 1px rgba(8, 11, 19, 0.95), 0 6px 18px rgba(0, 0, 0, 0.5);
+  cursor: crosshair;
+  touch-action: none;
+  pointer-events: auto;
+}
+.minimap-canvas { display: block; border-radius: 50%; }
+/* Boutons de zoom accoles (2026-11-23) : « − » puis « + » dans une pastille au-dessus du disque, separes par un
+   fin trait ; hauteur reservee dans --hud-minimap (ui/minimap.ts, MINIMAP_ZOOM_BAR_PX). */
+.minimap-zoom-bar {
+  display: flex;
+  height: 28px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--hud-bg-soft), var(--hud-bg));
+  border: 1px solid var(--hud-line);
+  border-radius: 999px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+.minimap-zoom {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 100%;
+  font-family: var(--hud-font);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--hud-gold-bright);
+  cursor: pointer;
+}
+.minimap-zoom--out { border-right: 1px solid var(--hud-line-soft); }
+.minimap-zoom:disabled { color: var(--hud-dim); opacity: 0.55; cursor: default; }
+.minimap-zoom:not(:disabled):is(:hover, :focus-visible) {
+  color: #fff3c4;
+  background: rgba(242, 207, 120, 0.16);
+  outline: none;
+}
+
+/* Preparation de l'affichage au lancement (main.ts, warmHudPanels) : la fiche passe un instant AU-DESSUS de l'ecran
+   de chargement (z-index 1000), presque transparente, pour que le navigateur rasterise ses effets avant le premier
+   clic. Jamais cliquable. */
+.hud-panel-warmup .entity-info { z-index: 1001; opacity: 0.02; pointer-events: none; }
+
+/* Point de talent gagne : sous la zone d'annonce du bandeau, plus dessus. */
+.talent-point-toast { top: 98px; }
+
+/* Etiquette d'une source ou d'un tas (selection, cible d'un ordre). */
+.pile-label { font-family: var(--hud-font); }
+
+/* =====================================================================================
+   Etats communs : survol, focus, touche tenue, sort en cours, indisponible
+   ===================================================================================== */
+/* Medaillon du Heros : son anneau interieur s'eclaire (plus haut), aucun halo exterieur. Emplacement de sort vide :
+   aucun etat (inactif). */
+:is(.hero-action-slot, .hud-inventory-button, .build-menu-button, .build-menu-item, .entity-info-action):not(:disabled):not(.hero-action-slot--empty):is(:hover, :focus-visible),
+:is(.hero-action-slot, .hud-inventory-button, .build-menu-button, .build-menu-item, .entity-info-action):not(:disabled):not(.hero-action-slot--empty).hud-key-held,
+.hero-action-slot--active:not(:disabled) {
+  border-color: var(--hud-gold-bright);
+  box-shadow: 0 0 0 1px var(--hud-gold-bright), 0 0 10px rgba(242, 207, 120, 0.5);
+  outline: none;
+}
+:is(.hud-inventory-button, .build-menu-button, .build-menu-item, .entity-info-action):not(:disabled):active { filter: brightness(1.2); }
+
+/* Elements masques par l'attribut `hidden` (la remise a zero annule la regle du navigateur). */
+:is(
+  .town-xp, .town-level-up-text, .economy-hud, .hero-block, .hero-panels, .hero-actions, .hud-inventory-button,
+  .hero-panel-cast, .hero-level-up-text, .action-progress, .build-menu, .build-menu-panel, .entity-info-action-reason
+)[hidden] { display: none !important; }
+
+/* =====================================================================================
+   Fenetre etroite (< 1200 px, meme seuil que ui/hudDefaultLayout.ts) : memes blocs, plus compacts.
+   Rien n'est reduit uniformement : les libelles secondaires disparaissent, les tailles de texte restent.
+   ===================================================================================== */
+@media (max-width: 1199.98px) {
+  :root { --hud-left: 300px; --hud-right: 196px; --hud-fiche: 310px; }
+  .town-xp { width: 214px; padding-right: 10px; }
+  .hero-xp-text { display: none; }
+  .economy-hud { gap: 11px; padding: 6px 10px; }
+  .economy-hud-label { display: none; }
+  .wave-indicator { max-width: calc(100vw - 2 * 262px); padding: 6px 12px; }
+  .wave-indicator > span:first-child { font-size: 15px; }
+  .hero-block { width: 276px; padding: 8px; }
+  .hero-panel--active .hero-panel-portrait { width: 66px; height: 66px; }
+  .hero-panel--active { gap: 10px; }
+  .hero-block-commands { grid-template-columns: minmax(0, 1fr) 46px; gap: 6px; }
+  .hero-actions { gap: 5px; }
+  .entity-info { width: 286px; }
+  .build-menu-grid { grid-template-columns: repeat(auto-fill, 88px); }
+  .build-menu-item { width: 88px; }
+  .build-menu-thumb { width: 50px; height: 50px; }
+}
+@media (max-height: 700px) {
+  .hero-panels { max-height: 150px; }
+  .build-menu-grid { max-height: min(40vh, 250px); }
+}

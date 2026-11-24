@@ -2,25 +2,27 @@ import type { MapDef } from '../config/mapDef';
 import { generateSurvivalMap, SURVIVAL_GEN_STEPS, type SurvivalGenStep, type SurvivalRichness } from '../config/maps/proceduralSurvival';
 import { expandStartingBase } from '../config/startingBase';
 import { expandMapCamps } from '../data/campLayout';
+import { withVillagePaths } from '../data/villagePaths';
 
 /** Monde de la Survie procedurale pour une graine, un multiplicateur de surface et des paliers de richesse,
  *  tel que la partie le joue (et l'apercu de l'editeur le montre, 2026-11-18). Camps semantiques
  *  (2026-11-03) : leur decor et leurs barils sont derives ici, une fois, pour le monde et le plateau ;
  *  enceinte et gisements garantis du camp de depart (config/startingBase.ts) aussi. `onStep` : etapes de
- *  la generation (chargement visible), sans effet sur la carte. */
+ *  la generation (chargement visible), sans effet sur la carte. Chemins du village (2026-11-23,
+ *  data/villagePaths.ts) : surfaces de terre battue derivees du camp de depart, apres tout le reste. */
 export function survivalWorldMap(seed: number, area: number, richness: SurvivalRichness, onStep?: (step: SurvivalGenStep) => void): MapDef {
-  return expandStartingBase(expandMapCamps(generateSurvivalMap(seed, { area, ...richness, ...(onStep ? { onStep } : {}) })));
+  return withVillagePaths(expandStartingBase(expandMapCamps(generateSurvivalMap(seed, { area, ...richness, ...(onStep ? { onStep } : {}) }))));
 }
 
 /** Part de chaque etape dans le temps de generation (mesure du 2026-11-18, ×20, graines 12345, 117, 1 et 26,
  *  Node ; meme repartition a ×1) : la barre de chargement avance de la part des etapes terminees. */
 const STEP_WEIGHTS: Record<SurvivalGenStep, number> = {
-  shape: 3, relief: 16, water: 0.5, forests: 3.5, paths: 18.5, camps: 18, deposits: 1, trees: 2, shapeForests: 36, piles: 0.5, finish: 1,
+  shape: 3, relief: 16, water: 4, forests: 3.5, paths: 18.5, camps: 18, deposits: 1, trees: 2, shapeForests: 36, piles: 0.5, finish: 1,
 };
 /** Intitules courts des etapes (ecran de chargement). */
 export const SURVIVAL_GEN_LABELS: Record<SurvivalGenStep, string> = {
-  shape: 'forme du monde', relief: 'relief', water: 'mares', forests: 'forêts', paths: 'couloirs', camps: 'camps neutres',
-  deposits: 'gisements', trees: 'arbres', shapeForests: 'mise en forme des forêts', piles: 'petits tas et baies', finish: 'camp de départ',
+  shape: 'forme du monde', relief: 'relief', water: 'lacs et rivières', forests: 'forêts', paths: 'couloirs', camps: 'camps neutres',
+  deposits: 'gisements', trees: 'arbres', shapeForests: 'mise en forme des forêts', piles: 'buissons de baies', finish: 'camp de départ',
 };
 /** Part de la generation deja faite au debut de l'etape `step` (0 a 1). */
 export function survivalGenFractionAt(step: SurvivalGenStep): number {

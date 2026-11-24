@@ -93,8 +93,8 @@ export const STARTING_BASE_MARGIN = 2;
 export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>> = {
   /** Camp de depart (2026-11-05, G46 : nettement agrandi, rayon 10,5 -> 15 ;
    *  G48 : 4 portes ; G50 : noyau compact) : Hotel de ville au centre, Baliste au
-   *  nord-ouest, Maisons au sud-ouest et au nord-est, Auberge au sud-est, a pres
-   *  d'une ou deux cases de lui et hors des axes des portes ; le Heros et deux
+   *  nord-ouest, Maisons au sud-ouest et au nord-est, Auberge au sud-est (G79 : a
+   *  deux ou trois cases de lui), hors des axes des portes ; le Heros et deux
    *  Villageois au sud ; enceinte de Palissade V2 en dodecagone de rayon 15
    *  (apotheme 14,5, diametre 30, environ 650 cases dedans), une porte ouverte de
    *  2,4 cases au milieu des cotes nord, est, sud et ouest. Toute la couronne autour
@@ -106,7 +106,12 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
       { buildingId: 'townhall', dx: 0, dz: 0, faceX: 0, faceZ: 1, faceCamera: true },
       { buildingId: 'house', dx: -5, dz: 4, faceX: 1, faceZ: 0, modelVariant: 0 },
       { buildingId: 'house', dx: 5, dz: -4, faceX: 0, faceZ: 1, modelVariant: 1 },
-      { buildingId: 'tavern', dx: 4, dz: 5, faceX: 0, faceZ: 1 },
+      // Auberge (2026-11-24, G79, demande d'Antoine) : agrandie x 1,5 (emprise 3 x 3), elle cachait le feu de camp
+      // vu de la camera de depart (avant agrandissement, deja la base du feu et environ la moitie de la flamme).
+      // Decalee de (4, 5) a (6, 5) :
+      // plus petit decalage vers la palissade qui degage la flamme ANIMEE avec une marge visible (18 px en
+      // 1920 x 1080 ; a +1,5 case, le toit touche encore la flamme). Environ 4,7 cases jusqu'a la palissade.
+      { buildingId: 'tavern', dx: 6, dz: 5, faceX: 0, faceZ: 1 },
     ],
     // Nord-ouest : a peu pres aussi loin du bosquet, de la pierre et de l'or qu'au
     // centre (depot universel : ni gain ni perte caches, ecarts mesures dans

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { cellTriangles, TERRAIN_ELEVATION_STEP, type TerrainHeightField } from '../config/terrainElevation';
 import type { TerrainMaterials } from './terrainCells';
 import { applyContactShading } from './contactMap';
+import { ambiance } from './ambiance';
 
 /**
  * HABILLAGE DU RELIEF (`?relief=`, passe du 2026-10-31, en comparaison) :
@@ -153,7 +154,9 @@ export const RELIEF_PARAMS: Readonly<Record<Exclude<ReliefLook, 'baseline'>, Rel
 /** Reglages de la variante courante ; null en `baseline` (rendu actuel, aucun calcul). */
 export function reliefParams(): ReliefParams | null {
   if (reliefLook === 'baseline') return null;
-  const P = RELIEF_PARAMS[reliefLook];
+  // Proposition d'essai `?ambiance=` (render/ambiance.ts) : couleurs de la roche des parois ; sinon la variante telle quelle.
+  const a = ambiance();
+  const P = a ? { ...RELIEF_PARAMS[reliefLook], ...a.rock } : RELIEF_PARAMS[reliefLook];
   return reliefShadows === null ? P : { ...P, castShadow: reliefShadows };
 }
 

@@ -219,7 +219,7 @@ function camp(seed: number) {
   check('un batiment qui ne produit rien n a pas de touche', productionHotkey('house', 'villageois') === null && productionHotkey('tavern', 'villageois') === null);
 }
 
-// ---- 8. Tas : divises par deux, sans rien changer d'autre. Reference : avant G50.
+// ---- 8. Tas : retires de la carte (G69, 2026-11-23 ; divises par deux en G50), sans rien changer d'autre.
 // Recale le 2026-11-18 (G55, regles de generation « monde naturel » : relief, forets, couloirs, gisements) : les
 // arbres et les camps de reference sont ceux de la nouvelle generation (ceux d'avant G50 n'existent plus) ; les
 // comptes de tas d'avant G50 restent la reference du ratio (budgets de tas inchanges).
@@ -227,37 +227,32 @@ function camp(seed: number) {
 // nombreux au palier moyen, une suite aleatoire par ressource : arbres et camps de reference de cette generation.
 {
   const before: Record<number, { bois: number; pierre: number; arbres: number; or: number; gisements: number; camps: string }> = {
-    1: { bois: 18, pierre: 17, arbres: 724, or: 7, gisements: 14, camps: 'raiders_large@31.5,-9.5 raiders_small@7.5,-34.5' },
-    42: { bois: 20, pierre: 17, arbres: 712, or: 0, gisements: 0, camps: 'raiders_large@-22.5,27.5 raiders_small@25.5,-22.5' },
-    12345: { bois: 21, pierre: 17, arbres: 551, or: 0, gisements: 0, camps: 'raiders_large@-29.5,-21.5 raiders_small@33.5,8.5' },
-    99999: { bois: 21, pierre: 16, arbres: 256, or: 0, gisements: 0, camps: 'raiders_large@14.5,-32.5 raiders_small@-8.5,-32.5' },
+    // ATTENTE ADAPTEE le 2026-11-24 (G83, refonte de l'eau) : arbres et camps de reference recales sur la nouvelle eau
+    // (lacs dans la couronne exterieure de la carte de reference) ; comptes de tas inchanges (anciennes references G50).
+    1: { bois: 18, pierre: 17, arbres: 697, or: 7, gisements: 14, camps: 'raiders_large@8.5,-34.5 raiders_small@33.5,-5.5' },
+    42: { bois: 20, pierre: 17, arbres: 678, or: 0, gisements: 0, camps: 'raiders_large@32.5,-15.5 raiders_small@33.5,6.5' },
+    12345: { bois: 21, pierre: 17, arbres: 571, or: 0, gisements: 0, camps: 'raiders_large@-29.5,-21.5 raiders_small@32.5,12.5' },
+    99999: { bois: 21, pierre: 16, arbres: 264, or: 0, gisements: 0, camps: 'raiders_large@-8.5,-34.5 raiders_small@-28.5,17.5' },
   };
+  // ATTENTE ADAPTEE le 2026-11-23 (G69) : les petits tas sont retires de la carte. Avant : nombre de tas divise par deux
+  // (ratio 0,44-0,56), dispersion sur 3 quadrants, tas proches (5 bois, 3 pierre a 30 cases). Verifie desormais : aucun
+  // tas, arbres et camps identiques a la reference, graine par graine (la suppression ne decale rien).
   const rows: any[] = [];
   for (const seed of Object.keys(before).map(Number)) {
     const m = generateSurvivalMap(seed);
-    const piles = m.resourcePiles as any[];
-    const wood = piles.filter((p) => p.resource === 'wood');
-    const stone = piles.filter((p) => p.resource === 'stone');
     const b = before[seed]!;
-    const q = [0, 0, 0, 0];
-    for (const p of piles) q[(p.x >= 0 ? 1 : 0) + (p.z >= 0 ? 2 : 0)]!++;
     rows.push({
-      seed, bois: `${b.bois}->${wood.length}`, pierre: `${b.pierre}->${stone.length}`,
-      ratio: +((wood.length + stone.length) / (b.bois + b.pierre)).toFixed(2),
+      seed, tas: m.resourcePiles === undefined ? 0 : (m.resourcePiles as any[]).length,
       arbres: m.obstacles.filter((o: any) => o.kind === 'tree').length === b.arbres,
       camps: !b.camps || (m.camps as any[]).map((c) => `${c.kind}@${c.x},${c.z}`).sort().join(' ') === b.camps,
-      quadrants: q,
-      proches: [piles.filter((p) => p.resource === 'wood' && Math.hypot(p.x, p.z) <= 30).reduce((s, p) => s + p.amount, 0), piles.filter((p) => p.resource === 'stone' && Math.hypot(p.x, p.z) <= 30).reduce((s, p) => s + p.amount, 0)],
     });
   }
   console.log('TAS', JSON.stringify(rows));
-  check('nombre de tas divise par deux, chaque graine (0,44 a 0,56)', rows.every((q) => q.ratio >= 0.44 && q.ratio <= 0.56), rows.map((q) => [q.seed, q.ratio]));
+  check('aucun petit tas sur la carte, chaque graine (G69)', rows.every((q) => q.tas === 0), rows.map((q) => [q.seed, q.tas]));
   check('arbres identiques, camps identiques, graine par graine', rows.every((q) => q.arbres && q.camps), rows.map((q) => [q.seed, q.arbres, q.camps]));
-  check('dispersion : au moins 3 quadrants sur 4 ont des tas', rows.every((q) => q.quadrants.filter((n: number) => n > 0).length >= 3), rows.map((q) => q.quadrants));
-  check('encore des tas a portee d exploration : au moins 5 de bois et 3 de pierre a moins de 30 cases', rows.every((q) => q.proches[0] >= 5 && q.proches[1] >= 3), rows.map((q) => q.proches));
   const a = generateSurvivalMap(777);
   const b = generateSurvivalMap(777);
-  check('deterministe : meme graine, memes tas', JSON.stringify(a.resourcePiles) === JSON.stringify(b.resourcePiles));
+  check('deterministe : meme graine, meme carte (aucun tas)', JSON.stringify(a) === JSON.stringify(b) && a.resourcePiles === undefined);
 }
 
 console.log(failures ? failures + ' ECHEC(S)' : 'tout OK');

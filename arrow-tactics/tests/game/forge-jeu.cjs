@@ -48,6 +48,11 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     let e = null;
     for (const [dx, dz] of spots) {
       const s = await at(b.x + dx, b.z + dz);
+      // PREPARATION ADAPTEE le 2026-11-22 (G67, HUD V1) : un emplacement dont le point d'ecran est sous un panneau du
+      // HUD ou hors de la fenetre est ignore. L'emplacement (12, 2), tout en bas a droite de l'ecran, posait
+      // jusqu'ici le Camp d'archerie ; la minimap occupe maintenant ce point (un clic y deplacait la camera et
+      // faussait les emplacements suivants). La pose elle-meme n'a pas change : le suivant valide est utilise.
+      if (!(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id === 'game', [s.x, s.y]))) continue;
       await p.mouse.move(s.x, s.y, { steps: 3 }); await L.wait(p, 200);
       await p.mouse.click(s.x, s.y); await L.wait(p, 300);
       e = await p.evaluate((u) => { const f = window.__world.entities.find((x) => x.unitId === u && x.team === 'player'); return f ? { id: f.id, x: f.x, z: f.z, chantier: !!f.construction } : null; }, unitId);

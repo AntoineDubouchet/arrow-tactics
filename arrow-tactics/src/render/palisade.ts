@@ -226,6 +226,104 @@ export function buildPalisadeGate(s: WallSegment): THREE.Group {
   return group;
 }
 
+// --- Pieux defensifs (2026-11-24, G72, data/walls.ts WALL_SPIKES) ----------------------------------------------
+// Deux rangs de pieux taillés, plantes au pied du mur et inclines vers l'EXTERIEUR du camp (cote `side` de l'axe
+// local Z : +1 = normale gauche du segment A -> B, core/wallLine.ts wallOutwardSide — le meme cote que la zone de
+// degats de la simulation). Leurs pointes arrivent a SPIKE_REACH de l'axe du mur : la zone dangereuse est la place
+// qu'ils occupent. Une geometrie fusionnee par piece, UN materiau partage par tous les pieux (meme programme que
+// le bois des palissades : aucun shader nouveau a la premiere amelioration). Rendu seulement.
+const SPIKE_SPACING = 0.36;
+const SPIKE_RADIUS = 0.05;
+const SPIKE_BASE_OFFSET = 0.14;
+/** Rang haut (long, releve) et rang bas (court, plus couche), decales d'un demi-pas. */
+const SPIKE_ROWS = [
+  { length: 0.78, tilt: 0.6, shift: 0 },
+  { length: 0.56, tilt: 0.32, shift: 0.5 },
+] as const;
+const SPIKE_WOOD = new THREE.Color(0x5e3f22);
+const SPIKE_TIP = new THREE.Color(0xd9b98a);
+const UP_Y = new THREE.Vector3(0, 1, 0);
+let spikeMaterial: THREE.MeshStandardMaterial | null = null;
+
+/** Pieux le long de l'axe X local, de x0 a x1, pied a la hauteur groundAt(x). */
+function buildSpikeRow(x0: number, x1: number, side: 1 | -1, groundAt: (x: number) => number, seedX: number, seedZ: number): THREE.Mesh {
+  const out = new MergedGeometry();
+  const span = Math.max(0, x1 - x0);
+  const count = Math.max(1, Math.round(span / SPIKE_SPACING));
+  const dir = new THREE.Vector3();
+  const rot = new THREE.Quaternion();
+  const at = new THREE.Vector3();
+  SPIKE_ROWS.forEach((row, r) => {
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5 + row.shift) / count;
+      if (t >= 1) continue;
+      const x = x0 + span * t;
+      const k = hash01(seedX + x * 3.1 + r * 17, seedZ - x * 1.7);
+      const length = row.length * (0.9 + 0.2 * k);
+      const tilt = row.tilt + (k - 0.5) * 0.16;
+      const yaw = (hash01(seedZ + x * 2.3, seedX + r * 5) - 0.5) * 0.3;
+      dir.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), side * Math.cos(yaw) * Math.cos(tilt)).normalize();
+      rot.setFromUnitVectors(UP_Y, dir);
+      const y = groundAt(x) - 0.04;
+      const z = side * SPIKE_BASE_OFFSET;
+      const shaft = length * 0.68;
+      out.add(new THREE.CylinderGeometry(SPIKE_RADIUS * 0.78, SPIKE_RADIUS, shaft, 6), m4.compose(at.set(x, y, z).addScaledVector(dir, shaft / 2), rot, new THREE.Vector3(1, 1, 1)), SPIKE_WOOD.clone().lerp(WOOD_DARK, 0.5 * k));
+      out.add(new THREE.ConeGeometry(SPIKE_RADIUS * 0.78, length - shaft, 6), m4.compose(at.set(x, y, z).addScaledVector(dir, shaft + (length - shaft) / 2), rot, new THREE.Vector3(1, 1, 1)), SPIKE_TIP);
+    }
+  });
+  spikeMaterial ??= woodMaterial();
+  const mesh = new THREE.Mesh(out.build(), spikeMaterial);
+  mesh.name = 'palisade_spikes';
+  mesh.userData['sharedMaterial'] = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Pieux d'un SEGMENT de palissade, dans le repere de sa vue (buildPalisadeSegment) : a ajouter a son groupe. */
+export function buildPalisadeSegmentSpikes(s: WallSegment, side: 1 | -1): THREE.Mesh {
+  const { length, groundAt } = segmentFrame(s);
+  const half = length / 2;
+  const inset = Math.min(0.12, half * 0.4);
+  return buildSpikeRow(-half + inset, half - inset, side, (x) => groundAt((x + half) / Math.max(length, 1e-6)), s.ax + s.bx, s.az + s.bz);
+}
+
+/** Pieux d'une PORTE : un maillage par vantail, dans le repere du vantail (il tourne avec lui : porte ouverte,
+ *  les pieux suivent le battant et degagent le passage). Ajoute aux vantaux de `gateView` (buildPalisadeGate) ;
+ *  renvoie les maillages crees. */
+export function addPalisadeGateSpikes(gateView: THREE.Object3D, s: WallSegment, side: 1 | -1): THREE.Mesh[] {
+  const half = Math.hypot(s.bx - s.ax, s.bz - s.az) / 2;
+  const width = Math.max(0.2, half - POST_RADIUS - 0.03);
+  const meshes: THREE.Mesh[] = [];
+  // Vantaux releves d'abord, pieux ajoutes ensuite (un parcours ne modifie pas l'arbre qu'il visite).
+  for (const leaf of collectDoorLeaves(gateView)) {
+    const mesh = /_door_left$/.test(leaf.name) ? buildSpikeRow(0.04, width - 0.02, side, () => 0.03, s.ax, s.az) : buildSpikeRow(-(width - 0.02), -0.04, side, () => 0.03, s.bx, s.bz);
+    leaf.add(mesh);
+    meshes.push(mesh);
+  }
+  return meshes;
+}
+
+function collectDoorLeaves(view: THREE.Object3D): THREE.Object3D[] {
+  const leaves: THREE.Object3D[] = [];
+  view.traverse((o) => {
+    if (/_door_(left|right)$/.test(o.name)) leaves.push(o);
+  });
+  return leaves;
+}
+
+/** Retire les pieux d'une vue de mur (segment ou porte) et libere leurs geometries (materiau partage garde). */
+export function removePalisadeSpikes(view: THREE.Object3D): void {
+  const found: THREE.Object3D[] = [];
+  view.traverse((o) => {
+    if (o.name === 'palisade_spikes') found.push(o);
+  });
+  for (const o of found) {
+    o.parent?.remove(o);
+    (o as THREE.Mesh).geometry.dispose();
+  }
+}
+
 /** Piece d'un mur (segment ou porte) : rendu de jeu, editeur et apercu. */
 export function buildWallPieceView(s: WallSegment, gate: boolean): THREE.Group {
   return gate ? buildPalisadeGate(s) : buildPalisadeSegment(s);

@@ -11,6 +11,10 @@ const { chromium } = require('playwright');
 const OUT = path.join(__dirname, 'out') + path.sep;
 const BASE = process.env.VITE_BASE || 'http://localhost:5177/';
 const CHANNEL = process.env.TEST_BROWSER_CHANNEL || 'msedge';
+/** Parametre d'adresse ajoute a toutes les pages ouvertes par openPage (2026-11-27), par exemple
+ *  `TEST_QUERY_EXTRA=ambiance=sousbois-nuit` pour lancer des tests avec une ambiance d'essai activee. Vide : aucun. */
+const QUERY_EXTRA = process.env.TEST_QUERY_EXTRA || '';
+const withExtra = (query) => (QUERY_EXTRA ? `${query}${query.includes('?') ? '&' : '?'}${QUERY_EXTRA}` : query);
 const J = (v) => JSON.stringify(v);
 const wait = (p, ms) => p.waitForTimeout(ms);
 
@@ -40,7 +44,7 @@ async function openPage(ctx, query = '', errors = [], opts = {}) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(String(e.stack || e)));
   p.on('dialog', (d) => d.accept());
-  await p.goto(BASE + (opts.standard ? query : withReferenceArea(query)));
+  await p.goto(BASE + withExtra(opts.standard ? query : withReferenceArea(query)));
   await p.getByRole('button', { name: 'Mode survie', exact: true }).waitFor({ timeout: 120000 });
   await p.evaluate(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);

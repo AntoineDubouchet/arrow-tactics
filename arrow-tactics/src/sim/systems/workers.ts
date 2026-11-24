@@ -142,17 +142,13 @@ export function rallyHarvestNode(e: Entity, rally: { x: number; z: number; node:
 const WORK_RESOURCES: readonly NodeResource[] = ['wood', 'stone', 'gold', 'food'];
 
 /** Ressource travaillee par un Villageois engage dans sa boucle : recolte
- *  en cours ou a venir, depot ou tas dont la boucle revient a une source ;
+ *  en cours ou a venir, depot dont la boucle revient a une source ;
  *  null pour un Villageois libre ou sur une tache sans source. */
 function workedResource(e: Entity, work: HeroWorkContext): NodeResource | null {
   const order = e.order;
   const back = e.cargo?.returnTo ?? null;
   if (order.type === 'harvest') return work.nodes.get(order.nodeId)?.resource ?? null;
-  if (order.type === 'pickup') return work.piles[order.pileId]?.resource ?? null;
-  if (order.type === 'deposit' && back) {
-    if (back.kind === 'node') return work.nodes.get(back.nodeId)?.resource ?? null;
-    return work.piles[back.pileId]?.resource ?? null;
-  }
+  if (order.type === 'deposit' && back) return work.nodes.get(back.nodeId)?.resource ?? null;
   return null;
 }
 

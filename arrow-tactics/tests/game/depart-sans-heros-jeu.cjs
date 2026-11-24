@@ -129,7 +129,8 @@ async function launchFromMenu(p) {
   try {
     await L.blur(p);
     if (!(await p.evaluate(() => !!document.querySelector('.build-menu-panel:not([hidden])')))) { await p.keyboard.press('KeyB'); await L.wait(p, 450); }
-    const locked = await p.evaluate(() => ({ item: window.__items().find((i) => i.id === 'house'), sim: window.__world.canStartConstruction('player', 'house'), hint: document.querySelector('.build-menu-item[data-building-id="house"]')?.title }));
+    // ATTENTE ADAPTEE le 2026-11-22 (G67, HUD V1) : la raison du blocage se lit dans la carte de la tuile (.build-menu-reason), plus dans l'infobulle du navigateur (title).
+    const locked = await p.evaluate(() => ({ item: window.__items().find((i) => i.id === 'house'), sim: window.__world.canStartConstruction('player', 'house'), hint: document.querySelector('.build-menu-item[data-building-id="house"] .build-menu-reason')?.textContent }));
     await p.locator('.build-menu-item[data-building-id="house"]').click({ force: true, timeout: 2000 }).catch(() => {});
     await L.wait(p, 200);
     const placing = await p.evaluate(() => window.arrowInspection.placing());

@@ -1,6 +1,6 @@
 import { obstacleBounds, type ObstacleDef } from '../../config/constants';
 import { populationOfEntities, unitPopulationCost } from '../../data/population';
-import type { Entity, RallyPoint, Team } from '../entity';
+import type { Entity, RallyPoint, Team, TownResearchOrder } from '../entity';
 import { segmentIntersectsBox } from '../geometry';
 
 /**
@@ -45,7 +45,9 @@ export interface ProductionSpawnEvent {
  *  la technologie ; la simulation ne sait pas ce qu'ils font. */
 export type ProductionUpgradeEvent =
   | { kind: 'upgrade'; entityId: number; orderId: number }
-  | { kind: 'research'; entityId: number; orderId: number; techId: string };
+  | { kind: 'research'; entityId: number; orderId: number; techId: string }
+  /** Recherche de la VILLE terminee (2026-11-25, World.townResearch) : aucun batiment hote. */
+  | { kind: 'townResearch'; orderId: number; techId: string };
 
 /** Production temps reel : avance la PREMIERE commande de chaque file
  *  (Entity.productionOrders, ordre des clics). Une unite terminee rejoint
@@ -69,6 +71,24 @@ export function tickProductionOrders(entities: Entity[], dt: number): Production
     if (order.kind === 'unit') e.productionQueue.push(order.unitId);
     else if (order.kind === 'upgrade') done.push({ kind: 'upgrade', entityId: e.id, orderId: order.id });
     else done.push({ kind: 'research', entityId: e.id, orderId: order.id, techId: order.techId });
+  }
+  return done;
+}
+
+/** Recherches de la VILLE (2026-11-25, World.townResearch) : chacune avance a chaque pas, en parallele des files
+ *  des batiments, sans en attendre ni en occuper aucune ; aucun batiment ne peut les interrompre en disparaissant.
+ *  Terminee : retiree de la liste et renvoyee, une seule fois. */
+export function tickTownResearch(orders: TownResearchOrder[], dt: number): ProductionUpgradeEvent[] {
+  const done: ProductionUpgradeEvent[] = [];
+  for (let i = 0; i < orders.length; ) {
+    const order = orders[i]!;
+    order.remaining -= dt;
+    if (order.remaining > 1e-9) {
+      i++;
+      continue;
+    }
+    orders.splice(i, 1);
+    done.push({ kind: 'townResearch', orderId: order.id, techId: order.techId });
   }
   return done;
 }

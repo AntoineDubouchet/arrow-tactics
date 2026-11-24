@@ -6,15 +6,12 @@
  *   le cargo d'une unite economique (ResourceCargo, jamais une case de
  *   l'inventaire RPG), deposees a un point de collecte : alors seulement
  *   elles entrent dans le stock de la run (seul utilisable pour payer).
- * - MONNAIE (or de butin) : appartient directement au joueur (RunState.gold)
- *   des qu'il est ramasse. Tas d'or au sol, Mine : credit immediat.
+ * - MONNAIE (or) : appartient directement au joueur (RunState.gold). Mine :
+ *   credit immediat. Plus aucun tas d'or au sol (ennemis, camps, barils :
+ *   retires le 2026-11-23, G69 et G70).
  *
  * Valeurs PROVISOIRES.
  */
-
-/** Ce qu'un tas au sol peut contenir : une ressource physique (prise dans
- *  le cargo) ou de l'or de butin (monnaie directe au ramassage). */
-export type PileResource = 'wood' | 'stone' | 'gold';
 
 /** Outils de recolte (2026-11-02 ; regle du 2026-11-05, G37 tranchee) : la
  *  hache (bois) et la pioche (pierre ET or des gisements) sont des OUTILS DE
@@ -64,8 +61,10 @@ export interface HarvestNodeKind {
 // Quantites (2026-11-05, decision d'Antoine, valeurs PROVISOIRES de
 // confort : 75 / 250 / 250, contre 20 / 40 / 25 avant) : SEULE source de
 // verite pour les sources persistantes (arbres, gros gisements), lue par la
-// simulation (World.setMap), le generateur, le camp de depart et l'editeur ;
-// les petits tas au sol (MapDef.resourcePiles) ont leurs propres quantites.
+// simulation (World.setMap), le generateur, le camp de depart et l'editeur.
+// 2026-11-24 (G71, decision d'Antoine) : gisement NORMAL 3 500 pierre / 5 000 or (250 / 250 avant) ; PETIT
+// gisement (ObstacleDef.deposit) 1 500 / 2 500 : DEPOSIT_AMOUNTS et harvestNodeCapacity ci-dessous. `amount` reste
+// la capacite d'une source NORMALE. Vitesses, cargo et couts inchanges.
 // Temps par unite (2026-11-05, passe economie, PROVISOIRE ; 1,5 s pour tout
 // avant) : bois 2 s, pierre 2,5 s, or 3 s (le minage est plus lent que la
 // coupe, l'or un peu plus que la pierre sans gonfler les reserves) ; avec
@@ -73,16 +72,46 @@ export interface HarvestNodeKind {
 // 30 s a l'or avant de rentrer. La cadence de la pioche suit la ressource
 // travaillee (rendu, HARVEST_STROKES_PER_UNIT).
 export const HARVEST_NODE_KINDS: Readonly<Record<HarvestResource, HarvestNodeKind>> = {
-  wood: { name: 'Arbre', unit: 'bois', amount: 75, seconds: 2, tool: 'axe', working: 'chop' },
-  stone: { name: 'Gisement de pierre', unit: 'pierre', amount: 250, seconds: 2.5, tool: 'pickaxe', working: 'mine' },
+  // 2026-11-24 (G72, decision d'Antoine) : 250 bois par arbre, quelle que soit son apparence (75 avant).
+  wood: { name: 'Arbre', unit: 'bois', amount: 250, seconds: 2, tool: 'axe', working: 'chop' },
+  stone: { name: 'Gisement de pierre', unit: 'pierre', amount: 3500, seconds: 2.5, tool: 'pickaxe', working: 'mine' },
   // Or (2026-11-02) : transporte comme le reste (minedGold) depuis le
   // 2026-11-03. Pioche ordinaire depuis le 2026-11-05 (plus de Forge requise).
-  gold: { name: 'Gisement d’or', unit: 'or', amount: 250, seconds: 3, tool: 'pickaxe', working: 'mine' },
+  gold: { name: 'Gisement d’or', unit: 'or', amount: 5000, seconds: 3, tool: 'pickaxe', working: 'mine' },
   // Buisson de baies (2026-11-22, G64, demande d'Antoine ; valeurs PROVISOIRES) : 100 nourriture par buisson,
   // 2 s par unite comme le bois (un cargo de 10 en 20 s), sans outil, geste de cueillette accroupi. Source
   // finie, sans repousse ni ferme dans cette passe.
-  food: { name: 'Buisson de baies', unit: 'nourriture', amount: 100, seconds: 2, tool: null, working: 'forage' },
+  // 2026-11-24 (G72, decision d'Antoine) : 350 nourriture par buisson (100 avant).
+  food: { name: 'Buisson de baies', unit: 'nourriture', amount: 350, seconds: 2, tool: null, working: 'forage' },
 };
+
+/** Capacites des gisements par TAILLE (2026-11-24, G71, valeurs demandees par Antoine) : normal (2 x 2, 3 x 3) et
+ *  petit (1 x 1, ObstacleDef.deposit = 'small'). Reserves finies. */
+export const DEPOSIT_AMOUNTS = {
+  stone: { normal: HARVEST_NODE_KINDS.stone.amount, small: 1500 },
+  gold: { normal: HARVEST_NODE_KINDS.gold.amount, small: 2500 },
+} as const;
+
+/** Ce qui decide de la reserve et du nom d'une source (config/resourceNodes.ts, ResourceNode). */
+export interface HarvestSourceLike {
+  resource: HarvestResource;
+  size?: 'small';
+  amount?: number;
+}
+
+/** Reserve INITIALE d'une source : quantite personnalisee de la carte, sinon celle de sa taille (petit gisement),
+ *  sinon celle de son type. REGLE UNIQUE : simulation (World.setMap), fiche, etiquette, editeur, apercu. */
+export function harvestNodeCapacity(source: HarvestSourceLike): number {
+  if (source.amount !== undefined) return source.amount;
+  if (source.size === 'small' && (source.resource === 'stone' || source.resource === 'gold')) return DEPOSIT_AMOUNTS[source.resource].small;
+  return HARVEST_NODE_KINDS[source.resource].amount;
+}
+
+/** Nom affiche d'une source (« Gisement d’or », « Petit gisement d’or »). */
+export function harvestNodeName(source: HarvestSourceLike): string {
+  const name = HARVEST_NODE_KINDS[source.resource].name;
+  return source.size === 'small' && (source.resource === 'stone' || source.resource === 'gold') ? `Petit ${name.charAt(0).toLowerCase()}${name.slice(1)}` : name;
+}
 
 /** Nourriture d'un buisson de baies. PROVISOIRE. */
 export const BERRY_BUSH_FOOD_AMOUNT = HARVEST_NODE_KINDS.food.amount;
@@ -159,8 +188,7 @@ export function cargoRoom(c: ResourceCargo): number {
   return Math.max(0, c.capacity - cargoTotal(c));
 }
 
-/** Ressource de cargo produite par une source ou un tas (or de gisement ->
- *  or extrait ; l'or de butin au sol n'est PAS une ressource de cargo). */
+/** Ressource de cargo produite par une source (or de gisement -> or extrait). */
 export function cargoResourceOf(resource: HarvestResource): CargoResource {
   return resource === 'gold' ? 'minedGold' : resource;
 }

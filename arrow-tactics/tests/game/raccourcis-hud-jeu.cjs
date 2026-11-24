@@ -14,7 +14,9 @@ const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
 const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${ok ? 'OK   ' : 'ECHEC'} ${label}${extra ? ' — ' + String(typeof extra === 'string' ? extra : J(extra)).slice(0, 1200) : ''}`); };
-const GOLD = 'rgb(232, 193, 92)';
+// ATTENTE ADAPTEE le 2026-11-22 (G67, HUD V1) : la surbrillance commune (survol, touche tenue, sort en cours) est l'or clair
+// du nouveau style du HUD, rgb(242, 207, 120) ; c'etait rgb(232, 193, 92) dans l'ancien style. Regles inchangees.
+const GOLD = 'rgb(242, 207, 120)';
 
 (async () => {
   const { browser, ctx } = await L.launch(); const errors = [];
@@ -154,7 +156,7 @@ const GOLD = 'rgb(232, 193, 92)';
   await p.evaluate(() => { window.__toggles.build = 0; });
   await p.keyboard.down('b'); await L.wait(p, 80);
   const heldB = [];
-  for (let i = 0; i < 8; i++) { await p.keyboard.down('b'); await L.wait(p, 60); heldB.push(await p.evaluate(() => { const l = window.__look('.build-menu-button'); return l.key && l.border === 'rgb(232, 193, 92)'; })); }
+  for (let i = 0; i < 8; i++) { await p.keyboard.down('b'); await L.wait(p, 60); heldB.push(await p.evaluate(() => { const l = window.__look('.build-menu-button'); return l.key && l.border === 'rgb(242, 207, 120)'; })); }
   const heldBState = await p.evaluate(() => ({ open: window.__buildOpen(), toggles: window.__toggles.build }));
   await p.screenshot({ path: L.OUT + 'hud-touche-b-tenue.png' });
   await p.keyboard.up('b'); await L.wait(p, 60);
@@ -176,10 +178,10 @@ const GOLD = 'rgb(232, 193, 92)';
     const t0 = Date.now();
     let shot = false;
     while (Date.now() - t0 < 7000) {
-      const s = await p.evaluate((sel) => { const h = window.__hero(); const l = window.__look(sel); return { ww: !!h.hero.whirlwind, active: l.active, gold: l.border === 'rgb(232, 193, 92)', hover: l.hover, t: window.__world.tick }; }, slot2);
+      const s = await p.evaluate((sel) => { const h = window.__hero(); const l = window.__look(sel); return { ww: !!h.hero.whirlwind, active: l.active, gold: l.border === 'rgb(242, 207, 120)', hover: l.hover, t: window.__world.tick }; }, slot2);
       samples.push(s);
       if (s.ww && !shot && Date.now() - t0 > 1500) { shot = true; const box = await p.locator('.hero-actions').boundingBox(); await p.screenshot({ path: L.OUT + `hud-tourbillon-${label}.png`, clip: { x: Math.max(0, box.x - 16), y: Math.max(0, box.y - 16), width: box.width + 32, height: box.height + 32 } }); }
-      if (!s.ww && samples.some((x) => x.ww) && Date.now() - t0 > 600) { await L.wait(p, 200); samples.push(await p.evaluate((sel) => { const h = window.__hero(); const l = window.__look(sel); return { ww: !!h.hero.whirlwind, active: l.active, gold: l.border === 'rgb(232, 193, 92)', hover: l.hover, t: window.__world.tick }; }, slot2)); break; }
+      if (!s.ww && samples.some((x) => x.ww) && Date.now() - t0 > 600) { await L.wait(p, 200); samples.push(await p.evaluate((sel) => { const h = window.__hero(); const l = window.__look(sel); return { ww: !!h.hero.whirlwind, active: l.active, gold: l.border === 'rgb(242, 207, 120)', hover: l.hover, t: window.__world.tick }; }, slot2)); break; }
       await L.wait(p, 150);
     }
     const on = samples.filter((s) => s.ww);
@@ -214,7 +216,7 @@ const GOLD = 'rgb(232, 193, 92)';
     await p.locator('.hero-panel-portrait').click(); await L.blur(p); await p.mouse.move(center.x, center.y);
     const samples = []; const t0 = Date.now(); let interrupted = null;
     while (Date.now() - t0 < 3500) {
-      const s = await p.evaluate((sel) => { const h = window.__hero(); const l = window.__look(sel); return { cast: !!h.hero.spellCast, active: l.active, gold: l.border === 'rgb(232, 193, 92)', t: window.__world.tick }; }, slot1);
+      const s = await p.evaluate((sel) => { const h = window.__hero(); const l = window.__look(sel); return { cast: !!h.hero.spellCast, active: l.active, gold: l.border === 'rgb(242, 207, 120)', t: window.__world.tick }; }, slot1);
       samples.push(s);
       if (interrupt && s.cast && !interrupted && Date.now() - t0 > 700) {
         interrupted = await p.evaluate(() => { const h = window.__hero(); window.__world.issueCommand({ kind: 'move', entityIds: [h.id], x: h.x + 2, z: h.z }); return window.__world.tick; });

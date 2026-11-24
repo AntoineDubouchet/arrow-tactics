@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isWaterSurface, WATER_SURFACE_IDS } from '../config/groundSurfaces';
+import { GROUND_TEXTURES, isWaterSurface, WATER_SURFACE_IDS } from '../config/groundSurfaces';
 import { cellKey, type TerrainCellDef } from '../config/mapDef';
 import { cellTriangles, TERRAIN_ELEVATION_STEP, type SlopeDirection } from '../config/terrainElevation';
 import type { GroundSurfaceId } from './groundSurfaces';
@@ -9,6 +9,8 @@ import type { ReliefShading } from './reliefLook';
 import { newBuffers, RELIEF_TINT_PER_LEVEL, SLOPE_NORMAL_Y, SLOPE_SHADE, type LayerBuffers, type TerrainContext } from './terrainCells';
 import type { TerrainLips } from './terrainStylized';
 import { applyContactShading } from './contactMap';
+import { applyWetBank } from './waterField';
+import { ambiance } from './ambiance';
 
 /**
  * TRANSITIONS entre surfaces du dessus (`?surfaceBlend=`), purement visuelles :
@@ -121,6 +123,9 @@ const BLEND_PRIORITY: readonly GroundSurfaceId[] = [
   'herbe-stylisee',
   'herbe-pixel-net',
   'herbe-pixel-touffes',
+  // Matieres (G82, config/groundSurfaces.ts `matiere`) : au-dessus des herbes du jeu, sous les terres et les chemins
+  // (un chemin deborde sur elles) ; entre elles, l'ordre du catalogue.
+  ...GROUND_TEXTURES.filter((t) => 'matiere' in t).map((t) => t.id),
   'mixte-taches',
   'mixte-usee',
   'sable',
@@ -357,6 +362,20 @@ export const SURFACE_ORGANIC_EDGES: Readonly<Record<EdgeFamily, Partial<Record<E
   lave: { '*': { contact: [0.62, 0.55, 0.52], zone: [0.85, 0.8, 0.78], hold: 0.25, fade: 0.2 } },
 };
 
+/** PROPOSITIONS D'ESSAI `?ambiance=` (render/ambiance.ts, 2026-11-24, non retenues) : teintes du couple herbe / terre
+ *  (contact et zone ; profondeurs du tableau inchangees). Sans ambiance : null, le tableau seul. */
+const AMBIANCE_EDGES = ((a) => (a ? {
+  grassByDirt: { ...SURFACE_ORGANIC_EDGES.herbe.terre!, ...a.edges.grassByDirt },
+  dirtByGrass: { ...SURFACE_ORGANIC_EDGES.terre.herbe!, ...a.edges.dirtByGrass },
+} : null))(ambiance());
+
+/** Transition `organic` de la matiere `a` face a sa voisine `b` (SURFACE_ORGANIC_EDGES, `*` : toute autre voisine). */
+function organicEdge(a: EdgeFamily, b: EdgeFamily): EdgeBlend | undefined {
+  if (AMBIANCE_EDGES && a === 'herbe' && b === 'terre') return AMBIANCE_EDGES.grassByDirt;
+  if (AMBIANCE_EDGES && a === 'terre' && b === 'herbe') return AMBIANCE_EDGES.dirtByGrass;
+  return SURFACE_ORGANIC_EDGES[a][b] ?? SURFACE_ORGANIC_EDGES[a]['*'];
+}
+
 function edgeFamily(id: GroundSurfaceId): EdgeFamily {
   if (id === 'paves-gris') return 'paves';
   if (id === 'sable') return 'sable';
@@ -581,6 +600,8 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
       });
       m.color.setRGB(def.color[0] * tint[0], def.color[1] * tint[1], def.color[2] * tint[2], THREE.LinearSRGBColorSpace);
       applyGroundLayer(m, id);
+      // Berge humide (G83, render/waterField.ts) : une transition qui deborde sur l'eau est de la berge mouillee.
+      if (!m.userData['water'] && id !== 'lave') applyWetBank(m);
       // Ombre de contact et voile de brume (render/contactMap.ts, rendu officiel 2026-11-07).
       applyContactShading(m);
       return m;
@@ -763,7 +784,7 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
       areas.push({ pts, tris });
     }
     // `organic` : zone de transition de chaque surface face a chacune des autres (SURFACE_ORGANIC_EDGES).
-    const blends = organic ? kinds.map((_, i) => kinds.map((_, j) => (j === i ? undefined : SURFACE_ORGANIC_EDGES[families[i]!][families[j]!] ?? SURFACE_ORGANIC_EDGES[families[i]!]['*']))) : [];
+    const blends = organic ? kinds.map((_, i) => kinds.map((_, j) => (j === i ? undefined : organicEdge(families[i]!, families[j]!)))) : [];
     const K = kinds.length;
     // Zones : distance octogonale de chaque point d'une zone a dessiner (ramene dans la case) aux cases de chaque surface
     // du voisinage (0 dans les siennes), `K` valeurs par point (organicDists).
@@ -786,7 +807,10 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
     // de chaque point d'une zone (ramene dans la case, comme sa marge) a ce contour : positive du cote ou la surface
     // l'emporte, negative sous sa voisine (borderDists).
     const BP = organic && borderLevel !== 'off' ? SURFACE_BORDER_PARAMS[borderLevel] : null;
-    const bordered = BP ? families.map((f) => !!SURFACE_BORDER_TINTS[f]) : [];
+    // Proposition d'essai `?ambiance=` (render/ambiance.ts) : teinte de la bordure de l'herbe ; sinon celle du tableau.
+    const grassBorder = ambiance()?.grassBorder;
+    const borderTint = (f: EdgeFamily): Rgb | undefined => (grassBorder && f === 'herbe' ? grassBorder : SURFACE_BORDER_TINTS[f]);
+    const bordered = BP ? families.map((f) => !!borderTint(f)) : [];
     const ring = BP && bordered.some(Boolean) ? Math.ceil(BP.width * N - 1e-9) : -1;
     const W = N + 1 + 2 * ring;
     const latM = kinds.map(() => [] as number[]), latR = kinds.map(() => [] as number[]);
@@ -862,7 +886,7 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
       };
       const contact = blends[si]![rival]?.contact;
       if (contact && m < OP.contactWidth) apply(contact, 1 - smooth01(m / OP.contactWidth));
-      const border = BP && families[rival] !== families[si] ? SURFACE_BORDER_TINTS[families[si]!] : undefined;
+      const border = BP && families[rival] !== families[si] ? borderTint(families[si]!) : undefined;
       if (border && bdist[k * K + si]! < BP!.width) apply(border, BP!.strength * (1 - smooth01(bdist[k * K + si]! / BP!.width)));
       let n1 = NaN, patch = 1;
       blends[si]!.forEach((eb, j) => {

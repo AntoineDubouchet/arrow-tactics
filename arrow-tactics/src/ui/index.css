@@ -1,0 +1,5 @@
+/* Feuilles de style de l'application (2026-11-22, HUD V1). ui/style.css est charge dans la couche `base` ;
+   ui/hud.css (HUD de partie) reste hors couche : ses regles l'emportent sur celles de la couche, quelle que soit
+   leur specificite, sans toucher a l'ordre des regles entre elles dans ui/style.css. */
+@import './style.css' layer(base);
+@import './hud.css';

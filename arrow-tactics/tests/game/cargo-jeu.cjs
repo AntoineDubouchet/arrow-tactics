@@ -68,12 +68,10 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const s3 = await stock();
   check('depot manuel : Heros devant la porte du camp, clic droit sur l Hotel de ville avec 2 bois -> ordre de depot, il entre, stock +2 (12)', o3 === 'deposit' && s3.wood === 12, { o3, s3 });
 
-  // Or de butin : monnaie directe, cargo inchange.
-  const gp = await p.evaluate(() => { const h = window.__hero(); const id = window.__world.dropGold(h.x + 2, h.z, 7); const g0 = window.arrowEconomy.stock().gold; return { id, g0 }; });
-  await p.evaluate((id) => { const h = window.__hero(); window.__world.issueCommand({ kind: 'pickup', entityIds: [h.id], pileId: id }); }, gp.id);
-  for (let i = 0; i < 40; i++) { await L.wait(p, 250); if (await p.evaluate((id) => window.__world.resourcePiles[id].amount === 0, gp.id)) break; }
-  const g4 = await p.evaluate(() => ({ gold: window.arrowEconomy.stock().gold, cargoGold: window.__hero().cargo.minedGold }));
-  check('or de butin (tas) : ramasse par le Heros -> monnaie +7 immediatement, cargo (or extrait) inchange', g4.gold === gp.g0 + 7 && g4.cargoGold === 0, { gp, g4 });
+  // ATTENTE ADAPTEE le 2026-11-23 (G70, tas au sol retires) : il n'existe plus de tas d'or a ramasser (avant : tas de 7 or pose,
+  // ramasse par le Heros, monnaie +7) ; seule l'absence du mecanisme est verifiee.
+  const g4 = await p.evaluate(() => ({ tas: window.__world.resourcePiles, dropGold: typeof window.__world.dropGold, cargoGold: window.__hero().cargo.minedGold }));
+  check('or de butin : plus aucun tas au sol (ni resourcePiles, ni dropGold) ; cargo (or extrait) inchange', g4.tas === undefined && g4.dropGold === 'undefined' && g4.cargoGold === 0, g4);
 
   // --- Villageois.
   const vil = await p.evaluate((t) => { const w = window.__world; const u = w.spawn('villageois', 'player', t.bx + 2, t.z + 1); return { id: u.id, x: u.x, z: u.z, aggro: u.stats.aggroRange, dmg: u.stats.damage }; }, tree);

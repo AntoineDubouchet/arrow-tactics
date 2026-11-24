@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GROUND_TEXTURES, type GroundTextureId } from '../config/groundSurfaces';
+import { GROUND_TEXTURES, groundTextureDir, type GroundTextureId } from '../config/groundSurfaces';
 import type { TerrainType } from '../config/mapDef';
 import { createDirtTexture, createGrassTexture, loadGroundVariantTexture } from './textures';
 
@@ -52,7 +52,9 @@ function textureSurfaces(): Record<GroundTextureId, GroundSurfaceDef> {
   const out = {} as Record<GroundTextureId, GroundSurfaceDef>;
   for (const v of GROUND_TEXTURES) {
     const nearest = 'nearest' in v && v.nearest;
-    out[v.id] = { texture: () => loadGroundVariantTexture(v.file, nearest), color: [1, 1, 1], tiles: v.tiles };
+    // Matiere (G82) : sa teinte comme couleur du materiau (render/groundLook.ts groundLookTint la laisse telle quelle).
+    const color = 'matiere' in v ? v.matiere.tint : ([1, 1, 1] as const);
+    out[v.id] = { texture: () => loadGroundVariantTexture(v.file, nearest, groundTextureDir(v)), color, tiles: v.tiles };
   }
   return out;
 }

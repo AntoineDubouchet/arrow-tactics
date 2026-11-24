@@ -64,41 +64,12 @@ export const LOOT_TABLES: Readonly<Record<string, LootTable>> = {
   },
 };
 
-/** Or lache au sol a la mort d'un ennemi (2026-11-02), par type d'unite :
- *  tas de min..max pieces (RNG du monde), a ramasser, porter et deposer.
- *  Deduit de l'ancienne prime par kill directe (moitie du cout d'achat,
- *  arrondie ; retiree le 2026-11-04) ; unites neutres ajoutees. PROVISOIRE. */
-export const ENEMY_GOLD_DROPS: Readonly<Record<string, { min: number; max: number }>> = {
-  fantassin: { min: 1, max: 1 },
-  archer: { min: 1, max: 2 },
-  mage: { min: 4, max: 6 },
-  sentinel: { min: 15, max: 25 },
-  oracle: { min: 6, max: 9 },
-  piquier: { min: 1, max: 1 },
-  vengeur: { min: 10, max: 15 },
-  cavalier: { min: 3, max: 5 },
-  maraudeur: { min: 1, max: 1 },
-  traqueur: { min: 1, max: 2 },
-  feticheur: { min: 2, max: 3 },
-  ravageur: { min: 3, max: 4 },
-  colosse: { min: 5, max: 8 },
-  razzieur: { min: 2, max: 3 },
-};
-
-/** Butin des objets destructibles (2026-11-02), par type (BUILDINGS) :
- *  `chance` d'un butin ; sinon rien. Un butin : une ressource tiree au sort
- *  (meme poids), quantite min..max, posee au sol (ramassee, portee,
- *  deposee). RNG du monde. PROVISOIRE. */
-export const DESTRUCTIBLE_LOOT: Readonly<Record<string, { chance: number; entries: readonly { resource: 'wood' | 'stone' | 'gold'; min: number; max: number }[] }>> = {
-  barrel: {
-    chance: 0.3,
-    entries: [
-      { resource: 'wood', min: 1, max: 2 },
-      { resource: 'stone', min: 1, max: 2 },
-      { resource: 'gold', min: 1, max: 2 },
-    ],
-  },
-};
+// RAMASSAGES DE RESSOURCES AU SOL RETIRES (decisions d'Antoine : ramassages peu agreables en pratique), sans
+// rien crediter a la place :
+//  - 2026-11-23, G69 : l'or lache par un ennemi abattu (table ENEMY_GOLD_DROPS supprimee) ;
+//  - 2026-11-23, G70 : le butin des barils (DESTRUCTIBLE_LOOT : une chance sur trois d'un tas de 1 ou 2 bois,
+//    pierre ou or) et l'or d'un camp nettoye (8 / 15 or en tas pres du feu). Un baril reste destructible.
+// Restent : le butin d'equipement ci-dessous (ENEMY_LOOT_TABLES) et les coffres (LOOT_TABLES).
 
 /** Table de butin lachee a la mort d'un ennemi, par type d'unite (UNITS). */
 export const ENEMY_LOOT_TABLES: Readonly<Record<string, string>> = {

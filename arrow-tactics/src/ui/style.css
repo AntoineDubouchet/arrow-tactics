@@ -1442,6 +1442,60 @@ body.no-world .screen-overlay {
   image-rendering: pixelated;
 }
 
+/* Matieres (G83) : cartes a vignette agrandie (couleur et motif lisibles), trois par ligne, nom dessous ;
+   apercu agrandi au survol. */
+.editor-matiere-grid {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.editor-matiere-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 3px;
+  text-align: center;
+  font-size: 10.5px;
+}
+
+.editor-matiere-card .editor-surface-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.editor-surface-preview {
+  position: fixed;
+  z-index: 60;
+  width: 244px;
+  padding: 8px;
+  color: var(--ink);
+  font-size: 12px;
+  background: rgba(20, 22, 26, 0.95);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.editor-surface-preview-img {
+  width: 228px;
+  height: 228px;
+  border-radius: 4px;
+  background-size: cover;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.editor-surface-preview-name {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.editor-surface-preview-meta {
+  margin-top: 2px;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
 /* "Tester le scénario" : seule la ligne d'état reste affichée. */
 .editor-ui--testing .editor-toolbar,
 .editor-ui--testing .editor-asset-browser,
@@ -3602,6 +3656,18 @@ canvas.canvas--work-cursor {
 .editor-richness-value {
   text-align: right;
   white-space: nowrap;
+}
+
+/* Biome (G83) : liste deroulante sur les deux dernieres colonnes de la ligne. */
+.editor-richness-row--biome .editor-biome-select {
+  grid-column: 2 / 4;
+  min-width: 0;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
 }
 
 .editor-richness-note {

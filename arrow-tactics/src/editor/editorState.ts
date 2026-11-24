@@ -1,5 +1,5 @@
 import { isBlockingMapObstacle, obstacleBounds, obstacleCenter, PLACEMENT_ROWS, type ObstacleBounds, type ObstacleDef } from '../config/constants';
-import { isWaterSurface, surfaceBrushOrigin, type GroundTextureId, type SurfaceBrushSize, type SurfaceCellDef } from '../config/groundSurfaces';
+import { isLiquidWaterSurface, isWaterSurface, surfaceBrushKeeps, surfaceBrushOrigin, type GroundTextureId, type SurfaceBrushSize, type SurfaceCellDef } from '../config/groundSurfaces';
 import {
   BALLISTA_PLACEMENT_TILES,
   buildCellIndex,
@@ -54,7 +54,7 @@ import { DEFAULT_STARTING_BASE_PRESET, reservedCells, reservedOverlapsDisc, star
 import { getCampKind } from '../data/camps';
 import { VISION_RADIUS } from '../data/vision';
 import { planWallLine, segmentBoxDistance, segmentWallLine, wallLineCells, wallSegmentAt, type WallLinePlan, type WallPlacementContext, type WallPoint, type WallSegment } from '../core/wallLine';
-import { resourceNodeCellKeys, resourceOfObstacle, type ResourcePileDef } from '../config/resourceNodes';
+import { resourceNodeCellKeys, resourceOfObstacle } from '../config/resourceNodes';
 import { computeCliffObstacles } from '../config/terrainElevation';
 import { getUnit } from '../data/units';
 import type { Team } from '../sim/entity';
@@ -138,7 +138,7 @@ export type EditorSelection =
   | { kind: 'building'; id: number }
   /** Ligne de mur V2 entiere. */
   | { kind: 'wall'; id: number }
-  /** Element de carte Survie (camp, petit tas, baril ; 2026-11-03). */
+  /** Element de carte Survie (camp, baril ; 2026-11-03). */
   | { kind: 'feature'; id: number }
   /** La Baliste (unique, toujours presente) : deplacable, jamais supprimee
    *  ni tournee. */
@@ -185,7 +185,7 @@ export type EditorTool =
   | { type: 'select' }
   | { type: 'place-obstacle'; template: PlacementTemplate }
   | { type: 'place-unit'; unitId: string }
-  /** Petit tas ou baril (2026-11-03), pose continue. */
+  /** Baril, camp ou Depart Survie (2026-11-03), pose continue. */
   | { type: 'place-feature'; feature: EditorFeatureTemplate }
   /** Pose de batiments gameplay de scenario (reste actif, comme les unites). */
   | { type: 'place-building'; buildingId: string; rotationY?: number }
@@ -209,7 +209,7 @@ export type EditorTool =
   /** Pinceau Surface (purement visuel, config/groundSurfaces.ts) : peint le
    *  dessus des cases du carre `size × size` avec `surface` ; `null` (Par
    *  defaut) efface la peinture. */
-  | { type: 'paint-surface'; surface: GroundTextureId | null; size: SurfaceBrushSize }
+  | { type: 'paint-surface'; surface: GroundTextureId | null; size: SurfaceBrushSize; natural?: boolean }
   /** Pinceau Foret (editor/forestBrush.ts) : plante des arbres-decors dans
    *  le disque de diametre `size`, ou les retire (`erase`). */
   | { type: 'forest-brush'; treeType: ForestTreeTypeId; density: ForestDensity; size: ForestBrushSize; erase: boolean };
@@ -256,23 +256,24 @@ export interface EditorObjectsSnapshot {
 }
 
 /** Element de carte Survie edite (2026-11-03) : camp neutre (MapDef.camps ;
- *  son decor reste dans les obstacles), petit tas (MapDef.resourcePiles),
- *  objet destructible (MapDef.destructibles : baril). Selectionnable,
- *  supprimable (annuler / retablir) et enregistre tel quel. */
+ *  son decor reste dans les obstacles), objet destructible
+ *  (MapDef.destructibles : baril). Selectionnable, supprimable (annuler /
+ *  retablir) et enregistre tel quel. Les petits tas (MapDef.resourcePiles)
+ *  sont retires du jeu (2026-11-23, G69) : ceux d'une ancienne carte ne sont
+ *  ni repris ni reecrits. */
 export type EditorFeature =
   | { id: number; kind: 'camp'; camp: MapCampDef }
-  | { id: number; kind: 'pile'; pile: ResourcePileDef }
   | { id: number; kind: 'destructible'; destructible: { kind: string; x: number; z: number } };
 
 /** Position (monde) d'un element de carte Survie. */
 export function featurePosition(f: EditorFeature): { x: number; z: number } {
-  return f.kind === 'camp' ? { x: f.camp.x, z: f.camp.z } : f.kind === 'pile' ? { x: f.pile.x, z: f.pile.z } : { x: f.destructible.x, z: f.destructible.z };
+  return f.kind === 'camp' ? { x: f.camp.x, z: f.camp.z } : { x: f.destructible.x, z: f.destructible.z };
 }
 
 /** Elements posables a la main (catalogue de l'editeur, groupe Survie) :
- *  petits tas, baril, camp neutre d'un type de data/camps.ts
+ *  baril, camp neutre d'un type de data/camps.ts
  *  (`camp:raiders_small`...) et Depart Survie (position de la Baliste). */
-export type EditorFeatureTemplate = 'pile-wood' | 'pile-stone' | 'barrel' | 'start' | `camp:${string}`;
+export type EditorFeatureTemplate = 'barrel' | 'start' | `camp:${string}`;
 
 /** Type de camp d'un gabarit `camp:<kind>`, null pour les autres. */
 export function campKindOfTemplate(template: EditorFeatureTemplate): string | null {
@@ -336,12 +337,14 @@ export class EditorState {
   buildings: EditorBuilding[];
   /** Murs V2 (voir EditorWallLine). */
   walls: EditorWallLine[];
-  /** Camps, petits tas et barils (2026-11-03). */
+  /** Camps et barils (2026-11-03 ; les petits tas sont retires depuis le 2026-11-23, G69). */
   features: EditorFeature[];
   /** Metadonnees de la carte source, conservees a l'enregistrement : regles
    *  de la Survie Hero RTS et origine (graine du generateur). */
   readonly survivalRules: MapDef['survivalRules'];
   readonly generator: MapDef['generator'];
+  /** Cours d'eau de la carte source (MapDef.rivers, rendu du courant), conserves tels quels. */
+  readonly rivers: MapDef['rivers'];
   /** Camp de depart (2026-11-04, config/startingBase.ts) : preset et
    *  rotation, recalculee a chaque pose ou deplacement du Depart Survie (porte
    *  vers le cote le plus degage). Absent : preset par defaut, rotation 0. */
@@ -416,11 +419,11 @@ export class EditorState {
     this.walls = (source.walls ?? []).map((w) => ({ ...w, ...(w.gates ? { gates: [...w.gates] } : {}), id: this.nextId++ }));
     this.features = [
       ...(source.camps ?? []).map((camp): EditorFeature => ({ id: this.nextId++, kind: 'camp', camp: structuredClone(camp) })),
-      ...(source.resourcePiles ?? []).map((pile): EditorFeature => ({ id: this.nextId++, kind: 'pile', pile: { ...pile } })),
       ...(source.destructibles ?? []).map((d): EditorFeature => ({ id: this.nextId++, kind: 'destructible', destructible: { ...d } })),
     ];
     this.survivalRules = source.survivalRules;
     this.generator = source.generator ? { ...source.generator } : undefined;
+    this.rivers = source.rivers ? source.rivers.map((r) => ({ pts: [...r.pts], w: [...r.w] })) : undefined;
     this.startingBase = source.startingBase ? { preset: source.startingBase.preset, rotation: source.startingBase.rotation ?? 0 } : undefined;
     this.width = source.width;
     this.height = source.height;
@@ -714,7 +717,7 @@ export class EditorState {
       next = { ...f, camp: { ...f.camp, x: cx, z: cz } };
     } else {
       if (!this.canPlaceSmallFeatureAt(cx, cz)) return false;
-      next = f.kind === 'pile' ? { ...f, pile: { ...f.pile, x: cx, z: cz } } : { ...f, destructible: { ...f.destructible, x: cx, z: cz } };
+      next = { ...f, destructible: { ...f.destructible, x: cx, z: cz } };
     }
     this.features = this.features.map((e) => (e.id === id ? next : e));
     return true;
@@ -747,7 +750,7 @@ export class EditorState {
       if (issue) errors.push(`${getCampKind(f.camp.kind).shortName} en (${f.camp.x.toFixed(1)} ; ${f.camp.z.toFixed(1)}) invalide : ${issue}.`);
     }
     if (camps.length === 0) warnings.push('Aucun camp.');
-    if (!this.obstacles.some((o) => resourceOfObstacle(o) !== null) && !this.features.some((f) => f.kind === 'pile')) warnings.push('Aucune ressource (arbre, gisement, buisson de baies ou tas).');
+    if (!this.obstacles.some((o) => resourceOfObstacle(o) !== null)) warnings.push('Aucune ressource (arbre, gisement ou buisson de baies).');
     if (this.walls.length === 0 && !this.startingBaseLayout?.walls.length) warnings.push('Aucune palissade.');
     // Or proche garanti (2026-11-05, G46) : un gisement d'or hors de
     // l'enceinte mais dans la vision initiale de la Baliste ; le generateur
@@ -766,8 +769,8 @@ export class EditorState {
     return { errors, warnings };
   }
 
-  /** Case libre pour un petit tas ou un baril : existante, hors eau, sans
-   *  autre tas ni baril (les camps ne comptent pas). */
+  /** Case libre pour un baril : existante, hors eau, sans autre baril (les
+   *  camps ne comptent pas). */
   private canPlaceSmallFeatureAt(x: number, z: number): boolean {
     if (!this.hasCellAt(Math.floor(x), Math.floor(z)) || this.isWaterCell(Math.floor(x), Math.floor(z))) return false;
     return !this.features.some((f) => f.kind !== 'camp' && Math.floor(featurePosition(f).x) === Math.floor(x) && Math.floor(featurePosition(f).z) === Math.floor(z));
@@ -1031,10 +1034,10 @@ export class EditorState {
     return this.cellMap.has(cellKey(x, z));
   }
 
-  /** Vrai si la case (x, z) est peinte d'une surface d'eau (isWaterSurface) :
-   *  aucune unite, aucun batiment ni mur, pas de Baliste. */
+  /** Vrai si la case (x, z) est peinte d'une surface d'eau ou d'un gue (G83, isLiquidWaterSurface) : aucune unite
+   *  posee, aucun batiment ni mur, pas de Baliste (le gue reste praticable en jeu). */
   isWaterCell(x: number, z: number): boolean {
-    return isWaterSurface(this.surfaceMap.get(cellKey(x, z)));
+    return isLiquidWaterSurface(this.surfaceMap.get(cellKey(x, z)));
   }
 
   /** Vrai si l'une des cases sous le rectangle `r` est une case d'eau. */
@@ -1207,15 +1210,16 @@ export class EditorState {
 
   /** Cases existantes du carre `size × size` d'un pinceau Surface pose pres
    *  de (x, z) — hors carte et trous exclus. */
-  surfaceBrushCells(size: SurfaceBrushSize, x: number, z: number): { x: number; z: number }[] {
+  surfaceBrushCells(size: SurfaceBrushSize, x: number, z: number, natural = false): { x: number; z: number }[] {
     const origin = surfaceBrushOrigin(size, x, z);
-    return this.surfaceBrushCellsAt(size, origin.x, origin.z);
+    return this.surfaceBrushCellsAt(size, origin.x, origin.z, natural);
   }
 
   /** Meme chose depuis la case nord-ouest du carre (trait interpole). */
-  surfaceBrushCellsAt(size: SurfaceBrushSize, originX: number, originZ: number): { x: number; z: number }[] {
+  surfaceBrushCellsAt(size: SurfaceBrushSize, originX: number, originZ: number, natural = false): { x: number; z: number }[] {
     const cells: { x: number; z: number }[] = [];
-    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (this.hasCellAt(originX + i, originZ + j)) cells.push({ x: originX + i, z: originZ + j });
+    // Forme (G83, surfaceBrushKeeps) : carre, disque des grandes tailles, bord naturel.
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) if (this.hasCellAt(originX + i, originZ + j) && surfaceBrushKeeps(size, natural, i, j, originX + i, originZ + j)) cells.push({ x: originX + i, z: originZ + j });
     return cells;
   }
 
@@ -1318,7 +1322,7 @@ export class EditorState {
     return this.features.find((f) => f.id === sel.id) ?? null;
   }
 
-  /** Pose un petit tas (5 bois / 5 pierre) ou un baril sur la case de (x, z)
+  /** Pose un baril sur la case de (x, z)
    *  (2026-11-03 : case existante, hors eau, libre de tout element Survie),
    *  un camp (centre de case, campPlacementIssue, niveau 1, dos a l'oppose
    *  du Depart Survie) ou le Depart Survie (moveBallista : un nouveau
@@ -1336,9 +1340,7 @@ export class EditorState {
       return true;
     }
     if (!this.canPlaceSmallFeatureAt(cx, cz)) return false;
-    const id = this.nextId++;
-    if (template === 'barrel') this.features = [...this.features, { id, kind: 'destructible', destructible: { kind: 'barrel', x: cx, z: cz } }];
-    else this.features = [...this.features, { id, kind: 'pile', pile: { x: cx, z: cz, resource: template === 'pile-wood' ? 'wood' : 'stone', amount: 5 } }];
+    this.features = [...this.features, { id: this.nextId++, kind: 'destructible', destructible: { kind: 'barrel', x: cx, z: cz } }];
     return true;
   }
 

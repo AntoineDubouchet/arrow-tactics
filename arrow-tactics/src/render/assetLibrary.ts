@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { ambiance } from './ambiance';
+import { markWindowAtlas } from './windowGlow';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -47,10 +49,42 @@ const KAYKIT_BASE_PATH = '/models/kaykit/';
 const loader = new GLTFLoader();
 const rawCache = new Map<string, Promise<THREE.Group>>();
 
+/** Proposition d'essai `?ambiance=` (render/ambiance.ts, `foliage`) : feuillages, troncs et petites plantes d'un
+ *  modele Kenney, recolores une fois au chargement (materiaux propres au modele, partages par ses clones et les
+ *  decors instancies ; les vignettes les clonent). Feuillus : une couleur de la liste par modele (tiree de son nom).
+ *  Sans ambiance : rien. */
+/** Materiaux des modeles Kenney recolores par une ambiance d'essai (vignettes : render/hudThumbnails.ts). */
+export const AMBIANCE_TINTED_MATERIALS: ReadonlySet<string> = new Set(['leafsGreen', 'leafsDark', 'woodBark', 'woodBarkDark', 'grass']);
+
+function tintNatureModel(name: string, scene: THREE.Group): void {
+  const f = ambiance()?.foliage;
+  if (!f) return;
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (Math.imul(h, 31) + name.charCodeAt(i)) >>> 0;
+  const colors: Record<string, number> = {
+    leafsGreen: f.leaves[h % f.leaves.length]!,
+    leafsDark: f.needles[h % f.needles.length]!,
+    woodBark: f.bark,
+    woodBarkDark: f.barkDark,
+    grass: f.plants,
+  };
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const c = colors[m.name];
+      if (c !== undefined && 'color' in m) (m as THREE.MeshStandardMaterial).color.set(c);
+    }
+  });
+}
+
 function loadModel(name: string): Promise<THREE.Group> {
   let pending = rawCache.get(name);
   if (!pending) {
-    pending = loader.loadAsync(`${MODEL_BASE_PATH}${name}.glb`).then((gltf) => gltf.scene);
+    pending = loader.loadAsync(`${MODEL_BASE_PATH}${name}.glb`).then((gltf) => {
+      tintNatureModel(name, gltf.scene);
+      return gltf.scene;
+    });
     rawCache.set(name, pending);
   }
   return pending;
@@ -487,6 +521,9 @@ async function loadBuildingFamily(family: BuildingFamily, color: string): Promis
   const parts = await Promise.all(family.parts.map((p) => loadBuildingPart(p.replace(/\{c\}/g, color))));
   const group = new THREE.Group();
   group.add(...parts);
+  // Fenetres allumees (ambiance de nuit d'essai, render/windowGlow.ts) : batiments du joueur seulement ; la tour de
+  // la Baliste (`tower_base`) a ses ouvertures sur une autre case de l'atlas (G78).
+  if (color === 'blue') markWindowAtlas(group, family.id === 'tower_base' ? 'tower' : 'glass');
   return group;
 }
 
@@ -550,6 +587,10 @@ export function loadEnvironmentAssets(): Promise<EnvironmentAssets> {
         propsByName: {
           ...Object.fromEntries(PROP_MODELS.map((name, i) => [name, props[i]!])),
           ...Object.fromEntries(KAYKIT_MODELS.map((name, i) => [`kaykit_${name}`, kaykitProps[i]!])),
+          // Petits rochers Kenney (deja charges pour les gisements) aussi posables comme DECORS traversables
+          // (2026-11-24, G83 : pierres des gues, decors des biomes), par leur nom de fichier.
+          ...Object.fromEntries(ROCK_FLAT_ACCENT_MODELS.map((name, i) => [name, rockFlatAccents[i]!])),
+          ...Object.fromEntries(ROCK_DEBRIS_MODELS.map((name, i) => [name, rockDebris[i]!])),
         },
         // Cle prefixee par couleur (voir EnvironmentAssets.buildingsByName) —
         // aucune collision possible entre les 3 groupes (id de famille distincts
@@ -624,7 +665,12 @@ export async function ensureModels(keys: Iterable<string>): Promise<void> {
   await Promise.all(
     [...new Set(keys)].map(async (key) => {
       const building = LAZY_KAYKIT_BUILDINGS[key];
-      if (building && !assets.buildingsByName[key]) assets.buildingsByName[key] = await loadKaykitModel(building);
+      if (building && !assets.buildingsByName[key]) {
+        const model = await loadKaykitModel(building);
+        // Fenetres allumees (ambiance de nuit d'essai, render/windowGlow.ts) : batiments du joueur seulement.
+        if (key.startsWith('blue_')) markWindowAtlas(model);
+        assets.buildingsByName[key] = model;
+      }
       const prop = LAZY_KAYKIT_PROPS[key];
       if (prop && !assets.propsByName[key]) assets.propsByName[key] = await loadKaykitModel(prop);
     }),

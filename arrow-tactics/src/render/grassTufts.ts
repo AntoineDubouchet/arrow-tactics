@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { obstacleBounds, type ObstacleBounds } from '../config/constants';
-import { buildSurfaceIndex } from '../config/groundSurfaces';
+import { buildSurfaceIndex, groundMatiere } from '../config/groundSurfaces';
 import { CAMP_CLEAR_RADIUS, cellKey, type MapDef, type TerrainCellDef } from '../config/mapDef';
 import { getStartingBasePreset, inGateApproach, startingBaseLayoutOf } from '../config/startingBase';
 import type { TerrainHeightField } from '../config/terrainElevation';
@@ -8,6 +8,9 @@ import { Rng } from '../core/rng';
 import { groundNoise } from './groundSurfaces';
 import { hillHeightAt } from './hillShape';
 import { applyContactShading } from './contactMap';
+import { ambiance } from './ambiance';
+import { biomeTuftDensity } from '../config/biomeGround';
+import { groundNaturalField } from './groundDemo';
 
 /**
  * TOUFFES D'HERBE (2026-11-06, demande d'Antoine) : petits accents low-poly qui cassent le vide
@@ -53,11 +56,10 @@ const FLAT_RADIUS = 0.4;
 /** Abords d'une porte du camp (cases) : demi-largeur, de part et d'autre de l'enceinte. */
 const GATE_HALF_WIDTH = 3;
 const GATE_REACH = 4;
-/** Marges (cases) autour d'une emprise ; rayons autour d'un mur, d'une porte et d'un tas. */
+/** Marges (cases) autour d'une emprise ; rayons autour d'un mur et d'une porte. */
 const FOOTPRINT_MARGIN = 0.35;
 const WALL_RADIUS = 0.7;
 const DOOR_RADIUS = 2.2;
-const PILE_RADIUS = 0.8;
 /** Dessinees au dezoom : toutes jusqu'a LOD_FULL_VIEW (hauteur de vue), LOD_MIN_SHARE a LOD_FAR_VIEW. */
 const LOD_FULL_VIEW = 22;
 const LOD_FAR_VIEW = 31;
@@ -149,15 +151,18 @@ let shared: { blades: THREE.BufferGeometry; clover: THREE.BufferGeometry; materi
  *  les touffes (couleur du materiau partage) ; neutre sans preset. Ni geometrie ni densite. */
 let tuftTint: readonly [number, number, number] = [1, 1, 1];
 
+/** Proposition d'essai `?ambiance=` (render/ambiance.ts) : teinte des touffes en plus ; [1, 1, 1] sans ambiance. */
+const AMBIANCE_TUFTS = ambiance()?.tufts ?? ([1, 1, 1] as const);
+
 export function setTuftTint(tint: readonly [number, number, number]): void {
   tuftTint = tint;
-  shared?.material.color.setRGB(tint[0], tint[1], tint[2], THREE.LinearSRGBColorSpace);
+  shared?.material.color.setRGB(tint[0] * AMBIANCE_TUFTS[0], tint[1] * AMBIANCE_TUFTS[1], tint[2] * AMBIANCE_TUFTS[2], THREE.LinearSRGBColorSpace);
 }
 
 function sharedAssets(): NonNullable<typeof shared> {
   if (!shared) {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    material.color.setRGB(tuftTint[0], tuftTint[1], tuftTint[2], THREE.LinearSRGBColorSpace);
+    material.color.setRGB(tuftTint[0] * AMBIANCE_TUFTS[0], tuftTint[1] * AMBIANCE_TUFTS[1], tuftTint[2] * AMBIANCE_TUFTS[2], THREE.LinearSRGBColorSpace);
     // Deux faces sans retourner la normale (voir tuftGeometry).
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\tnormal = normalize( vNormal );');
@@ -178,7 +183,8 @@ function scatterTufts(map: MapDef, cells: readonly TerrainCellDef[], field: Terr
   for (const c of cells) {
     const key = cellKey(c.x, c.z);
     const surface = painted.get(key);
-    if (c.terrain === 'grass' && (!surface || surface.startsWith('herbe-'))) grass.add(key);
+    // Matieres (G82) : touffes aussi, comme sur l'herbe de l'essai `?matieres=` (render/groundDemo.ts).
+    if (c.terrain === 'grass' && (!surface || surface.startsWith('herbe-') || groundMatiere(surface))) grass.add(key);
   }
 
   // Obstacles, ressources : rectangles rangees par case touchee.
@@ -202,7 +208,6 @@ function scatterTufts(map: MapDef, cells: readonly TerrainCellDef[], field: Terr
     const cz = Math.floor((b.minZ + b.maxZ) / 2);
     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) nearTree.add(cellKey(cx + dx, cz + dz));
   }
-  for (const p of map.resourcePiles ?? []) block({ minX: p.x - PILE_RADIUS, maxX: p.x + PILE_RADIUS, minZ: p.z - PILE_RADIUS, maxZ: p.z + PILE_RADIUS });
   const isBlocked = (x: number, z: number): boolean => (blockedByCell.get(cellKey(Math.floor(x), Math.floor(z))) ?? []).some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
 
   const layout = startingBaseLayoutOf(map);
@@ -213,6 +218,9 @@ function scatterTufts(map: MapDef, cells: readonly TerrainCellDef[], field: Terr
   const nx = rng.next() * 512;
   const nz = rng.next() * 512;
 
+  // Sol naturel d'un biome (render/groundDemo.ts, pose avant les touffes) : densite par case et teinte des touffes.
+  const natural = groundNaturalField();
+  const biomeTint = natural?.biome.tufts.tint ?? null;
   const blades: Tuft[] = [];
   const clover: Tuft[] = [];
   for (const c of cells) {
@@ -230,7 +238,8 @@ function scatterTufts(map: MapDef, cells: readonly TerrainCellDef[], field: Terr
     }
     const t = (groundNoise((c.x + nx) * 0.6, (c.z + nz) * 0.6) - 0.34) / 0.3;
     const clump = BALD_DENSITY + (1 - BALD_DENSITY) * Math.min(1, Math.max(0, t));
-    const density = GROUP_DENSITY * clump * yard * (nearTree.has(cellKey(c.x, c.z)) ? NEAR_TREE_BOOST : 1);
+    // Biome (G83, config/biomeGround.ts) : densite du biome (desert : pres de l'eau seulement).
+    const density = GROUP_DENSITY * clump * yard * (nearTree.has(cellKey(c.x, c.z)) ? NEAR_TREE_BOOST : 1) * biomeTuftDensity(natural, c.x, c.z);
     if (rng.next() >= density) continue;
 
     // Petit groupe : 1 a 3 touffes de meme nature, serrees autour d'un point de la case.
@@ -240,7 +249,8 @@ function scatterTufts(map: MapDef, cells: readonly TerrainCellDef[], field: Terr
     const countRoll = rng.next();
     const count = countRoll < 0.5 ? 1 : countRoll < 0.85 ? 2 : 3;
     const tints = isClover ? CLOVER_TINTS : BLADE_TINTS;
-    const tint = tints[Math.floor(rng.next() * tints.length)]!;
+    const tint0 = tints[Math.floor(rng.next() * tints.length)]!;
+    const tint = biomeTint ? ([tint0[0] * biomeTint[0], tint0[1] * biomeTint[1], tint0[2] * biomeTint[2]] as const) : tint0;
     for (let i = 0; i < count; i++) {
       const a = rng.next() * Math.PI * 2;
       const r = i === 0 ? 0 : 0.18 + rng.next() * 0.3;

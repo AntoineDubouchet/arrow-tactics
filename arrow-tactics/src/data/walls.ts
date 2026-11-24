@@ -71,6 +71,28 @@ export const DEFAULT_WALL_TYPE = 'palisade';
 export const DOOR_ALLY_OPEN_RANGE = 2.5;
 export const DOOR_ENEMY_CLOSE_RANGE = 5;
 
+/**
+ * PIEUX DEFENSIFS (2026-11-24, G72, demande d'Antoine) : amelioration GLOBALE du joueur, une fois par partie,
+ * recherchee depuis la fiche d'une palissade ou d'une porte terminee (technologie `techId`, data/technologies.ts).
+ * Acquise, elle equipe toutes les pieces de mur baties, presentes et futures, de pieux tournes vers l'exterieur du
+ * camp, qui blessent les ennemis au contact (sim/systems/wallSpikes.ts). TOUTES LES VALEURS SONT PROVISOIRES et
+ * centralisees ici : cout, duree, degats, cadence, profondeur de la zone.
+ */
+export const WALL_SPIKES = {
+  techId: 'wall_spikes',
+  name: 'Pieux défensifs',
+  /** Cout de la recherche (stock depose et or). */
+  cost: { wood: 300, stone: 200, gold: 150 },
+  /** Duree de la recherche (secondes de simulation). */
+  researchSeconds: 60,
+  /** Degats internes par seconde et par ennemi au contact (4 degats affiches). */
+  damagePerSecond: 4 * HP_PER_PIP,
+  /** Secondes entre deux impacts sur un meme ennemi (2 impacts par seconde, 2 degats affiches chacun). */
+  hitInterval: 0.5,
+  /** Profondeur de la zone des pieux depuis l'axe du mur, cote exterieur (cases) : celle des pieux dessines. */
+  reach: 0.78,
+} as const;
+
 export function getWallType(id: string): WallTypeDef {
   const def = WALL_TYPES[id];
   if (!def) throw new Error(`Mur inconnu : ${id}`);

@@ -47,10 +47,11 @@ function setup(unit: 'hero' | 'villageois', sites: { id: string; dx: number; dz:
   for (const s of sites) built[s.id] = w.spawnBuilding(getBuilding(s.id), 'player', at.x + s.dx, at.z + s.dz);
   return { w, node, u, built };
 }
-function follow(w: any, u: any, seconds: number) {
+function follow(w: any, u: any, seconds: number, onStep?: () => void) {
   const targets = new Set<string>(); let deposited = 0; let noDrop = 0; let maxCargo = 0;
   for (let i = 0; i < Math.round(seconds * 30); i++) {
     w.step(DT);
+    onStep?.();
     maxCargo = Math.max(maxCargo, cargoTotal(u.cargo));
     if (u.order.type === 'deposit') targets.add(w.getById(u.order.targetEntityId)?.unitId ?? '?');
     for (const ev of w.cargoEvents) { if (ev.type === 'cargoDeposit' && ev.entityId === u.id) deposited += ev.amount; if (ev.type === 'cargoFullNoDropOff' && ev.entityId === u.id) noDrop++; }
@@ -67,8 +68,13 @@ function follow(w: any, u: any, seconds: number) {
 {
   const { w, node, u } = setup('villageois', [{ id: 'ballista', dx: 4, dz: 0 }]);
   w.issueCommand({ kind: 'harvest', entityIds: [u.id], nodeId: node.id });
-  const r = follow(w, u, 60);
-  check('Baliste seule : la Baliste n est jamais un repli de depot ; cargo plein garde (rien de perdu), evenement « aucun point de collecte », Garde', r.targets.length === 0 && r.deposited === 0 && r.noDrop >= 1 && cargoTotal(u.cargo) === CARGO_CAPACITY.villageois && u.order.type === 'guard', { ...r, cargo: cargoTotal(u.cargo), order: u.order.type });
+  // ATTENTE ADAPTEE le 2026-11-24 (G83) : l'ordre etait lu a la 60e seconde. Or le villageois autonome, cargo plein et
+  // sans point de collecte, repasse en Garde puis relance la recolte environ chaque seconde (comportement anterieur a
+  // G83) ; la phase de cette boucle a la 60e seconde depend de la place des arbres, changee par la nouvelle eau. Attente
+  // gardee : il passe en Garde juste apres l'evenement « aucun point de collecte ».
+  let guardAfterNoDrop = false;
+  const r = follow(w, u, 60, () => { if (w.cargoEvents.some((ev: any) => ev.type === 'cargoFullNoDropOff' && ev.entityId === u.id) && u.order.type === 'guard') guardAfterNoDrop = true; });
+  check('Baliste seule : la Baliste n est jamais un repli de depot ; cargo plein garde (rien de perdu), evenement « aucun point de collecte », Garde', r.targets.length === 0 && r.deposited === 0 && r.noDrop >= 1 && cargoTotal(u.cargo) === CARGO_CAPACITY.villageois && guardAfterNoDrop, { ...r, cargo: cargoTotal(u.cargo), order: u.order.type, guardAfterNoDrop });
 }
 // ---- Heros : depot manuel accepte sur l'Hotel de ville, refuse sur la Baliste.
 {

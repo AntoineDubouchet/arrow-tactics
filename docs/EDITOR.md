@@ -124,10 +124,18 @@ palier moyen) ; charger une carte générée remet les curseurs sur ses paliers 
 sans palier, les met à Moyenne. En fenêtre de 1 440 px ou moins, la barre du haut se resserre pour
 rester entière (vérifié à 1 280 px).
 
+**Biome du monde** (2026-11-24, G83, PROVISOIRE, `data/biomes.ts`) : liste **« Biome »** sous les trois
+curseurs du même panneau (titre « Richesse et biome du monde ») : Référence G79 (défaut : la Survie sans
+biome), Automatique (biome tiré de la graine : même graine et mêmes réglages, même monde), Prairie
+verdoyante, Clairière, Forêt, Plaine aride, Désert. Elle sert à « Générer » et à « Aperçu survie » comme
+les curseurs ; « Tout à Moyenne » garde le biome. Le bouton de la barre garde son texte « Richesse B… P… O… »
+(dans la barre, la liste la faisait déborder à 1 280 px). Carte générée avec un biome : le panneau
+d'informations l'écrit après la graine (« Biome Forêt (tiré de la graine) » en Automatique), le bandeau et
+l'écran de chargement de l'aperçu aussi ; à l'enregistrement, `generator` garde `biome` (et `biomeAuto`).
+
 **Panneau d'informations** (haut de la vue, **toujours affiché** depuis le
 2026-11-04) : graine (— sans générateur) et Départ Survie (position ou
-« absent »), arbres, gisements de pierre et d'or, petits tas (bois,
-pierre), barils (ceux des camps compris), camps (petits, grands, plage de
+« absent »), arbres, gisements de pierre et d'or, barils (petits tas : retirés le 2026-11-23, G69), (ceux des camps compris), camps (petits, grands, plage de
 niveaux), cases surélevées et rampes. Il reflète **l'état en cours
 d'édition** (ajout, suppression, déplacement, génération, chargement),
 jamais une statistique figée de la graine. Dessous, la **validation de
@@ -144,7 +152,8 @@ linéaire : depuis la vue globale, plusieurs crans sont nécessaires).
 L'éditeur n'a jamais de brouillard de guerre : toute la carte est visible
 (la Survie garde le sien).
 
-**Éléments de Survie** (Départ Survie, camps, petits tas, barils), groupe
+**Éléments de Survie** (Départ Survie, camps, barils ; les petits tas sont retirés du catalogue le 2026-11-23, G69 :
+une ancienne carte qui en contient se charge, ses tas ignorés et non réécrits), groupe
 **Survie** du catalogue (2026-11-04, `DESIGN_DECISIONS.md` G34) :
 
 - **Départ Survie** : la position de la **Baliste principale** et, depuis
@@ -249,8 +258,7 @@ petits décors, décor des camps, touffes, ombre de contact). Ce que la
 partie crée en entités est dessiné par les marqueurs de l'éditeur : camp de
 départ (bâtiments, palissade et portes, Villageois, contour bleu de l'emprise ;
 **aucun Héros** depuis le 2026-11-21, G63 : la Survie commence sans Héros, l'aperçu
-montre les mêmes unités et bâtiments qu'une nouvelle partie), camps neutres (bannière, coffre, gardes), barils, petits tas
-(**disques** brun et gris, pas les modèles de tas du jeu). Pas de feux de
+montre les mêmes unités et bâtiments qu'une nouvelle partie), camps neutres (bannière, coffre, gardes), barils (plus de petits tas depuis G69). Pas de feux de
 camp allumés ni de lumières des portes (vues du jeu).
 
 **Tout est révélé** : aucun brouillard de guerre (jamais dans l'éditeur),
@@ -524,9 +532,41 @@ surface lue par la simulation.
     pour toutes les herbes. Les autres surfaces ne sont plus proposées, mais
     une carte qui les contient se charge, se rend et s'enregistre telle
     quelle.
-- **Taille** : 1×1 (détails) ou 4×4 (grandes zones), propre à Surface. Le
-  carré 4×4 est centré sur l'intersection de grille la plus proche du
-  curseur.
+  - **Gué** (2026-11-24, G83) : dans la section Eau, après l'eau. Eau **peu profonde et praticable** à pied (une
+    unité y passe d'une rive à l'autre), interdite à la pose comme l'eau (bâtiment, mur, Baliste, unité posée dans
+    l'éditeur) ; dessinée par le shader de l'eau, fond de galets visible. Identifiant `eau-gue`.
+  - **Matières** (2026-11-24, G82 ; G83 : 22 matières en quatre familles, choix d'Antoine) : sous la section Eau,
+    quatre sections, en **cartes** de trois par ligne (vignette recadrée sur deux cases et demie de la texture, à sa
+    teinte : couleur et motif lisibles ; nom dessous). **Au survol**, un aperçu agrandi montre le motif entier (quatre
+    cases), avec le nom complet, la famille et l'identifiant :
+    - **Herbes** : H1 Vert frais, H2 Vert prairie, H3 Vert profond, H4 Vert olive, H5 Vert sec, H6 Vert pâle ;
+    - **Herbes terreuses** : T1 Herbe, terre brune ; T2 Herbe, terre chaude ; T3 Mélange, terre brune ; T4 Mélange,
+      terre chaude ; T5 Terre brune ; T6 Terre chaude ;
+    - **Herbes sableuses et sables** : S1 Herbe, sable beige ; S2 Herbe, sable doré ; S3 Clairsemée, beige ; S4
+      Clairsemée, dorée ; S5 Sable beige ; S6 Sable doré ;
+    - **Motif G79 et déclinaisons** : G79 Herbe d'essai (le sol officiel du village de la Survie), M1 Prairie
+      verdoyante, M2 Prairie naturelle, M3 Prairie sèche (même dessin que G79, autre matière dans ses zones de terre).
+    Une case peinte d'une matière s'affiche avec sa propre texture et sa teinte, dans l'éditeur, dans « Tester le
+    scénario » et en jeu (deux lectures de la texture, comme dans l'essai `?matieres=gamme`), jamais avec l'herbe
+    classique ; transitions organiques avec les surfaces voisines (un chemin de terre battue déborde sur elle) ;
+    touffes d'herbe comme sur l'herbe ; minimap : herbe, sauf T5 et T6 (terre) et S3 à S6 (sable). Identifiants
+    enregistrés : `sol-h1-vert-frais`… `sol-s6-sable-dore`, `sol-g79-herbe-mousse`, `sol-m1-prairie-verdoyante`,
+    `sol-m2-prairie-naturelle`, `sol-m3-prairie-seche`. **Palette et catalogue** : la palette (ce que l'éditeur
+    propose) est une liste à part (`GROUND_MATIERE_SECTIONS`) ; retirer une matière de la palette ne la retire jamais
+    du catalogue (`GROUND_TEXTURES`) : une ancienne carte qui l'utilise se charge, se rend et s'enregistre telle
+    quelle. Carte de contrôle : `arrow-tactics/tests/maps/controle-sols.json` (Charger une carte), les 22 matières
+    côte à côte, une rangée par famille (l'herbe par défaut en tête de chaque rangée), un bloc d'eau, un bloc de gué et
+    deux chemins de terre battue qui les traversent.
+- **Taille** (G83) : 1, 2, 4, 8 ou 16 cases de côté, propre à Surface. 1 : retouches précises ; 8 et 16 : grandes
+  étendues, en **disque** (pas de coins droits). Un carré pair est centré sur l'intersection de grille la plus proche
+  du curseur.
+- **Bord** (G83) : **Net** (carré plein, disque à partir de 8) ou **Naturel** (à partir de 4 : au-delà de la moitié du
+  rayon, une case est peinte avec une probabilité qui décroît vers le bord ; tirage fixé par la case du monde, jamais
+  par le trait : repasser au même endroit donne le même bord). Les transitions organiques du rendu en font une lisière
+  irrégulière entre deux matières.
+- **Changer vite de matière** (G83) : rangée **Récentes** (les six dernières surfaces choisies, la plus récente en
+  premier) ; **pipette** : Alt + clic sur la carte avec l'outil Surface reprend la surface de la case (« Par défaut »
+  si elle n'est pas peinte). La surface choisie s'affiche dans la ligne d'état.
 - **Geste** : clic ou glisser, comme le pinceau Relief. Un trait n'a jamais
   de trou, même si la souris va vite. Il peut commencer ou passer hors de la
   carte et au-dessus d'un trou : ces cases sont ignorées, le trait continue.
@@ -667,7 +707,7 @@ est ouverte au départ) :
 
 | Catégorie | Contenu |
 |---|---|
-| Arbres et rochers | Rochers, arbres ; « Gisement de pierre (2×2 / 3×3) » et « Gisement d’or (2×2) » (2026-11-03 : bloquants, Rocher E ; pas de bâtiment posable dessus) ; section « Baies » : « Buisson de baies (nourriture) » (2026-11-22, G64 : source de 100 nourriture, 1 × 1, bloquant en jeu comme un arbre, buisson procédural provisoire ; compté dans les informations de la carte ; enregistré comme tout décor, `propModel: 'berry_bush'`) |
+| Arbres et rochers | Rochers, arbres ; « Gisement de pierre (2×2 / 3×3) » et « Gisement d’or (2×2) » (2026-11-03 : bloquants, Rocher E ; pas de bâtiment posable dessus) ; depuis le 2026-11-24 (G71) « Petit gisement de pierre (1×1) » et « Petit gisement d’or (1×1) » (une case, réserve 1 500 / 2 500 contre 3 500 / 5 000 ; la fiche d’un gisement posé affiche sa réserve, une quantité personnalisée `resourceAmount` présente dans le fichier est gardée telle quelle) ; section « Baies » : « Buisson de baies (nourriture) » (2026-11-22, G64 : source de 100 nourriture, 1 × 1, bloquant en jeu comme un arbre, buisson procédural provisoire ; compté dans les informations de la carte ; enregistré comme tout décor, `propModel: 'berry_bush'`) |
 | Végétation | Buissons et plantes, champignons |
 | Fleurs | Fleurs |
 | Bois | Bûches, souches |
@@ -849,6 +889,10 @@ est ouverte au départ) :
 - **Point de départ** : tous ces moyens partent de l'orientation **réellement
   affichée**, y compris celle, fixée par sa position, d'un décor jamais
   tourné.
+- **Gisements** (rocher de pierre ou d'or, 2026-11-25) : le rocher est toujours dessiné **droit** ; sa rotation
+  est ramenée au quart de tour le plus proche (0°, 90°, 180°, 270°). Les petits pas (±1°, ±15°) ne changent donc
+  son aspect qu'au passage d'un quart de tour à l'autre. Raison : sa collision en partie suppose le grand axe
+  aligné sur la grille (`KNOWN_ISSUES.md` KI-99).
 - **Pas de saut** au passage 0° / 360°.
 - **Historique** : un glisser de l'anneau = une entrée ; chaque cran de
   molette = une entrée ; chaque appui sur R ou sur un bouton = une entrée.
@@ -923,7 +967,7 @@ Toujours affiché à droite (sauf replié, §2) ; son contenu suit la sélection
 - **Camp** (« Petit camp » / « Grand camp », « Camp neutre (objet de
   Survie) ») : type, **niveau** (champ modifiable, entier de 1 à 99, Entrée
   ou perte du focus ; une entrée d'historique), nombre de gardes, butin
-  (coffre, or du nettoyage), position, action Supprimer. Les gardes
+  (coffre ; plus d’or du nettoyage depuis G70), position, action Supprimer. Les gardes
   prennent le niveau du camp (« Tester le scénario », vraie run).
 - **Tas**, **Baril** (« Survie ») : quantité (tas), position, Supprimer.
 - **Départ Survie (Baliste)** (« Objectif gameplay ») : camp Joueur,
@@ -1307,7 +1351,7 @@ Limitations de l'éditeur, sans entrée dans `KNOWN_ISSUES.md` :
 |---|---|
 | `config/territory.ts` | Territoire pur : `TerritoryCell`, index (`buildTerritoryIndex`), repli (`resolveMapTerritory`, `deriveLegacyTerritory`), requêtes de case et d'empreinte |
 | `config/mapDef.ts` | Format `MapDef` (dont `territory?`, `surfaceCells?`) ; `resolveBallistaOrigin`, `snapBallistaOrigin` (grille de 3×3) |
-| `config/groundSurfaces.ts` | Surfaces peignables : `GROUND_TEXTURES` (identifiant, libellés, famille, fichier, cycle), sections de l'éditeur, `SurfaceCellDef`, `buildSurfaceIndex`, `surfaceBrushOrigin`. Source unique de l'éditeur, de la sauvegarde et du rendu |
+| `config/groundSurfaces.ts` | Surfaces peignables : `GROUND_TEXTURES` (identifiant, libellés, famille, fichier, cycle ; matières G82 : `dir`, `matiere` avec teinte et classe de minimap ; gué `eau-gue`, G83), palette de l'éditeur (`GROUND_MATIERE_SECTIONS`, listes explicites), `groundMatiere`, `isFordSurface`, `isLiquidWaterSurface`, `SurfaceCellDef`, `buildSurfaceIndex`, `surfaceBrushOrigin`, `SURFACE_BRUSH_SIZES`, `surfaceBrushKeeps` (forme du pinceau). Source unique de l'éditeur, de la sauvegarde et du rendu |
 | `editor/editorState.ts` | État de l'éditeur et règles de validité (`canPlaceUnitAt`, `canAddCell`, `canRemoveCell`, `canPlaceBallistaAt`, `canMoveBallistaTo`) ; territoire (`territory`, `resolvedTerritory`, `territoryOwnerAt` avec index en cache, `paintTerritoryCell`) ; sélection et déplacement d'unités (`moveUnits`, `setUnitStates`) ; instantanés pour l'historique (`objectsSnapshot`, `mapShapeSnapshot`, `territorySnapshot`) ; Baliste (`ballista`, `ballistaExplicit`, `moveBallista`) |
 | `editor/editorScene.ts` | Meshes, fantômes des outils de pose, aperçus de cases, anneau de sélection des décors et de la Baliste |
 | `editor/editorUI.ts` | Barre du haut, colonne de gauche (outils, catalogue `DECOR_CATALOG`, recherche), panneau de propriétés, ligne d'état, panneaux repliables, mesure de l'espace libre (`getViewportInsets`) |
@@ -1360,7 +1404,8 @@ Les raccourcis clavier sont **ignorés pendant la saisie dans un champ**
 | Clic gauche (outil de pose actif) | Poser l'unité ou le décor |
 | Clic ou glisser (outil de case actif) | Ajouter ou supprimer les cases survolées |
 | Clic ou glisser (outil Territoire actif) | Peindre les cases |
-| Clic ou glisser (outil Surface actif) | Peindre le dessus des cases avec la surface choisie (1×1 ou 4×4), ou l'effacer (Par défaut) |
+| Clic ou glisser (outil Surface actif) | Peindre le dessus des cases avec la surface choisie (taille 1 à 16, bord net ou naturel), ou l'effacer (Par défaut) |
+| Alt + clic (outil Surface actif) | Pipette : reprendre la surface de la case visée (G83) |
 | Clic ou glisser (+1 Surélever / −1 Abaisser) | Ajouter / retirer une couche de relief sous le pinceau (une par trait, taille 1×1 ou 4×4, jusqu'au bord de la carte) |
 | Glisser une flèche du gizmo | Déplacer le décor |
 | Glisser l'anneau jaune | Tourner le décor |

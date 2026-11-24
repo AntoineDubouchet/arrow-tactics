@@ -5,32 +5,67 @@ import { createProgressBar, setProgressBar, type ProgressBarRefs } from './actio
 
 const TEAM_LABELS = { player: 'Allié', enemy: 'Ennemi' } as const;
 
+/** Type affiche sous le titre (HUD V1). */
+const KIND_LABELS: Readonly<Record<EntityInfoViewModel['kind'], string>> = {
+  unit: 'Unité',
+  group: 'Groupe',
+  building: 'Bâtiment',
+  ballista: 'Défense',
+  hero: 'Héros',
+  resource: 'Ressource',
+};
+
+/** Groupes d'actions de la fiche, dans l'ordre d'affichage : chaque action existante est rangee par son `id`
+ *  (aucune action ajoutee, aucun onglet : le contenu actuel tient en une colonne). */
+type ActionGroup = 'produce' | 'queue' | 'commands' | 'upgrades';
+const GROUP_ORDER: readonly ActionGroup[] = ['produce', 'queue', 'commands', 'upgrades'];
+const GROUP_TITLES: Readonly<Record<ActionGroup, string>> = { produce: 'Recrutement', queue: 'File de production', commands: 'Commandes', upgrades: 'Améliorations' };
+function groupOf(id: EntityInfoAction['id']): ActionGroup {
+  if (id === 'produceUnit' || id === 'buildStructure') return 'produce';
+  if (id === 'cancelProduction') return 'queue';
+  if (id === 'upgradeBuilding' || id === 'upgradeBallista' || id === 'research') return 'upgrades';
+  return 'commands';
+}
+
+/** Libelles « quoi — cout · duree » (recrutement, amelioration, recherche) et « quoi — cout » (reparation) :
+ *  presentes en colonnes (nom, cout, duree). Le texte du bouton reste le libelle complet, separateurs compris. */
+const RICH_IDS: ReadonlySet<EntityInfoAction['id']> = new Set(['produceUnit', 'upgradeBuilding', 'upgradeBallista', 'research', 'repairBuilding']);
+const TIMED_LABEL = /^(.*?)( — )(.+?)( · )(\d+(?:[.,]\d+)? s)$/;
+const COST_LABEL = /^(.*?)( — )(.+)$/;
+
 interface RowRefs {
   value: HTMLElement;
 }
 
 interface PanelRefs {
   title: HTMLElement;
+  illustration: HTMLImageElement;
   hpValue: HTMLElement;
   hpFill: HTMLElement;
   shieldBar: HTMLElement;
   shieldFill: HTMLElement;
-  composition: HTMLElement[];
+  composition: { text: HTMLElement; icon: HTMLImageElement }[];
   rows: RowRefs[];
   sectionRows: RowRefs[][];
   status: HTMLElement | null;
   actions: HTMLButtonElement[];
+  /** Vignette de chaque action (null : action sans vignette). */
+  actionIcons: (HTMLImageElement | null)[];
+  /** Note sous une action : raison d'un blocage, ou effet d'une recherche disponible. */
+  reasons: HTMLElement[];
   /** Barres de progression des actions qui en ont une (ordre courant). */
   progress: Map<HTMLElement, ProgressBarRefs>;
 }
 
 /**
- * Fiche de l'entite selectionnee (unite, groupe, Mine, Caserne, Baliste), en
- * haut a gauche. Ne calcule rien : affiche le
- * modele prepare par run/entityInfo.ts. La structure DOM n'est reconstruite
- * que si la FORME du modele change (type, libelles, sections, actions) ;
- * sinon seuls les textes et largeurs qui ont change sont reecrits. Un clic
- * sur une action transmet seulement son `id` a `onAction` (main.ts).
+ * Fiche contextuelle de l'objet REELLEMENT selectionne (HUD V1, 2026-11-22 ; fiche d'entite depuis 2026-08), a
+ * droite de l'ecran : illustration du vrai modele, nom, type, camp, PV (ou quantite d'une ressource), lignes
+ * d'information, puis les actions existantes rangees par groupes (recrutement, file, commandes, ameliorations).
+ * Ne calcule rien : affiche le modele prepare par run/entityInfo.ts et l'orchestration. La structure DOM n'est
+ * reconstruite que si la FORME du modele change (type, libelles, sections, actions) ; sinon seuls les textes,
+ * images et largeurs qui ont change sont reecrits. Un clic sur une action transmet seulement son `id` a
+ * `onAction` (main.ts). La cible d'un ordre (clic droit sur une ressource) n'a jamais de fiche : ce n'est pas
+ * une selection.
  */
 export class EntityInfoPanel {
   private readonly root: HTMLElement;
@@ -62,13 +97,19 @@ export class EntityInfoPanel {
     const refs = this.refs;
 
     this.setText(refs.title, vm.title);
+    this.setImage(refs.illustration, vm.kind === 'hero' ? vm.portrait : vm.illustration ?? null);
     this.setText(refs.hpValue, `${vm.hp.current} / ${vm.hp.max}`);
     this.setWidth(refs.hpFill, vm.hp.fraction);
     const hasShield = vm.hp.shield !== undefined;
     refs.shieldBar.style.display = hasShield ? '' : 'none';
     if (hasShield) this.setWidth(refs.shieldFill, vm.hp.shieldFraction ?? 0);
 
-    if (vm.kind === 'group') vm.composition.forEach((line, i) => this.setText(refs.composition[i]!, line));
+    if (vm.kind === 'group') {
+      vm.composition.forEach((line, i) => {
+        this.setText(refs.composition[i]!.text, line);
+        this.setImage(refs.composition[i]!.icon, vm.compositionIcons?.[i] ?? null);
+      });
+    }
     vm.rows.forEach((row, i) => this.setText(refs.rows[i]!.value, row.value));
     vm.sections.forEach((section, s) => section.rows.forEach((row, i) => this.setText(refs.sectionRows[s]![i]!.value, row.value)));
     if (refs.status && vm.status) {
@@ -81,6 +122,16 @@ export class EntityInfoPanel {
       if (button.disabled !== !action.enabled) button.disabled = !action.enabled;
       const hint = action.hint ?? '';
       if (button.title !== hint) button.title = hint;
+      // Note sous l'action, lisible sans attendre l'infobulle : raison d'un blocage, ou effet d'une recherche
+      // disponible (son `hint` est alors sa description).
+      const reason = refs.reasons[i]!;
+      const blocked = !action.enabled && hint !== '';
+      const noted = blocked || (hint !== '' && groupOf(action.id) === 'upgrades');
+      if (reason.hidden !== !noted) reason.hidden = !noted;
+      reason.classList.toggle('entity-info-action-reason--blocked', blocked);
+      if (noted) this.setText(reason, hint);
+      const icon = refs.actionIcons[i];
+      if (icon) this.setImage(icon, action.icon ?? null);
       const bar = refs.progress.get(button);
       if (bar && action.progress) setProgressBar(bar, action.progress);
     });
@@ -89,30 +140,32 @@ export class EntityInfoPanel {
   private build(vm: EntityInfoViewModel): PanelRefs {
     this.root.replaceChildren();
     this.root.className = `entity-info entity-info--${vm.kind}`;
-    this.root.style.setProperty('--entity-team-color', `#${teamColor(vm.team).toString(16).padStart(6, '0')}`);
+    if (vm.team) this.root.style.setProperty('--entity-team-color', `#${teamColor(vm.team).toString(16).padStart(6, '0')}`);
+    else this.root.style.removeProperty('--entity-team-color');
 
     const header = el('div', 'entity-info-header');
+    // Illustration : vignette du vrai modele (portrait pour un Heros), masquee tant qu'elle n'est pas prete.
+    const figure = el('div', vm.kind === 'hero' ? 'entity-info-illustration entity-info-portrait' : 'entity-info-illustration');
+    const illustration = document.createElement('img');
+    illustration.alt = '';
+    illustration.hidden = true;
+    figure.appendChild(illustration);
+    const heading = el('div', 'entity-info-heading');
     const title = el('div', 'entity-info-title');
-    const team = el('div', 'entity-info-team');
-    team.textContent = TEAM_LABELS[vm.team];
-    header.append(title, team);
-    // Heros (G50) : portrait et nom seulement, pas de PV ni de statistiques.
-    if (vm.kind === 'hero') {
-      team.remove();
-      const portrait = el('div', 'entity-info-portrait');
-      if (vm.portrait) {
-        const img = document.createElement('img');
-        img.src = vm.portrait;
-        img.alt = '';
-        portrait.appendChild(img);
-      }
-      header.prepend(portrait);
+    const kind = el('div', 'entity-info-kind');
+    kind.textContent = KIND_LABELS[vm.kind];
+    heading.append(title, kind);
+    header.append(figure, heading);
+    if (vm.team && vm.kind !== 'hero') {
+      const team = el('div', 'entity-info-team');
+      team.textContent = TEAM_LABELS[vm.team];
+      header.append(team);
     }
 
     const hp = el('div', 'entity-info-hp');
     const hpLine = el('div', 'entity-info-row');
     const hpLabel = el('span', 'entity-info-label');
-    hpLabel.textContent = 'PV';
+    hpLabel.textContent = vm.kind === 'resource' ? 'Reste' : 'PV';
     const hpValue = el('span', 'entity-info-value');
     hpLine.append(hpLabel, hpValue);
     // Memes classes que les barres de PV en jeu (ui/combatOverlay.ts).
@@ -125,41 +178,52 @@ export class EntityInfoPanel {
     hp.append(hpLine, track, shieldBar);
 
     this.root.append(header);
-    const composition: HTMLElement[] = [];
+    // Corps defilant : la fiche ne deborde jamais sur la minimap (fenetre basse).
+    const body = el('div', 'entity-info-body');
+    this.root.append(body);
+    const composition: PanelRefs['composition'] = [];
     if (vm.kind === 'group') {
       const list = el('div', 'entity-info-composition');
       for (let i = 0; i < vm.composition.length; i++) {
         const line = el('div', 'entity-info-composition-line');
+        const icon = document.createElement('img');
+        icon.alt = '';
+        icon.hidden = true;
+        const text = el('span', 'entity-info-composition-text');
+        line.append(icon, text);
         list.appendChild(line);
-        composition.push(line);
+        composition.push({ text, icon });
       }
-      this.root.appendChild(list);
+      body.appendChild(list);
     }
-    if (vm.kind !== 'hero') this.root.appendChild(hp);
+    // Heros (G50) : portrait et nom seulement, pas de PV ni de statistiques (son bloc du HUD les porte).
+    if (vm.kind !== 'hero') body.appendChild(hp);
 
-    const rows = this.buildRows(this.root, vm.rows);
+    const rows = this.buildRows(body, vm.rows);
     const sectionRows = vm.sections.map((section) => {
       const box = el('div', 'entity-info-section');
       const sectionTitle = el('div', 'entity-info-section-title');
       sectionTitle.textContent = section.title;
       box.appendChild(sectionTitle);
-      this.root.appendChild(box);
+      body.appendChild(box);
       return this.buildRows(box, section.rows);
     });
 
     let status: HTMLElement | null = null;
     if (vm.status) {
       status = el('div', 'entity-info-status');
-      this.root.appendChild(status);
+      body.appendChild(status);
     }
     const progress = new Map<HTMLElement, ProgressBarRefs>();
+    const actionIcons: (HTMLImageElement | null)[] = [];
+    const reasons: HTMLElement[] = [];
+    const groups = new Map<ActionGroup, HTMLElement>();
     const actions = (vm.actions ?? []).map((action) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'entity-info-action';
       button.dataset['action'] = action.id;
-      // Cout : icone et valeur de chaque ressource (ui/resourceIcons.ts), texte inchange dans le document.
-      setTextWithResourceIcons(button, action.label);
+      actionIcons.push(this.fillAction(button, action));
       button.addEventListener('click', () => {
         // Le focus ne doit pas rester sur le bouton : Espace/Entree le
         // redeclencheraient.
@@ -172,14 +236,61 @@ export class EntityInfoPanel {
         button.appendChild(bar.root);
         progress.set(button, bar);
       }
+      const reason = el('div', 'entity-info-action-reason');
+      reason.hidden = true;
+      reasons.push(reason);
+      const group = groupOf(action.id);
+      let box = groups.get(group);
+      if (!box) {
+        box = el('div', `entity-info-group entity-info-group--${group}`);
+        const groupTitle = el('div', 'entity-info-group-title');
+        groupTitle.textContent = GROUP_TITLES[group];
+        box.appendChild(groupTitle);
+        groups.set(group, box);
+      }
+      box.append(button, reason);
       return button;
     });
     if (actions.length > 0) {
       const box = el('div', 'entity-info-actions');
-      box.append(...actions);
-      this.root.appendChild(box);
+      for (const group of GROUP_ORDER) {
+        const groupBox = groups.get(group);
+        if (groupBox) box.appendChild(groupBox);
+      }
+      body.appendChild(box);
     }
-    return { title, hpValue, hpFill, shieldBar, shieldFill, composition, rows, sectionRows, status, actions, progress };
+    return { title, illustration, hpValue, hpFill, shieldBar, shieldFill, composition, rows, sectionRows, status, actions, actionIcons, reasons, progress };
+  }
+
+  /** Contenu d'un bouton d'action : libelle complet, presente en colonnes (vignette, nom, cout en icones, duree)
+   *  quand il a la forme « quoi — cout · duree ». Renvoie l'image de la vignette, ou null. */
+  private fillAction(button: HTMLButtonElement, action: EntityInfoAction): HTMLImageElement | null {
+    const match = RICH_IDS.has(action.id) ? TIMED_LABEL.exec(action.label) ?? COST_LABEL.exec(action.label) : null;
+    if (!match) {
+      // Cout eventuel : icone et valeur de chaque ressource (ui/resourceIcons.ts), texte inchange dans le document.
+      setTextWithResourceIcons(button, action.label);
+      return null;
+    }
+    button.classList.add('entity-info-action--rich');
+    let icon: HTMLImageElement | null = null;
+    if (action.icon !== undefined) {
+      icon = document.createElement('img');
+      icon.className = 'entity-info-action-icon';
+      icon.alt = '';
+      icon.hidden = true;
+      button.appendChild(icon);
+    }
+    const name = el('span', 'entity-info-action-name');
+    name.textContent = match[1]!;
+    const cost = el('span', 'entity-info-action-cost');
+    setTextWithResourceIcons(cost, match[3]!);
+    button.append(name, sep(match[2]!), cost);
+    if (match[5] !== undefined) {
+      const time = el('span', 'entity-info-action-time');
+      time.textContent = match[5];
+      button.append(sep(match[4]!), time);
+    }
+    return icon;
   }
 
   private buildRows(parent: HTMLElement, rows: EntityInfoRow[]): RowRefs[] {
@@ -200,6 +311,14 @@ export class EntityInfoPanel {
     setTextWithResourceIcons(target, text);
   }
 
+  private setImage(target: HTMLImageElement, url: string | null): void {
+    const key = url ?? '';
+    if (this.shownText.get(target) === key) return;
+    this.shownText.set(target, key);
+    target.hidden = url === null;
+    if (url !== null) target.src = url;
+  }
+
   private setWidth(target: HTMLElement, fraction: number): void {
     const width = `${Math.round(fraction * 1000) / 10}%`;
     if (this.shownText.get(target) === width) return;
@@ -215,16 +334,22 @@ function structureKey(vm: EntityInfoViewModel): string {
     vm.kind,
     vm.team,
     vm.kind === 'group' ? vm.composition.length : 0,
-    vm.kind === 'hero' ? vm.portrait : null,
     vm.rows.map((r) => r.label),
     vm.sections.map((s) => [s.title, s.rows.map((r) => r.label)]),
     vm.status !== null,
-    (vm.actions ?? []).map((a) => [a.id, a.label, a.progress !== undefined]),
+    (vm.actions ?? []).map((a) => [a.id, a.label, a.progress !== undefined, a.icon !== undefined]),
   ]);
 }
 
 function el(tag: string, className: string): HTMLElement {
   const node = document.createElement(tag);
   node.className = className;
+  return node;
+}
+
+/** Separateur d'un libelle (« — », « · ») : garde le texte du bouton complet, discret a l'ecran. */
+function sep(text: string): HTMLElement {
+  const node = el('span', 'entity-info-action-sep');
+  node.textContent = text;
   return node;
 }

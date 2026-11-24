@@ -1,18 +1,12 @@
 import * as THREE from 'three';
-import type { PileResource, ResourceCargo } from '../data/resources';
-import { surfaceY } from './terrainSurface';
-import { loadVfxTexture } from './vfxTextures';
+import type { ResourceCargo } from '../data/resources';
 import { applyContactShading } from './contactMap';
-import { circleShape, createRingMesh, ringGeometry, ringMaterial } from './groundRing';
-import { skipMatrixUpdatesWhileHidden } from './meshHelpers';
 
 /**
- * Petits tas de ressources au sol (2026-11-01, Hero RTS) : fagot de planches
- * (bois) ou petit cairn de cailloux (pierre), ramasses par le Heros. Rendu
- * seulement : la simulation tient les quantites (World.resourcePiles), cette
- * vue suit. Geometrie procedurale low-poly, dans la veine des debris de bois
- * du plateau, mais plus grosse et plus lisible (objet cliquable). Formes
- * stables par tas (graine = identifiant), sans Math.random.
+ * Sac porte par les unites economiques (Heros, Villageois) : planches, cailloux et baies selon leur cargo. Rendu
+ * seulement. Les PETITS TAS AU SOL (vues, eclats, anneaux, ramassage) que ce module dessinait aussi sont retires
+ * le 2026-11-23 (G69 puis G70) ; nom de fichier historique. Geometrie procedurale low-poly, formes stables (graine
+ * fixe), sans Math.random.
  */
 const WOOD_COLORS = [0x9a6a3c, 0x7c5230, 0xb07d4a];
 const STONE_COLORS = [0x8d8a84, 0x77746f, 0xa09d97];
@@ -44,27 +38,10 @@ function seeded(seed: number): () => number {
   };
 }
 
-const coinGeometry = new THREE.CylinderGeometry(0.075, 0.075, 0.025, 12);
-const goldMaterial = new THREE.MeshStandardMaterial({ color: 0xf2c94c, metalness: 0.7, roughness: 0.3, emissive: 0x4a3200, flatShading: true });
-applyContactShading(goldMaterial);
-
-/** Modele d'un tas : `pieces` planches croisees, cailloux empiles ou pieces d'or. */
-export function buildResourcePileModel(resource: PileResource, pieces: number, seed: number): THREE.Group {
+/** Contenu du sac : `pieces` planches croisees ou cailloux empiles. */
+function buildBundleModel(resource: 'wood' | 'stone', pieces: number, seed: number): THREE.Group {
   const rand = seeded(seed);
   const group = new THREE.Group();
-  if (resource === 'gold') {
-    // Or (2026-11-02) : petites piles de pieces dorees.
-    for (let i = 0; i < pieces; i++) {
-      const coin = new THREE.Mesh(coinGeometry, goldMaterial);
-      const a = (i / pieces) * Math.PI * 2 + rand();
-      const ring = i === 0 ? 0 : 0.1 + rand() * 0.04;
-      coin.position.set(Math.cos(a) * ring, 0.02 + (i === 0 ? 0.03 : 0) + rand() * 0.02, Math.sin(a) * ring);
-      coin.rotation.set((rand() - 0.5) * 0.5, rand() * 3, (rand() - 0.5) * 0.5);
-      coin.castShadow = true;
-      group.add(coin);
-    }
-    return group;
-  }
   if (resource === 'wood') {
     for (let i = 0; i < pieces; i++) {
       const plank = new THREE.Mesh(plankGeometry, material(WOOD_COLORS[i % WOOD_COLORS.length]!));
@@ -90,228 +67,6 @@ export function buildResourcePileModel(resource: PileResource, pieces: number, s
   }
   return group;
 }
-
-/** Nombre de pieces affichees pour une quantite (lisibilite, borne). */
-function piecesFor(resource: PileResource, amount: number): number {
-  return Math.min(resource === 'stone' ? 5 : 6, 2 + amount);
-}
-
-interface PileSource {
-  id: number;
-  x: number;
-  z: number;
-  resource: PileResource;
-  amount: number;
-}
-
-/** Taille AFFICHEE des tas au sol (2026-11-02, demande d'Antoine) : bois
- *  +40 %, pierre +60 %. Visuel seulement : quantite, case, ramassage et
- *  collision inchanges ; le contenu du sac du Heros garde sa taille. */
-const PILE_SCALE: Readonly<Record<PileResource, number>> = { wood: 1.4, stone: 1.6, gold: 1.5 };
-
-/** Eclats d'un tas (2026-11-02, refaits puis renforces a la demande
- *  d'Antoine) : toutes les 0,9 a 2,2 s (tirage cosmetique), 2 ou 3 etoiles
- *  apparaissent vite a des ENDROITS DIFFERENTS du tas (repartis autour de
- *  son centre, hauteurs variees), grossissent, derivent un peu vers le haut
- *  en tournant, puis s'eteignent. Etoile blanche en melange normal (lisible
- *  sur l'herbe claire), halo additif chaud dessous. Jamais hors de la vision
- *  actuelle ; jamais intercepte par les clics. */
-const GLINT_LIFE = 0.55;
-const GLINT_FADE_IN = 0.09;
-const GLINT_DELAY_MIN = 0.9;
-const GLINT_DELAY_MAX = 2.2;
-const GLINT_HALO: Readonly<Record<PileResource, number>> = { wood: 0xffc65a, stone: 0xcfe8ff, gold: 0xffe27a };
-/** Texture d'etoile en niveaux de gris : teinte au-dela de 1 pour un blanc
- *  franc (plafonne a l'affichage). */
-const GLINT_STAR = new THREE.Color(1.7, 1.65, 1.4);
-
-/** Anneau d'un tas (style commun, render/groundRing.ts) : ton « objet » quand le joueur l'a SELECTIONNE (clic
- *  gauche), ton « ordre » (jaune) quand un ordre de ramassage le vise, avec un bref pulse a l'ordre (pas de
- *  clignotement permanent). */
-const RING_OPACITY = 0.85;
-const PULSE_SECONDS = 0.45;
-const PILE_RING_SHAPE = circleShape(0.66);
-
-interface Glint {
-  star: THREE.Sprite;
-  halo: THREE.Sprite;
-  /** Age (s) ; negatif = depart differe. */
-  age: number;
-  x: number;
-  y: number;
-  z: number;
-  spin: number;
-}
-
-function glintSprite(texture: THREE.Texture, color: THREE.ColorRepresentation, additive: boolean): THREE.Sprite {
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, color, transparent: true, opacity: 0, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
-  sprite.raycast = () => {};
-  sprite.visible = false;
-  return sprite;
-}
-
-interface PileView {
-  object: THREE.Group;
-  resource: PileResource;
-  pieces: number;
-  x: number;
-  z: number;
-  /** Eclats (3 au plus) et prochain declenchement (temps de la vue). */
-  sparkles: THREE.Group;
-  glints: Glint[];
-  nextGlint: number;
-  ring: THREE.Mesh;
-  /** Materiau propre du ton « ordre » (opacite animee par le pulse). */
-  orderMaterial: THREE.MeshBasicMaterial;
-  /** Temps restant du pulse de l'anneau. */
-  pulse: number;
-}
-
-/** Vues des tas d'une carte : creees a la demande, retirees quand le tas est
- *  vide ou absent de la liste (autre carte : « Tester le scenario »).
- *  Brouillard : `exploredAt` masque un tas jamais explore ; `visibleAt`
- *  (vision actuelle) n'autorise ses eclats que sous les yeux du joueur. Un
- *  tas selectionne ou vise par un ordre de ramassage porte un anneau jaune. */
-export class ResourcePileViews {
-  readonly group = new THREE.Group();
-  private readonly views = new Map<number, PileView>();
-  private targets: ReadonlySet<number> = new Set();
-  private selected: number | null = null;
-  private time = 0;
-
-  sync(piles: readonly PileSource[], exploredAt: (x: number, z: number) => boolean = () => true, visibleAt: (x: number, z: number) => boolean = () => true): void {
-    const present = new Set<number>();
-    for (const pile of piles) {
-      present.add(pile.id);
-      let view = this.views.get(pile.id);
-      if (pile.amount <= 0) {
-        if (view) {
-          this.group.remove(view.object);
-          this.views.delete(pile.id);
-        }
-        continue;
-      }
-      const pieces = piecesFor(pile.resource, pile.amount);
-      if (!view || view.pieces !== pieces || view.x !== pile.x || view.z !== pile.z) {
-        if (view) this.group.remove(view.object);
-        const object = new THREE.Group();
-        object.position.set(pile.x, surfaceY(pile.x, pile.z), pile.z);
-        object.userData['resourcePileId'] = pile.id;
-        const model = buildResourcePileModel(pile.resource, pieces, pile.id + 1);
-        model.scale.setScalar(PILE_SCALE[pile.resource]);
-        const sparkles = new THREE.Group();
-        const glints = [0, 1, 2].map(() => {
-          const halo = glintSprite(loadVfxTexture('light_01.png'), GLINT_HALO[pile.resource], true);
-          const star = glintSprite(loadVfxTexture('star_04.png'), GLINT_STAR, false);
-          sparkles.add(halo, star);
-          return { star, halo, age: GLINT_LIFE, x: 0, y: 0, z: 0, spin: 0 };
-        });
-        const orderMaterial = ringMaterial('order').clone();
-        orderMaterial.opacity = RING_OPACITY;
-        const ring = createRingMesh(ringGeometry(PILE_RING_SHAPE), orderMaterial);
-        ring.position.y = 0.03;
-        object.add(model, sparkles, ring);
-        // Tas jamais explore (cache) : matrices non recalculees (2026-11-18, grand monde).
-        skipMatrixUpdatesWhileHidden(object);
-        this.group.add(object);
-        view = { object, resource: pile.resource, pieces, x: pile.x, z: pile.z, sparkles, glints, nextGlint: this.time + 0.3 + Math.random() * GLINT_DELAY_MAX, ring, orderMaterial, pulse: view?.pulse ?? 0 };
-        this.views.set(pile.id, view);
-      }
-      view.object.visible = exploredAt(pile.x, pile.z);
-      view.sparkles.visible = view.object.visible && visibleAt(pile.x, pile.z);
-      // Cible d'un ordre (jaune) prioritaire sur la simple selection (ton objet, materiau partage).
-      const ordered = this.targets.has(pile.id) || view.pulse > 0;
-      view.ring.visible = this.selected === pile.id || ordered;
-      view.ring.material = ordered ? view.orderMaterial : ringMaterial('object');
-    }
-    for (const [id, view] of this.views) {
-      if (present.has(id)) continue;
-      this.group.remove(view.object);
-      this.views.delete(id);
-    }
-  }
-
-  /** Tas vises par un ordre de ramassage du Heros (anneau jusqu'au
-   *  changement d'ordre ou au ramassage). */
-  setTargets(pileIds: ReadonlySet<number>): void {
-    this.targets = pileIds;
-  }
-
-  /** Tas selectionne (clic gauche), null sinon. */
-  setSelected(pileId: number | null): void {
-    this.selected = pileId;
-  }
-
-  /** Bref pulse de l'anneau jaune (ordre de ramassage accepte). */
-  pulse(pileId: number): void {
-    const view = this.views.get(pileId);
-    if (view) {
-      view.pulse = PULSE_SECONDS;
-      view.ring.visible = true;
-    }
-  }
-
-  /** Animation (temps reel du rendu) : eclats, pulse de l'anneau. */
-  animate(realDt: number): void {
-    this.time += realDt;
-    for (const view of this.views.values()) {
-      if (view.pulse > 0) {
-        view.pulse = Math.max(0, view.pulse - realDt);
-        const u = 1 - view.pulse / PULSE_SECONDS;
-        const bump = Math.sin(u * Math.PI);
-        view.ring.scale.setScalar(1 + 0.4 * bump);
-        view.orderMaterial.opacity = Math.min(1, RING_OPACITY + 0.15 * bump);
-      } else if (view.ring.scale.x !== 1) {
-        view.ring.scale.setScalar(1);
-        view.orderMaterial.opacity = RING_OPACITY;
-      }
-      if (!view.sparkles.visible) continue;
-      if (this.time >= view.nextGlint) {
-        view.nextGlint = this.time + GLINT_DELAY_MIN + Math.random() * (GLINT_DELAY_MAX - GLINT_DELAY_MIN);
-        const count = 2 + Math.floor(Math.random() * 2);
-        const scale = PILE_SCALE[view.resource];
-        // Endroits repartis : un secteur d'angle par etoile, distance variee.
-        const turn = Math.random() * Math.PI * 2;
-        for (let k = 0; k < count; k++) {
-          const g = view.glints[k]!;
-          const a = turn + (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.9;
-          const r = (0.12 + Math.random() * 0.2) * scale;
-          g.age = -k * (0.07 + Math.random() * 0.12);
-          g.x = Math.cos(a) * r;
-          g.z = Math.sin(a) * r;
-          g.y = (view.resource === 'wood' ? 0.16 : 0.2) * scale + Math.random() * 0.12;
-          g.spin = Math.random() * Math.PI;
-        }
-      }
-      for (const g of view.glints) {
-        if (g.age >= GLINT_LIFE) continue;
-        g.age += realDt;
-        const live = g.age >= 0 && g.age < GLINT_LIFE;
-        g.star.visible = g.halo.visible = live;
-        if (!live) continue;
-        const fade = g.age < GLINT_FADE_IN ? g.age / GLINT_FADE_IN : 1 - (g.age - GLINT_FADE_IN) / (GLINT_LIFE - GLINT_FADE_IN);
-        const size = 0.3 + 0.32 * Math.sin(Math.min(1, g.age / GLINT_LIFE) * Math.PI);
-        const rise = 0.1 * (g.age / GLINT_LIFE);
-        g.star.position.set(g.x, g.y + rise, g.z);
-        g.halo.position.copy(g.star.position);
-        g.star.scale.setScalar(size);
-        g.halo.scale.setScalar(size * 1.8);
-        g.star.material.opacity = Math.max(0, fade);
-        g.halo.material.opacity = 0.45 * Math.max(0, fade);
-        g.star.material.rotation = g.spin + g.age * 2.2;
-      }
-    }
-  }
-
-  clear(): void {
-    this.group.clear();
-    this.views.clear();
-    this.selected = null;
-  }
-}
-
-// Anneau du depot vise par un ordre (ancien DepotTargetRing) : render/groundRing.ts, OrderTargetRing
-// (2026-11-23, style commun des anneaux au sol).
 
 /**
  * Sac du Heros (2026-11-02, remplace le ballot pose sur la racine de la vue,
@@ -420,14 +175,14 @@ export function updateCarryBundle(view: THREE.Object3D, cargo: ResourceCargo | u
   bag.sack.scale.setScalar(bag.base * BAG_CARRY_SCALE * (0.85 + 0.05 * Math.min(6, wood + stone + food)));
   bag.contents.clear();
   if (wood > 0) {
-    const planks = buildResourcePileModel('wood', Math.min(wood, 3) + 1, 7);
+    const planks = buildBundleModel('wood', Math.min(wood, 3) + 1, 7);
     planks.scale.setScalar(1.9);
     planks.rotation.set(0.25, 0.4, Math.PI / 2.3);
     planks.position.set(-0.2, 0.2, 0);
     bag.contents.add(planks);
   }
   if (stone > 0) {
-    const stones = buildResourcePileModel('stone', Math.min(stone, 3) + 1, 11);
+    const stones = buildBundleModel('stone', Math.min(stone, 3) + 1, 11);
     stones.scale.setScalar(1.6);
     stones.position.set(0.25, -0.05, 0);
     bag.contents.add(stones);

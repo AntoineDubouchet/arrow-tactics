@@ -19,10 +19,10 @@ const { ballistaUpgradeGoldCost } = await import(SRC + 'run/runUpgrades.ts');
 const { technologiesAt, isTechnologyId } = await import(SRC + 'data/technologies.ts');
 const { TALENTS, TALENT_BRANCH_ORDER, listFounderTalents, talentsByTier } = await import(SRC + 'data/talents.ts');
 const { REMOVED_TALENT_REFUNDS, stripRemovedTalents, DEFAULT_META_PROGRESS, canUnlockTalent } = await import(SRC + 'run/metaProgress.ts');
-const { computeStartingGoldBonus, computeTalentEconomyHooks } = await import(SRC + 'run/talentEffects.ts');
+const { computeStartingGoldBonus } = await import(SRC + 'run/talentEffects.ts');
 const { computePlayerUnitStats } = await import(SRC + 'run/playerUnitStats.ts');
 const { effectivePlayerArrowCooldown, playerArrowBoltsPerVolley } = await import(SRC + 'run/ballistaStats.ts');
-const { TALENT_STARTING_GOLD_BONUS, TALENT_BONUS_GOLD_PER_KILL, TALENT_FANTASSIN_DODGE_CHANCE } = await import(SRC + 'config/constants.ts');
+const { TALENT_STARTING_GOLD_BONUS, TALENT_FANTASSIN_DODGE_CHANCE } = await import(SRC + 'config/constants.ts');
 const { createNewRun, STARTING_GOLD, applyWaveVictory } = await import(SRC + 'run/runState.ts');
 const { CARGO_CAPACITY } = await import(SRC + 'data/resources.ts');
 const { generateSurvivalMap } = await import(SRC + 'config/maps/proceduralSurvival.ts');
@@ -84,18 +84,22 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
 
 // ---- 3. Talents : retires rembourses, actifs appliques.
 {
-  const removed = ['aux_petits_oignons', 'blizzard', 'soins_excedentaires', 'recyclage'];
-  check('talents retires absents de l arbre ; branches economie / precision / armee', removed.every((id) => !(id in TALENTS)) && JSON.stringify(TALENT_BRANCH_ORDER) === '["economie","precision","armee"]' && Object.keys(TALENTS).sort().join(',') === 'butin_de_guerre,mitraillette,or_depart,reflexes_fantassin,tir_rapide');
-  check('arbre : 3 fondateurs, palier 2 = Mitraillette', listFounderTalents().map((t: any) => t.id).join(',') === 'butin_de_guerre,tir_rapide,reflexes_fantassin' && talentsByTier().length === 2 && talentsByTier()[1]!.map((t: any) => t.id).join(',') === 'mitraillette');
+  // ATTENTE ADAPTEE le 2026-11-23 (G70, talent « Butin de guerre » retire et rembourse) : Butin de guerre rejoint les talents retires ; la branche
+  // Economie reste declaree mais vide (ignoree par listFounderTalents) ; 2 fondateurs au lieu de 3.
+  const removed = ['aux_petits_oignons', 'blizzard', 'soins_excedentaires', 'recyclage', 'butin_de_guerre'];
+  check('talents retires absents de l arbre (Butin de guerre compris) ; branches economie / precision / armee declarees', removed.every((id) => !(id in TALENTS)) && JSON.stringify(TALENT_BRANCH_ORDER) === '["economie","precision","armee"]' && Object.keys(TALENTS).sort().join(',') === 'mitraillette,or_depart,reflexes_fantassin,tir_rapide');
+  check('arbre : 2 fondateurs (Economie vide ignoree), palier 2 = Mitraillette', listFounderTalents().map((t: any) => t.id).join(',') === 'tir_rapide,reflexes_fantassin' && talentsByTier().length === 2 && talentsByTier()[1]!.map((t: any) => t.id).join(',') === 'mitraillette');
   const saved = ['or_depart', 'butin_de_guerre', 'aux_petits_oignons', 'blizzard', 'soins_excedentaires', 'recyclage', 'tir_rapide'];
   const { unlockedTalents, talentPoints } = stripRemovedTalents(saved, 1);
-  check('sauvegarde ancienne : les 4 talents retires sont enleves et rembourses (1 + 1 + 1 + 2 + 2 = 7 points), les autres gardes',
-    unlockedTalents.join(',') === 'or_depart,butin_de_guerre,tir_rapide' && talentPoints === 7 && removed.every((id) => REMOVED_TALENT_REFUNDS[id] !== undefined), { unlockedTalents, talentPoints });
-  const all = { ...DEFAULT_META_PROGRESS, unlockedTalents: ['or_depart', 'butin_de_guerre', 'tir_rapide', 'mitraillette', 'reflexes_fantassin'], claimedWaveRewards: [], talentPoints: 5 };
+  check('sauvegarde ancienne : les 5 talents retires sont enleves et rembourses (1 + 1 + 1 + 1 + 2 + 2 = 8 points), les autres gardes',
+    unlockedTalents.join(',') === 'or_depart,tir_rapide' && talentPoints === 8 && removed.every((id) => REMOVED_TALENT_REFUNDS[id] !== undefined), { unlockedTalents, talentPoints });
+  const all = { ...DEFAULT_META_PROGRESS, unlockedTalents: ['or_depart', 'tir_rapide', 'mitraillette', 'reflexes_fantassin'], claimedWaveRewards: [], talentPoints: 5 };
   const none = { ...DEFAULT_META_PROGRESS, unlockedTalents: [], claimedWaveRewards: [], talentPoints: 5 };
   const progAll = { talents: all, upgrades: {} };
   const progNone = { talents: none, upgrades: {} };
-  check('Or de depart : +5 or ; Butin de guerre : +1 or par tas', computeStartingGoldBonus(all) === TALENT_STARTING_GOLD_BONUS && computeStartingGoldBonus(none) === 0 && computeTalentEconomyHooks(all).bonusGoldPerKill!() === TALENT_BONUS_GOLD_PER_KILL && computeTalentEconomyHooks(none).bonusGoldPerKill!() === 0);
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : « Butin de guerre » (+1 or par tas d'ennemi) n'a plus d'effet, ces tas
+  // n'existent plus ; seul l'or de depart reste verifie ici.
+  check('Or de depart : +5 or', computeStartingGoldBonus(all) === TALENT_STARTING_GOLD_BONUS && computeStartingGoldBonus(none) === 0);
   const ov = (u: string, p: any) => computePlayerUnitStats(u, p).statOverrides ?? {};
   check('Reflexes de veteran : +30 % d esquive pour l Homme d armes seulement', ov('fantassin', progAll).dodgeChance === TALENT_FANTASSIN_DODGE_CHANCE && ov('fantassin', progNone).dodgeChance === undefined && ov('archer', progAll).dodgeChance === undefined);
   check('Tir rapide + Mitraillette : recharge de la Baliste reduite, 3 carreaux par volee', effectivePlayerArrowCooldown(progAll) < effectivePlayerArrowCooldown(progNone) && playerArrowBoltsPerVolley(all) === 3 && playerArrowBoltsPerVolley(none) === 1, { all: effectivePlayerArrowCooldown(progAll), none: effectivePlayerArrowCooldown(progNone) });

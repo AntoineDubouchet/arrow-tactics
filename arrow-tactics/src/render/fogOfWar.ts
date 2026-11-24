@@ -85,6 +85,16 @@ export const overlayDepthUniforms = {
  *  pieds ne masquaient plus l'anneau, qui semblait peint devant les jambes (2026-11-08). */
 export const OVERLAY_DEPTH_BIAS = 0.01;
 
+/** Tolerance de pente (2026-11-23, anneaux rognes en vue eloignee) : la profondeur relue est celle du rendu
+ *  principal MULTI-ECHANTILLONNE (MSAA x4), resolue dans la DepthTexture ; a un pixel, elle peut venir d'un
+ *  echantillon decale du centre, la ou le fragment du repere compare la profondeur de son centre. L'ecart vaut une
+ *  fraction de la pente de profondeur d'un pixel, qui grandit avec le dezoom : au-dela d'une hauteur de vue de ~28,
+ *  il depassait la marge fixe (pose a 0,03 + OVERLAY_DEPTH_BIAS) et le bord des anneaux disparaissait par
+ *  endroits, sur un sol plat. Le test ajoute donc OVERLAY_DEPTH_SLOPE x la pente de profondeur du fragment
+ *  (fwidth(gl_FragCoord.z), comme un decalage de profondeur classique) : un pixel de pente, quel que soit le zoom.
+ *  Un repere pose au sol a la meme pente que lui ; un mur ou un batiment devant l'ecartent de bien plus. */
+export const OVERLAY_DEPTH_SLOPE = 1;
+
 const overlayDepthMaterials = new WeakSet<THREE.Material>();
 
 /** Le materiau relit la profondeur opaque de la scene (overlayDepthUniforms) et abandonne tout
@@ -102,7 +112,7 @@ export function makeOverlayDepthAware(material: THREE.Material, biasScale = 1): 
         uniform vec2 uOverlayDepthTest;
         uniform float uOverlayBiasScale;
         void main() {
-          if (uOverlayDepthTest.x > 0.5 && gl_FragCoord.z > texture2D(tOverlayDepth, gl_FragCoord.xy / uOverlayDepthSize).x + uOverlayDepthTest.y * uOverlayBiasScale) discard;`,
+          if (uOverlayDepthTest.x > 0.5 && gl_FragCoord.z > texture2D(tOverlayDepth, gl_FragCoord.xy / uOverlayDepthSize).x + uOverlayDepthTest.y * uOverlayBiasScale + ${OVERLAY_DEPTH_SLOPE.toFixed(2)} * fwidth(gl_FragCoord.z)) discard;`,
     );
   };
   material.customProgramCacheKey = () => 'overlayDepth';

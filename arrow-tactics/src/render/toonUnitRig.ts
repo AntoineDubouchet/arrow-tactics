@@ -263,7 +263,7 @@ const HUMAN_TOON_UNITS: Record<HumanToonKind, ToonUnitDef> = {
       chop: loop('workingA'),
       mine: loop('workingB'),
       build: loop('workingC'),
-      // Ramasser un petit tas : meme geste accroupi que construire.
+      // Ramasser un item au sol, ouvrir un coffre : meme geste accroupi que construire.
       gather: loop('workingC', 1.3),
       // Cueillir les baies (G64) : meme geste accroupi, sans outil.
       forage: loop('workingC', 1.3),

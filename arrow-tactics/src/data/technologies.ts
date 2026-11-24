@@ -1,5 +1,7 @@
+import { HP_PER_PIP } from '../config/constants';
 import type { ResourceKind } from '../config/resourceNodes';
 import type { UnitBonus } from './unitBonus';
+import { WALL_SPIKES, WALL_TYPES } from './walls';
 
 /**
  * TECHNOLOGIES de run (2026-11-05, Pass 2) : recherches lancees depuis la
@@ -33,6 +35,12 @@ export interface TechnologyDef {
   name: string;
   /** Batiment (data/buildings.ts) depuis lequel elle se recherche. */
   site: string;
+  /** Autres batiments depuis lesquels elle se recherche aussi (2026-11-24 : palissade ET porte pour les pieux). */
+  extraSites?: readonly string[];
+  /** Recherche de la VILLE (2026-11-25) : globale a la partie. Lancee depuis un de ses sites, elle n'entre dans
+   *  la file d'aucun batiment (World.townResearch) : elle avance seule, ne bloque aucune production, et survit a
+   *  la destruction du batiment d'ou elle a ete lancee. Absent : file du site (regle commune). */
+  town?: true;
   /** Niveau interne minimal du site (0 = Niv. 1, defaut). */
   requiresSiteLevel?: number;
   goldCost: number;
@@ -83,7 +91,27 @@ export const TECHNOLOGIES: Readonly<Record<string, TechnologyDef>> = {
     effects: [{ target: { kind: 'unit', unitId: 'fantassin' }, bonus: { hp: 70, attack: 8 } }],
     description: 'Hommes d’armes : +70 PV, +8 dégâts',
   },
+  // Pieux defensifs (2026-11-24, G72) : amelioration globale des murs, lancee depuis une palissade ou une
+  // porte terminee, et portee par la VILLE depuis le 2026-11-25 (`town`) ; aucune statistique d'unite (`effects` vide) : son effet est applique par l'orchestration
+  // (World.wallSpikes). Cout, duree et degats : data/walls.ts, WALL_SPIKES (PROVISOIRES).
+  [WALL_SPIKES.techId]: {
+    id: WALL_SPIKES.techId,
+    name: WALL_SPIKES.name,
+    site: Object.values(WALL_TYPES)[0]!.segmentBuildingId,
+    extraSites: Object.values(WALL_TYPES).flatMap((t, i) => (i === 0 ? [t.gateBuildingId] : [t.segmentBuildingId, t.gateBuildingId])),
+    town: true,
+    goldCost: WALL_SPIKES.cost.gold,
+    resourceCost: { wood: WALL_SPIKES.cost.wood, stone: WALL_SPIKES.cost.stone },
+    seconds: WALL_SPIKES.researchSeconds,
+    effects: [],
+    description: `Palissades et portes : ${WALL_SPIKES.damagePerSecond / HP_PER_PIP} dégâts par seconde aux ennemis au contact, côté extérieur`,
+  },
 };
+
+/** Vrai si `buildingId` est un site de recherche de la technologie. */
+export function isTechnologySite(def: TechnologyDef, buildingId: string): boolean {
+  return def.site === buildingId || def.extraSites?.includes(buildingId) === true;
+}
 
 export function getTechnology(id: string): TechnologyDef {
   const def = TECHNOLOGIES[id];
@@ -98,5 +126,5 @@ export function isTechnologyId(id: string): boolean {
 /** Technologies recherchees depuis le batiment `buildingId`, dans l'ordre de
  *  declaration. */
 export function technologiesAt(buildingId: string): TechnologyDef[] {
-  return Object.values(TECHNOLOGIES).filter((t) => t.site === buildingId);
+  return Object.values(TECHNOLOGIES).filter((t) => isTechnologySite(t, buildingId));
 }

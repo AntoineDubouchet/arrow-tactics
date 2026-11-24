@@ -5,6 +5,7 @@ import { surfaceY } from './terrainSurface';
 import type { MistLightSource } from './groundMist';
 import { buildCampfire, disposeFireProp, tickFlames } from './fireProps';
 import { shareLightWithOverlays } from './fogOfWar';
+import { ambiance } from './ambiance';
 
 /**
  * SOURCES CHAUDES DU CAMP DU JOUEUR (rendu officiel 2026-11-07, Graphic Lab « ancrage et lumiere »
@@ -16,28 +17,39 @@ import { shareLightWithOverlays } from './fogOfWar';
  * - TORCHES des portes de palissade : les torches elles-memes (une par montant) font partie du
  *   modele de porte (render/palisade.ts, toute porte en porte deux) ; ici, les LUMIERES : un
  *   reservoir de GATE_LIGHT_POOL PointLight partagees, chacune posee au centre d'une paire de torches,
- *   sur les portes les plus proches du point vise par la camera (fondu a la reassignation), jamais
- *   une PointLight par torche. Les portes vivantes sont fournies chaque image par main.ts
+ *   jamais une PointLight par torche. Les portes vivantes sont fournies chaque image par main.ts
  *   (syncGates : toute porte du joueur, camp de depart ou construite, retiree quand elle tombe).
  * Toutes les sources (feu + chaque porte) alimentent la brume et les nappes (sources(),
- * render/groundMist.ts setMistLights, 4 au plus en shader : les plus proches du point vise).
+ * render/groundMist.ts setMistLights, MIST_LIGHT.maxLights au plus en shader : les plus proches du point vise).
  * PointLight courte a decroissance quadratique, sans ombre. Rendu seulement, aucun gameplay.
  * Valeurs PROVISOIRES.
  *
- * Budget : la scene compte deja une PointLight par camp neutre ; ce module en ajoute
- * 1 + GATE_LIGHT_POOL, quel que soit le nombre de portes (nombre constant : aucune recompilation des
+ * STABILITE EN MOUVEMENT (2026-11-24, G81, demande d'Antoine). Avant : 2 lumieres pour les 4 portes du camp,
+ * donnees aux 2 portes les plus proches du POINT VISE ; en balayant le village, les quatre portes a l'ecran, les
+ * lumieres passaient d'une porte a l'autre (fondu d'extinction puis d'allumage) et la porte nord n'etait jamais
+ * eclairee. Maintenant : 4 lumieres (les 4 portes du camp de depart toujours eclairees) ; choix d'abord des portes
+ * dont la lumiere ATTEINT LE CADRE (sphere de portee contre le champ de la camera : une porte encore hors cadre
+ * dont le halo touche le terrain visible compte, et elle est deja eclairee quand elle entre), puis par distance au
+ * point vise ; une porte dont la lumiere atteint le cadre ne perd jamais la sienne au profit d'une autre (s'il y a
+ * plus de portes utiles que de lumieres, les dernieres attendent qu'une lumiere se libere). Chaque lumiere suit sa
+ * porte par sa position (construire ou perdre une porte ne fait plus sauter les autres lumieres).
+ *
+ * Budget : la scene compte deja une PointLight par camp neutre et le reservoir des boules de feu ; ce module en
+ * ajoute 1 + GATE_LIGHT_POOL, quel que soit le nombre de portes (nombre constant : aucune recompilation des
  * materiaux). Si le nombre de sources augmente encore, passer par l'approximation shader (A5).
  */
 const LIGHT_COLOR = 0xffa040;
-const LIGHT_INTENSITY = 9;
-const LIGHT_DISTANCE = 7;
+// Proposition d'essai `?ambiance=` (render/ambiance.ts, `warm`) : foyers du village plus presents ; 1 sans ambiance.
+const LIGHT_INTENSITY = 9 * (ambiance()?.warm.intensity ?? 1);
+const LIGHT_DISTANCE = 7 * (ambiance()?.warm.distance ?? 1);
 const LIGHT_DECAY = 2;
 /** Feu de camp : position locale devant l'Hotel de ville (+Z local = facade ; emprise 4 x 4, bord a
  *  2) : 1 case devant le bord, sous l'axe du CLOCHER (2026-11-08, demande d'Antoine : le feu etait
  *  trop a gauche, a x = -1,9). Mesure sur le modele `blue_townhall` : fleche du clocher a x local
  *  +0,78 (z +0,5), marches et porte a gauche de l'axe (x -0,92 a -0,02, socle jusqu'a +0,47) ; a
  *  x = +0,8 le feu (rayon ~0,5) est a droite des marches, hors du socle, a plus de 3 cases du point
- *  d'apparition du Heros (x -2,4, z +2,4) et de l'Auberge (x -0,7, z +6,4). Ni collision ni
+ *  d'apparition du Heros (x -2,4, z +2,4) et de l'Auberge (x -0,7, z +6,4 ; depuis G79, agrandie et
+ *  decalee vers la palissade pour degager la flamme : environ x +0,7, z +7,8). Ni collision ni
  *  pathfinding : decor pur. */
 const CAMPFIRE_LOCAL = { x: 0.8, z: 3.0 };
 /** Lumiere d'une porte : centre de la paire de torches, hauteur de leurs flammes (render/palisade.ts :
@@ -45,25 +57,34 @@ const CAMPFIRE_LOCAL = { x: 0.8, z: 3.0 };
 const GATE_LIGHT_HEIGHT = 1.85;
 /** Rayon (monde) de la brume eclairee (render/groundMist.ts, setMistLights). */
 const MIST_RADIUS = 5;
-/** Reservoir de lumieres de portes et vitesse du fondu (par seconde). */
-const GATE_LIGHT_POOL = 2;
+/** Reservoir de lumieres de portes (G81 : 4, les quatre portes du camp de depart) et vitesse du fondu (par
+ *  seconde). */
+const GATE_LIGHT_POOL = 4;
 const GATE_FADE_SPEED = 3;
 
 interface GateLight {
   light: THREE.PointLight;
   /** Indice de la porte eclairee dans `gates`, ou -1. */
   anchor: number;
+  /** Position de cette porte (cle de syncGates) : la lumiere la retrouve quand la liste change. */
+  anchorKey: string;
   fade: number;
 }
+
+const gateKey = (s: WallSegment): string => `${s.ax.toFixed(2)},${s.az.toFixed(2)},${s.bx.toFixed(2)},${s.bz.toFixed(2)}`;
 
 export class WarmLights {
   readonly group = new THREE.Group();
   private campfire: { root: THREE.Group; light: THREE.PointLight; phase: number } | null = null;
-  /** Portes vivantes : centre monde et hauteur de la lumiere. */
-  private gates: { x: number; y: number; z: number }[] = [];
+  /** Portes vivantes : centre monde, hauteur de la lumiere et cle (position du segment). */
+  private gates: { x: number; y: number; z: number; key: string }[] = [];
   private gatesKey = '';
   private readonly gateLights: GateLight[] = [];
   private focus = { x: 0, z: 0 };
+  /** Champ de la camera de l'image (setFocus) ; null : choix par distance au point vise seulement. */
+  private frustum: THREE.Frustum | null = null;
+  private readonly viewProjection = new THREE.Matrix4();
+  private readonly reach = new THREE.Sphere(new THREE.Vector3(), LIGHT_DISTANCE);
   private time = 0;
   private flicker = 1;
 
@@ -74,7 +95,7 @@ export class WarmLights {
       shareLightWithOverlays(light);
       // Toujours dans la scene (intensite nulle au repos) : nombre de lumieres constant.
       this.group.add(light);
-      this.gateLights.push({ light, anchor: -1, fade: 0 });
+      this.gateLights.push({ light, anchor: -1, anchorKey: '', fade: 0 });
     }
   }
 
@@ -102,21 +123,42 @@ export class WarmLights {
   /** Portes de palissade vivantes du joueur (segments A -> B), chaque image (main.ts) : ancres des
    *  lumieres et sources de brume. Rien a faire si la liste n'a pas change. */
   syncGates(gates: readonly WallSegment[]): void {
-    const key = gates.map((s) => `${s.ax.toFixed(2)},${s.az.toFixed(2)},${s.bx.toFixed(2)},${s.bz.toFixed(2)}`).join('|');
+    const keys = gates.map(gateKey);
+    const key = keys.join('|');
     if (key === this.gatesKey) return;
     this.gatesKey = key;
-    this.gates = gates.map((s) => {
+    this.gates = gates.map((s, i) => {
       const x = (s.ax + s.bx) / 2;
       const z = (s.az + s.bz) / 2;
-      return { x, z, y: surfaceY(x, z) + GATE_LIGHT_HEIGHT };
+      return { x, z, y: surfaceY(x, z) + GATE_LIGHT_HEIGHT, key: keys[i]! };
     });
-    for (const gl of this.gateLights) if (gl.anchor >= this.gates.length) { gl.anchor = -1; gl.fade = 0; }
+    // Chaque lumiere retrouve SA porte (par position) ; porte disparue : lumiere liberee.
+    for (const gl of this.gateLights) {
+      if (gl.anchor < 0) continue;
+      gl.anchor = keys.indexOf(gl.anchorKey);
+      if (gl.anchor < 0) { gl.anchorKey = ''; gl.fade = 0; }
+    }
   }
 
-  /** Point vise par la camera (choix des portes eclairees). */
-  setFocus(x: number, z: number): void {
+  /** Point vise par la camera et, si fournie, camera de l'image : portes dont la lumiere atteint le cadre. */
+  setFocus(x: number, z: number, camera?: THREE.Camera): void {
     this.focus.x = x;
     this.focus.z = z;
+    if (!camera) {
+      this.frustum = null;
+      return;
+    }
+    camera.updateMatrixWorld();
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum ??= new THREE.Frustum();
+    this.frustum.setFromProjectionMatrix(this.viewProjection);
+  }
+
+  /** Vrai si la lumiere de la porte (sphere de portee) atteint le champ de la camera. */
+  private reaches(g: { x: number; y: number; z: number }): boolean {
+    if (!this.frustum) return true;
+    this.reach.center.set(g.x, g.y, g.z);
+    return this.frustum.intersectsSphere(this.reach);
   }
 
   /** Scintillement, horloge des flammes, affectation des lumieres de portes (rendu seulement). */
@@ -125,29 +167,36 @@ export class WarmLights {
     tickFlames(realDt);
     this.flicker = 0.88 + 0.1 * Math.sin(this.time * 10) + Math.random() * 0.04;
     if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * (0.88 + 0.1 * Math.sin(this.time * 10 + this.campfire.phase) + Math.random() * 0.04);
-    // Portes par distance au point vise ; une lumiere garde sa porte tant qu'elle reste parmi les
-    // GATE_LIGHT_POOL + 1 plus proches (hysteresis), puis s'eteint en fondu avant d'etre reaffectee.
-    const ranked = this.gates.map((g, i) => ({ i, d: Math.hypot(g.x - this.focus.x, g.z - this.focus.z) })).sort((a, b) => a.d - b.d);
-    const rank = new Map(ranked.map((r, k) => [r.i, k]));
-    const wanted = ranked.slice(0, GATE_LIGHT_POOL).map((r) => r.i);
+    // Portes utiles d'abord (leur lumiere atteint le cadre), puis par distance au point vise : les
+    // GATE_LIGHT_POOL premieres sont voulues. Une lumiere garde sa porte tant que celle-ci est voulue ou que
+    // sa lumiere atteint encore le cadre (jamais d'echange entre deux portes visibles). Une lumiere qui
+    // n'atteint plus le cadre est liberee aussitot (rien de visible ne change) et va a la premiere porte
+    // voulue sans lumiere, allumee en fondu. Sans camera (setFocus sans champ) : extinction en fondu.
+    const ranked = this.gates.map((g, i) => ({ i, seen: this.reaches(g), d: Math.hypot(g.x - this.focus.x, g.z - this.focus.z) }))
+      .sort((a, b) => Number(b.seen) - Number(a.seen) || a.d - b.d);
+    const wanted = new Set(ranked.slice(0, GATE_LIGHT_POOL).map((r) => r.i));
+    const seen = new Set(this.frustum ? ranked.filter((r) => r.seen).map((r) => r.i) : []);
     const held = new Set<number>();
     for (const gl of this.gateLights) {
       if (gl.anchor < 0) continue;
-      if ((rank.get(gl.anchor) ?? Infinity) <= GATE_LIGHT_POOL) {
+      if (wanted.has(gl.anchor) || seen.has(gl.anchor)) {
         gl.fade = Math.min(1, gl.fade + realDt * GATE_FADE_SPEED);
         held.add(gl.anchor);
+      } else if (this.frustum) {
+        gl.fade = 0; gl.anchor = -1; gl.anchorKey = '';
       } else {
         gl.fade -= realDt * GATE_FADE_SPEED;
-        if (gl.fade <= 0) { gl.fade = 0; gl.anchor = -1; } else held.add(gl.anchor);
+        if (gl.fade <= 0) { gl.fade = 0; gl.anchor = -1; gl.anchorKey = ''; } else held.add(gl.anchor);
       }
     }
     for (const gl of this.gateLights) {
       if (gl.anchor >= 0) continue;
-      const next = wanted.find((i) => !held.has(i));
-      if (next === undefined) continue;
-      gl.anchor = next;
+      const next = ranked.find((r) => wanted.has(r.i) && !held.has(r.i));
+      if (!next) continue;
+      gl.anchor = next.i;
+      gl.anchorKey = this.gates[next.i]!.key;
       gl.fade = 0;
-      held.add(next);
+      held.add(next.i);
     }
     for (const gl of this.gateLights) {
       const g = gl.anchor >= 0 ? this.gates[gl.anchor] : undefined;
@@ -184,6 +233,6 @@ export class WarmLights {
     }
     this.gates = [];
     this.gatesKey = '';
-    for (const gl of this.gateLights) { gl.anchor = -1; gl.fade = 0; gl.light.intensity = 0; }
+    for (const gl of this.gateLights) { gl.anchor = -1; gl.anchorKey = ''; gl.fade = 0; gl.light.intensity = 0; }
   }
 }

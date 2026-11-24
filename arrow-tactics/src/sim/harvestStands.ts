@@ -49,19 +49,24 @@ const reservations = new WeakMap<Entity, HarvestReservation>();
 /** Emplacements autour de l'emprise, pour un corps de rayon `radius`. Ordre stable :
  *  nord, sud par case, puis ouest, est par case. Les rangs ne dependent pas du rayon :
  *  le Heros et un Villageois parlent du meme emplacement. */
-export function harvestStandSlots(box: ObstacleBounds, radius: number): HarvestWorkStand[] {
+export function harvestStandSlots(box: ObstacleBounds & { pad?: number; padAxis?: 'x' | 'z' }, radius: number): HarvestWorkStand[] {
   const standoff = radius + HARVEST_STAND_GAP;
+  // Gisement agrandi (ResourceBlock.pad, 2026-11-25) : devant les deux bouts ou le rocher deborde de ses cases,
+  // l'emplacement s'ecarte de ce debord — le travailleur se tient contre le rocher, jamais dedans. Les deux
+  // autres cotes sont inchanges.
+  const endX = box.padAxis === 'x' ? box.pad ?? 0 : 0;
+  const endZ = box.padAxis === 'z' ? box.pad ?? 0 : 0;
   const out: HarvestWorkStand[] = [];
   const push = (x: number, z: number): void => {
     out.push({ slot: out.length, x, z });
   };
   for (let cx = Math.floor(box.minX) + 0.5; cx < box.maxX; cx += 1) {
-    push(cx, box.minZ - standoff);
-    push(cx, box.maxZ + standoff);
+    push(cx, box.minZ - standoff - endZ);
+    push(cx, box.maxZ + standoff + endZ);
   }
   for (let cz = Math.floor(box.minZ) + 0.5; cz < box.maxZ; cz += 1) {
-    push(box.minX - standoff, cz);
-    push(box.maxX + standoff, cz);
+    push(box.minX - standoff - endX, cz);
+    push(box.maxX + standoff + endX, cz);
   }
   return out;
 }

@@ -34,8 +34,6 @@ export interface CampState {
   leashRadius: number;
   /** Fraction des PV max rendue par seconde a un garde a son poste, au calme. */
   regenPerSecond: number;
-  /** Or verse au nettoyage (lu par l'orchestration via l'evenement). */
-  clearGold: number;
   guardIds: number[];
   state: 'active' | 'cleared';
   alerted: boolean;
@@ -63,19 +61,16 @@ export interface CampSpec {
   detectRadius: number;
   leashRadius: number;
   regenPerSecond: number;
-  clearGold: number;
   /** Gardes, leurs postes (monde) et leur niveau d'unite deja resolu
    *  (data/unitLevels.ts). */
   guards: readonly { unitId: string; x: number; z: number; level: number }[];
   chest: { x: number; z: number; rotationY: number; lootTableId: string } | null;
 }
 
-/** Item tombe au sol (World.lootEvents) : coffre ou ennemi abattu. */
+/** Item tombe au sol (World.lootEvents) : coffre ou ennemi abattu. (Le butin des barils, tas de bois, de pierre
+ *  ou d'or, est retire le 2026-11-23, G70.) */
 export interface LootDropEvent {
-  /** `destructible` : ressource (itemId = bois / pierre / or, tas = dropId
-   *  dans World.resourcePiles, `amount`). */
-  source: 'chest' | 'enemy' | 'destructible';
-  amount?: number;
+  source: 'chest' | 'enemy';
   /** Coffre ou entite d'origine. */
   sourceId: number;
   itemId: string;
@@ -84,7 +79,8 @@ export interface LootDropEvent {
 
 export type CampEvent =
   | { type: 'campAlert'; campId: number }
-  | { type: 'campCleared'; campId: number; gold: number };
+  /** Camp nettoye : son coffre s'ouvre ; plus d'or au sol (2026-11-23, G70). */
+  | { type: 'campCleared'; campId: number };
 
 /** Marge (cases) au-dela de la laisse avant qu'un garde engage ne soit
  *  rappele (un archer tire de loin, un fantassin poursuit jusqu'au bord). */
@@ -159,7 +155,7 @@ export function campClearSystem(camps: readonly CampState[], byId: ReadonlyMap<n
       const g = byId.get(id);
       if (g?.campGuard) g.campGuard.calm = false;
     }
-    events.push({ type: 'campCleared', campId: camp.id, gold: camp.clearGold });
+    events.push({ type: 'campCleared', campId: camp.id });
   }
 }
 

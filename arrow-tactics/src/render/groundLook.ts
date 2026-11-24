@@ -1,10 +1,16 @@
 import * as THREE from 'three';
-import { GROUND_TEXTURES, WATER_SURFACE_IDS } from '../config/groundSurfaces';
+import { GROUND_TEXTURES, WATER_SURFACE_IDS, groundMatiere, groundTextureDir } from '../config/groundSurfaces';
 import { GROUND_SURFACES, type GroundSurfaceId } from './groundSurfaces';
 import { Rng } from '../core/rng';
 import { lookSurfaceTint } from './look';
 import { groundTextureUrl } from './textures';
 import { applyContactShading } from './contactMap';
+import { ambiance } from './ambiance';
+import { obstacleBounds, type ObstacleDef } from '../config/constants';
+import { resourceOfObstacle } from '../config/resourceNodes';
+import { PATH_MASK_RANGE, pathMaskActive, pathMaskUniforms } from './pathMask';
+import { groundDemoActive, groundDemoUniforms } from './groundDemo';
+import { applyWater } from './waterField';
 
 /**
  * MATIERE DU SOL (`?groundLook=`, 2026-10-30) : le dessus du
@@ -203,11 +209,38 @@ export const GROUND_LOOK_PARAMS = {
   },
 };
 
+/** PROPOSITIONS D'ESSAI `?ambiance=` (render/ambiance.ts, 2026-11-24, non retenues) : variantes de l'herbe `meadow`,
+ *  plaques, grandes zones et accents de la terre, remplaces champ par champ. Sans ambiance : les objets de
+ *  GROUND_LOOK_PARAMS eux-memes (rendu officiel inchange). */
+const AMBIANCE = ambiance();
+const MEADOW = AMBIANCE ? { ...GROUND_LOOK_PARAMS.meadow, ...AMBIANCE.meadow } : GROUND_LOOK_PARAMS.meadow;
+const RICH_DIRT = AMBIANCE ? { ...GROUND_LOOK_PARAMS.rich.dirt, tones: AMBIANCE.dirt.tones, shape: AMBIANCE.dirt.shape } : GROUND_LOOK_PARAMS.rich.dirt;
+const DIRT_MACRO = AMBIANCE ? AMBIANCE.dirt.macro : GROUND_LOOK_PARAMS.dirt;
+const DIRT_ACCENTS = AMBIANCE ? AMBIANCE.dirt.accents : GROUND_LOOK_PARAMS.living.dirtAccents;
+
+/** Couleur (lineaire) du chemin dessine par le masque continu (render/pathMask.ts) : celle de la terre battue rendue,
+ *  teinte de chemin de l'ambiance comprise. */
+function pathDirtColor(): Rgb {
+  const def = groundSurfaceDef(MAIN_DIRT);
+  const tint = groundLookTint(MAIN_DIRT);
+  const packed = AMBIANCE?.packedPath.tint ?? ONE;
+  const dirtTone = AMBIANCE?.dirt.tones[1] ?? ONE;
+  return [def.color[0] * tint[0] * packed[0] * dirtTone[0], def.color[1] * tint[1] * packed[1] * dirtTone[1], def.color[2] * tint[2] * packed[2] * dirtTone[2]];
+}
+
+/** Inverse de la couleur du materiau d'une herbe (secteur de demonstration : la texture d'essai remplace le produit
+ *  texture x couleur du materiau). */
+function groundDemoInvDiffuse(id: GroundSurfaceId): Rgb {
+  const def = groundSurfaceDef(id);
+  const tint = groundLookTint(id);
+  return [1 / Math.max(1e-4, def.color[0] * tint[0]), 1 / Math.max(1e-4, def.color[1] * tint[1]), 1 / Math.max(1e-4, def.color[2] * tint[2])];
+}
+
 /** Famille de plaques (`rich`, `organic`) d'une matiere dessinee. */
 function richOf(id: GroundSurfaceId): { tones: readonly (readonly [number, number, number])[]; shape: readonly [number, number, number, number]; cut: readonly [number, number, number] } | null {
   const R = GROUND_LOOK_PARAMS.rich;
-  if (GRASS_FAMILY.includes(id)) return groundLook === 'meadow' ? GROUND_LOOK_PARAMS.meadow : groundLook === 'organic' ? GROUND_LOOK_PARAMS.organicGrass : R.grass;
-  if (DIRT_FAMILY.includes(id)) return R.dirt;
+  if (GRASS_FAMILY.includes(id)) return groundLook === 'meadow' ? MEADOW : groundLook === 'organic' ? GROUND_LOOK_PARAMS.organicGrass : R.grass;
+  if (DIRT_FAMILY.includes(id)) return RICH_DIRT;
   return id in R ? R[id as keyof typeof R] : null;
 }
 
@@ -224,6 +257,9 @@ const renderDefs = new Map<GroundSurfaceId, SurfaceRender>();
  *  la terre battue (leurs etats passent par les sommets, voir GroundStates) ;
  *  sinon la surface elle-meme. */
 export function groundRenderSurface(id: GroundSurfaceId): GroundSurfaceId {
+  // Gue (G83) : dessine comme l'eau (meme materiau, aucune transition entre eux) ; sa faible profondeur vient du champ
+  // de l'eau (render/waterField.ts).
+  if (id === 'eau-gue') return 'eau';
   if (!groundLookIsLiving()) return id;
   return GRASS_FAMILY.includes(id) ? MAIN_GRASS : DIRT_FAMILY.includes(id) ? MAIN_DIRT : id;
 }
@@ -262,10 +298,17 @@ export function setGroundPresetTint(ground: Rgb, grass: Rgb): void {
  *  defaut pour toutes les herbes, celui de la terre battue pour les terres) ;
  *  sinon celui de la surface. Puis les teintes du preset du Graphic Lab. */
 export function groundLookTint(id: GroundSurfaceId): Rgb {
+  // Matiere (G82) : sa teinte seule (couleur du materiau, render/groundSurfaces.ts), comme dans l'essai.
+  if (groundMatiere(id)) return ONE;
   const t = groundLookBaseTint(id);
   const g = presetGroundTint;
   const h = GRASS_FAMILY.includes(id) ? presetGrassTint : ([1, 1, 1] as Rgb);
-  return [t[0] * g[0] * h[0], t[1] * g[1] * h[1], t[2] * g[2] * h[2]];
+  const out: Rgb = [t[0] * g[0] * h[0], t[1] * g[1] * h[1], t[2] * g[2] * h[2]];
+  if (!AMBIANCE) return out;
+  // Proposition d'essai `?ambiance=` : teinte de la famille de la surface, en plus.
+  const G = AMBIANCE.ground;
+  const a = GRASS_FAMILY.includes(id) ? G.grass : DIRT_FAMILY.includes(id) ? G.dirt : MINERALS.includes(id) ? G.mineral : id === 'flank' ? G.flank : G.other;
+  return [out[0] * a[0], out[1] * a[1], out[2] * a[2]];
 }
 
 function groundLookBaseTint(id: GroundSurfaceId): Rgb {
@@ -316,7 +359,7 @@ const ZERO: Rgb = [0, 0, 0];
 export function groundMacro(id: GroundSurfaceId, x: number, z: number): Rgb {
   if (groundLook === 'baseline') return ONE;
   const P = GROUND_LOOK_PARAMS;
-  const k = GRASS_FAMILY.includes(id) ? (groundLook === 'meadow' ? P.meadow.macro : P.grass) : DIRT_FAMILY.includes(id) ? P.dirt : groundLookIsLiving() && MINERALS.includes(id) ? P.mineral : null;
+  const k = GRASS_FAMILY.includes(id) ? (groundLook === 'meadow' ? MEADOW.macro : P.grass) : DIRT_FAMILY.includes(id) ? DIRT_MACRO : groundLookIsLiving() && MINERALS.includes(id) ? P.mineral : null;
   if (!k) return ONE;
   let light = 0;
   for (const f of P.light) light += f.weight * field(x, z, f);
@@ -327,11 +370,50 @@ export function groundMacro(id: GroundSurfaceId, x: number, z: number): Rgb {
     accent = t * t * (3 - 2 * t);
   }
   const l = 1 + k.light * light;
-  return [
+  const out: Rgb = [
     l * (1 + k.dry[0] * dry) * (1 + k.accent[0] * accent),
     l * (1 + k.dry[1] * dry) * (1 + k.accent[1] * accent),
     l * (1 + k.dry[2] * dry) * (1 + k.accent[2] * accent),
   ];
+  if (!AMBIANCE || !GRASS_FAMILY.includes(id)) return out;
+  // Proposition d'essai `?ambiance=` : GRANDES NUANCES de l'herbe (champ lisse de `broad.period` cases, par sommet :
+  // aucun detail fin, aucun scintillement), d'une teinte `a` a une teinte `b`.
+  const B = AMBIANCE.broad;
+  const f = 0.5 + 0.5 * field(x, z, { period: B.period, angle: 0.71, salt: 7 });
+  const t = f * f * (3 - 2 * f);
+  const m = (c: 0 | 1 | 2) => 1 + (B.a[c] + (B.b[c] - B.a[c]) * t - 1) * B.amount;
+  return [out[0] * m(0), out[1] * m(1), out[2] * m(2)];
+}
+
+/**
+ * COUVERT FORESTIER (proposition d'essai `?ambiance=`, 2026-11-26) : proximite des arbres par case (1 sur un arbre,
+ * 0 a `canopy.radius` cases), relevee une fois par plateau (render/board.ts) depuis les decors de la carte qui sont
+ * des sources de bois. Lue par GroundStates : herbe de sous-bois (mousse, litiere). Sans ambiance : rien.
+ */
+let canopyCells: Map<number, number> | null = null;
+
+export function setGroundCanopy(obstacles: readonly ObstacleDef[]): void {
+  canopyCells = null;
+  if (!AMBIANCE) return;
+  const radius = AMBIANCE.canopy.radius;
+  const reach = Math.ceil(radius);
+  const out = new Map<number, number>();
+  for (const o of obstacles) {
+    if (resourceOfObstacle(o) !== 'wood') continue;
+    const b = obstacleBounds(o);
+    const x0 = Math.floor(b.minX + 1e-6), x1 = Math.ceil(b.maxX - 1e-6) - 1;
+    const z0 = Math.floor(b.minZ + 1e-6), z1 = Math.ceil(b.maxZ - 1e-6) - 1;
+    for (let z = z0 - reach; z <= z1 + reach; z++) {
+      for (let x = x0 - reach; x <= x1 + reach; x++) {
+        const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+        const v = Math.max(0, 1 - d / radius);
+        if (v <= 0) continue;
+        const key = (x + 4096) * 8192 + (z + 4096);
+        if ((out.get(key) ?? 0) < v) out.set(key, v);
+      }
+    }
+  }
+  canopyCells = out;
 }
 
 /** Surfaces des cases de la carte entiere (TerrainContext, render/terrainCells.ts). */
@@ -349,7 +431,7 @@ export interface GroundStateSource {
  * Un objet par construction (cache des coins).
  */
 export class GroundStates {
-  private readonly corners = new Map<number, Rgb>();
+  private readonly corners = new Map<number, readonly [number, number, number, number]>();
 
   constructor(private readonly src: GroundStateSource) {}
 
@@ -357,8 +439,10 @@ export class GroundStates {
    *  dans la case (cx, cz) (une levre prolonge son bord) ; [0, 0, 0] pour la
    *  terre, null hors des deux matieres (pas d'attribut). */
   at(surface: GroundSurfaceId, x: number, z: number, cx: number, cz: number): Rgb | null {
-    if (surface === MAIN_DIRT) return ZERO;
-    if (surface !== MAIN_GRASS) return null;
+    // Proposition d'essai `?ambiance=` : la terre porte la part de CHEMIN (terre battue) de ses coins, la terre
+    // sauvage 0 ; sans ambiance, [0, 0, 0] comme avant.
+    if (surface === MAIN_DIRT && !AMBIANCE) return ZERO;
+    if (surface !== MAIN_GRASS && surface !== MAIN_DIRT) return null;
     const u = Math.min(1, Math.max(0, x - cx));
     const v = Math.min(1, Math.max(0, z - cz));
     const a = this.corner(cx, cz);
@@ -366,10 +450,11 @@ export class GroundStates {
     const c = this.corner(cx, cz + 1);
     const d = this.corner(cx + 1, cz + 1);
     const at = (k: number) => (a[k]! * (1 - u) + b[k]! * u) * (1 - v) + (c[k]! * (1 - u) + d[k]! * u) * v;
+    if (surface === MAIN_DIRT) return [at(3), 0, 0];
     return [at(0), at(1), at(2)];
   }
 
-  private corner(vx: number, vz: number): Rgb {
+  private corner(vx: number, vz: number): readonly [number, number, number, number] {
     const key = (vx + 4096) * 8192 + (vz + 4096);
     const cached = this.corners.get(key);
     if (cached) return cached;
@@ -379,6 +464,9 @@ export class GroundStates {
     let dense = 0;
     let dry = 0;
     let near = Infinity;
+    let dirt = 0;
+    let packed = 0;
+    let canopy = 0;
     for (let cz = vz - 1 - reach; cz <= vz + reach; cz++) {
       for (let cx = vx - 1 - reach; cx <= vx + reach; cx++) {
         const s = this.src.surfaceAt(cx, cz);
@@ -388,10 +476,20 @@ export class GroundStates {
           if (s === 'herbe-dense') dense++;
           else if (s === 'herbe-prairie') dry++;
         }
+        if (AMBIANCE && cx >= vx - 1 && cx <= vx && cz >= vz - 1 && cz <= vz) {
+          if (DIRT_FAMILY.includes(s)) {
+            dirt++;
+            if (s === 'terre-battue') packed++;
+          }
+          canopy = Math.max(canopy, canopyCells?.get((cx + 4096) * 8192 + (cz + 4096)) ?? 0);
+        }
         if (DIRT_FAMILY.includes(s)) near = Math.min(near, Math.hypot(Math.max(cx - vx, 0, vx - cx - 1), Math.max(cz - vz, 0, vz - cz - 1)));
       }
     }
-    const out: Rgb = [grass ? dense / grass : 0, grass ? dry / grass : 0, Math.max(0, 1 - near / radius)];
+    // Proposition d'essai `?ambiance=` : l'etat « dense » de l'herbe est aussi celui du couvert forestier (mousse et
+    // litiere sous les arbres) ; 4e valeur : part de chemin (terre battue) parmi les terres du coin.
+    const denseShare = grass ? dense / grass : 0;
+    const out = [AMBIANCE ? Math.max(denseShare, canopy) : denseShare, grass ? dry / grass : 0, Math.max(0, 1 - near / radius), dirt ? packed / dirt : 0] as const;
     this.corners.set(key, out);
     return out;
   }
@@ -439,6 +537,98 @@ float groundNoise( vec2 p, uint salt ) {
 	return mix( mix( a, b, u.x ), mix( d, e, u.x ), u.y ) * ( 2.0 / 16777216.0 ) - 1.0;
 }`;
 
+/** Masque continu des chemins (render/pathMask.ts) : declarations GLSL, partagees par l'herbe `living` et les
+ *  matieres (G82). */
+const PATH_MASK_GLSL = `#ifdef GROUND_PATHMASK
+// Habillage continu des chemins (render/pathMask.ts) : distance signee aux formes, texture du chemin.
+uniform sampler2D pathMaskTex;
+uniform vec4 pathMaskRect;
+uniform float pathMaskOn;
+uniform sampler2D pathDirtMap;
+uniform vec3 pathDirtColor;
+uniform float pathDirtTiles;
+uniform vec3 pathRimTint;
+#endif`;
+
+/** Secteur de demonstration des matieres (render/groundDemo.ts) : declarations et fonctions GLSL. Bord du secteur
+ *  (G82) : fondu de `demoEdge.x` cases, rendu irregulier par un bruit lent d'amplitude `demoEdge.y` cases (0 : disque
+ *  net, comme G77 et G78). */
+const GROUND_DEMO_GLSL = `#ifdef GROUND_DEMO
+// Secteur de demonstration des matieres (render/groundDemo.ts).
+uniform float demoOn;
+uniform vec3 demoSector;
+uniform vec2 demoEdge;
+uniform sampler2D demoGrass;
+uniform sampler2D demoLitter;
+uniform sampler2D demoEarth;
+uniform float demoTiles;
+uniform vec3 demoGrassTint;
+uniform vec3 demoLitterTint;
+uniform vec3 demoEarthTint;
+uniform vec3 demoInvDiffuse;
+float groundDemoWeight( vec2 p ) {
+	float d = distance( p, demoSector.xy ) + groundNoise( p * 0.13, 125u ) * demoEdge.y;
+	return ( 1.0 - smoothstep( demoSector.z - demoEdge.x, demoSector.z, d ) ) * demoOn;
+}
+// Deux lectures (echelle et rotation differentes) choisies par un bruit lent : la texture ne se repete pas a vue.
+vec3 groundDemoSample( sampler2D t, vec2 p ) {
+	vec2 u1 = vec2( p.x, -p.y ) / demoTiles;
+	vec2 u2 = mat2( 0.8, 0.6, -0.6, 0.8 ) * vec2( p.x, -p.y ) / ( demoTiles * 1.37 ) + vec2( 0.31, 0.57 );
+	float m = smoothstep( -0.12, 0.12, groundNoise( p * 0.09, 121u ) );
+	return mix( texture2D( t, u1 ).rgb, texture2D( t, u2 ).rgb, m );
+}
+// Herbe clairsemee et mousse ; litiere sous couvert (etat « dense » de l'herbe), transition irreguliere ;
+// variations de taille moyenne.
+vec3 groundDemoGround( vec2 p, float canopy ) {
+	float n = groundNoise( p * 0.55, 122u ) * 0.22 + groundNoise( p * 1.7, 123u ) * 0.08;
+	float litter = smoothstep( 0.32, 0.62, canopy + n );
+	vec3 c = mix( groundDemoSample( demoGrass, p ) * demoGrassTint, groundDemoSample( demoLitter, p ) * demoLitterTint, litter );
+	return c * ( 1.0 + groundNoise( p * 0.18, 124u ) * 0.12 );
+}
+// SOL NATUREL D'UN BIOME (G83, render/groundDemo.ts setGroundNatural) : base et trois couches de matieres, poids par case
+// (texture lue en lineaire a une position deplacee par un bruit : bord irregulier), seuils adoucis (transitions de une a
+// deux cases). Lectures avec gradients explicites : une couche absente n'est pas lue (branche) sans artefact de filtrage.
+uniform float natOn;
+uniform sampler2D natWeights;
+uniform vec4 natRect;
+uniform sampler2D natTex0;
+uniform sampler2D natTex1;
+uniform sampler2D natTex2;
+uniform sampler2D natTex3;
+uniform vec3 natTint0;
+uniform vec3 natTint1;
+uniform vec3 natTint2;
+uniform vec3 natTint3;
+uniform vec3 natExposure;
+vec3 groundNatSample( sampler2D t, vec2 p, vec2 gx, vec2 gy, float m ) {
+	vec2 u1 = vec2( p.x, -p.y ) / demoTiles;
+	mat2 r = mat2( 0.8, 0.6, -0.6, 0.8 );
+	vec2 u2 = r * u1 / 1.37 + vec2( 0.31, 0.57 );
+	vec2 g1x = vec2( gx.x, -gx.y ) / demoTiles;
+	vec2 g1y = vec2( gy.x, -gy.y ) / demoTiles;
+	return mix( textureGrad( t, u1, g1x, g1y ).rgb, textureGrad( t, u2, r * g1x / 1.37, r * g1y / 1.37 ).rgb, m );
+}
+vec3 groundNatural( vec2 p, float canopy ) {
+	vec2 gx = dFdx( p ), gy = dFdy( p );
+	float m = smoothstep( -0.12, 0.12, groundNoise( p * 0.09, 121u ) );
+	vec2 jit = vec2( groundNoise( p * 0.45, 131u ), groundNoise( p * 0.45 + 7.1, 132u ) ) * 0.55;
+	vec4 w = texture2D( natWeights, ( p + jit - natRect.xy ) * natRect.zw );
+	float e = groundNoise( p * 1.6, 133u ) * 0.12;
+	float w1 = smoothstep( 0.32, 0.68, w.r + e );
+	float w2 = smoothstep( 0.32, 0.68, w.g - e );
+	float w3 = smoothstep( 0.32, 0.68, w.b + e * 0.7 );
+	vec3 c = groundNatSample( natTex0, p, gx, gy, m ) * natTint0;
+	if ( w1 > 0.002 ) c = mix( c, groundNatSample( natTex1, p, gx, gy, m ) * natTint1, w1 );
+	if ( w2 > 0.002 ) c = mix( c, groundNatSample( natTex2, p, gx, gy, m ) * natTint2, w2 );
+	if ( w3 > 0.002 ) c = mix( c, groundNatSample( natTex3, p, gx, gy, m ) * natTint3, w3 );
+	// Litiere sous couvert (etat « dense » : couvert forestier de l'ambiance), comme l'herbe G79.
+	float n = groundNoise( p * 0.55, 122u ) * 0.22 + groundNoise( p * 1.7, 123u ) * 0.08;
+	float litter = smoothstep( 0.32, 0.62, canopy + n ) * 0.8;
+	if ( litter > 0.002 ) c = mix( c, groundNatSample( demoLitter, p, gx, gy, m ) * demoLitterTint, litter );
+	return c * ( 1.0 + groundNoise( p * 0.18, 124u ) * 0.12 );
+}
+#endif`;
+
 /** Shader `living` : declarations et fonctions (voir le commentaire du
  *  module). `rich` : plaques de matiere en plus (GROUND_PATCHES). */
 const LIVING_FRAGMENT_HEAD = `
@@ -472,6 +662,10 @@ vec3 groundPatches( vec2 p ) {
 	return k * ( 1.0 + m * groundPatchShape.w );
 }
 #endif
+#ifdef GROUND_AMBIANCE
+uniform vec4 groundLitter;
+uniform vec2 groundAmbianceShape;
+#endif
 #ifdef GROUND_MEADOW
 uniform vec2 groundMeadowOffset;
 uniform vec4 groundMeadowCalm;
@@ -498,6 +692,8 @@ vec3 groundMeadow( vec2 world ) {
 	return k * ( 1.0 + groundNoise( world * 1.7, 49u ) * groundPatchShape.w );
 }
 #endif
+${PATH_MASK_GLSL}
+${GROUND_DEMO_GLSL}
 // Pentagone convexe irregulier de rayon ~r autour de l'origine (distance signee).
 float groundPolygon( vec2 e, float r, inout uint s ) {
 	float phi = groundRand( s ) * 6.28318;
@@ -522,10 +718,18 @@ vec3 groundLiving( vec3 tex ) {
 	k *= mix( vec3( 1.0 ), groundStateColors[ 0 ], dense * groundGain.y );
 	k *= mix( vec3( 1.0 ), groundStateColors[ 1 ], dry * groundGain.y );
 	k *= mix( vec3( 1.0 ), groundStateColors[ 2 ], wear * groundGain.y );
+	float groundCalm = 0.0;
+#ifdef GROUND_AMBIANCE
+	// Ambiance d'essai : herbe sous couvert (etat « dense ») parsemee de litiere (aiguilles, feuilles), taches de
+	// groundAmbianceShape.x cases ; terre de chemin (etat « dense » de la terre) plus calme que la terre sauvage.
+	float groundLitterN = groundNoise( p / groundAmbianceShape.x, 51u ) * 0.6 + groundNoise( p / groundAmbianceShape.x * 2.3 + 3.1, 52u ) * 0.4;
+	k *= mix( vec3( 1.0 ), groundLitter.rgb, smoothstep( 0.08, 0.42, groundLitterN ) * dense * groundLitter.a * groundGain.y );
+	groundCalm = dense * groundAmbianceShape.y;
+#endif
 #if defined( GROUND_MEADOW )
 	k *= groundMeadow( p );
 #elif defined( GROUND_PATCHES )
-	k *= groundPatches( p );
+	k *= mix( groundPatches( p ), vec3( 1.0 ), groundCalm );
 #endif
 	// Accents : au plus un par maille d'un reseau tourne (polygone doux, parfois
 	// deux lobes), present selon un tirage et, pour l'herbe, hors des zones calmes.
@@ -559,7 +763,7 @@ vec3 groundLiving( vec3 tex ) {
 				vec2 off = vec2( cos( la ), sin( la ) ) * r * mix( 0.55, 0.95, groundRand( s ) );
 				sdf = min( sdf, groundPolygon( e - off, r * mix( 0.45, 0.75, groundRand( s ) ), s ) );
 			}
-			float m = ( 1.0 - smoothstep( -soft, soft, sdf ) ) * mix( 0.6, 1.0, groundRand( s ) ) * groundGain.x;
+			float m = ( 1.0 - smoothstep( -soft, soft, sdf ) ) * mix( 0.6, 1.0, groundRand( s ) ) * groundGain.x * ( 1.0 - groundCalm );
 			float t = groundRand( s );
 			vec4 accent = groundAccentColors[ t < 0.4 ? 0 : t < 0.75 ? 1 : 2 ];
 			k *= mix( vec3( 1.0 ), accent.rgb, m );
@@ -594,6 +798,79 @@ export function setGroundVariation(seed: number, campCenter: { x: number; z: num
   else meadowShared.groundMeadowCalm.value.set(0, 0, 0, 0);
 }
 
+/** Uniformes du masque continu des chemins (render/pathMask.ts) pour un materiau du sol : forme partagee, texture et
+ *  couleur de la terre battue rendue. */
+function pathMaskShaderUniforms(): Record<string, { value: unknown }> {
+  return {
+    ...pathMaskUniforms,
+    pathDirtMap: { value: groundSurfaceDef(MAIN_DIRT).texture() },
+    pathDirtColor: { value: new THREE.Vector3(...pathDirtColor()) },
+    pathDirtTiles: { value: groundSurfaceDef(MAIN_DIRT).tiles },
+    pathRimTint: { value: new THREE.Vector3(0.84, 0.8, 0.74) },
+  };
+}
+
+/** Chemin dessine par le masque continu (GROUND_PATHMASK) par-dessus la couleur du sol, apres la couleur de sommet ;
+ *  terre du secteur de demonstration (GROUND_DEMO) dans son secteur. Herbe `living` et matieres (G82). */
+const PATH_MASK_COLOR_FRAGMENT = `#include <color_fragment>
+#ifdef GROUND_PATHMASK
+	{
+		vec2 groundMaskUv = ( vGroundXZ - pathMaskRect.xy ) * pathMaskRect.zw;
+		float groundMaskIn = step( 0.0, groundMaskUv.x ) * step( groundMaskUv.x, 1.0 ) * step( 0.0, groundMaskUv.y ) * step( groundMaskUv.y, 1.0 ) * pathMaskOn;
+		float groundSdf = ( texture2D( pathMaskTex, groundMaskUv ).r - 0.5 ) * ${(2 * PATH_MASK_RANGE).toFixed(3)};
+		groundSdf += groundNoise( vGroundXZ * 1.1, 111u ) * 0.07 + groundNoise( vGroundXZ * 3.3, 112u ) * 0.035;
+		float groundEdge = max( fwidth( groundSdf ) * 0.8, 0.04 );
+		float groundPath = ( 1.0 - smoothstep( -groundEdge, groundEdge, groundSdf ) ) * groundMaskIn;
+		float groundRim = ( 1.0 - smoothstep( 0.0, 0.3, abs( groundSdf - 0.06 ) ) ) * groundMaskIn * ( 1.0 - groundPath );
+		vec3 groundDirt = texture2D( pathDirtMap, vec2( vGroundXZ.x, -vGroundXZ.y ) / pathDirtTiles ).rgb * pathDirtColor;
+		groundDirt *= ( 1.0 + groundNoise( vGroundXZ * 0.4, 113u ) * 0.12 ) * dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+#ifdef GROUND_DEMO
+		groundDirt = mix( groundDirt, groundDemoSample( demoEarth, vGroundXZ ) * demoEarthTint * dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), groundDemoWeight( vGroundXZ ) );
+#endif
+		diffuseColor.rgb *= mix( vec3( 1.0 ), pathRimTint, groundRim );
+		diffuseColor.rgb = mix( diffuseColor.rgb, groundDirt, groundPath );
+	}
+#endif`;
+
+/** MATIERE (G82, config/groundSurfaces.ts `matiere` : gamme G80 et herbe G79) : la texture de la surface, lue comme
+ *  dans l'essai `?matieres=` (render/groundDemo.ts) : deux lectures (echelle et rotation differentes) choisies par un
+ *  bruit lent, et une legere variation lente de clarte ; en coordonnees monde (meme point, meme valeur, quels que
+ *  soient la case et le morceau). Teinte : couleur du materiau (sa teinte seule, sans teinte de rendu ni
+ *  d'ambiance). Masque des chemins par-dessus quand il est actif. */
+const MATIERE_MAP_FRAGMENT = `#ifdef USE_MAP
+	vec2 matiereUv = vec2( vGroundXZ.x, -vGroundXZ.y ) / matiereTiles;
+	vec2 matiereUv2 = mat2( 0.8, 0.6, -0.6, 0.8 ) * matiereUv / 1.37 + vec2( 0.31, 0.57 );
+	float matierePick = smoothstep( -0.12, 0.12, groundNoise( vGroundXZ * 0.09, 121u ) );
+	vec4 sampledDiffuseColor = vec4( mix( texture2D( map, matiereUv ).rgb, texture2D( map, matiereUv2 ).rgb, matierePick ), 1.0 );
+	sampledDiffuseColor.rgb *= ( 1.0 + groundNoise( vGroundXZ * 0.18, 124u ) * 0.12 ) * matiereExposure;
+	diffuseColor *= sampledDiffuseColor;
+#endif`;
+
+function applyMatiere(material: THREE.MeshLambertMaterial, id: GroundSurfaceId): void {
+  const pathMask = pathMaskActive();
+  const demo = pathMask && groundDemoActive() && groundDemoUniforms ? groundDemoUniforms : null;
+  const uniforms = {
+    matiereTiles: { value: GROUND_SURFACES[id].tiles },
+    // G83 : meme eclaircissement que le sol naturel dans le rendu officiel de jour (render/groundDemo.ts natExposure) :
+    // une matiere a le meme aspect, peinte ou posee par un biome.
+    matiereExposure: groundDemoUniforms ? groundDemoUniforms.natExposure : { value: new THREE.Vector3(1, 1, 1) },
+    ...(pathMask ? pathMaskShaderUniforms() : {}),
+    ...(demo ?? {}),
+  };
+  material.userData['groundMatiere'] = id;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGroundXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>${pathMask ? '\n#define GROUND_PATHMASK' : ''}${demo ? '\n#define GROUND_DEMO' : ''}\nvarying vec2 vGroundXZ;\nuniform float matiereTiles;\nuniform vec3 matiereExposure;\n${GROUND_NOISE_GLSL}\n${PATH_MASK_GLSL}\n${GROUND_DEMO_GLSL}`)
+      .replace('#include <map_fragment>', MATIERE_MAP_FRAGMENT)
+      .replace('#include <color_fragment>', PATH_MASK_COLOR_FRAGMENT);
+  };
+  material.customProgramCacheKey = () => `ground-matiere${pathMask ? '-pathmask' : ''}${demo ? '-demo' : ''}`;
+}
+
 /** `layered` : seconde lecture de la texture du materiau (herbes et terres
  *  seulement), dans le meme repere monde que la premiere (UV), tournee et
  *  agrandie, melangee a la premiere. `living` : la meme, puis etats de
@@ -603,7 +880,14 @@ export function setGroundVariation(seed: number, campCenter: { x: number; z: num
  *  tous les modes (applyLiquid). Aucun effet sinon. */
 export function applyGroundLayer(material: THREE.MeshLambertMaterial, id: GroundSurfaceId): void {
   if (LIQUIDS.includes(id)) {
-    applyLiquid(material, id);
+    // Eau (G83, render/waterField.ts) : profondeur, fond visible, ondulations, courant, reflets ; lave : shader d'avant.
+    if (id === 'lave') applyLiquid(material, id);
+    else applyWater(material, groundClock);
+    return;
+  }
+  // Matieres (G82) : leur texture et leur teinte dans tous les modes, comme dans l'essai.
+  if (groundMatiere(id)) {
+    applyMatiere(material, id);
     return;
   }
   const living = groundLookIsLiving();
@@ -639,11 +923,29 @@ export function applyGroundLayer(material: THREE.MeshLambertMaterial, id: Ground
   // Minerales : ni etats ni accents (presence nulle) ; leur couleur moyenne pour `groundTexMean`.
   const meadow = groundLook === 'meadow' && grass;
   const rich = groundLook === 'rich' || groundLook === 'organic' || groundLook === 'meadow' ? richOf(groundRenderSurface(id)) : null;
+  // Proposition d'essai `?ambiance=` : etat « dense » de l'herbe = couvert forestier (teinte de mousse), de la terre =
+  // chemin (teinte tassee) ; litiere sur l'herbe, calme des chemins sur la terre.
+  const dirt = DIRT_FAMILY.includes(groundRenderSurface(id));
+  const amb = AMBIANCE && (grass || dirt) ? AMBIANCE : null;
+  // Habillage continu des chemins (G77) : herbe seulement (les cases de chemin y sont dessinees en herbe).
+  const pathMask = grass && pathMaskActive();
+  // Secteur de demonstration des matieres (G77, render/groundDemo.ts) : herbe seulement. G83 : aussi sans masque des
+  // chemins (sol G79 officiel autour du camp, sol naturel des biomes), dans tous les rendus.
+  const demo = grass && groundDemoActive() && groundDemoUniforms ? groundDemoUniforms : null;
   const uniforms = {
     ...livingShared,
     ...(meadow ? meadowShared : {}),
-    groundStateColors: { value: (grass ? [L.dense, L.dry, L.wear] : [ONE, ONE, ONE]).map((v) => new THREE.Vector3(...v)) },
-    groundAccentColors: { value: (meadow ? GROUND_LOOK_PARAMS.meadow.accents : grass ? L.grassAccents : L.dirtAccents).map((v) => new THREE.Vector4(...v)) },
+    groundStateColors: { value: (grass ? [amb ? amb.canopy.tint : L.dense, L.dry, L.wear] : [amb ? amb.packedPath.tint : ONE, ONE, ONE]).map((v) => new THREE.Vector3(...v)) },
+    ...(pathMask ? pathMaskShaderUniforms() : {}),
+    ...(demo ? {
+      ...demo,
+      demoInvDiffuse: { value: new THREE.Vector3(...groundDemoInvDiffuse(id)) },
+    } : {}),
+    ...(amb ? {
+      groundLitter: { value: new THREE.Vector4(...(grass ? amb.canopy.litter : [1, 1, 1, 0] as const)) },
+      groundAmbianceShape: { value: new THREE.Vector2(Math.max(0.25, amb.canopy.grain), grass ? 0 : amb.packedPath.calm) },
+    } : {}),
+    groundAccentColors: { value: (meadow ? MEADOW.accents : grass ? L.grassAccents : DIRT_ACCENTS).map((v) => new THREE.Vector4(...v)) },
     groundAccentPresence: { value: new THREE.Vector2(...(grass ? L.grassPresence : mineral ? [0, 0] : L.dirtPresence)) },
     groundTexMean: { value: new THREE.Vector3(...TEXTURE_MEAN[groundRenderSurface(id)]!) },
     ...(rich ? { groundPatchColors: { value: rich.tones.map((v) => new THREE.Vector3(...v)) }, groundPatchShape: { value: new THREE.Vector4(...rich.shape) }, groundPatchCut: { value: new THREE.Vector4(...rich.cut, meadow ? GROUND_LOOK_PARAMS.meadow.calm[0] : 0) } } : {}),
@@ -655,16 +957,23 @@ export function applyGroundLayer(material: THREE.MeshLambertMaterial, id: Ground
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 groundState;\nvarying vec3 vGroundState;\nvarying vec2 vGroundXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGroundState = groundState;\n\tvGroundXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${rich ? '\n#define GROUND_PATCHES' : ''}${meadow ? '\n#define GROUND_MEADOW' : ''}${LIVING_FRAGMENT_HEAD}`).replace(
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>${rich ? '\n#define GROUND_PATCHES' : ''}${meadow ? '\n#define GROUND_MEADOW' : ''}${amb ? '\n#define GROUND_AMBIANCE' : ''}${pathMask ? '\n#define GROUND_PATHMASK' : ''}${demo ? '\n#define GROUND_DEMO' : ''}${LIVING_FRAGMENT_HEAD}`).replace(
       '#include <map_fragment>',
       `#ifdef USE_MAP
 	${layer}
+#ifdef GROUND_DEMO
+	// Sol naturel d'un biome (G83) a la place de l'herbe vivante ; puis bande du village (herbe G79 ou sol du biome).
+	if ( natOn > 0.5 ) sampledDiffuseColor.rgb = groundNatural( vGroundXZ, vGroundState.x ) * natExposure * demoInvDiffuse;
+	else sampledDiffuseColor.rgb = groundLiving( sampledDiffuseColor.rgb );
+	sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, groundDemoGround( vGroundXZ, vGroundState.x ) * natExposure * demoInvDiffuse, groundDemoWeight( vGroundXZ ) );
+#else
 	sampledDiffuseColor.rgb = groundLiving( sampledDiffuseColor.rgb );
+#endif
 	diffuseColor *= sampledDiffuseColor;
 #endif`,
-    );
+    ).replace('#include <color_fragment>', PATH_MASK_COLOR_FRAGMENT);
   };
-  material.customProgramCacheKey = () => `ground-living-${scale}-${angle}-${weight}${rich ? '-rich' : ''}${meadow ? '-meadow' : ''}`;
+  material.customProgramCacheKey = () => `ground-living-${scale}-${angle}-${weight}${rich ? '-rich' : ''}${meadow ? '-meadow' : ''}${amb ? '-ambiance' : ''}${pathMask ? '-pathmask' : ''}${demo ? '-demo' : ''}`;
 }
 
 /** Horloge des liquides (secondes, rendu seulement), partagee par tous leurs
@@ -750,18 +1059,32 @@ function swatchFactor(id: GroundSurfaceId): Rgb {
 /** Vignette de l'outil Surface en `living` (URL d'image) : la texture de la
  *  matiere de la surface, a sa couleur rendue (swatchFactor) — la meme
  *  texture pour toutes les herbes, comme en jeu. Calculee une fois. */
-export async function groundSwatchUrl(id: GroundSurfaceId): Promise<string> {
+export async function groundSwatchUrl(id: GroundSurfaceId, opts: { px?: number; crop?: number } = {}): Promise<string> {
   const render = groundRenderSurface(id);
-  const file = GROUND_TEXTURES.find((t) => t.id === render)?.file;
+  const entry = GROUND_TEXTURES.find((t) => t.id === render);
   const img = new Image();
-  img.src = groundTextureUrl(file ? `variants/${file}` : 'ground_grass.png');
+  // Matieres (G82) : leur propre texture, dans son dossier.
+  img.src = groundTextureUrl(entry ? `${groundTextureDir(entry)}/${entry.file}` : 'ground_grass.png');
   await img.decode();
-  const size = 48;
+  // G83 : taille (pixels) et part de la texture montree (1 : l'image entiere ; 0,625 d'une matiere de 4 cases : deux
+  // cases et demie, proche de l'echelle du jeu, le motif reste lisible).
+  const size = opts.px ?? 48;
+  const crop = Math.min(1, Math.max(0.1, opts.crop ?? 1));
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const g = canvas.getContext('2d')!;
-  g.drawImage(img, 0, 0, size, size);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, img.naturalWidth * crop, img.naturalHeight * crop, 0, 0, size, size);
+  // Gue (G83) : eau peu profonde, fond de sable visible (comme en jeu) : vignette distincte de l'eau.
+  if (id === 'eau-gue') {
+    const sand = new Image();
+    sand.src = groundTextureUrl('variants/sable.png');
+    await sand.decode();
+    g.globalAlpha = 0.5;
+    g.drawImage(sand, 0, 0, size, size);
+    g.globalAlpha = 1;
+  }
   const data = g.getImageData(0, 0, size, size);
   const k = swatchFactor(id);
   const decode = (v: number) => {

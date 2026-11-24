@@ -37,3 +37,37 @@ Le nombre de cases par cycle est déclaré dans `GROUND_TEXTURES`
 (`src/config/groundSurfaces.ts`), avec l'identifiant, les libellés de
 l'éditeur et la famille de chaque texture. Le filtrage au plus proche des
 textures pixelisées y est aussi déclaré (`nearest`).
+
+## Matières d'essai (2026-11-29)
+
+`generate-matieres.mjs` produit quatre textures stylisées de 512 pixels (4 cases par image) dans
+`public/textures/ground/matieres/` : `terre-tassee.png`, `herbe-mousse.png`, `litiere.png` et, depuis le
+2026-11-23 (G78), `terre-mate.png` (terre tassée mate, sans les grandes taches de `terre-tassee.png`). Mêmes
+principes (graine fixe, bruit périodique, traits en boucle) ; chaque texture a sa propre graine : ajouter une
+texture ne change pas les autres. Lues par le secteur de démonstration du Sous-bois de nuit
+(`src/render/groundDemo.ts`, `?ambiance=sousbois-nuit&matieres=demo`, ou `matieres=terre` pour comparer les terres).
+
+```bash
+node tools/ground-textures/generate-matieres.mjs   # depuis arrow-tactics/
+```
+
+## Gamme de sols (2026-11-24, G80)
+
+Le même script produit aussi les **18 prototypes** de la gamme de sols dans `public/textures/ground/gamme/`
+(512 pixels, 4 cases par image), lus par l'essai `?matieres=gamme` (`src/render/groundDemo.ts`, nuit avec
+`ambiance=sousbois-nuit`, jour avec `ambiance=sousbois`). `--gamme` ne régénère que ces 18 fichiers ; les fichiers
+G77 et G78 restent identiques octet pour octet (graines propres à chaque texture).
+
+| Famille | Identifiants | Variable |
+|---|---|---|
+| Herbes | H1 à H6 (`h1-vert-frais.png`…) | couleur seulement : même dessin, même couverture (96 %) |
+| Herbes terreuses | T1 à T6 (`t1-herbe-terre-brune.png`…) | couverture (herbe dominante, mélange, terre dominante) × terre (brune neutre, chaude) |
+| Herbes sableuses et sables | S1 à S6 (`s1-herbe-sable-beige.png`…) | couverture (herbe sur fond sablonneux, clairsemée, sable dominant) × sable (beige, doré) |
+
+Principes : couleurs données en CIELAB (albédo) et luminance de chaque couche (herbe, sol) calibrée ; couverture
+faite de bruits d'un quart de case au plus (petites trouées, aucune grande plaque) ; variation par touffes d'environ
+un sixième de case, pour que le grain se lise au zoom habituel ; dérive lente limitée à ±2,5 %. Le script affiche,
+pour chaque prototype, la couverture d'herbe, la couleur moyenne, l'écart de luminance par case et par quart de case
+(stabilité) et un indice de raccord robuste (écart à la jointure rapporté à l'écart moyen entre colonnes voisines :
+proche de 1, jointure invisible). Les prototypes sont des fichiers d'essai : seuls ceux retenus par Antoine
+rejoindront la palette de l'éditeur.

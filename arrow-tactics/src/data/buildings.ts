@@ -182,7 +182,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   /** Baril (2026-11-02) : objet NEUTRE destructible, pas une unite ni un
    *  batiment du joueur. Jamais achete (pas de cout), jamais cible
    *  automatiquement : seulement sur ordre d'attaque. Peu de PV (le Paladin
-   *  le casse en deux coups) ; butin : data/loot.ts, DESTRUCTIBLE_LOOT.
+   *  le casse en deux coups) ; aucun butin depuis le 2026-11-23 (G70).
    *  Une case bloquante. Valeurs PROVISOIRES. */
   barrel: {
     id: 'barrel',
@@ -511,23 +511,27 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // elle RECRUTE les Heros (le Paladin, unite `hero`) par sa file de production
   // ordinaire (cout, population, file, annulation, ralliement). Modele
   // `blue_tavern` (taverne du pack). Valeurs PROVISOIRES.
+  // 2026-11-24 (G79, demande d'Antoine) : modele agrandi de 50 %, uniformement sur les trois axes. Le modele est
+  // ajuste a son emprise (render/assetLibrary.ts cloneScaledToFootprint, echelle uniforme) : emprise 2 x 2 -> 3 x 3,
+  // soit exactement x 1,5, et l'emprise de collision suit le volume visible ; rayon et hauteur de la barre de vie
+  // x 1,5 (1,0 -> 1,5 ; 2,6 -> 3,9).
   tavern: {
     id: 'tavern',
     displayName: 'Auberge',
     requiredTownLevel: 1,
     maxHp: 480 * HP_PER_PIP,
-    radius: 1.0,
+    radius: 1.5,
     targetable: true,
     countsForDefeat: true,
-    hpBarHeight: 2.6,
+    hpBarHeight: 3.9,
     // Recrutement des Heros depuis le 2026-11-21 (Villageois avant le 2026-11-08), bois (G45 ; 15 or,
     // 8 bois avant).
     cost: 10,
     resourceCost: { wood: 20 },
     buildTime: 8,
     buildingModel: 'blue_tavern',
-    footprintTilesX: 2,
-    footprintTilesZ: 2,
+    footprintTilesX: 3,
+    footprintTilesZ: 3,
     recruitmentUnlock: { unitIds: ['hero'] },
     description: 'Recrute les Héros (Paladin)',
   },

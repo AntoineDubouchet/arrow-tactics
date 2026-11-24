@@ -59,8 +59,10 @@ export function createDirtTexture(): THREE.Texture {
  * (pixels nets) ; mipmaps seulement quand une case fait moins de pixels a
  * l'ecran que la texture n'a de texels, contre le scintillement.
  */
-export function loadGroundVariantTexture(file: string, nearest = false): THREE.Texture {
-  const texture = loadGroundTexture(`variants/${file}`);
+export function loadGroundVariantTexture(file: string, nearest = false, dir = 'variants'): THREE.Texture {
+  const texture = loadGroundTexture(`${dir}/${file}`);
   if (nearest) texture.magFilter = THREE.NearestFilter;
+  // Matieres (gamme G80, herbe G79 ; G82) : meme filtrage que l'essai (render/groundDemo.ts), grain net en biais.
+  if (dir !== 'variants') texture.anisotropy = 8;
   return texture;
 }

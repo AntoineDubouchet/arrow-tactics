@@ -47,7 +47,7 @@ function follow(w: any, u: any, seconds: number, onStep?: (i: number) => void) {
     if (phases[phases.length - 1] !== ph) phases.push(ph);
     for (const ev of w.cargoEvents) {
       if (ev.type === 'cargoDeposit' && ev.entityId === u.id) { deposits[ev.resource] = (deposits[ev.resource] ?? 0) + ev.amount; bySite[siteBefore] = (bySite[siteBefore] ?? 0) + ev.amount; }
-      if (ev.type === 'lootGold') loot += ev.amount;
+      if ((ev.type as string) === 'lootGold') loot += (ev as any).amount;
       if (ev.type === 'cargoFullNoDropOff') noDrop++;
     }
   }
@@ -109,13 +109,11 @@ check('donnees : Scierie = bois seul ; Camp de mineur = pierre + or extrait ; Ho
   check('or extrait, Hotel de ville seul : depot a l Hotel de ville', rg.phases.includes('deposit:townhall') && rg.deposits.minedGold >= 5, rg);
 }
 
-// --- OR DE BUTIN : jamais en cargo, jamais de point de collecte.
+// --- OR DE BUTIN : ATTENTE ADAPTEE le 2026-11-23 (G70, tas au sol retires) : il n'existe plus de tas d'or au sol (ennemis, camps,
+// barils) ; seul reste verifie que le monde ne peut plus en creer.
 {
-  const { w, u } = setup('hero', 'wood', [{ id: 'miner_camp', dx: 2, dz: 2 }, { id: 'townhall', dx: 3, dz: -2 }]);
-  const id = w.dropGold(u.x + 2, u.z, 9);
-  w.issueCommand({ kind: 'pickup', entityIds: [u.id], pileId: id });
-  const r = follow(w, u, 8);
-  check('or de butin a cote d un Camp de mineur : ramasse -> lootGold 9 (monnaie), cargo 0, aucun ordre de depot', r.loot === 9 && cargoTotal(u.cargo) === 0 && !r.phases.some((p) => p.startsWith('deposit')) && u.order.type === 'guard', { ...r, cargo: cargo(u) });
+  const { w } = setup('hero', 'wood', [{ id: 'miner_camp', dx: 2, dz: 2 }, { id: 'townhall', dx: 3, dz: -2 }]);
+  check('or de butin : plus aucun tas d or au sol (ni resourcePiles, ni dropGold)', (w as any).resourcePiles === undefined && (w as any).dropGold === undefined);
 }
 
 // --- CARGO MIXTE du Heros : depot manuel partiel (un seul point), rien de vide en silence.

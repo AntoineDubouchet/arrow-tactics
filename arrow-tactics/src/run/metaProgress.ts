@@ -148,6 +148,10 @@ function cloneDefault(): MetaProgress {
  * parchemins de bataille, retires ; "Recyclage" (2) de la revente d'unites,
  * retiree avec la Boutique de run. Memes couts que leurs anciennes
  * definitions (data/talents.ts a ce moment-la).
+ * 2026-11-23 (G70, decision d'Antoine) : "Butin de guerre" (1, rang unique),
+ * sans effet depuis que les ennemis ne lachent plus d'or (G69). Aucun talent
+ * ne l'avait pour prerequis : ceux achetes apres lui (Tir rapide,
+ * Mitraillette, Reflexes de veteran) restent debloques et utilisables.
  */
 export const REMOVED_TALENT_REFUNDS: Readonly<Record<string, number>> = {
   temps_argent: 2,
@@ -156,6 +160,7 @@ export const REMOVED_TALENT_REFUNDS: Readonly<Record<string, number>> = {
   blizzard: 1,
   soins_excedentaires: 2,
   recyclage: 2,
+  butin_de_guerre: 1,
 };
 
 /**

@@ -86,9 +86,8 @@ for (const seed of [12345, 1, 42]) {
   const campKinds = L.deposits.map((d: any) => d.ore ?? d.resource ?? 'pierre').sort().join('+');
   const nearGold = map.obstacles.filter((o: any) => o.kind === 'rock' && o.ore === 'gold' && Math.hypot(o.cornerX + 1 - 0.5, o.cornerZ + 1 - 0.5) < 20);
   const goldOk = nearGold.some((o: any) => [[-1, 0], [2, 0], [0, -1], [0, 2], [-1, 1], [2, 1], [1, -1], [1, 2]].some(([dx, dz]) => isReachable(grid, reach, o.cornerX + dx! + 0.5, o.cornerZ + dz! + 0.5)));
-  const nearPiles = raw.resourcePiles.filter((p: any) => Math.hypot(p.x, p.z) <= 25 && isReachable(grid, reach, p.x, p.z));
-  const nearWood = nearPiles.filter((p: any) => p.resource === 'wood').length, nearStone = nearPiles.filter((p: any) => p.resource === 'stone').length;
-  const pilesOk = raw.resourcePiles.filter((p: any) => isReachable(grid, reach, p.x, p.z)).length;
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : plus aucun petit tas sur la carte (avant : bois et pierre en tas proches, joignables).
+  const noPiles = raw.resourcePiles === undefined;
   // Monde praticable : cases libres de la grille dans le disque, reliees au camp.
   let free = 0, linked = 0;
   for (let tz = 0; tz < grid.height; tz++) for (let tx = 0; tx < grid.width; tx++) {
@@ -105,9 +104,9 @@ for (const seed of [12345, 1, 42]) {
     for (let r = 0; r <= 8 && !found; r++) for (let dz = -r; dz <= r && !found; dz++) for (let dx = -r; dx <= r && !found; dx++) if (isReachable(grid, reach, cx + dx, cz + dz)) found = true;
     if (found) farOk++;
   }
-  check(`graine ${seed} : zone du camp sans relief, eau, arbre ni rocher ; couloirs des 4 portes degages ; 4 sorties, sources du camp (${campSources.length}), ${camps.length} camps (centre, coffre, postes), or proche, bois et pierre en tas dans la zone exploree au depart joignables a pied ; >= 99 % du monde praticable relie au camp ; 16 regions lointaines (185 cases) atteignables`,
-    relief === 0 && wet === 0 && blockedInZone === 0 && onGates === 0 && exits.length === 4 && exitsOk === 4 && camps.length >= 30 && campBad === 0 && kinds.join('+') === 'raiders_large+raiders_small' && minSpacing >= 20 && farthestCamp < 208 - 3.5 && campSources.length >= 8 && campSourcesOk === campSources.length && goldOk && nearWood >= 1 && nearStone >= 1 && pilesOk === raw.resourcePiles.length && linked / free >= 0.99 && farOk === 16,
-    { relief, wet, blockedInZone, onGates, exitsOk, sourcesCamp: `${campSourcesOk}/${campSources.length}`, campKinds, camps: camps.length, campBad, kinds, minSpacing: +minSpacing.toFixed(1), farthestCamp: +farthestCamp.toFixed(1), goldOk, nearWood, nearStone, piles: `${pilesOk}/${raw.resourcePiles.length}`, monde: `${linked}/${free} (${((linked / free) * 100).toFixed(2)} %)`, farOk });
+  check(`graine ${seed} : zone du camp sans relief, eau, arbre ni rocher ; couloirs des 4 portes degages ; 4 sorties, sources du camp (${campSources.length}), ${camps.length} camps (centre, coffre, postes), or proche, aucun petit tas (G69) ; >= 99 % du monde praticable relie au camp ; 16 regions lointaines (185 cases) atteignables`,
+    relief === 0 && wet === 0 && blockedInZone === 0 && onGates === 0 && exits.length === 4 && exitsOk === 4 && camps.length >= 30 && campBad === 0 && kinds.join('+') === 'raiders_large+raiders_small' && minSpacing >= 20 && farthestCamp < 208 - 3.5 && campSources.length >= 8 && campSourcesOk === campSources.length && goldOk && noPiles && linked / free >= 0.99 && farOk === 16,
+    { relief, wet, blockedInZone, onGates, exitsOk, sourcesCamp: `${campSourcesOk}/${campSources.length}`, campKinds, camps: camps.length, campBad, kinds, minSpacing: +minSpacing.toFixed(1), farthestCamp: +farthestCamp.toFixed(1), goldOk, tas: noPiles ? 'aucun' : raw.resourcePiles.length, monde: `${linked}/${free} (${((linked / free) * 100).toFixed(2)} %)`, farOk });
 }
 
 // ---- 4. Index spatial des obstacles : memes resultats qu'un parcours complet.

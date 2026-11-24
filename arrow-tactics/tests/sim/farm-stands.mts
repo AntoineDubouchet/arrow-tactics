@@ -100,8 +100,12 @@ function measure(w: any, us: any[], seconds: number) {
 // ---- 2. 4 Villageois sur un arbre.
 {
   const { w, us, nodes } = setup([tree(10.5, 10.5)], 4);
+  // ATTENTE ADAPTEE le 2026-11-24 (G72) : un arbre contient 250 bois ; sa reserve est ramenee a 75 pour finir l'arbre dans la duree de l'essai.
+  const treeFull = w.resourceNodeAmounts.get(nodes[0].id);
+  w.resourceNodeAmounts.set(nodes[0].id, 75);
   w.issueCommand({ kind: 'harvest', entityIds: us.map((u) => u.id), nodeId: nodes[0].id });
   const m = measure(w, us, 15);
+  check('arbre : reserve initiale de 250 bois (G72)', treeFull === 250, treeFull);
   const res = us.map((u) => harvestReservationOf(u));
   const slots = new Set(res.map((r) => r?.slot));
   check('4 Villageois sur un arbre : 4 emplacements distincts, tous au travail apres 15 s', res.every(Boolean) && slots.size === 4 && us.every(atWork), res);
@@ -113,7 +117,8 @@ function measure(w: any, us: any[], seconds: number) {
   const m2 = measure(w, us, 12);
   check(`recolte stable : ${bois} s par remplissage, le depot libere l emplacement, tout l arbre finit au depot`, us.every((u, i) => u.cargo.wood >= before[i] || u.order.type === 'deposit' || u.cargo.wood < before[i]) && m2.stuck === 0, { before, after: us.map((u) => u.cargo.wood) });
   const m3 = measure(w, us, 40);
-  check('arbre fini (75 de bois) : tout depose, sans blocage ni abandon', m.deposited + m2.deposited + m3.deposited === 75 && m3.stuck === 0 && m3.failed === 0, { depose: m.deposited + m2.deposited + m3.deposited, stuck: m3.stuck, failed: m3.failed });
+  // ATTENTE ADAPTEE le 2026-11-24 (G72, arbre a 250 bois) : la reserve de l'arbre est ramenee a 75 au debut de l'essai (voir plus haut).
+  check('arbre fini (75 de bois, reserve reduite pour l essai) : tout depose, sans blocage ni abandon', m.deposited + m2.deposited + m3.deposited === 75 && m3.stuck === 0 && m3.failed === 0, { depose: m.deposited + m2.deposited + m3.deposited, stuck: m3.stuck, failed: m3.failed });
 }
 
 // ---- 3. 8 Villageois sur un gisement 2 x 2.

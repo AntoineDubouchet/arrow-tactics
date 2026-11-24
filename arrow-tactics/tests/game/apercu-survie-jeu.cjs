@@ -28,13 +28,15 @@ let failures = 0;
 const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${ok ? 'OK   ' : 'ECHEC'} ${label}${extra ? ' — ' + String(typeof extra === 'string' ? extra : J(extra)).slice(0, 1200) : ''}`); };
 
 // Resume comparable d'une MapDef (dans la page) : empreinte du JSON complet et elements reperes.
+// ATTENTE ADAPTEE le 2026-11-23 (G69) : plus de petits tas sur la carte (0) ; leurs positions lointaines ne sont plus
+// comparees (la fidelite reste verifiee par l'empreinte du JSON complet).
 const SUMMARY = (m) => {
   let h = 2166136261 >>> 0;
   const s = JSON.stringify(m);
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   const far = (list) => [...list].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z)).slice(0, 3).map((o) => [+o.x.toFixed(2), +o.z.toFixed(2)]);
   const gold = m.obstacles.filter((o) => o.kind === 'rock' && o.ore === 'gold').map((o) => ({ x: o.cornerX, z: o.cornerZ }));
-  return { hash: h, longueur: s.length, taille: `${m.width}x${m.height}`, cases: m.cells.length, baliste: m.ballista, rotation: m.startingBase?.rotation ?? null, camps: (m.camps ?? []).length, campsLointains: far(m.camps ?? []), tas: m.resourcePiles.length, tasLointains: far(m.resourcePiles), orLointain: far(gold), obstacles: m.obstacles.length, generateur: m.generator };
+  return { hash: h, longueur: s.length, taille: `${m.width}x${m.height}`, cases: m.cells.length, baliste: m.ballista, rotation: m.startingBase?.rotation ?? null, camps: (m.camps ?? []).length, campsLointains: far(m.camps ?? []), tas: (m.resourcePiles ?? []).length, orLointain: far(gold), obstacles: m.obstacles.length, generateur: m.generator };
 };
 
 const LABELS = ['Très faible', 'Faible', 'Moyenne', 'Forte', 'Très forte'];
@@ -189,8 +191,8 @@ async function runCase(ctx, seed, area, rich = { wood: 3, stone: 3, gold: 3 }, d
     !!previewStart && J(previewStart.units) === J(gameStart.units) && J(previewStart.buildings) === J(gameStart.buildings) && !previewStart.units.includes('hero') && !gameStart.units.includes('hero') && previewStart.units.length > 0, { apercu: previewStart, partie: gameStart });
   const fog = await p.evaluate((c) => { const f = window.__R.fog; return f ? { far: f.stateAt(c.x, c.z), camp: f.stateAt(0.5, 0.5), decor: window.arrowPreview.hiddenDecor('jeu'), cameraFar: window.__R.camera.far } : null; }, farCamp);
   await p.screenshot({ path: OUT + `apercu-${seed}-x${area}-partie-apres.png` });
-  check(`[${seed} ×${area}] fidelite : la carte apercue est exactement celle de la partie lancee ensuite (JSON identique : ${preview.taille}, ${preview.cases} cases, camp de depart, ${preview.camps} camps dont les plus lointains, ${preview.tas} tas, or lointain)`,
-    preview.hash === game.hash && preview.longueur === game.longueur && J(preview.baliste) === J(game.baliste) && J(preview.campsLointains) === J(game.campsLointains) && J(preview.tasLointains) === J(game.tasLointains) && J(preview.orLointain) === J(game.orLointain), { preview, game: { hash: game.hash, taille: game.taille, baliste: game.baliste } });
+  check(`[${seed} ×${area}] fidelite : la carte apercue est exactement celle de la partie lancee ensuite (JSON identique : ${preview.taille}, ${preview.cases} cases, camp de depart, ${preview.camps} camps dont les plus lointains, ${preview.tas} tas (G69 : aucun), or lointain)`,
+    preview.hash === game.hash && preview.tas === 0 && preview.longueur === game.longueur && J(preview.baliste) === J(game.baliste) && J(preview.campsLointains) === J(game.campsLointains) && J(preview.tasLointains) === J(game.tasLointains) && J(preview.orLointain) === J(game.orLointain), { preview, game: { hash: game.hash, taille: game.taille, baliste: game.baliste } });
   check(`[${seed} ×${area}] apres l'apercu, la partie a son brouillard normal : camp lointain jamais explore, camp de depart connu, decors lointains caches, plans de coupe du jeu`,
     !!fog && fog.far === 0 && fog.camp >= 1 && fog.decor && fog.decor.hidden > 0 && fog.cameraFar === 400, fog);
   check(`[${seed} ×${area}] aucune erreur de page`, errors.length === 0, errors.slice(0, 3));

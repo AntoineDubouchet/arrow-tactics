@@ -70,7 +70,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   check('ennemi deja present : revele normalement des qu il entre en vision (modele affiche)', !!revealed && revealed.vue === true, revealed);
 
   // ---- 3. Fin de vague sans gain. Ennemis retires SANS mort (ni XP, ni butin) entre les deux releves.
-  await p.evaluate(() => { for (const e of window.__world.entities) if (e.team === 'enemy' && e.alive && e.countsForDefeat) { e.lootPending = false; e.goldDrop = null; e.lootTableId = null; } });
+  await p.evaluate(() => { for (const e of window.__world.entities) if (e.team === 'enemy' && e.alive && e.countsForDefeat) { e.lootPending = false; e.lootTableId = null; } });
   const before = await p.evaluate(() => window.__snap());
   const flashes = [];
   await p.evaluate(() => { window.__notices = []; const el = document.querySelector('.wave-indicator'); new MutationObserver(() => window.__notices.push(el.innerText.replace(/\s+/g, ' ').trim())).observe(el, { childList: true, subtree: true, characterData: true }); });
@@ -95,7 +95,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 
   // ---- 5. Aucune case noire accessible : toute la carte exploree (memoire de la simulation), vague 3 en attente.
   await p.waitForFunction(() => window.arrowWaves.state().pendingGroups === 0, null, { timeout: 90000 });
-  await p.evaluate(() => { for (const e of window.__world.entities) if (e.team === 'enemy' && e.alive && e.countsForDefeat) { e.lootPending = false; e.goldDrop = null; e.lootTableId = null; e.alive = false; e.hp = 0; } });
+  await p.evaluate(() => { for (const e of window.__world.entities) if (e.team === 'enemy' && e.alive && e.countsForDefeat) { e.lootPending = false; e.lootTableId = null; e.alive = false; e.hp = 0; } });
   await p.waitForFunction(() => window.arrowWaves.state().wave === 3 && !window.arrowWaves.state().active, null, { timeout: 10000 });
   const n2 = await p.evaluate(() => { window.__world.exploreDisc(0, 0, 10000); return window.__created.length; });
   await p.evaluate(() => window.arrowWaves.hurry());

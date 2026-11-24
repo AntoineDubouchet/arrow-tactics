@@ -58,7 +58,9 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   const fw = getTechnology('forge_weapons'), fa = getTechnology('forge_armor');
   check('Armes forgees I : Forge, 20 or / 20 bois / 10 pierre (G45), 30 s, militaires +10 % degats ; Armures forgees I : 20 / 10 / 20, 30 s, +10 % PV',
     fw.site === 'forge' && fw.goldCost === 20 && fw.resourceCost.wood === 20 && fw.resourceCost.stone === 10 && fw.seconds === 30 && fw.effects[0]!.target.kind === 'military' && fw.effects[0]!.bonus.attackPercent === 10
-    && fa.site === 'forge' && fa.goldCost === 20 && fa.resourceCost.wood === 10 && fa.resourceCost.stone === 20 && fa.seconds === 30 && fa.effects[0]!.bonus.hpPercent === 10 && Object.keys(TECHNOLOGIES).length === 3);
+    && fa.site === 'forge' && fa.goldCost === 20 && fa.resourceCost.wood === 10 && fa.resourceCost.stone === 20 && fa.seconds === 30 && fa.effects[0]!.bonus.hpPercent === 10
+    // ATTENTE ADAPTEE le 2026-11-24 (G72) : une quatrieme technologie, « Pieux defensifs » (murs), sans effet sur les unites.
+    && Object.keys(TECHNOLOGIES).length === 4 && TECHNOLOGIES.wall_spikes.effects.length === 0);
 }
 
 // ---- 2. Forge : aucune Forge, construction, Armes I (cout, duree, simulation continue), retroactif, futur, Heros / Villageois, Armures I, deux Forges.

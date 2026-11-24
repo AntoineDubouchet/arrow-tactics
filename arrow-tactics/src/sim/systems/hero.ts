@@ -1,6 +1,6 @@
 import type { ObstacleBounds, ObstacleDef } from '../../config/constants';
 import type { ResourceNode } from '../../config/resourceNodes';
-import { HARVEST_NODE_KINDS, type HarvestResource, type PileResource } from '../../data/resources';
+import { HARVEST_NODE_KINDS, type HarvestResource } from '../../data/resources';
 import { UNIT_MOVE_SPEED_MULTIPLIER } from '../../data/units';
 import { acquireItem, resolveEquipmentBonus } from '../inventory';
 import { ITEM_LEVEL_MIN } from '../../data/equipment';
@@ -92,19 +92,8 @@ export interface ItemDrop {
   taken: boolean;
 }
 
-/** Petit tas au sol de la carte (MapDef.resourcePiles), etat de simulation :
- *  `amount` baisse a chaque ramassage, 0 = disparu. */
-export interface ResourcePile {
-  id: number;
-  x: number;
-  z: number;
-  /** Bois / pierre (sac du Heros) ou or (monnaie, ramasse d'un clic). */
-  resource: PileResource;
-  amount: number;
-}
-
-/** Ce que le travail du Heros lit du monde : sources (arbres, rochers) et
- *  petits tas au sol (World). */
+/** Ce que le travail du Heros lit du monde : sources (arbres, rochers),
+ *  items au sol et coffres (World). */
 export interface HeroWorkContext {
   nodes: ReadonlyMap<number, ResourceNode>;
   /** Quantite restante de chaque source (World.resourceNodeAmounts : bois
@@ -120,7 +109,6 @@ export interface HeroWorkContext {
    *  (sim/systems/workers.ts) : une nouvelle source choisie seule doit etre
    *  visible ; jamais relu pendant un travail en cours. */
   isVisible(x: number, z: number): boolean;
-  piles: readonly ResourcePile[];
   drops: readonly ItemDrop[];
   /** Coffres (World.chests), verrou (camp pas nettoye) et ouverture (tirage
    *  du butin avec la RNG du monde, item pose au sol). */
@@ -179,12 +167,6 @@ export function workGoal(e: Entity, work: HeroWorkContext, byId: ReadonlyMap<num
     const chest = work.chests[order.chestId];
     if (!chest || chest.opened) return null;
     return { x: chest.x, z: chest.z, reached: Math.hypot(chest.x - e.x, chest.z - e.z) <= e.stats.radius + CHEST_REACH, target: null };
-  }
-  if (order.type === 'pickup') {
-    const pile = work.piles[order.pileId];
-    // Tas de bois, de pierre ou d'or : le Heros va au tas (2026-11-03).
-    if (!pile || pile.amount <= 0) return null;
-    return { x: pile.x, z: pile.z, reached: Math.hypot(pile.x - e.x, pile.z - e.z) <= e.stats.radius + PICKUP_REACH, target: null };
   }
   const target = byId.get(order.targetEntityId);
   if (!target || !target.alive || (order.type === 'build' && !target.construction)) return null;
@@ -266,7 +248,7 @@ export function distanceToBox(e: { x: number; z: number }, b: ObstacleBounds): n
 }
 
 /** Travail au contact (apres movementSystem) : recolte vers le sac (une unite
- *  toutes les HARVEST_NODE_KINDS[r].seconds), ramassage d'un tas (PICKUP_SECONDS), depot
+ *  toutes les HARVEST_NODE_KINDS[r].seconds), ramassage d'un item (PICKUP_SECONDS), depot
  *  du sac, construction (avancement, PV qui montent ; fin : batiment
  *  fonctionnel, enchainement sur le chantier voisin). */
 export function heroWorkSystem(entities: Entity[], work: HeroWorkContext, dt: number, events: HeroEvent[], cargoEvents: CargoEvent[]): void {
@@ -279,26 +261,14 @@ export function heroWorkSystem(entities: Entity[], work: HeroWorkContext, dt: nu
     // travail ; le budget non utilise est rendu par l'orchestration (evenement).
     syncRepairJob(e, h, events);
     if (!e.alive) continue;
-    // Or de butin au sol (2026-11-05, decision d'Antoine) : ramasse
-    // AUTOMATIQUEMENT au contact du corps du Heros (rayon + PICKUP_REACH),
-    // sans ordre, sans geste ni duree, sans arret : monnaie directe
-    // (evenement lootGold). Un ordre `pickup` sur ce tas ne sert qu'a y
-    // marcher et s'acheve ici. Jamais le Villageois (sim/systems/cargo.ts).
-    for (const pile of work.piles) {
-      if (pile.resource !== 'gold' || pile.amount <= 0) continue;
-      if (Math.hypot(pile.x - e.x, pile.z - e.z) > e.stats.radius + PICKUP_REACH) continue;
-      const amount = pile.amount;
-      pile.amount = 0;
-      cargoEvents.push({ type: 'lootGold', entityId: e.id, pileId: pile.id, amount });
-      if (e.order.type === 'pickup' && e.order.pileId === pile.id) e.order = { type: 'guard' };
-    }
+    // Plus d'or au sol ramasse au contact (2026-11-23, G69 et G70 : ennemis, camps et barils n'en lachent plus).
     const goal = workGoal(e, work, byId);
-    // Recolte, tas, depot : cargo economique partage avec le Villageois
+    // Recolte, depot : cargo economique partage avec le Villageois
     // (sim/systems/cargo.ts, 2026-11-03) ; il gere lui-meme la perte de sa
     // cible (source epuisee, point de collecte detruit -> le suivant).
     if (cargoWork(e, goal, work, entities, dt, cargoEvents)) continue;
     if (isWorkOrder(e.order) && !goal) {
-      // Source, tas ou chantier disparu (detruit, tas vide) : le Heros passe en
+      // Source, item ou chantier disparu (detruit, item pris) : le Heros passe en
       // Garde. Chantier termine par un autre constructeur (G48) : il enchaine.
       const site = e.order.type === 'build' ? byId.get(e.order.targetEntityId) : undefined;
       e.order = site?.alive && !site.construction ? nextBuildOrder(e, site, entities, work) : { type: 'guard' };
@@ -315,7 +285,7 @@ export function heroWorkSystem(entities: Entity[], work: HeroWorkContext, dt: nu
       continue;
     }
     if (e.order.type === 'pickupItem') {
-      // Butin : meme geste et meme duree qu'un petit tas.
+      // Butin : geste de ramassage (PICKUP_SECONDS).
       const drop = work.drops[e.order.dropId]!;
       h.working = 'gather';
       h.workTimer += dt;

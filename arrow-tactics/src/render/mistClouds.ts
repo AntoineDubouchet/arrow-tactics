@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { setFogEdgeSeed } from './fogEdge';
 import { mistShared } from './groundMist';
+import { ambiance } from './ambiance';
 
 /**
  * MIST CLOUDS — RENDU OFFICIEL (2026-11-08, Graphic Lab « Mist Clouds » clos, DESIGN_DECISIONS.md
@@ -183,7 +184,8 @@ export const mistCloudUniforms = {
   uCloudGain: { value: 0 },
   uCloudLow: { value: 0.5 },
   uCloudHigh: { value: 0.8 },
-  uCloudColor: { value: new THREE.Color(CLOUD_COLOR) },
+  // Proposition d'essai `?ambiance=` (render/ambiance.ts) : couleur des nappes ; sinon CLOUD_COLOR.
+  uCloudColor: { value: new THREE.Color(ambiance()?.mist.clouds ?? CLOUD_COLOR) },
   uCloudLayer: { value: LAYERS.map((l) => new THREE.Vector4(...l)) },
   uCloudDrift: { value: DRIFT.map((d) => new THREE.Vector4(...d)) },
   uCloudWarm: { value: new THREE.Vector3(WARM.alpha, WARM.tint, WARM.bright) },
@@ -209,9 +211,12 @@ export const mistCloudUniforms = {
   uCloudUnitCount: { value: 0 },
   uCloudUnitMask: { value: new THREE.Vector4(unitMaskOn ? UNIT_MASK.strength : 0, UNIT_MASK.inner, UNIT_MASK.outer, 0) },
   uCloudUnitHeight: { value: new THREE.Vector2(UNIT_MASK.h0, UNIT_MASK.h1) },
-  /** Memes sources que la Ground Mist (render/groundMist.ts, setMistLights), lecture seule. */
+  /** Memes sources que la Ground Mist (render/groundMist.ts, setMistLights), lecture seule : 1 a 4, puis 5 a 8
+   *  (G81). */
   uCloudLightPos: mistShared.uMistLightPos,
   uCloudLightCol: mistShared.uMistLightCol,
+  uCloudLightPos2: mistShared.uMistLightPos2,
+  uCloudLightCol2: mistShared.uMistLightCol2,
 };
 
 if (mode !== 'off') {
@@ -284,6 +289,8 @@ uniform vec4 uCloudUnitMask;
 uniform vec2 uCloudUnitHeight;
 uniform mat4 uCloudLightPos;
 uniform mat4 uCloudLightCol;
+uniform mat4 uCloudLightPos2;
+uniform mat4 uCloudLightCol2;
 
 float cloudHash(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -346,13 +353,13 @@ float cloudFogLevel(vec2 xz, out float known, out float seen) {
 vec3 cloudLit(vec2 xz, float h, vec3 base, inout float alpha, float known) {
   float warm = 0.0;
   vec3 warmColor = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
-    vec4 L = uCloudLightPos[i];
+  for (int i = 0; i < 8; i++) {
+    vec4 L = i < 4 ? uCloudLightPos[i] : uCloudLightPos2[i - 4];
     if (L.w <= 0.0) continue;
     float w = 1.0 - smoothstep(0.0, L.w * 1.6, distance(xz, L.xz));
     w *= w * (1.0 - smoothstep(0.0, 2.6, abs(h - L.y)));
     warm += w;
-    warmColor += uCloudLightCol[i].rgb * w;
+    warmColor += (i < 4 ? uCloudLightCol[i].rgb : uCloudLightCol2[i - 4].rgb) * w;
   }
   if (warm <= 0.0) return base;
   float t = clamp(warm, 0.0, 1.0) * known;

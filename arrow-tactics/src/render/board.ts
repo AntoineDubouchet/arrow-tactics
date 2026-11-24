@@ -7,10 +7,16 @@ import { FLAT_TERRAIN, resolveMapHeightField, type TerrainHeightField } from '..
 import { resolveMapTerritory, type TerritoryCell, type TerritoryTeam } from '../config/territory';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys } from './assetLibrary';
 import { box, freezeStaticTransforms, sealStaticSubtree } from './meshHelpers';
-import { currentGroundLook } from './groundLook';
+import { currentGroundLook, setGroundCanopy } from './groundLook';
+import { pathMaskActive, setVillagePathMask } from './pathMask';
+import { groundDemoActive, groundDemoMode, setGroundDemoSector, setGroundDemoVillage, setGroundNatural } from './groundDemo';
+import { startingBaseLayoutOf } from '../config/startingBase';
+import { buildingFootprintTiles } from '../data/buildings';
+import { villageMask } from '../data/villagePaths';
 import { GrassTufts } from './grassTufts';
 import { GroundMist, groundMistMode, setActiveGroundMist } from './groundMist';
 import { applyContactShadingTo, ContactMap, setActiveContactMap } from './contactMap';
+import { setActiveWaterField, WaterField } from './waterField';
 import { hillHeightAt } from './hillShape';
 import { buildObstacleMesh, placeObstacleMesh } from './obstacleFactory';
 import { buildCellGridLines } from './terrainCells';
@@ -48,6 +54,8 @@ export interface Board {
   mist: GroundMist | null;
   /** Carte de contact (render/contactMap.ts : ombre de contact, hauteur du sol pour le voile). */
   contact: ContactMap;
+  /** Champ de l'eau (G83, render/waterField.ts : rives, profondeur, courant ; berges humides). */
+  water: WaterField;
 }
 
 /**
@@ -86,6 +94,43 @@ export interface BoardOptions {
 /** Parties de la construction du plateau, dans l'ordre (chargement visible). */
 export type BoardBuildPart = 'terrain' | 'models' | 'obstacles' | 'decor' | 'finish';
 
+/** Secteur de demonstration des matieres (G77, render/groundDemo.ts) : un batiment du camp de depart, la portion de
+ *  chemin qui le borde, de l'herbe et la lisiere la plus proche. Lisiere : groupe d'arbres le plus dense a moins de 22
+ *  cases du centre du camp ; batiment : celui du camp (hors Hotel de ville) le plus proche de ces arbres.
+ *  Essai de la terre (G78, mode `terre`) : tout le village, enceinte comprise (portes, torches, parvis), fondu de 3
+ *  cases au-dehors. Gamme de sols (G80, mode `gamme`) : meme secteur pour le temoin G79 ; les prototypes couvrent
+ *  toute la carte (render/groundDemo.ts). */
+export function placeGroundDemo(map: Pick<MapDef, 'ballista' | 'survivalRules' | 'startingBase' | 'obstacles'>): void {
+  const layout = startingBaseLayoutOf(map);
+  // Sans camp de depart (carte dessinee sans Depart Survie) : aucune bande G79 (secteur vide).
+  if (!layout) {
+    setGroundDemoSector(0, 0, 0);
+    return;
+  }
+  const o = layout.origin;
+  if (groundDemoMode() === 'village' || groundDemoMode() === 'terre' || groundDemoMode() === 'gamme') {
+    // Sol G79 prolonge autour du camp (G82) : bande courte puis fondu irregulier (render/groundDemo.ts G79_EXTENT).
+    setGroundDemoVillage(o.x, o.z, (layout.bounds.maxX - layout.bounds.minX) / 2);
+    return;
+  }
+  const trees = map.obstacles.filter((t) => t.kind === 'tree').map((t) => obstacleCenter(t)).filter((c) => Math.hypot(c.x - o.x, c.z - o.z) < 22);
+  let best: { x: number; z: number; n: number } | null = null;
+  for (const t of trees) {
+    const n = trees.filter((u) => Math.hypot(u.x - t.x, u.z - t.z) < 4).length;
+    if (!best || n > best.n) best = { x: t.x, z: t.z, n };
+  }
+  const buildings = layout.buildings.filter((b) => b.buildingId !== 'townhall');
+  if (!best || buildings.length === 0) {
+    setGroundDemoSector(o.x, o.z, 10);
+    return;
+  }
+  const edge = best;
+  const b = buildings.reduce((p, q) => (Math.hypot(q.x - edge.x, q.z - edge.z) < Math.hypot(p.x - edge.x, p.z - edge.z) ? q : p));
+  const f = buildingFootprintTiles(b.buildingId);
+  const d = Math.hypot(b.x - edge.x, b.z - edge.z);
+  setGroundDemoSector((b.x + edge.x) / 2, (b.z + edge.z) / 2, Math.max(9, Math.min(13, d / 2 + Math.max(f.tilesX, f.tilesZ) + 3)));
+}
+
 export async function createBoard(map: MapDef, spawnDepth?: number, options: BoardOptions = {}): Promise<Board> {
   const group = new THREE.Group();
 
@@ -99,11 +144,25 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   // Relief (config/terrainElevation.ts) : sol, grille, zones, debris et
   // decors suivent la hauteur de chaque case.
   const field = resolveMapHeightField(map);
+  // Proposition d'essai `?ambiance=` (render/ambiance.ts) : couvert forestier de la carte, lu par le sol
+  // (mousse, litiere). Sans ambiance : rien.
+  setGroundCanopy(map.obstacles);
   // Surfaces peintes (MapDef.surfaceCells) : purement visuelles.
   const terrain = new ChunkedTerrainView(options.terrainChunk);
   const progress = options.onProgress;
-  if (progress) await terrain.rebuildWithProgress(cells, field, buildSurfaceIndex(map.surfaceCells), (done, total) => progress('terrain', done, total));
-  else terrain.rebuild(cells, field, buildSurfaceIndex(map.surfaceCells));
+  const surfaces = buildSurfaceIndex(map.surfaceCells);
+  // Habillage continu des chemins (2026-11-29, G77 ; Sous-bois de nuit, render/pathMask.ts) : les cases de terre
+  // battue du village sont dessinees en herbe et le shader de l'herbe y peint le chemin d'apres sa forme continue.
+  if (pathMaskActive()) {
+    const mask = villageMask(map);
+    setVillagePathMask(mask.shapes, mask.hidden);
+    for (const key of mask.hidden) surfaces.delete(key);
+  }
+  // Sol G79 officiel autour du camp et sol naturel d'un biome (G83, render/groundDemo.ts), avant la construction du sol.
+  setGroundNatural(map);
+  if (groundDemoActive()) placeGroundDemo(map);
+  if (progress) await terrain.rebuildWithProgress(cells, field, surfaces, (done, total) => progress('terrain', done, total));
+  else terrain.rebuild(cells, field, surfaces);
   group.add(terrain.group);
 
   // Zones de camp : le territoire de la map (config/territory.ts,
@@ -166,13 +225,16 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   const contact = new ContactMap(cells, field, map.obstacles);
   applyContactShadingTo(obstacles);
   setActiveContactMap(contact);
+  // Champ de l'eau (G83) : eau generee et eau peinte, lu par le shader de l'eau et les berges humides.
+  const water = new WaterField(cells, map.surfaceCells, map.rivers);
+  setActiveWaterField(water);
   // Carte generee (grande) : decors instancies par modele et par morceau,
   // caches tant que leur case n'est pas exploree (KI-34, KI-35).
   const decor = map.generator ? new InstancedDecor(obstacles, !options.revealAll, options.decorChunk) : null;
   if (decor) group.add(decor.group);
 
-  // Carte generee : pas de debris de planches decoratifs, qu'on confondrait
-  // avec les petits tas de bois a ramasser (MapDef.resourcePiles).
+  // Carte generee : pas de debris de planches decoratifs (regle d'origine : on les confondait avec les petits tas de
+  // bois a ramasser, retires le 2026-11-23, G69 ; comportement inchange).
   if (!map.generator) scatterDecoration(group, cells, field);
 
   await progress?.('finish', 0, 1);
@@ -194,7 +256,7 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   if (decor) sealStaticSubtree(decor.group);
   await progress?.('finish', 1, 1);
 
-  return { group, gridLines, zones, obstacles, decor, terrain, tufts, mist, contact };
+  return { group, gridLines, zones, obstacles, decor, terrain, tufts, mist, contact, water };
 }
 
 /** Hauteur des zones au-dessus du sol (sous la grille, a 0.012). */

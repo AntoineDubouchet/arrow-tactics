@@ -1,7 +1,7 @@
 import { buildingUpgradeScope } from '../data/buildings';
 import { BUILDING_UPGRADE_SECONDS, producibleUnits, unitProductionSeconds } from '../data/production';
-import { getTechnology } from '../data/technologies';
-import type { Entity, ProductionOrder } from '../sim/entity';
+import { getTechnology, isTechnologySite } from '../data/technologies';
+import type { Entity, ProductionOrder, TownResearchOrder } from '../sim/entity';
 import type { ProductionUpgradeEvent } from '../sim/systems/buildingProduction';
 import type { World } from '../sim/world';
 import { effectiveBallistaMaxHp } from './ballistaUpgradeEffects';
@@ -30,6 +30,9 @@ import { canAffordTechnology, isTechnologyAcquired, isTechnologyAvailable, techn
  * acquise pour la run. Rien ne fige le jeu : chaque commande termine en temps
  * reel, l'orchestration (main.ts) relaie seulement World.productionUpgradeEvents
  * ici (completeOrders) et les unites sorties (World.productionSpawnEvents).
+ * RECHERCHE DE LA VILLE (2026-11-25, TechnologyDef.town : pieux defensifs) : memes paiement, remboursement unique et
+ * application unique, mais elle n'entre dans la file d'aucun batiment (World.townResearch) — elle ne bloque aucune
+ * production et n'est pas perdue avec le batiment d'ou elle a ete lancee.
  * Pur de tout DOM : utilisable par les tests sans navigateur.
  */
 
@@ -110,16 +113,26 @@ export function orderProgress(order: ProductionOrder): { progress: number; remai
 }
 
 export function isTechnologyPending(world: World, techId: string): boolean {
-  return world.entities.some((e) => e.alive && e.team === 'player' && e.productionOrders.some((o) => o.kind === 'research' && o.techId === techId));
+  return townResearchOrder(world, techId) !== null || world.entities.some((e) => e.alive && e.team === 'player' && e.productionOrders.some((o) => o.kind === 'research' && o.techId === techId));
+}
+
+/** Recherche de la ville en cours pour `techId` (World.townResearch), null sinon. */
+export function townResearchOrder(world: World, techId: string): TownResearchOrder | null {
+  return world.townResearch.find((o) => o.techId === techId) ?? null;
 }
 
 /** Recherche de `techId` a la file du site `entity` (niveau effectif
  *  `siteLevel`) : site de la technologie, pas encore acquise ni en
- *  recherche, niveau du site suffisant, or ET stock suffisants. */
+ *  recherche, niveau du site suffisant, or ET stock suffisants.
+ *  Recherche de la VILLE (TechnologyDef.town) : memes conditions, le site doit etre un batiment vivant et bati du
+ *  joueur, mais la commande va a la ville (World.townResearch) et non a la file du site. */
 export function queueTechnologyOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, siteLevel: number, techId: string): number | null {
   const def = getTechnology(techId);
-  if (def.site !== entity.unitId || !isTechnologyAvailable(run.upgrades, techId, siteLevel) || isTechnologyPending(world, techId) || !canAffordTechnology(run, def)) return null;
-  const orderId = world.queueProduction(entity.id, { kind: 'research', techId }, def.seconds);
+  if (!isTechnologySite(def, entity.unitId) || !isTechnologyAvailable(run.upgrades, techId, siteLevel) || isTechnologyPending(world, techId) || !canAffordTechnology(run, def)) return null;
+  const siteReady = entity.alive && entity.isBuilding && entity.team === 'player' && !entity.construction;
+  const orderId = def.town
+    ? siteReady ? world.queueTownResearch(techId, def.seconds) : null
+    : world.queueProduction(entity.id, { kind: 'research', techId }, def.seconds);
   if (orderId === null) return null;
   pay(run, ledger, orderId, technologyCost(def.id));
   return orderId;
@@ -131,6 +144,16 @@ export function queueTechnologyOrder(run: RunState, world: World, ledger: OrderL
  *  ce qu'elle avait coute. Faux si elle n'y est plus. */
 export function cancelOrder(run: RunState, world: World, ledger: OrderLedger, entityId: number, orderId: number): boolean {
   if (!world.cancelProduction(entityId, orderId)) return false;
+  const paid = ledger.get(orderId);
+  ledger.delete(orderId);
+  if (paid) refundCost(run, paid);
+  return true;
+}
+
+/** Annule la recherche de la ville `orderId` (World.townResearch) et rend ce qu'elle avait coute, une fois.
+ *  Faux si elle n'y est plus (terminee ou deja annulee) : rien n'est rendu. */
+export function cancelTownResearch(run: RunState, world: World, ledger: OrderLedger, orderId: number): boolean {
+  if (!world.cancelTownResearch(orderId)) return false;
   const paid = ledger.get(orderId);
   ledger.delete(orderId);
   if (paid) refundCost(run, paid);
@@ -170,6 +193,14 @@ export function completeOrders(
   let unitsChanged = false;
   for (const event of events) {
     ledger.delete(event.orderId);
+    // Recherche de la ville (2026-11-25) : aucun batiment hote a retrouver ; acquise une seule fois.
+    if (event.kind === 'townResearch') {
+      if (isTechnologyAcquired(run.upgrades, event.techId)) continue;
+      grantRunUpgradeLevel(run.upgrades, event.techId);
+      completed.push({ kind: 'research', techId: event.techId });
+      unitsChanged = true;
+      continue;
+    }
     const entity = world.getById(event.entityId);
     if (!entity) continue;
     if (event.kind === 'research') {

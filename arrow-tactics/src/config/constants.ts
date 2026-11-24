@@ -194,9 +194,6 @@ export const TALENT_PROJECTILE_SPEED_BONUS = 1.0;
  *  de la cadence/vitesse ci-dessus. Voir main.ts, effectivePlayerArrowDamage.
  *  G65 : +24 affiches (240 internes), toujours +100 % du carreau de base. */
 export const TALENT_PROJECTILE_DAMAGE_BONUS = 24 * HP_PER_PIP;
-/** butin_de_guerre : or supplementaire dans le tas lache par chaque unite
- *  ennemie tuee (World.goldDropBonus, voir data/loot.ts ENEMY_GOLD_DROPS). */
-export const TALENT_BONUS_GOLD_PER_KILL = 1;
 /** reflexes_fantassin : ajoute a UnitStats.dodgeChance (base 0) des
  *  fantassins DU JOUEUR uniquement, voir main.ts. */
 export const TALENT_FANTASSIN_DODGE_CHANCE = 0.3;
@@ -438,6 +435,19 @@ export interface ObstacleDef {
   /** Rocher (`kind: 'rock'`, gros gisement) : minerai. `gold` : gisement
    *  d'or (2026-11-02). Absent : gisement de pierre. */
   ore?: 'gold';
+  /** PETIT gisement (2026-11-24, G71) : rocher `kind: 'rock'` d'une case (1 x 1), silhouette reduite, reserve
+   *  plus faible (data/resources.ts, DEPOSIT_AMOUNTS). Absent : gisement normal. Pierre ou or (`ore`). */
+  deposit?: 'small';
+  /** BOUT DE COLLISION d'un gisement agrandi (synthetique, World.setMap, 2026-11-25 ; config/resourceNodes.ts,
+   *  depositEndCaps) : petite boite collee a un cote du gisement, la ou son rocher deborde de ses cases ; valeur :
+   *  direction vers l'exterieur. Elle arrete les CORPS des unites. Elle ne bloque aucune case de la grille de
+   *  deplacement par elle-meme : sim/pathfinding.ts ferme seulement la case qui la borde quand la suite est
+   *  bouchee (passage trop etroit pour un corps). Jamais les tirs. */
+  bodyPad?: { dx: -1 | 0 | 1; dz: -1 | 0 | 1 };
+  /** Quantite initiale PERSONNALISEE d'une source (carte editee, 2026-11-24, G71) : entier > 0, prioritaire sur
+   *  la capacite du type (data/resources.ts, harvestNodeCapacity). Absent : capacite du type. Lue et reecrite
+   *  telle quelle par l'editeur. */
+  resourceAmount?: number;
   /** Emprise GEOMETRIQUE d'une piece de mur V2 (2026-11-02, core/wallLine.ts) :
    *  capsule autour du segment (ax, az) -> (bx, bz), de demi-epaisseur
    *  `halfWidth`, a n'importe quel angle. `x`/`z`/`tilesX`/`tilesZ` en sont

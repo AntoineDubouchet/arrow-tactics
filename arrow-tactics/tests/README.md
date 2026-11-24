@@ -234,7 +234,10 @@ prioritaire, aucune source, source épuisée, cycle, déterminisme ; G43 :
 sources visibles seulement, portée au contact, quantités 75 / 250 / 250,
 décompte, épuisement, tas inchangés) et
 `or-butin.mts` (G42 : or de butin ramassé au contact du Héros, jamais par
-un Villageois, or extrait = cargo), `acquisition.mts` (G47 : auto-équipement,
+un Villageois, or extrait = cargo ; depuis G70 : or extrait = cargo, aucun tas ni crédit à la mort d'un ennemi, à la
+destruction d'un baril ni au nettoyage d'un camp, coffre et XP conservés), `talent-butin-retire.mts` (G70 : sauvegarde
+de test avec « Butin de guerre » et des talents achetés après lui : remboursement unique sur plusieurs chargements,
+talents, points et records gardés, arbre à deux fondateurs ; localStorage en mémoire), `acquisition.mts` (G47 : auto-équipement,
 sac, non portable, sac plein, échange, ramassage, icônes) et
 `effets-arme.mts` (G47 : N, K, six écoles, bonus magique, compteurs, rate et
 esquive, Tourbillon, migration et export de l'Éditeur d'items). `file-prod.mts`
@@ -573,6 +576,169 @@ Repérage adapté (les anneaux ne sont plus des `RingGeometry` ; ils portent `us
 `selection-flash-jeu.cjs` et `overlay-profondeur-jeu.cjs` ; courbes et seuils inchangés.
 Piège de préparation : ne pas donner des PV énormes à une entité affichée (une barre de vie à un milliard de PV
 crée des millions de graduations et fait tomber la page à 3 images/s) ; remettre ses PV au maximum en continu.
+
+Passe du 2026-11-22 (G67, HUD V1) :
+- nouveau script `tests/game/hud-v1-jeu.cjs` (~1 min 20, deux lancements) : départ sans Héros, bloc Héros (un, deux
+  puis six Héros, Héros actif, sort au clavier, inventaire), barre Construire (vignettes, carte d'une tuile,
+  verrou), fiche (unité, groupe, bâtiment producteur avec refus puis file, ressource, cible d'un ordre), rien ne
+  traverse un panneau (clic, clic droit, molette, glisser), minimap, annonces de dépôt, recouvrements et tailles
+  à 1600 × 900 et 1024 × 640, réglages locaux des anciens blocs retirés ;
+- attentes de présentation adaptées (les règles vérifiées ne changent pas) :
+  - `auberge-heros-jeu.cjs` : le libellé « Sorts : Paladin N » n'existe plus ; le test lit le nom porté par la
+    barre de sorts (« Sorts de Paladin N ») ;
+  - `depart-sans-heros-jeu.cjs` : la raison d'un bâtiment verrouillé se lit dans la carte de sa tuile, plus dans
+    l'infobulle du navigateur ;
+  - `minimap-espace-jeu.cjs` : la barre d'XP de la ville est en haut à gauche, plus sous la minimap ;
+  - `raccourcis-hud-jeu.cjs` : la surbrillance commune est `rgb(242, 207, 120)` (`rgb(232, 193, 92)` avant) ;
+  - `forge-jeu.cjs` (préparation) : un emplacement de pose dont le point d'écran est sous un panneau du HUD est
+    ignoré ; celui qui servait au Camp d'archerie, tout en bas à droite de l'écran, est maintenant sous la minimap
+    (vérifié sur une copie des sources de `1f29a23` : mêmes refus sur les sept premiers emplacements, pose au
+    huitième). La pose elle-même n'a pas changé.
+Relancés sur le code final de la passe, tous OK : les 27 scripts en jeu qui lisent le HUD (les 16 nommés
+ci-dessus ou dans les lots de la passe, plus `camp-boucle`, `cargo-jeu`, `defaite-jeu`, `depart-jeu`,
+`mort-heros-jeu`, `navigation-jeu`, `placement-jeu`, `reprise-chantier-jeu`, `standard-jeu`,
+`townhall-face-jeu`, `vagues-inexplore-jeu`). Les 20 autres scripts en jeu n'ont pas été relancés.
+Piège : un test qui clique le terrain à un point d'écran fixe ou calculé doit vérifier que ce point n'est pas sous
+un panneau (`document.elementFromPoint(x, y)?.id === 'game'`) ; un clic sur la minimap déplace la caméra.
+
+Passe du 2026-11-23 (finition du HUD V1, puis complément G68) :
+- nouveau script `tests/game/minimap-zoom-alertes-jeu.cjs` (~2 min 10, monde standard ×20) : disque et boutons aux deux
+  tailles, coins laissés au jeu, paliers et vue de départ, molette (minimap seule), terrain jamais recalculé, clic
+  précis à trois paliers et près du bord du monde, couches dessinées par la même transformation, glisser à vue figée,
+  clic droit sans effet, alertes sur une vraie attaque (regroupement, nouvelle pulsation après 5 s, autre zone, flèche
+  hors du disque, clic sur la flèche), alertes aux seules positions d'alliés, alertes vidées à la nouvelle partie ;
+- nouveau script `tests/sim/chemins-village.mts` (~6 s) : chemins du village sur quatre graines et au format ×20
+  (déterminisme, seul ajout à la carte, eau et reste du monde identiques, emprises et ressources évitées, quatre
+  portes reliées à la place, un seul ensemble) ;
+- attentes de présentation adaptées (les règles vérifiées ne changent pas) :
+  - `hud-v1-jeu.cjs` : quatre emplacements de sorts fixes, tous affichés (Soin, Tourbillon, deux vides dont
+    l'ultime) au lieu de six dont seuls les occupés étaient affichés ; le bouton « − » de la minimap rejoint la
+    liste des points qui ne laissent rien traverser ;
+  - `minimap-espace-jeu.cjs` : le point du canvas est lu dans la transformation de la minimap
+    (`Minimap.canvasOf` / `clientOf`) ; avant, la carte remplissait le canvas et le test recalculait la
+    correspondance ;
+  - `inventaire.cjs` : le bouton Inventaire est carré (sac et touche I), son nom est dans l'infobulle.
+Piège : le canvas du jeu ne se relit pas (`drawImage` du canvas WebGL : image vide) ; compter des pixels sur
+`page.screenshot` décodé dans la page. Un pointeur posé au bord de la fenêtre fait défiler la caméra.
+
+Reprise du 2026-11-23 (gel, terre du village, boutons de zoom, or) :
+- nouveau script `tests/game/vignettes-gel-jeu.cjs` (~1 min, profil neuf) : vignettes préparées au lancement (un
+  seul moteur auxiliaire), premières sélections (unité, bâtiment, ressource, autre exemplaire, variante, or, type
+  absent au départ, ennemi) sans rendu de vignette ni moteur créé et sans image de plus de 120 ms, deuxième partie
+  sans rien refaire ;
+- `tests/sim/chemins-village.mts`, ATTENTE ADAPTÉE : la terre passe volontairement sous les bâtiments (leurs abords)
+  ; vérifiés à la place : tracés lissés hors des emprises, rien sous une ressource, pourtour de chaque bâtiment
+  bordé de terre ; ajout : terre des constructions du joueur (abords, liaison, bâtiment de départ ignoré).
+Passe du 2026-11-23 (G69, or des ennemis et petits tas retirés) — attentes adaptées, commentées dans chaque script :
+- `baies` : empreinte `piles` = « aucun » ; ajout de l'empreinte des baies mesurée sur les sources d'AVANT la
+  suppression (elles ne bougent pas) ; `grande-carte`, `monde-naturel`, `richesse-monde` : « aucun petit tas » au
+  lieu de tas proches et reliés ; `noyau-depart` §8 : aucun tas, arbres et camps identiques ; `modernisation` : le
+  contrôle « Butin de guerre +1 or par tas » est retiré (talent sans effet) ; `villageois-autonomie` : une
+  ancienne carte avec deux tas se charge, tas ignorés ;
+- ajout dans `or-butin` : 12 ennemis abattus, aucun tas ni crédit, expérience de ville et butin d'équipement
+  conservés (mesure isolée de toute récolte) ;
+- `editeur-procedural` : un baril remplace le tas de bois posé, le catalogue ne propose plus de tas, la carte de
+  « Tester le scénario » reçoit deux anciens tas (chargée, tas ignorés) ; `vagues-inexplore` : champ `goldDrop`
+  retiré de la préparation.
+Passe du 2026-11-23 (G70, butin des barils, or des camps et mécanisme des tas retirés ; « Butin de guerre » retiré) —
+attentes adaptées, commentées dans chaque script :
+- `or-butin` : sections or ramassé au contact, ordre `pickup`, Villageois et tas de bois retirées avec le mécanisme ;
+  ajout : barils détruits (aucun butin), camp nettoyé (aucun or, coffre et XP gardés), absence de `resourcePiles` /
+  `dropGold` / `dropResource` ; `cargo` §5, `collecte` (or de butin) : remplacés par l'absence du mécanisme ;
+  `camp` : l'événement de nettoyage n'a plus d'or ; `modernisation` : « Butin de guerre » parmi les talents retirés
+  (remboursement 8 points au lieu de 7), deux fondateurs ; `villageois-autonomie` : `resourcePiles` absent ;
+- `camp-boucle` : annonce « … nettoyé ! Le coffre peut être ouvert », or du joueur inchangé ; `cargo-jeu` : plus de
+  tas d'or posé et ramassé ; `ergonomie-jeu`, `editeur-procedural` : lecture de `resourcePiles` retirée ou tolérante ;
+- nouveau : `tests/sim/talent-butin-retire.mts`.
+Passe du 2026-11-24 (G71, réserves des gisements, petits gisements, caméra lissée, minimap redessinée) :
+- nouveaux : `tests/sim/gisements.mts` (quatre capacités exactes, quantité personnalisée, petite variante : une
+  case, emplacements, récolte au contact, décompte, épuisement ; répartition du générateur, garantis normaux),
+  `tests/sim/camera-glide.mts` (montée progressive, croisière exacte, même trajet de 30 à 240 images par seconde,
+  arrêt court, demi-tour sans oscillation, annulation), `tests/game/camera-lisse-jeu.cjs` (caméra mesurée EN
+  MOUVEMENT image par image : bord, arrêt, demi-tour, Espace et minimap pendant l'élan, perte du focus, Pause,
+  glisser exact ; vitesses lues sur des fenêtres de 0,15 s, les images du navigateur de test étant irrégulières),
+  `tests/game/minimap-carte-jeu.cjs` (fond en cache, aucune case inexplorée visible, symboles inconnus absents puis
+  révélés, petit gisement, épuisement, arbre abattu en mise à jour locale, repère du nord, coût) ;
+- attentes adaptées, commentées dans chaque script : `baies` (les petits gisements sont remis en 2 × 2 avant de
+  comparer aux empreintes d'avant : monde identique), `echelle-combat`, `villageois-autonomie` (3 500 / 5 000),
+  `monde-naturel` (petits gisements comptés), `depart-jeu` (réserves), `editeur-procedural` (« dont N petits »),
+  `minimap-zoom-alertes` (vue de départ 36), `minimap-espace` (cadre de caméra vérifié à sa géométrie ; point du
+  glisser relu après le clic, la vue suivant la caméra).
+Passe du 2026-11-24 (G72, arbre 250, buisson 350, gisements agrandis, Pieux défensifs) :
+- nouveaux : `tests/sim/pieux-defensifs.mts` (données, achat unique, annulation, 60 s, dégâts au contact, jonction,
+  intervalle, alliés, côté extérieur quel que soit le sens du tracé, porte, chantier, mur détruit, mort par les
+  pieux) ; `tests/game/pieux-defensifs-jeu.cjs` (fiche, achat depuis une palissade puis une porte, annulation,
+  pieux dessinés côté extérieur, dégâts en jeu, vantaux, chantier, nouvelle partie) ;
+- attentes adaptées, commentées dans chaque script : `baies`, `gisements`, `villageois-autonomie`,
+  `echelle-combat`, `farm-stands` (réserve ramenée à 75 pour finir l'arbre), `technologies` (4 technologies),
+  `depart-jeu`, `porte-jeu` (la fiche d'une porte propose aussi les pieux) ;
+- `deplacement-groupe` : en échec pendant G72 (KI-98), **corrigé le 2026-11-25** (voir ci-dessous).
+Passe du 2026-11-25 (G73, recherche de la ville, volume des rochers, réactivité des groupes) :
+- `pieux-defensifs` (simulation), section 2 réécrite : achats simultanés (une recherche, un paiement), recherche
+  dans la file d'aucun bâtiment, annulation depuis une autre fiche (remboursement unique), file de l'Hôtel de
+  ville non occupée ni retardée, pièce de lancement détruite à 10 s (la recherche continue), achèvement unique à
+  60 s, nouvelle partie ;
+- `pieux-defensifs-jeu`, section 1 bis : fiche de l'Hôtel de ville (état, annulation), Villageois recruté pendant
+  la recherche, pièce de lancement détruite ;
+- `gisements`, section 9 : volume du rocher (cases + deux bouts) jamais traversé par le Héros ni le Villageois,
+  emplacements de travail hors du volume, points de passage tenables sur le monde ×20 ;
+- attentes adaptées, commentées dans chaque script : `deplacement-groupe` (chemins comparés par cases, les points
+  de passage des cases de bord étant décalés ; seuils de réactivité inchangés), `gisements` et
+  `villageois-autonomie` (contact mesuré jusqu'au volume du rocher, bouts compris).
+Passe du 2026-11-24 (G79, Auberge en 3 × 3 et Auberge de départ décalée en (6 ; 5)) :
+- préparations adaptées (« PREPARATION ADAPTEE le 2026-11-24 (G79) » dans chaque script) : des points de pose
+  fixes tombaient sur la nouvelle emprise ou contre la palissade, et le jeu refusait la pose ; chaque test prend le
+  premier point accepté par la règle de pose, l'ancien en premier, contrôles inchangés : `placement-jeu` §6
+  (Auberge tournée de 45°, fantôme vert), `villageois-jeu` §1, `noyau-jeu` §3 (Église autour de l'Auberge réelle) ;
+- `nourriture-jeu` : un contrôle en échec, antérieur à la passe et sans rapport avec l'Auberge (attente de 100
+  nourriture par buisson, 350 depuis G72 ; `docs/KNOWN_ISSUES.md` KI-103), non corrigé.
+Passe du 2026-11-24 (G82, matières de sol dans l'éditeur) :
+- nouveau : `tests/game/sols-editeur-jeu.cjs` (~1 min 30) : outil Surface (sections Herbe, Terre et herbe, Sable et
+  herbe ; 19 vignettes, toutes différentes) ; carte de contrôle construite avec les vrais outils (Départ Survie,
+  19 blocs de 4 × 4 cases, herbe par défaut en référence, deux chemins de terre battue) ; chaque matière dessinée avec
+  SA texture dans l'éditeur, après « Enregistrer » et « Charger une carte » (carte réenregistrée identique), puis
+  dans « Tester le scénario » ; classes de la minimap. Carte enregistrée : `tests/game/out/controle-sols.json` ;
+  copie de référence à ouvrir dans l'éditeur : `tests/maps/controle-sols.json`.
+Passe du 2026-11-24 (G83, éditeur de terrain, biomes, eau) :
+- nouveau : `tests/sim/eau-biomes.mts` (~1 min 40) : eau à trois tailles (× 1, × 4, × 20 ; plusieurs graines) : aucune
+  eau à moins de 31 cases du camp, eau et gués en basses terres, gués praticables et eau bloquante, cours continus,
+  ≥ 99,5 % du monde praticable relié ; sur × 20, rivières et gués, un fleuve, un grand lac ; déterminisme ; biome
+  Automatique égal au biome tiré ; bois de départ de chaque biome (≥ 40 arbres joignables à 45 cases) ; traversée d'un
+  gué par le Paladin, un groupe de 8 fantassins et un ennemi ; enregistrement d'une carte générée (graine 2024 × 4,
+  biome Automatique) par l'éditeur puis relecture du fichier : cours d'eau, gués, eau et biome à l'identique ;
+- `tests/game/sols-editeur-jeu.cjs` étendu : quatre familles, 22 matières (cartes, vignettes toutes différentes,
+  aperçu au survol), blocs d'eau et de gué, minimap (eau et gué distincts) ; carte de référence
+  `tests/maps/controle-sols.json` refaite (22 matières, eau, gué) ;
+- attentes adaptées (la nouvelle eau change tout ce qui est décidé après elle) : empreintes de `baies.mts`, arbres et
+  camps de référence de `noyau-depart.mts`, gisement lointain de la carte × 1 dans `monde-naturel.mts` (> 33 cases au
+  lieu de 38), lecture de l'ordre dans `hotel-de-ville.mts` (KI-109) ; en jeu : panneau d'informations de
+  `editeur-procedural.cjs` (graine 12345 : 3 petits gisements de pierre et aucun d'or, mêmes totaux), seuil du petit
+  symbole de `minimap-carte-jeu.cjs` (le petit gisement mesuré est maintenant de pierre : 3 pixels clairs, seuil ≥ 3) ;
+- `apercu-survie-jeu.cjs` a révélé un défaut de la passe, corrigé : la liste « Biome », d'abord dans la barre de
+  l'éditeur, la faisait déborder à 1 280 px (« Tester le scénario » coupé) ; elle est passée dans le panneau
+  « Richesse » ;
+- deux contrôles en échec, consignés : `baies.mts`, graine 117 × 20, un seul groupe de baies proche (KI-107) ;
+  `depart-camp.mts`, graine 2024 × 1, Héros coincé contre la palissade (KI-106) ;
+- **bilan exact à la clôture de G83** (2026-11-24, sur les sources finales, celles du commit de sauvegarde) :
+  - `npx tsc --noEmit -p .` : OK ; build de production dans un dossier séparé (`npx vite build --outDir …`) : OK
+    (`npm run build` non lancé : il réécrit `dist/`, servi sur 4173 pour la partie d'Antoine) ;
+  - `node tests/run-sim.mjs` (suite complète) : **54 scripts sur 56 OK** ; échecs consignés : `baies.mts` (KI-107) et
+    `depart-camp.mts` (KI-106) ; `eau-biomes.mts` OK ;
+  - en jeu (`node tests/run-game.mjs …`, Vite neuf) : `apercu-survie-jeu.cjs`, `editeur-procedural.cjs`,
+    `sols-editeur-jeu.cjs`, `minimap-carte-jeu.cjs`, `depart-jeu.cjs`, `couts-rendu-jeu.cjs` : **6 sur 6 OK** au dernier
+    passage. Premier passage de cinq d'entre eux : 3 échecs (deux attentes changées par la nouvelle eau, adaptées ; la
+    barre de l'éditeur qui débordait, corrigée ; un rechargement de page pendant l'aperçu, non reproduit ensuite) ;
+  - concordance aperçu / partie avec un biome (variante ponctuelle de `apercu-survie-jeu.cjs`, non versionnée) : graine
+    2024 × 4, biome Automatique (prairie) : JSON de la carte identique, mêmes baies, même départ ;
+  - build d'essai servi sur le port 4190 : 6 liens d'essai sur 11 lancés jusqu'à la partie, biome appliqué, aucune
+    erreur de page hormis le 404 de `/favicon.ico` (KI-112) ; aperçu de la survie avec biome Automatique : OK ;
+  - non lancé : le reste de `test:game` (dont `nourriture-jeu.cjs`, attente périmée connue, KI-103).
+Ambiance d'essai activée dans les tests en jeu (2026-11-27) : `TEST_QUERY_EXTRA=ambiance=sousbois-nuit` ajoute ce
+paramètre à toutes les pages ouvertes par `lib.cjs` (`openPage`, `openSurvival`). Exemple :
+`TEST_QUERY_EXTRA=ambiance=sousbois-nuit node tests/run-game.mjs minimap-carte`. Les attentes de couleur d'un test
+restent celles du rendu officiel.
+Piège : un serveur Vite lancé AVANT une retouche de `ui/hud.css` peut servir l'ancienne feuille, inlinée dans
+`ui/index.css` (vu le 2026-11-23) : relancer le serveur avant de juger une capture.
 
 Serveur de développement réutilisé (`VITE_BASE`) : un module modifié pendant que le serveur
 tourne est servi avec un suffixe `?t=…` ; les crochets d'un test qui importent l'URL sans suffixe

@@ -20,7 +20,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
 
   // ---- Heros seul : pas de fiche ; HUD avec Soin et Inventaire.
   await L.selectHero(p); await L.wait(p, 600);
-  const heroSel = await p.evaluate(() => ({ sel: [...document.querySelectorAll('.selection-ring')].length, hud: [...document.querySelectorAll('.hud-inventory-button')].map((b) => ({ t: b.textContent, off: b.disabled })) }));
+  const heroSel = await p.evaluate(() => ({ sel: [...document.querySelectorAll('.selection-ring')].length, hud: [...document.querySelectorAll('.hud-inventory-button')].map((b) => ({ t: b.textContent, titre: b.title, off: b.disabled })) }));
   const ficheHeros = await fiche();
   // Une unite alliee, puis un groupe Heros + unite (rectangle), puis la Baliste.
   const ally = await p.evaluate(() => { const h = window.__world.entities.find((e) => e.hero); const a = window.__world.spawn('fantassin', 'player', h.x + 1.5, h.z + 0.5); a.order = { type: 'guard' }; return a.id; });
@@ -33,7 +33,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await p.mouse.move(Math.max(hp.x, ap.x) + 60, Math.max(hp.y, ap.y) + 60, { steps: 8 }); await p.mouse.up(); await L.wait(p, 500);
   const ficheGroupe = await fiche();
   check('Heros seul selectionne : aucune fiche ; unite seule et groupe (Heros + Homme d armes) : fiche affichee ; HUD : bouton « Inventaire (I) » (le Soin est dans la barre d action)',
-    ficheHeros === 'Paladin' && ficheUnite !== null && /Homme/.test(ficheUnite) && ficheGroupe !== null && heroSel.hud.some((b) => b.t === 'InventaireI'),
+    ficheHeros === 'Paladin' && ficheUnite !== null && /Homme/.test(ficheUnite) && ficheGroupe !== null && // ATTENTE ADAPTEE le 2026-11-23 (finition du HUD V1) : bouton carre (sac et touche I), le nom « Inventaire » est
+    // dans son infobulle ; avant, il etait ecrit dans le bouton (« InventaireI »).
+    heroSel.hud.some((b) => b.t === 'I' && /^Inventaire /.test(b.titre)),
     J({ ficheHeros, ficheUnite, ficheGroupe, hud: heroSel.hud }));
 
   // ---- Inventaire : touche I, contenu, mise a jour en direct, partie qui continue, I / Echap / bouton.

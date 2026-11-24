@@ -5,7 +5,9 @@
 //     chacun ; troisieme demande refusee sans debit ; annulation remboursee ;
 //  2. deux Paladins sortent l'un apres l'autre ; la selection du joueur (un Villageois) et la camera ne bougent pas ;
 //  3. interface : une carte par Heros (la deuxieme au-dessus de la premiere), carte active surlignee, une seule barre
-//     « Sorts : Paladin 1 », Soin et Tourbillon disponibles au niveau 1 ;
+//     de sorts, celle du Heros actif, Soin et Tourbillon disponibles au niveau 1 (ATTENTE ADAPTEE le 2026-11-22, G67,
+//     HUD V1 : le libelle « Sorts : Paladin 1 » au-dessus de la barre a disparu, les sorts sont sous la carte du Heros
+//     actif ; le test lit le nom porte par la barre, « Sorts de Paladin 1 ») ;
 //  4. Heros actif : clic sur le portrait de la carte 2 (actif + selection), selection dans le monde du Heros 1 ;
 //  5. les ordres suivent la selection, jamais le Heros actif ; la touche 2 (Tourbillon), deux Heros selectionnes, ne
 //     lance que le sort du Heros actif ;
@@ -95,18 +97,18 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
 
   // ---- 3. Interface de deux Heros.
   const cards = await p.evaluate(() => window.__cards());
-  const owner = await p.evaluate(() => document.querySelector('.hero-actions-owner').textContent);
+  const owner = await p.evaluate(() => document.querySelector('.hero-actions').title);
   const slots = await p.evaluate(() => window.__slots());
-  check('deux cartes (Paladin 1 en bas, Paladin 2 au-dessus), la premiere active ; une barre « Sorts : Paladin 1 » ; Soin et Tourbillon utilisables au niveau 1',
+  check('deux cartes (Paladin 1 actif en bas, Paladin 2 compact au-dessus) ; une barre de sorts, « Sorts de Paladin 1 » ; Soin et Tourbillon utilisables au niveau 1',
     cards.length === 2 && cards[0].id === h1 && cards[1].id === h2 && cards[1].top < cards[0].top && cards[0].active && !cards[1].active && cards[0].name === 'Paladin 1' && cards[1].name === 'Paladin 2'
-      && owner === 'Sorts : Paladin 1' && slots[0].title === 'Soin' && !slots[0].off && slots[1].title === 'Tourbillon' && !slots[1].off && slots.slice(2).every((s) => s.empty),
+      && owner === 'Sorts de Paladin 1' && slots[0].title === 'Soin' && !slots[0].off && slots[1].title === 'Tourbillon' && !slots[1].off && slots.slice(2).every((s) => s.empty),
     { cards, owner, slots: slots.slice(0, 3) });
   await p.screenshot({ path: L.OUT + 'auberge-deux-heros.png' });
 
   // ---- 4. Heros actif : portrait, puis selection dans le monde.
   await p.locator(`.hero-panel[data-hero-id="${h2}"] .hero-panel-portrait`).click(); await L.wait(p, 400);
-  const byPortrait = { active: await p.evaluate(() => window.arrowHeroes.activeId()), sel: await p.evaluate(() => window.arrowInspection.builders()), owner: await p.evaluate(() => document.querySelector('.hero-actions-owner').textContent), cards: await p.evaluate(() => window.__cards().map((c) => c.active)) };
-  check('clic sur le portrait de Paladin 2 : il devient actif (carte surlignee, « Sorts : Paladin 2 ») et selectionne', byPortrait.active === h2 && J(byPortrait.sel) === J([h2]) && byPortrait.owner === 'Sorts : Paladin 2' && J(byPortrait.cards) === '[false,true]', byPortrait);
+  const byPortrait = { active: await p.evaluate(() => window.arrowHeroes.activeId()), sel: await p.evaluate(() => window.arrowInspection.builders()), owner: await p.evaluate(() => document.querySelector('.hero-actions').title), cards: await p.evaluate(() => window.__cards().map((c) => c.active)) };
+  check('clic sur le portrait de Paladin 2 : il devient actif (carte detaillee, « Sorts de Paladin 2 ») et selectionne', byPortrait.active === h2 && J(byPortrait.sel) === J([h2]) && byPortrait.owner === 'Sorts de Paladin 2' && J(byPortrait.cards) === '[false,true]', byPortrait);
   // Deux Heros cote a cote (preparation), pour les selections suivantes.
   const spot = await p.evaluate((id) => { const t = window.__world.getById(id); return { x: t.x + 4, z: t.z + 4 }; }, tavern.id);
   await p.evaluate(({ h1, h2, spot }) => { window.__world.issueCommand({ kind: 'move', entityIds: [h1], x: spot.x, z: spot.z }); window.__world.issueCommand({ kind: 'move', entityIds: [h2], x: spot.x + 1.4, z: spot.z }); }, { h1, h2, spot });
@@ -187,12 +189,12 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
   await p.locator(`.hero-panel[data-hero-id="${h1}"] .hero-panel-portrait`).click(); await L.wait(p, 300);
   await p.evaluate((id) => { window.__world.getById(id).hp = 0; }, h1);
   await L.wait(p, 500);
-  const down = await p.evaluate(() => ({ cards: window.__cards(), active: window.arrowHeroes.activeId(), owner: document.querySelector('.hero-actions-owner').textContent, respawn: document.querySelector('.hero-panel--down .hero-panel-respawn')?.textContent }));
+  const down = await p.evaluate(() => ({ cards: window.__cards(), active: window.arrowHeroes.activeId(), owner: document.querySelector('.hero-actions').title, respawn: document.querySelector('.hero-panel--down .hero-panel-respawn')?.textContent }));
   await L.blur(p); await p.keyboard.press('Digit1'); await L.wait(p, 300);
   const targeting = await p.evaluate(() => ({ armed: document.querySelector('#game').classList.contains('canvas--spell-target'), hint: document.querySelector('.building-rotation-hint, .rotation-hint')?.textContent ?? '' }));
   await escape();
   check('Paladin 1 a terre : sa carte grisee avec compte a rebours ; la barre de sorts passe a un Heros debout (Paladin 2), dont le Soin s arme',
-    down.cards[0].down && /à terre/.test(down.cards[0].name) && /\d+ s/.test(down.respawn ?? '') && down.active === h2 && down.owner === 'Sorts : Paladin 2' && targeting.armed, { down, targeting });
+    down.cards[0].down && /à terre/.test(down.cards[0].name) && /\d+ s/.test(down.respawn ?? '') && down.active === h2 && down.owner === 'Sorts de Paladin 2' && targeting.armed, { down, targeting });
   const back = await p.waitForFunction((id) => window.__world.getById(id).alive, h1, { timeout: 25000, polling: 250 }).then(() => true).catch(() => false);
   await L.wait(p, 400);
   const backCards = await p.evaluate(() => window.__cards());

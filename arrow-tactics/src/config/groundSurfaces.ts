@@ -37,6 +37,37 @@ export const GROUND_TEXTURES = [
   { id: 'sol-volcanique', label: 'Sol volcanique', short: 'Volcan', category: 'volcan', file: 'sol-volcanique.png', tiles: 2 },
   { id: 'lave', label: 'Lave', short: 'Lave', category: 'volcan', file: 'lave.png', tiles: 2 },
   { id: 'eau', label: 'Eau', short: 'Eau', category: 'eau', file: 'eau.png', tiles: 4 },
+  // GUE (2026-11-24, G83) : eau PEU PROFONDE, PRATICABLE a pied (hors de la famille `eau` : isWaterSurface faux),
+  // interdite a la construction (isFordSurface). Rendue par le shader de l'eau, fond visible (render/groundLook.ts).
+  { id: 'eau-gue', label: 'Gué (eau peu profonde, praticable)', short: 'Gué', category: 'gue', file: 'eau.png', tiles: 4 },
+  // MATIERES (2026-11-24, G82, choix d'Antoine) : la gamme de sols G80 (18 sols valides) et l'herbe d'essai G79,
+  // peintes comme toute surface. Chacune s'affiche avec SA texture et SA teinte (`matiere.tint`, lineaire), comme dans
+  // l'essai `?matieres=` (render/groundDemo.ts) : render/groundLook.ts applyMatiere, aucune variation `living`.
+  // `dir` : dossier de la texture sous public/textures/ground/ (defaut : variants). `matiere.minimap` : classe de sol
+  // de la minimap. Identifiants STABLES (cartes enregistrees) : ne jamais les renommer ni les retirer.
+  // G83 : motif G79 et ses trois declinaisons (M1 a M3, meme dessin, meme teinte que l'herbe d'essai) dans leur famille.
+  { id: 'sol-g79-herbe-mousse', label: "Herbe d'essai G79", short: "G79 Herbe d'essai", category: 'sol-motif', file: 'herbe-mousse.png', dir: 'matieres', tiles: 4, matiere: { tint: [1.55, 1.6, 1.42], minimap: 'grass' } },
+  { id: 'sol-m1-prairie-verdoyante', label: 'Prairie verdoyante (motif G79)', short: 'M1 Prairie verdoyante', category: 'sol-motif', file: 'g79-verdoyante.png', dir: 'matieres', tiles: 4, matiere: { tint: [1.55, 1.6, 1.42], minimap: 'grass' } },
+  { id: 'sol-m2-prairie-naturelle', label: 'Prairie naturelle (motif G79)', short: 'M2 Prairie naturelle', category: 'sol-motif', file: 'g79-naturelle.png', dir: 'matieres', tiles: 4, matiere: { tint: [1.55, 1.6, 1.42], minimap: 'grass' } },
+  { id: 'sol-m3-prairie-seche', label: 'Prairie sèche (motif G79)', short: 'M3 Prairie sèche', category: 'sol-motif', file: 'g79-seche.png', dir: 'matieres', tiles: 4, matiere: { tint: [1.55, 1.6, 1.42], minimap: 'grass' } },
+  { id: 'sol-h1-vert-frais', label: 'Vert frais', short: 'H1 Vert frais', category: 'sol-herbe', file: 'h1-vert-frais.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-h2-vert-prairie', label: 'Vert prairie', short: 'H2 Vert prairie', category: 'sol-herbe', file: 'h2-vert-prairie.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-h3-vert-profond', label: 'Vert profond', short: 'H3 Vert profond', category: 'sol-herbe', file: 'h3-vert-profond.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-h4-vert-olive', label: 'Vert olive', short: 'H4 Vert olive', category: 'sol-herbe', file: 'h4-vert-olive.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-h5-vert-sec', label: 'Vert sec', short: 'H5 Vert sec', category: 'sol-herbe', file: 'h5-vert-sec.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-h6-vert-pale', label: 'Vert pâle', short: 'H6 Vert pâle', category: 'sol-herbe', file: 'h6-vert-pale.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-t1-herbe-terre-brune', label: 'Herbe dominante, terre brune', short: 'T1 Herbe, terre brune', category: 'sol-terre', file: 't1-herbe-terre-brune.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-t2-herbe-terre-chaude', label: 'Herbe dominante, terre chaude', short: 'T2 Herbe, terre chaude', category: 'sol-terre', file: 't2-herbe-terre-chaude.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-t3-melange-terre-brune', label: 'Mélange équilibré, terre brune', short: 'T3 Mélange, terre brune', category: 'sol-terre', file: 't3-melange-terre-brune.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-t4-melange-terre-chaude', label: 'Mélange équilibré, terre chaude', short: 'T4 Mélange, terre chaude', category: 'sol-terre', file: 't4-melange-terre-chaude.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-t5-terre-brune', label: 'Terre brune dominante', short: 'T5 Terre brune', category: 'sol-terre', file: 't5-terre-brune.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'dirt' } },
+  { id: 'sol-t6-terre-chaude', label: 'Terre chaude dominante', short: 'T6 Terre chaude', category: 'sol-terre', file: 't6-terre-chaude.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'dirt' } },
+  { id: 'sol-s1-herbe-sable-beige', label: 'Herbe sur sable beige', short: 'S1 Herbe, sable beige', category: 'sol-sable', file: 's1-herbe-sable-beige.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-s2-herbe-sable-dore', label: 'Herbe sur sable doré', short: 'S2 Herbe, sable doré', category: 'sol-sable', file: 's2-herbe-sable-dore.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'grass' } },
+  { id: 'sol-s3-clairsemee-sable-beige', label: 'Herbe clairsemée, sable beige', short: 'S3 Clairsemée, beige', category: 'sol-sable', file: 's3-clairsemee-sable-beige.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'sand' } },
+  { id: 'sol-s4-clairsemee-sable-dore', label: 'Herbe clairsemée, sable doré', short: 'S4 Clairsemée, dorée', category: 'sol-sable', file: 's4-clairsemee-sable-dore.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'sand' } },
+  { id: 'sol-s5-sable-beige', label: 'Sable beige dominant', short: 'S5 Sable beige', category: 'sol-sable', file: 's5-sable-beige.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'sand' } },
+  { id: 'sol-s6-sable-dore', label: 'Sable doré dominant', short: 'S6 Sable doré', category: 'sol-sable', file: 's6-sable-dore.png', dir: 'gamme', tiles: 4, matiere: { tint: [1, 1, 1], minimap: 'sand' } },
 ] as const;
 
 /** Identifiant STABLE d'une surface : seule valeur ecrite dans une carte
@@ -53,7 +84,43 @@ export const GROUND_TEXTURE_CATEGORIES: readonly { id: GroundTextureCategory; la
   { id: 'mineral', label: 'Pierre et sable' },
   { id: 'volcan', label: 'Volcanique' },
   { id: 'eau', label: 'Eau' },
+  { id: 'gue', label: 'Gué' },
   { id: 'experimental', label: 'Expérimental' },
+  { id: 'sol-herbe', label: 'Matières : herbes' },
+  { id: 'sol-terre', label: 'Matières : herbes terreuses' },
+  { id: 'sol-sable', label: 'Matières : herbes sableuses et sables' },
+  { id: 'sol-motif', label: 'Matières : motif G79 et déclinaisons' },
+];
+
+/** Une MATIERE (gamme G80, herbe G79 ; G82) : surface peinte rendue avec sa texture et sa teinte. */
+export interface GroundMatiere {
+  /** Teinte (lineaire) de la texture. */
+  tint: readonly [number, number, number];
+  /** Classe de sol de la minimap (ui/minimap.ts). */
+  minimap: 'grass' | 'dirt' | 'sand';
+}
+
+/** Matiere de la surface `id`, ou null (surface ordinaire). */
+export function groundMatiere(id: string): GroundMatiere | null {
+  const t = GROUND_TEXTURES.find((v) => v.id === id);
+  return t && 'matiere' in t ? t.matiere : null;
+}
+
+/** Dossier de la texture d'une surface sous public/textures/ground/ (`variants` par defaut). */
+export function groundTextureDir(t: (typeof GROUND_TEXTURES)[number]): string {
+  return 'dir' in t ? t.dir : 'variants';
+}
+
+/** Sections MATIERES de l'outil Surface (G82 ; familles revues le 2026-11-24, G83, demande d'Antoine), sous la palette
+ *  simplifiee du rendu par defaut (editor/editorUI.ts). LISTES EXPLICITES : c'est la PALETTE (ce que l'editeur
+ *  propose), distincte du CATALOGUE (GROUND_TEXTURES, ce qu'une carte peut contenir et que le rendu sait dessiner).
+ *  Retirer une matiere de la palette = la retirer d'ici seulement : son entree du catalogue reste, et toute carte
+ *  qui l'utilise se charge, se rend et s'enregistre telle quelle (test tests/game/sols-editeur-jeu.cjs). */
+export const GROUND_MATIERE_SECTIONS: readonly { label: string; ids: readonly GroundTextureId[] }[] = [
+  { label: 'Herbes', ids: ['sol-h1-vert-frais', 'sol-h2-vert-prairie', 'sol-h3-vert-profond', 'sol-h4-vert-olive', 'sol-h5-vert-sec', 'sol-h6-vert-pale'] },
+  { label: 'Herbes terreuses', ids: ['sol-t1-herbe-terre-brune', 'sol-t2-herbe-terre-chaude', 'sol-t3-melange-terre-brune', 'sol-t4-melange-terre-chaude', 'sol-t5-terre-brune', 'sol-t6-terre-chaude'] },
+  { label: 'Herbes sableuses et sables', ids: ['sol-s1-herbe-sable-beige', 'sol-s2-herbe-sable-dore', 'sol-s3-clairsemee-sable-beige', 'sol-s4-clairsemee-sable-dore', 'sol-s5-sable-beige', 'sol-s6-sable-dore'] },
+  { label: 'Motif G79 et déclinaisons', ids: ['sol-g79-herbe-mousse', 'sol-m1-prairie-verdoyante', 'sol-m2-prairie-naturelle', 'sol-m3-prairie-seche'] },
 ];
 
 /** Palette SIMPLIFIEE de l'outil Surface (rendu `?groundLook=living`,
@@ -99,10 +166,28 @@ export function isWaterSurface(id: string | undefined): boolean {
   return id !== undefined && WATER_IDS.has(id);
 }
 
+/** Vrai pour un GUE (2026-11-24, G83) : praticable a pied (aucun obstacle de simulation), mais interdit a la pose
+ *  des batiments, murs et de la Baliste (comme l'eau), et rendu comme une eau peu profonde. */
+export function isFordSurface(id: string | undefined): boolean {
+  return id === 'eau-gue';
+}
+
+/** Eau profonde ou gue : surfaces rendues par le shader de l'eau (render/groundLook.ts). */
+export function isLiquidWaterSurface(id: string | undefined): boolean {
+  return isWaterSurface(id) || isFordSurface(id);
+}
+
 /** Cles (cellKey) des cases peintes d'une surface d'eau. */
 export function waterCellKeys(cells: readonly SurfaceCellDef[] | undefined): Set<string> {
   const keys = new Set<string>();
   for (const c of cells ?? []) if (isWaterSurface(c.surface)) keys.add(cellKey(c.x, c.z));
+  return keys;
+}
+
+/** Cles (cellKey) des cases d'eau ou de gue (G83) : regles de POSE (batiments, murs, Baliste, terre du village). */
+export function liquidCellKeys(cells: readonly SurfaceCellDef[] | undefined): Set<string> {
+  const keys = new Set<string>();
+  for (const c of cells ?? []) if (isLiquidWaterSurface(c.surface)) keys.add(cellKey(c.x, c.z));
   return keys;
 }
 
@@ -119,8 +204,30 @@ export function buildSurfaceIndex(cells: readonly SurfaceCellDef[] | undefined):
   return new Map((cells ?? []).map((c) => [cellKey(c.x, c.z), c.surface]));
 }
 
-/** Taille (cote, en cases) du pinceau Surface. */
-export type SurfaceBrushSize = 1 | 4;
+/** Taille (cote, en cases) du pinceau Surface. 2026-11-24 (G83) : 2, 8 et 16 en plus (retouches, grandes etendues). */
+export type SurfaceBrushSize = 1 | 2 | 4 | 8 | 16;
+export const SURFACE_BRUSH_SIZES: readonly SurfaceBrushSize[] = [1, 2, 4, 8, 16];
+
+/**
+ * Forme du pinceau Surface (G83) : case (i, j) du carre `size × size` (case du monde (x, z)) peinte ou non. Jusqu'a 4,
+ * carre plein ; 8 et 16, disque (les grandes etendues n'ont pas de coins droits). BORD NATUREL : au-dela de la moitie
+ * du rayon, une case est peinte avec une probabilite qui decroit vers le bord, tiree d'un hachage de la case du MONDE
+ * (jamais du trait) : repasser au meme endroit donne le meme bord, et les transitions organiques du rendu
+ * (render/surfaceBlend.ts) en font une lisiere irreguliere plutot qu'un trait droit. Sans effet sous 4 cases.
+ */
+export function surfaceBrushKeeps(size: SurfaceBrushSize, natural: boolean, i: number, j: number, x: number, z: number): boolean {
+  if (size <= 2 || (size === 4 && !natural)) return true;
+  const c = (size - 1) / 2;
+  const r = Math.hypot(i - c, j - c) / (size / 2);
+  if (!natural) return r <= 1.02;
+  if (r <= 0.55) return true;
+  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(z | 0, 0x165667b1) ^ 0x5bd1e995;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h ^= h >>> 13;
+  const u = ((h >>> 0) % 10000) / 10000;
+  const t = Math.min(1, Math.max(0, (r - 0.55) / 0.5));
+  return u < 1 - t * t * (3 - 2 * t);
+}
 
 /** Case nord-ouest du carre `size × size` d'un pinceau Surface pose pres de
  *  (x, z) : carre pair centre sur l'intersection de grille la plus proche,

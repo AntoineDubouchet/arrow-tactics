@@ -58,8 +58,11 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   }
   await L.wait(p, 300);
   const nettoye = await vue();
-  check('combat : camp nettoye par le Paladin seul, XP gagnee (niveau 2 : 58 XP des 4 gardes), annonce « Camp de pillards nettoye ! 8 or au sol »',
-    fin === 'cleared' && nettoye.hero.level === 2 && nettoye.hero.xp >= 58 && /nettoyé ! 8 or au sol/.test(nettoye.flash), { fin, nettoye });
+  // ATTENTE ADAPTEE le 2026-11-23 (G70, tas au sol retires) : plus d'or au sol au nettoyage : l'annonce ne parle que du coffre,
+  // l'or du joueur ne bouge pas, aucun tas n'existe.
+  const goldAfter = await p.evaluate(() => ({ gold: window.__currentRun?.gold ?? null, tas: window.__world.resourcePiles }));
+  check('combat : camp nettoye par le Paladin seul, XP gagnee (niveau 2 : 58 XP des 4 gardes), annonce « Camp de pillards nettoye ! Le coffre peut etre ouvert » sans or ; or du joueur inchange, aucun tas au sol',
+    fin === 'cleared' && nettoye.hero.level === 2 && nettoye.hero.xp >= 58 && /nettoyé ! Le coffre peut être ouvert/.test(nettoye.flash) && !/ or au sol/.test(nettoye.flash) && goldAfter.gold === goldBefore && goldAfter.tas === undefined, { fin, nettoye, goldBefore, goldAfter });
 
   // 5. Ouverture du coffre : clic droit, barre d'action, couvercle ouvert, item au sol.
   await L.setView(p, { targetX: c.chest.x, targetZ: c.chest.z, viewHeight: 8, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 400);

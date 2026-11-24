@@ -48,7 +48,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
         const far = (o, d) => !(Math.hypot(o.x - x, o.z - z) < d);
         if (window.__world.entities.some((e) => e.alive && !far(e, e.isBuilding ? 4.5 : 2))) continue;
         if ([...window.__world.resourceNodes.values()].some((n) => !far(n, 3))) continue;
-        if (window.__world.resourcePiles.some((n) => !far(n, 2)) || window.__world.chests.some((n) => !far(n, 2)) || obstacles.some((n) => !far(n, 2.5)) || avoid.some((n) => !far(n, 2))) continue;
+        if (window.__world.chests.some((n) => !far(n, 2)) || obstacles.some((n) => !far(n, 2.5)) || avoid.some((n) => !far(n, 2))) continue;
         return { x, z };
       }
       return null;

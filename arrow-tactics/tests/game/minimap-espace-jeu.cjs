@@ -1,6 +1,7 @@
 // Tests EN JEU de la minimap et d'Espace (2026-11-20), run reelle graine 12345, carte de reference :
-//  - minimap en bas a droite, sans recouvrir Construire, la barre des sorts, l'encart du Heros ni la barre d'XP, a
-//    1600 x 900 et a 1024 x 640 ;
+//  - minimap en bas a droite, sans recouvrir Construire, la barre des sorts, l'Inventaire ni le bloc Heros, a
+//    1600 x 900 et a 1024 x 640 (ATTENTE ADAPTEE le 2026-11-22, G67, HUD V1 : la barre d'XP de la ville n'est plus
+//    sous la minimap mais dans le bandeau superieur ; la minimap descend donc jusqu'au bord bas de la fenetre) ;
 //  - nord en haut (le repere du Paladin monte quand il va au nord), trois etats du brouillard (visible plein,
 //    explore assombri, inexplore noir), cadre de la camera ;
 //  - aucune revelation : un ennemi en zone inexploree ou exploree hors vision n'a aucun repere ; un ennemi visible
@@ -30,19 +31,23 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     for (const e of window.__world.entities) if (e.team === 'enemy') e.stats.damage = 0;
     window.__hero = () => window.__world.entities.find((e) => e.hero && e.team === 'player');
     const canvas = () => document.querySelector('.minimap-canvas');
+    // ATTENTE ADAPTEE le 2026-11-23 (minimap ronde a zoom) : le point du canvas est lu dans la transformation de la
+    // minimap (Minimap.canvasOf / clientOf : centre et rayon de la vue dessinee) ; avant, la carte entiere remplissait
+    // le canvas et le test recalculait cette correspondance lineaire lui-meme.
     /** Pixel du canvas affiche sous le point monde, et couleur moyenne d'un petit carre autour. */
-    window.__mmAt = (x, z, r = 1) => { const m = window.__mm, t = m.terrain, c = canvas(); const px = Math.round((x - t.minX) / t.width * c.width), pz = Math.round((z - t.minZ) / t.height * c.height); const d = c.getContext('2d').getImageData(px - r, pz - r, 2 * r + 1, 2 * r + 1).data; let R = 0, G = 0, B = 0; for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; } const n = d.length / 4; return { px, pz, rgb: [Math.round(R / n), Math.round(G / n), Math.round(B / n)] }; };
+    window.__mmAt = (x, z, r = 1) => { const c = canvas(); const q = window.__mm.canvasOf(x, z); const px = Math.round(q.x), pz = Math.round(q.z); const d = c.getContext('2d').getImageData(px - r, pz - r, 2 * r + 1, 2 * r + 1).data; let R = 0, G = 0, B = 0; for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; } const n = d.length / 4; return { px, pz, rgb: [Math.round(R / n), Math.round(G / n), Math.round(B / n)] }; };
     /** Point ecran (client) du point monde sur la minimap. */
-    window.__mmClient = (x, z) => { const t = window.__mm.terrain, r = canvas().getBoundingClientRect(); return { x: r.left + (x - t.minX) / t.width * r.width, y: r.top + (z - t.minZ) / t.height * r.height }; };
+    window.__mmClient = (x, z) => window.__mm.clientOf(x, z);
     /** Pixels « rouge ennemi » dans un carre autour du point monde. */
-    window.__mmRed = (x, z, r = 5) => { const t = window.__mm.terrain, c = canvas(); const px = Math.round((x - t.minX) / t.width * c.width), pz = Math.round((z - t.minZ) / t.height * c.height); const d = c.getContext('2d').getImageData(px - r, pz - r, 2 * r + 1, 2 * r + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 1] < 120 && d[i + 2] < 110) n++; return n; };
+    window.__mmRed = (x, z, r = 5) => { const c = canvas(); const q = window.__mm.canvasOf(x, z); const px = Math.round(q.x), pz = Math.round(q.z); const d = c.getContext('2d').getImageData(px - r, pz - r, 2 * r + 1, 2 * r + 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 1] < 120 && d[i + 2] < 110) n++; return n; };
     // Selection d'unites lue par ses constructeurs selectionnes (Heros, Villageois) et le batiment inspecte.
     window.__sel = () => JSON.stringify({ unites: window.arrowInspection.builders().slice().sort(), batiment: window.arrowInspection.primary() });
   });
   await p.waitForFunction(() => !!window.__mm && window.__mm.stats.draws > 2, null, { timeout: 10000 });
-  const boxes = () => p.evaluate(() => { const b = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x0: Math.round(r.left), y0: Math.round(r.top), x1: Math.round(r.right), y1: Math.round(r.bottom) }; }; return { w: innerWidth, h: innerHeight, minimap: b('.minimap'), build: b('.build-menu-button'), spells: b('.hero-actions'), hero: b('.hero-panel'), xp: b('.hero-xp'), inventory: b('.hud-inventory-button') }; });
+  const boxes = () => p.evaluate(() => { const b = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x0: Math.round(r.left), y0: Math.round(r.top), x1: Math.round(r.right), y1: Math.round(r.bottom) }; }; return { w: innerWidth, h: innerHeight, minimap: b('.minimap'), build: b('.build-menu-button'), spells: b('.hero-actions'), hero: b('.hero-block'), xp: b('.hero-xp'), inventory: b('.hud-inventory-button') }; });
   const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-  const placed = (B) => B.minimap.x1 <= B.w - 8 && B.minimap.x0 > B.w / 2 && B.minimap.y1 <= B.xp.y0 && B.minimap.y0 > B.h / 2 && !['build', 'spells', 'hero', 'xp', 'inventory'].some((k) => overlap(B.minimap, B[k])) && B.minimap.x0 - B.build.x1 >= 8;
+  // HUD V1 (G67) : la minimap touche le bas de la fenetre (marge de 8 px au moins) ; la barre d'XP de la ville est en haut a gauche.
+  const placed = (B) => B.minimap.x1 <= B.w - 8 && B.minimap.x0 > B.w / 2 && B.minimap.y1 <= B.h - 8 && B.minimap.y0 > B.h / 2 && B.xp.y1 < B.h / 4 && B.xp.x1 < B.w / 2 && !['build', 'spells', 'hero', 'xp', 'inventory'].some((k) => overlap(B.minimap, B[k])) && B.minimap.x0 - B.build.x1 >= 8;
 
   // ---- 1. Emplacement aux deux resolutions.
   const b1600 = await boxes();
@@ -51,7 +56,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const b1024 = await boxes();
   await p.screenshot({ path: L.OUT + 'minimap-1024.png' });
   await p.setViewportSize({ width: 1600, height: 900 }); await L.wait(p, 700);
-  check('minimap en bas a droite, au-dessus de la barre d XP, sans recouvrir Construire, les sorts, l Inventaire ni l encart du Heros, a 1600 x 900 et a 1024 x 640', placed(b1600) && placed(b1024), { '1600': b1600.minimap, '1024': b1024.minimap, build1024: b1024.build });
+  check('minimap en bas a droite (barre d XP de la ville en haut a gauche), sans recouvrir Construire, les sorts, l Inventaire ni le bloc Heros, a 1600 x 900 et a 1024 x 640', placed(b1600) && placed(b1024), { '1600': b1600.minimap, '1024': b1024.minimap, build1024: b1024.build, heros1024: b1024.hero });
 
   // ---- 2. Brouillard : trois etats ; reperes ; nord en haut.
   const fogPts = await p.evaluate(() => {
@@ -110,7 +115,11 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     camOk(afterClick.view, target, 1) && afterClick.view.viewHeight === 17 && afterClick.view.yawDeg === 40 && afterClick.view.pitchDeg === 50 && afterClick.sel === before.sel && before.sel.includes(String(hero)) && afterClick.order === before.order && Math.hypot(afterClick.pos[0] - before.pos[0], afterClick.pos[1] - before.pos[1]) < 0.05,
     { cible: target, vue: afterClick.view, selection: afterClick.sel, ordre: afterClick.order });
   const target2 = { x: -20.5, z: -9.5 };
+  // ATTENTE ADAPTEE le 2026-11-24 (G71, minimap redessinee) : sur la carte de reference la vue de depart est desormais regionale (palier 36)
+  // et suit la camera : apres le clic, la cible est au centre du disque ; son point ecran est relu avant le glisser.
+  const c1b = await p.evaluate((t) => window.__mmClient(t.x, t.z), target);
   const c2 = await p.evaluate((t) => window.__mmClient(t.x, t.z), target2);
+  c1.x = c1b.x; c1.y = c1b.y;
   await p.mouse.move(c1.x, c1.y); await p.mouse.down(); await p.mouse.move((c1.x + c2.x) / 2, (c1.y + c2.y) / 2, { steps: 4 });
   const mid = await L.view(p);
   await p.mouse.move(c2.x, c2.y, { steps: 4 }); await p.mouse.up(); await L.wait(p, 200);
@@ -121,9 +130,27 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const afterRight = await p.evaluate(() => ({ view: window.__R.getViewState(), sel: window.__sel(), order: window.__hero().order.type, pos: [window.__hero().x, window.__hero().z] }));
   check('clic droit sur la minimap (Heros selectionne) : aucun ordre vers le terrain situe derriere, camera et selection inchangees',
     afterRight.order === before.order && afterRight.sel === before.sel && camOk(afterRight.view, target2, 1) && Math.hypot(afterRight.pos[0] - before.pos[0], afterRight.pos[1] - before.pos[1]) < 0.05, afterRight);
-  // Cadre de la camera : pixels blancs autour du point vise.
-  const frame = await p.evaluate(() => { const v = window.__R.getViewState(); const t = window.__mm.terrain, c = document.querySelector('.minimap-canvas'); const px = Math.round((v.targetX - t.minX) / t.width * c.width), pz = Math.round((v.targetZ - t.minZ) / t.height * c.height); const r = 60; const d = c.getContext('2d').getImageData(Math.max(0, px - r), Math.max(0, pz - r), 2 * r, 2 * r).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) n++; return n; });
-  check('cadre de la zone vue par la camera dessine autour du point vise', frame >= 12, { pixelsBlancs: frame });
+  // ATTENTE ADAPTEE le 2026-11-24 (G71, minimap redessinee) : le cadre est un trait fin et discret (plus un blanc franc) : verifie a sa GEOMETRIE — au
+  // milieu de chaque cote du quadrilatere vu par la camera (dans le disque), le trait est plus clair que la carte
+  // a 5 px de part et d'autre.
+  const frame = await p.evaluate(() => {
+    const m = window.__mm; const c = document.querySelector('.minimap-canvas'); const ctx = c.getContext('2d'); const half = c.width / 2;
+    const quad = m.frame().view; if (!quad) return { cotes: 0, vus: 0 };
+    const lum = (x, z) => { let best = 0; const d = ctx.getImageData(Math.round(x) - 1, Math.round(z) - 1, 3, 3).data; for (let i = 0; i < d.length; i += 4) best = Math.max(best, d[i] + d[i + 1] + d[i + 2]); return best; };
+    let seen = 0, drawn = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = m.canvasOf(quad[i].x, quad[i].z), b = m.canvasOf(quad[(i + 1) % 4].x, quad[(i + 1) % 4].z);
+      for (const t of [0.35, 0.5, 0.65]) {
+        const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+        if (Math.hypot(x - half, z - half) > half - 12) continue;
+        const nx = -(b.z - a.z), nz = b.x - a.x, n = Math.hypot(nx, nz) || 1;
+        seen++;
+        if (lum(x, z) > Math.max(lum(x + (nx / n) * 5, z + (nz / n) * 5), lum(x - (nx / n) * 5, z - (nz / n) * 5)) + 40) drawn++;
+      }
+    }
+    return { cotes: drawn, vus: seen };
+  });
+  check('cadre de la zone vue par la camera : trait clair dessine sur les cotes du quadrilatere vu par la camera (geometrie exacte)', frame.vus >= 3 && frame.cotes >= frame.vus * 0.6, frame);
 
   // ---- 5. Espace : Hotel de ville, zoom / orientation / selection conserves ; sans selection ; sous la pause ; sans Hotel de ville.
   const hall = await p.evaluate(() => { const e = window.__world.entities.find((x) => x.alive && x.unitId === 'townhall'); return { id: e.id, x: e.x, z: e.z }; });

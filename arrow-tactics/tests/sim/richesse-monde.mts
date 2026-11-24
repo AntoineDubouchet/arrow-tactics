@@ -34,7 +34,7 @@ function sources(raw: any) {
   return {
     trees: new Set<string>(raw.obstacles.filter((o: any) => o.kind === 'tree').map((o: any) => `${Math.floor(o.x)},${Math.floor(o.z)}`)),
     stone: keys(deposits(false)), gold: keys(gold),
-    piles: new Set<string>(raw.resourcePiles.map((p: any) => `${p.resource}:${Math.floor(p.x)},${Math.floor(p.z)}:${p.amount}`)),
+    piles: new Set<string>((raw.resourcePiles ?? []).map((p: any) => `${p.resource}:${Math.floor(p.x)},${Math.floor(p.z)}:${p.amount}`)),
     geo: { relief: hash(raw.elevationCells), eau: hash(raw.surfaceCells), sol: hash(raw.cells), camps: hash(raw.camps), depart: hash(raw.startingBase), orProche: [...keys(gold.filter((o: any) => Math.hypot(o.cornerX + 1, o.cornerZ + 1) <= 22))].join(' ') },
   };
 }
@@ -76,7 +76,7 @@ function played(raw: any) {
   const field = resolveMapHeightField(raw);
   let ring = 0, buildable = 0;
   for (const c of raw.cells) { const d = Math.hypot(c.x, c.z); if (d < 18 || d > 30) continue; ring++; const i = ti(c.x + 0.5, c.z + 0.5); if (!field.entryAt(c.x, c.z) && !grid.blocked[i] && reach[i]) buildable++; }
-  const piles = raw.resourcePiles as any[];
+  const piles = (raw.resourcePiles ?? []) as any[];
   const nearAmount = (res: string) => piles.filter((p) => p.resource === res && Math.hypot(p.x, p.z) <= 18.5).reduce((s, p) => s + p.amount, 0);
   // Sources garanties dans l'enceinte (preset du camp de depart, derivees a la consommation de la carte).
   const inside = map.obstacles.filter((o: any) => Math.hypot((o.cornerX ?? o.x) - 0.5, (o.cornerZ ?? o.z) - 0.5) < 15);
@@ -125,7 +125,8 @@ function played(raw: any) {
     // Emboitement : part des sources d'un palier encore presentes au palier suivant.
     const nested = S.slice(0, 4).map((s, i) => +(common(s[own], S[i + 1]![own]) / s[own].size).toFixed(3));
     // Autres ressources : part des sources du monde moyen conservees.
-    const others = (['trees', 'stone', 'gold', 'piles'] as const).filter((k) => k !== own).map((k) => [k, Math.min(...S.map((s) => common(B[k], s[k]) / B[k].size))] as const);
+    // ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : les tas ne sont plus compares (il n'y en a plus).
+    const others = (['trees', 'stone', 'gold'] as const).filter((k) => k !== own).map((k) => [k, Math.min(...S.map((s) => common(B[k], s[k]) / B[k].size))] as const);
     check(`graine 12345 x20, curseur ${res} seul : ${counts.join(' < ')} sources (${counts.map((n) => (n * amount[res]).toLocaleString('fr-FR')).join(' / ')} unites recoltables), au moins +15 % par palier ; relief, eau, sol, camps neutres, camp de depart et or proche identiques aux cinq paliers`,
       rising && sameGeo, { geo: S.map((s) => (JSON.stringify(s.geo) === JSON.stringify(B.geo) ? '=' : s.geo)) });
     check(`graine 12345 x20, curseur ${res} seul : un palier plus haut garde les sources du palier plus bas (${res === 'wood' ? '>= 80 % des arbres, mise en forme des forets' : 'tous les gisements'}) ; les autres ressources gardent au moins ${res === 'wood' ? '85' : '80'} % de leurs sources du monde moyen (ajustements locaux : arbres retires autour d'un gisement, gisement ou tas decale)`,
@@ -152,8 +153,9 @@ for (const [seed, area] of [[117, 20], [26, 20], [12345, 1], [42, 1]] as const) 
   check(`graine ${seed} x${area}, trois niveaux : 8 postes de recolte joignables par gisement, tas et camps relies ; groupe 3 x 3 sur ${P.map((p) => (100 * p.groupe3x3).toFixed(0)).join(' / ')} % du monde relie (>= 40 %), sorties du camp ouvertes`,
     P.every((p) => p.postesMin === 8 && p.tasRelies && p.campsRelies && p.groupe3x3 >= 0.4 && p.sorties.every((d: number) => d >= (area === 1 ? 35 : 120))), P.map((p) => p.sorties));
   // Minimum jouable, hors reglage : sources de l'enceinte, tas proches, or proche, abords constructibles.
-  check(`graine ${seed} x${area}, minimum jouable aux trois niveaux : sources de l'enceinte (pierre, or, bosquet), tas proches (bois >= 5, pierre >= 3 a 18 cases), or proche garanti, ${P.map((p) => (100 * p.abords).toFixed(0)).join(' / ')} % de l'anneau 18-30 cases en plaine degagee et reliee (>= 60 %)`,
-    P.every((p) => p.enceinte.pierre >= 1 && p.enceinte.or >= 1 && p.enceinte.arbres >= 6 && p.tasBoisProches >= 5 && p.tasPierreProches >= 3 && p.abords >= 0.6) && S.every((s) => s.geo.orProche !== '') && JSON.stringify(P[0]!.enceinte) === JSON.stringify(P[2]!.enceinte),
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : plus de tas proches (avant : bois >= 5 et pierre >= 3 a 18 cases) ; aucun ne doit rester.
+  check(`graine ${seed} x${area}, minimum jouable aux trois niveaux : sources de l'enceinte (pierre, or, bosquet), aucun petit tas (G69), or proche garanti, ${P.map((p) => (100 * p.abords).toFixed(0)).join(' / ')} % de l'anneau 18-30 cases en plaine degagee et reliee (>= 60 %)`,
+    P.every((p) => p.enceinte.pierre >= 1 && p.enceinte.or >= 1 && p.enceinte.arbres >= 6 && p.tasBoisProches === 0 && p.tasPierreProches === 0 && p.abords >= 0.6) && S.every((s) => s.geo.orProche !== '') && JSON.stringify(P[0]!.enceinte) === JSON.stringify(P[2]!.enceinte),
     P.map((p) => ({ enceinte: p.enceinte, tas: [p.tasBoisProches, p.tasPierreProches], abords: p.abords })));
 }
 

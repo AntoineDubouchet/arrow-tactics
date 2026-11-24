@@ -45,7 +45,7 @@ function runLoop(w: any, u: any, nodeId: number, seconds: number) {
     maxCargo = Math.max(maxCargo, cargoTotal(u.cargo));
     const ph = `${u.order.type}${u.order.type === 'harvest' ? ':' + u.order.nodeId : ''}`;
     if (phases[phases.length - 1] !== ph) phases.push(ph);
-    for (const ev of w.cargoEvents) { if (ev.type === 'cargoDeposit' && ev.entityId === u.id) deposits[ev.resource] += ev.amount; if (ev.type === 'lootGold') loot += ev.amount; }
+    for (const ev of w.cargoEvents) { if (ev.type === 'cargoDeposit' && ev.entityId === u.id) deposits[ev.resource] += ev.amount; if ((ev.type as string) === 'lootGold') loot += (ev as any).amount; }
   }
   return { phases, deposits, maxCargo, loot };
 }
@@ -95,23 +95,11 @@ for (const [resource, key] of [['wood', 'wood'], ['stone', 'stone'], ['gold', 'm
   check('depot manuel (clic droit Hotel de ville avec 3 bois) : le Heros y va, depose 3, cargo vide, Garde (pas de retour : ordre manuel)', before.wood === 3 && dep === 3 && cargoTotal(u.cargo) === 0 && u.order.type === 'guard', { before, dep, order: u.order.type });
 }
 
-// 5. Tas de bois > place restante : prise partielle, reste au sol, depot, retour, tas fini. Or de butin : monnaie, jamais cargo.
+// 5. ATTENTE ADAPTEE le 2026-11-23 (G70, tas au sol des barils et des camps retires, mecanisme des tas supprime) : les tas de bois (prise partielle, retour au tas)
+// et l'or de butin ramasse ne sont plus testes : le mecanisme des tas au sol est supprime (or-butin.mts le verifie).
 {
   const { w, u } = setup('hero', 'wood');
-  u.cargo.wood = 8;
-  const spot = freeSpot(w, u);
-  const id = w.dropResource('wood', spot.x, spot.z, 5);
-  w.issueCommand({ kind: 'pickup', entityIds: [u.id], pileId: id });
-  const log: any[] = []; let deps = 0;
-  for (let i = 0; i < 30 * 40; i++) { w.step(DT); for (const ev of w.cargoEvents) { if (ev.type === 'pilePickup') log.push({ amount: ev.amount, remaining: ev.remaining, cargo: cargoTotal(u.cargo) }); if (ev.type === 'cargoDeposit') deps += ev.amount; } if (w.resourcePiles[id].amount === 0 && u.order.type === 'guard' && cargoTotal(u.cargo) === 0) break; }
-  check('tas de 5 bois, cargo 8/10 : prise de 2 (plein), 3 au sol, depot (10), retour au tas, prise des 3, tas fini', log.length === 2 && log[0].amount === 2 && log[0].remaining === 3 && log[0].cargo === 10 && log[1].amount === 3 && log[1].remaining === 0 && deps === 10 && w.resourcePiles[id].amount === 0, { log, deps });
-  u.cargo.wood = 0;
-  const gspot = freeSpot(w, u);
-  const gold = w.dropGold(gspot.x, gspot.z, 6);
-  w.issueCommand({ kind: 'pickup', entityIds: [u.id], pileId: gold });
-  let loot = 0;
-  for (let i = 0; i < 30 * 6; i++) { w.step(DT); for (const ev of w.cargoEvents) if (ev.type === 'lootGold') loot += ev.amount; }
-  check('or de butin : le Heros va le ramasser, evenement lootGold 6 (monnaie), cargo inchange (0)', loot === 6 && cargoTotal(u.cargo) === 0 && w.resourcePiles[gold].amount === 0, { loot, cargo: cargo(u) });
+  check('plus de tas au sol : le monde n a ni resourcePiles ni dropResource / dropGold', (w as any).resourcePiles === undefined && (w as any).dropResource === undefined && (w as any).dropGold === undefined && !!u);
 }
 
 // 6. Villageois : Stop pendant la recolte ; ordre manuel pendant le trajet de depot (boucle annulee, cargo garde).

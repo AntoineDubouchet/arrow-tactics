@@ -56,7 +56,7 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-43 | Ombres portées limitées à une boîte fixe : d'abord au centre de la carte, puis carré visible autour du point visé dès que la vue montre plus de terrain | Corrigé (2026-11-18 : ombres qui suivent la vue ; 2026-11-20 : boîte ajustée à la vue, mesuré) ; **rendu à juger par Antoine** (netteté à hauteur de jeu, fondu en vue très éloignée) |
 | KI-44 | Équipement : casque, épaulières, torse, bras, jambes et objets de main secondaire sans visuel en jeu (modèle du Héros fusionné ; banque de 18 items depuis le 2026-11-05, G46) | Limite assumée |
 | KI-46 | Camps neutres : état non sauvegardé si le monde était reconstruit en cours de run | Hypothèse (pas de cas aujourd'hui) |
-| KI-47 | Or au sol non ramassé : les tas restent toute la run (aucune disparition) | Voulu (Antoine) ; fusion des tas proches à envisager |
+| KI-47 | Or au sol non ramassé : les tas restent toute la run (aucune disparition) | **Levé le 2026-11-23** (G69, G70 : plus aucun tas au sol, mécanisme supprimé) |
 | KI-51 | Baril : pas encore posable dans l'éditeur de maps (`MapDef.destructibles` prêt) | À faire |
 | KI-52 | Éditeur : `survivalRules` et niveaux des unités de scénario non modifiables (camps : posables, déplaçables, niveau modifiable depuis le 2026-11-04) | À faire (en partie fait) |
 | KI-53 | Sol du plateau en morceaux : ~35 morceaux (169 meshes) ; repeinte de 25 à 47 ms à la pose d'un bâtiment | Limite assumée (à surveiller) |
@@ -78,11 +78,28 @@ Les pistes de correction sont indicatives : rien n'est implémenté ici.
 | KI-81 | Groupe de 20 unités sur le monde ×20 : pics de pas de simulation quand le groupe reçoit un ordre, coût de chaque pas pendant une longue marche, images figées au premier camp découvert ; attente de 8 s aux portes non reproduite | Atténué le 2026-11-19 (mesuré : calcul réduit, comportement identique) ; **passage dans les bois validé par Antoine** dans le scénario essayé (2026-11-19) ; suites : KI-82 |
 | KI-82 | Ordres de déplacement successifs : petits arrêts quand un obstacle sépare l'unité de sa destination ; groupe qui se disperse (unités rapides devant) | Arrêts : cause établie et corrigée le 2026-11-19 (mesuré). Dispersion : cohésion souple ajoutée le 2026-11-19 (G57, PROVISOIRE). **Ressenti des deux à valider par Antoine** |
 | KI-85 | Ennemis des vagues créés sous les yeux du joueur (anneau d'apparition à 22 cases, dans la zone vue et explorée du camp) | Corrigé (2026-11-20 : cases jamais explorées seulement, mesuré) ; **carte entièrement explorée : vague en attente, cas non résolu, Ouverte (G59)** |
-| KI-86 | Minimap, première version : limites (monde entier petit en début de partie, arbres abattus toujours dessinés, pas de repère pour le butin ni les camps) | Ouverte (2026-11-20), à juger par Antoine |
+| KI-86 | Minimap, première version : limites (monde entier petit en début de partie, arbres abattus toujours dessinés, pas de repère pour le butin ni les camps) | Largement levée le 2026-11-24 (G71 : vue de départ 36 cases, arbres abattus retirés du fond, camps découverts repérés) ; reste : pas de repère pour le butin ; nouvelle présentation à juger par Antoine |
 | KI-88 | Fluidité des grandes cartes : CPU de rendu limitant (état des lumières réévalué et matrices de toute la scène recalculées à chaque rendu, parcours de tout le sol), simulation qui grandit avec le nombre d'entités, compilations de shaders en partie, sol construit en entier au lancement | Diagnostiqué le 2026-11-21 (build de production, mesuré) ; **étape 1 en partie corrigée le 2026-11-21** (état des lumières entre les passes, mises à jour des matrices ; vérifié ; **gain mesuré le 2026-11-23** entre les références figées : CPU par image −25 à −31 %, images/s +31 à +44 %) ; image longue reproductible en bataille (simulation, hypothèse) ; reste du plan Ouvert (G61) |
 | KI-89 | Villageois : un clic droit sur un chantier allié (commencé par le Héros, par exemple) ne donnait qu'un déplacement ; rien n'indiquait qu'une unité pouvait le reprendre | Corrigé (2026-11-21, ordre contextuel ; testé en jeu) ; curseur marteau ajouté (G62), **à juger par Antoine** |
 | KI-90 | Héros et Villageois construisaient et réparaient à ~0,8 case de l'emprise (coups dans le vide) | Corrigé (2026-11-21, simulation ; mesuré : 0,16–0,20 case) ; **rendu à juger par Antoine** ; Maison et Tour : modèle plus petit que l'emprise (~0,3 case) |
 | KI-91 | Départ sans Héros et plusieurs Héros (G63) : or de butin, coffres et objets au sol ramassés seulement par un Héros ; outil `grantXp` sans effet visuel ; renumérotation des noms (aperçu de l'éditeur avec un Héros : corrigé le 2026-11-21) | Limite assumée (2026-11-21), à juger par Antoine |
+| KI-103 | `tests/game/nourriture-jeu.cjs` attend « Buisson de baies — 100 nourriture » alors qu'un buisson porte 350 nourriture depuis G72 (décision d'Antoine) : un contrôle en échec, sans rapport avec le jeu | Constaté le 2026-11-24 (G79, test lancé) ; attente à mettre à jour (une ligne), non faite (hors passe) |
+| KI-112 | `/favicon.ico` absent : chaque page du jeu (build et serveur de développement, 4173 compris) produit une erreur 404 dans la console ; sans effet sur le jeu, mais elle apparaît dans les relevés d'erreurs des captures et des essais | Confirmé (2026-11-24, G83) ; correction triviale (icône dans `public/` ou balise `<link rel="icon">`), non faite (passe de sauvegarde) |
+| KI-111 | Minimap, vue rapprochée : le symbole d'un **petit** gisement de **pierre** n'a que 3 pixels clairs dans son contour sombre (14 pour un gisement normal), mesuré à 1600 × 900 | Constaté le 2026-11-24 (G83, `tests/game/minimap-carte-jeu.cjs`) ; dessin de G71 ; **lisibilité à juger par Antoine** (piste : agrandir le petit symbole de pierre) |
+| KI-110 | Rendu officiel de jour (sans `?ambiance`) : l'herbe G79 et les matières (peintes ou posées par un biome) sont calibrées sous le Sous-bois ; elles y sont éclaircies d'un facteur provisoire (×1,3 / ×1,5 / ×1,22, `OFFICIAL_EXPOSURE` de `render/groundDemo.ts`). Mesure : avant correction, l'herbe officielle était 1,44 fois plus lumineuse que l'herbe G79 ; après, la bande G79 reste un peu plus sombre et moussue que la prairie (texture plus contrastée) | Réglage provisoire du 2026-11-24 (G83), jugé sur captures en 1920 × 1080 ; **à juger par Antoine sur son écran** |
+| KI-109 | Villageois autonome, cargo plein, sans point de collecte : il repasse en Garde puis relance seul la récolte environ chaque seconde ; l'événement « aucun point de collecte » se répète (un message par seconde possible) | Observé le 2026-11-24 (G83, en analysant `tests/sim/hotel-de-ville.mts`) ; comportement antérieur à G83 ; le test lisait l'ordre à la 60e seconde et dépendait de la phase de cette boucle (attente adaptée, voir le test) ; **à décider** (arrêter les relances tant que rien n'a changé ?) |
+| KI-108 | Eau peinte dans l'éditeur : profondeur, rives, berges humides, reflets et ondulations du nouveau rendu, mais **aucun courant** (le courant suit le tracé `MapDef.rivers` des rivières générées) ; une rivière dessinée à la main reste une eau calme | Limite connue (G83) ; piste : courant déduit de la forme de l'eau peinte, ou outil de tracé ; **à décider** |
+| KI-107 | Baies proches du camp (G64) : sur la graine 117 × 20, un seul groupe de buissons dans l'anneau de 26 à 48 cases (deux attendus) ; ailleurs deux ou trois. La place y manque surtout autour des buissons (deux cases dégagées exigées) entre camps neutres, couloirs, forêt et désormais l'eau | Constaté le 2026-11-24 (G83, `tests/sim/baies.mts` : un contrôle en échec) ; eau repoussée à 38 cases et essais supplémentaires sans effet sur cette graine ; pistes : groupes proches posés avant les camps neutres, marge d'une case pour eux ; **à décider** (les six buissons garantis dans l'enceinte restent) |
+| KI-106 | Héros coincé contre la palissade : graine 2024, carte de référence × 1, `tests/sim/depart-camp.mts` : en allant de la sortie du camp au gisement de pierre (-30 ; -3), le Héros s'arrête au pied du mur sud (-5,8 ; 15,3) avec l'ordre « injoignable », et un second ordre échoue aussitôt ; pourtant le gisement est joignable dans la grille du jeu (chemin de 26 pas calculé depuis ce point, monde reconstruit sans les autres unités) | Constaté le 2026-11-24 (G83) : la nouvelle eau a changé la disposition de cette carte (rotation du camp, gisements), ce qui révèle le cas ; cause non établie (hypothèses : case de départ prise dans l'emprise d'un mur, ou unités voisines) ; un contrôle en échec ; **à corriger** dans la navigation (hors passe) |
+| KI-105 | Masque des chemins de nuit (`render/pathMask.ts`, Sous-bois de nuit) et matières peintes (G82) : les cases de chemin du village sont redessinées avec la surface par défaut (herbe du jeu) et le masque y peint le chemin ; si les abords du village étaient peints d'une matière (ou un jour un biome), le bord de ces cases montrerait l'herbe du jeu au lieu de la matière | Limite connue depuis le 2026-11-24 (G82), non constatée en jeu : aucune carte de Survie ne peint de matière aujourd'hui ; **biomes (G83) : sans effet** (leur sol naturel passe par le même matériau que les cases cachées) ; reste le cas d'une matière peinte à la main au bord des chemins du village |
+| KI-104 | Lumières des portes de palissade (`render/warmLights.ts`) : 4 lumières partagées. Au-delà de quatre portes dont la lumière atteint le cadre en même temps (portes construites par le joueur), les suivantes attendent qu'une lumière se libère ; une porte peut alors entrer dans le cadre avant d'être pleinement éclairée | Limite connue depuis le 2026-11-24 (G81) : sans effet sur le camp de départ (4 portes, 4 lumières) ; mesuré sur un essai à 6 portes (2 fictives) : une entrée à 89 % de lumière pendant 2 images ; pistes : réservoir plus grand ou approximation shader (DESIGN_DECISIONS A5), à décider |
+| KI-102 | Sous-bois de nuit : les parvis compacts des deux Maisons et de l'Auberge du camp ne touchent pas le chemin (bande d'herbe de 0,2 à 0,3 case). La liaison existe, mais `data/villagePaths.ts` la fait partir de l'entrée des grands abords en cases, trop loin du parvis compact du masque de nuit | Confirmé le 2026-11-23 (G78, mesuré sur le masque et en instrumentant le calcul ; rendu visible par la terre mate) ; **Auberge raccordée le 2026-11-24 (G79, demande d'Antoine)** par son agrandissement : en 3 × 3, son parvis rejoint la liaison dans le masque (mesuré) ; le court tronçon essayé dans la même passe a été retiré, inutile ; **Maisons : ouvert** (correctif possible : ce même tronçon, de l'entrée compacte au début de la liaison, masque seulement ; à décider) |
+| KI-101 | Chemins du village de largeur très variable (« plaques de terre retournée ») : union lissée cumulée entre les capsules d'un même chemin (0,92 à 3,44 cases au lieu de 1,12), puis passage aux cases (jusqu'à 8 cases) ; abords de 3,9 × l'emprise | **Corrigé le 2026-11-29** (G77) : une forme par chemin (médiane 1,16 case) ; habillage continu et abords compacts dans le Sous-bois de nuit ; rendu en cases inchangé ailleurs (chemins plus réguliers) |
+| KI-100 | Erreur 404 en console au chargement : `/favicon.ico` (aucune icône déclarée dans `index.html`, le navigateur la demande d'office) | Identifiée (2026-11-27) ; **sans effet sur le rendu ni le jeu** ; non corrigée (hors passe) |
+| KI-99 | Gisements agrandis de 30 % (G72) : le rocher déborde de ses cases bloquées (0,23 case ; 0,28 pour un petit) ; le corps d'une unité peut en frôler le bord | **Corrigé le 2026-11-25** (G73) : rocher posé droit, deux bouts de collision, chemins et emplacements de travail alignés ; restent hors collision des arêtes de moins de 0,07 case |
+| KI-98 | `tests/sim/deplacement-groupe.mts` : une vérification en échec depuis les petits gisements (G71) — après un changement d'ordre, une unité sur 20 met 6,9 s (limite 5 s) à progresser de 2 cases | **Corrigé le 2026-11-25** (G73) : blocage mutuel de trois Sentinelles sur le point de passage d'une porte ; règle de franchissement des points de passage revue. Les petits gisements n'étaient pas la cause |
+| KI-97 | Anneaux au sol rognés par endroits en vue éloignée (hauteur de vue > ~28), même sur sol plat : profondeur multi-échantillonnée relue avec une marge fixe | **Corrigé le 2026-11-23** (G68) : tolérance d'un pixel de pente dans le test des repères |
+| KI-96 | HUD V1 (G67) : limites — anciennes règles CSS du HUD encore présentes (inactives), infobulles natives hors barre Construire, pas de fiche pour un tas, disposition non conçue sous 1 024 px, rendu jugé sur captures | Constaté (2026-11-22) ; **appréciation d'Antoine attendue** |
 | KI-95 | Passe G66 (ralliement sur ressource, anneaux, visuels) : limites — anneau de décor de l'éditeur non harmonisé, unité incapable de récolter non produite en jeu, survol non mesuré sur la machine de référence | Constaté (2026-11-23) ; règles tranchées et rendu présenté validé par Antoine le même jour |
 | KI-94 | Ligne d'annonce : chaque dépôt d'un Villageois autonome affiche « Dépôt terminé — stock : … » ; avec plusieurs Villageois, la ligne en est presque toujours occupée | Observé (parcours du 2026-11-23) ; **décision d'Antoine attendue** (annoncer seulement les dépôts commandés ?) |
 | KI-93 | Grille de combat G65 : combats d'unités environ 3 fois plus longs (cadences inchangées) ; temps fixes (réparation, construction, mana, résurrection) relativement plus forts face aux dégâts ; Tourbillon du Paladin niv. 1 qui n'achève plus un groupe de Maraudeurs ; Baliste hors proportion (×12) ; Soin à 17 % des PV du Paladin ; aucune partie complète mesurée | Hypothèses à vérifier (2026-11-22), **ressenti à juger par Antoine** |
@@ -552,7 +569,8 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
 
 ### KI-47 — Or au sol qui s'accumule
 
-- **Statut** : limite assumée (2026-11-02).
+- **Statut** : limite assumée (2026-11-02) ; largement levée le 2026-11-23 (G69 : plus d'or des ennemis), puis
+  **levée** le même jour (G70 : ni or des camps, ni butin des barils ; `World.resourcePiles` n'existe plus).
 - **Constat** : chaque ennemi abattu laisse un tas d'or ; un tas non
   ramassé reste jusqu'à la fin de la run (`World.resourcePiles` grandit
   d'une entrée par mort, parcourue chaque frame par le rendu). Depuis le
@@ -1067,6 +1085,78 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   garder le plateau d'une run à l'autre quand la carte ne change pas ; précompiler les shaders.
   Diagnostic en production du 2026-11-21 : KI-88.
 
+### KI-97 — Anneaux au sol rognés en vue éloignée
+
+- **Statut** : corrigé le 2026-11-23 (`DESIGN_DECISIONS.md` G68).
+- **Constat** : capture d'Antoine (petit bâtiment, contour cyan interrompu au contact du chemin). Reproduit en
+  jeu : à partir d'une hauteur de vue d'environ 28, jusqu'à la moitié des pixels d'un anneau manquaient, devant
+  comme derrière, sur la terre comme sur l'herbe, pour un bâtiment, une unité ou une ressource, sans rien devant.
+- **Cause établie par mesures** : ni la hauteur du sol (anneau posé à la hauteur logique, surfaces non
+  rehaussées) ni la superposition des couches du sol (sans le décalage de profondeur des bandes de transition :
+  aucun changement). La passe des repères compare la profondeur de son fragment à celle de la scène, résolue
+  depuis un rendu **multi-échantillonné** (MSAA ×4) : sans multi-échantillonnage, la perte disparaît. L'écart
+  vaut une fraction de la pente de profondeur d'un pixel, qui grandit avec le dézoom ; au-delà d'environ 28, il
+  dépassait la marge fixe (0,03 de pose + 0,01 de biais) : biais 0,03 nécessaire à 32, 0,08 à 45.
+- **Correction** : `OVERLAY_DEPTH_SLOPE` (`render/fogOfWar.ts`) — le test ajoute un pixel de pente de
+  profondeur du fragment (`fwidth`). Après correction, la perte ne dépend plus du biais ; seules restent les
+  parties réellement cachées (arrière d'un bâtiment, troncs, unités). Vérifié de 9 à 60 de hauteur de vue,
+  inclinaisons 35 à 65°, maisons, Hôtel de ville, Auberge, Baliste, Villageois, Paladin, arbre, gisements, sur
+  terre, herbe et pente.
+- **Limite** : la tolérance laisse voir un repère à moins d'un pixel de profondeur derrière un objet (pied d'un
+  mur) ; non observé à l'écran.
+
+### KI-96 — HUD V1 (G67) : limites de la première version
+
+- **Statut** : constaté le 2026-11-22 (`DESIGN_DECISIONS.md` G67).
+- **Rendu** : contrôlé sur captures à 1600 × 900 et 1024 × 640, pas en partie réelle par Antoine. Aucune
+  mesure de performance du HUD (les vignettes sont calculées une fois, une douzaine à l'ouverture du menu
+  Construire).
+- **Vérifications (2026-11-22)** : `tsc --noEmit` et `vite build` vers un dossier temporaire (le `dist` servi
+  à une partie ouverte n'a pas été réécrit) ; `test:sim` ciblé (`cargo`, `collecte`, `villageois-autonomie`) ;
+  les 27 scripts `test:game` qui lisent le HUD, dont le nouveau `hud-v1-jeu.cjs`, sur le code final. **Non
+  lancés** : les 20 autres scripts en jeu, le reste de `test:sim`, la campagne de performance, la fenêtre Tauri.
+- **Dette CSS** : les anciennes règles du HUD restent dans `ui/style.css` ; elles sont neutralisées (couche
+  `base`, éléments remis à zéro dans `ui/hud.css`), pas supprimées. Nettoyage à faire.
+- **Infobulles** : carte riche pour les tuiles Construire seulement ; sorts, actions de la fiche et boutons
+  gardent l'infobulle du navigateur (`title`). La raison d'un blocage et l'effet d'une recherche sont en plus
+  écrits sous l'action ; l'explication des commandes (ralliement, porte, mode de la Baliste) reste en infobulle.
+- **Fiche** : pas de fiche pour un petit tas (étiquette seule) ; le Héros seul sélectionné garde sa fiche
+  réduite au portrait et au nom (G50) ; pas d'onglets.
+- **Vignettes** : pose et cadrage fixes ; palissade et porte : une pièce de 3 cases ; Baliste : copie de sa tour.
+  Une vignette manque tant que son modèle n'est pas chargé (case vide, puis image).
+- **Fenêtre** : disposition vérifiée à 1600 × 900 et 1024 × 640 ; non conçue en dessous de 1 024 px de large.
+  Avec beaucoup de Héros, leurs cartes compactes défilent dans le bloc ; essayé avec six Héros à 1024 × 640 :
+  quatre cartes compactes visibles, la cinquième en faisant défiler la pile, la carte active toujours visible.
+  La barre de défilement elle-même n'a pas été observée (le navigateur des tests masque les barres).
+- **Disposition personnalisée** : les blocs se règlent en position et en échelle ; les réglages locaux des
+  anciens blocs (Héros, Sorts, Action, Inventaire, Construire, Vague, XP) sont retirés au premier lancement.
+- **Annonces** : toujours un message à la fois ; un message ordinaire peut en remplacer un autre.
+- **Finition du 2026-11-23** (minimap ronde, zoom, alertes, quatre sorts, médaillon) :
+  - **À-coup à la première fiche d'un type** (constaté le 2026-11-23, régression de la passe HUD V1) : **corrigé le
+    2026-11-23** (G68, reprise). Cause double, mesurée : (1) la vignette de la fiche créait un moteur de rendu hors
+    écran et y compilait les matériaux du modèle (premier Villageois : 480 ms, puis 52 à 80 ms par nouveau type) ;
+    (2) la première fiche affichée faisait compiler au navigateur ses programmes de dessin de la page (dégradés,
+    ombres, arrondis du HUD : ~200 ms dans son processus GPU, trace Chrome). Correction : tout le catalogue de
+    vignettes et les portraits des Héros sont préparés au lancement, derrière l'écran de chargement, puis les
+    fiches types y sont affichées une fois, presque transparentes. Après : 6 à 23 ms au premier clic, aucun rendu
+    de vignette déclenché par une sélection ; `selection-flash-jeu.cjs` passe, exigences inchangées.
+  - Alertes de la minimap : temps de l'interface (une pause ne les fige pas) ; regroupement par distance (10 cases)
+    à une alerte de moins de 5 s, quel que soit l'allié touché ; aucune alerte sonore ni annonce.
+  - Minimap : les coins de sa boîte, hors du disque, laissent passer les clics vers le terrain ; boutons de 26 px ;
+    sous ~370 px de haut (disque minimal de 96 px), les boutons toucheraient le contour (non conçu). (Un arbre
+    abattu restait dessiné sur la minimap : corrigé le 2026-11-24, G71, mise à jour locale du fond.)
+  - Sorts : les touches 5 et 6 ne font plus rien ; aucun Héros n'a plus de quatre sorts.
+  - **Vérifications (2026-11-23)** : `tsc --noEmit` ; `vite build` vers un dossier temporaire ; `test:sim`
+    ciblé (`defense-locale`, `degats-types`, `echelle-combat`, `baies`, `camp`, `camp-portes`,
+    `camps-authored`, `depart-camp`, `grande-carte`, `monde-naturel`, `richesse-monde`, nouveau
+    `chemins-village`) ; `test:game` : `hud-v1`, nouveau `minimap-zoom-alertes`, `minimap-espace`,
+    `auberge-heros`, `raccourcis-hud`, `inventaire`, `mort-heros`, `anneaux`, `apercu-survie`,
+    `brouillard-ordre-vision`, `overlay-profondeur`, `standard`, `placement` OK ; `selection-flash` en échec
+    (ci-dessus). **Non lancés** : les autres scripts en jeu et de simulation, la campagne de performance, Tauri.
+- **Dates** : la passe G66 est datée du 2026-11-23 dans la documentation et les commentaires, alors que son
+  commit (`1f29a23`) est du 2026-11-22 d'après l'horloge de la machine. Écart signalé, non corrigé ; cette
+  passe est datée d'après l'horloge (2026-11-22).
+
 ### KI-95 — Passe G66 : limites du ralliement sur ressource, des anneaux et des visuels
 
 - **Statut** : constaté le 2026-11-23 (`DESIGN_DECISIONS.md` G66).
@@ -1095,6 +1185,9 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   est couché sur le sol) : lisibilité à juger en jeu.
 
 ### KI-94 — Ligne d'annonce occupée par les dépôts des Villageois autonomes
+
+- **Corrigé le 2026-11-22 (G67)** : seul un dépôt commandé par le joueur s'annonce ; les dépôts de la boucle de
+  récolte sont silencieux. La priorité des annonces de vague reste à décider.
 
 - **Statut** : observé le 2026-11-23 (parcours normal ×20, graine 12345, 3 à 4 Villageois autonomes) ; non
   modifié : la règle à retenir est une décision de design.
@@ -1965,6 +2058,61 @@ Retirées avec MapV2 et l'étape C symétrique, résolues côté code :
   validée) : il attend désormais les 4 portes du camp de départ posées fermées en mode automatique
   (`open` et `locked` faux), comme `depart-jeu` ; ancienne attente : 4 portes ouvertes. Le reste du
   test passe sans changement. `placement-jeu.cjs` n'est pas recalé (hors de la passe).
+
+### KI-99 — Rochers des gisements plus larges que leurs cases
+
+- **Statut** : **corrigé le 2026-11-25** (G73). Taille ×1,30 conservée (normal et petit), emprises inchangées
+  (2 × 2 et 1 × 1) : aucun passage en 3 × 3, aucun gisement déplacé.
+- **Mesure du modèle** (« Rocher E », ×1,30) : 2,47 × 1,76 cases pour un gisement 2 × 2, 1,56 × 1,11 pour un petit.
+  Il ne tient dans ses cases sous aucune orientation. Posé **droit** (grand axe sur X ou sur Z), il n'en dépasse
+  que par ses deux **bouts**, de 0,23 case (0,28 pour un petit, 0,35 pour un 3 × 3), sur la partie centrale du côté.
+- **Correction, une seule règle** (`config/resourceNodes.ts`) lue par le rendu et la simulation :
+  - **orientation** : quart de tour exact, choisi par un hachage de la position (stable) ; une rotation enregistrée
+    dans une carte est ramenée au quart de tour le plus proche ;
+  - **collision** : aux cases du gisement s'ajoutent deux boîtes, une par bout (`depositEndCaps`) ; les tirs ne
+    sont pas concernés ; elles disparaissent avec le gisement épuisé ;
+  - **chemins** (`sim/pathfinding.ts`) : une case qui borde un bout est **fermée** si la suite est bouchée (passage
+    restant plus étroit que le plus petit corps) ; sinon elle reste libre et son point de passage est décalé au
+    milieu de sa partie libre (`PathGrid.waypointShift`) ;
+  - **emplacements de travail** (`sim/harvestStands.ts`) : reculés de la profondeur du bout devant les deux bouts,
+    inchangés sur les flancs ; le corps du travailleur est à 0,15 case du rocher partout ;
+  - **anneaux** : agrandis de la même marge.
+- **Compromis géométriques** : restent hors collision quelques arêtes du rocher (moins de 0,07 case) ; les coins
+  du gisement gardent leur dégagement d'origine (un corps passe en diagonale comme avant) ; les rochers ne sont
+  plus tournés librement (4 orientations au lieu d'un angle quelconque).
+- **Effet sur les cartes** : aucun décor déplacé. Monde standard ×20, graines 12345 et 99999 : 932 bouts de
+  collision, **aucune case de passage fermée**, aucune case libre coupée du camp, ~1 550 cases de bord à point de
+  passage décalé. Carte de référence, graine 12345 : une case fermée, contre le gisement de pierre du camp.
+- **Écartés, avec la raison** : marge uniforme sur les quatre côtés (elle fermait à un corps de rayon 0,6 le
+  passage en diagonale entre le coin d'un gisement et un arbre voisin : 1,13 case pour 1,2 de large) ; emprise
+  3 × 3 pour tous (change les cartes générées et les passages du village, sans nécessité).
+- **Vérifié** : `tests/sim/gisements.mts` §9 (Héros et Villageois contournent le volume sans y entrer, normal et
+  petit, deux axes ; emplacements hors du volume ; points de passage tenables) ; capture en jeu sur le monde ×20
+  (8 Villageois autour d'un gisement d'or normal, 4 autour d'un petit : aucun dans le rocher).
+
+### KI-98 — `deplacement-groupe` : réaction lente d'une unité après un changement d'ordre
+
+- **Statut** : **corrigé le 2026-11-25** (G73). Seuils du test inchangés (0,5 s et 5 s).
+- **Constat** : graine 12345 ×20, groupe de 20 unités, ordre lointain changé à 8 s : toutes arrivent, aucun ordre
+  abandonné, mais une unité met 6,93 s à progresser de 2 cases vers la nouvelle destination (limite du test : 5 s).
+- **Diagnostic** (trace pas à pas de l'unité lente, même graine, même groupe, mêmes ordres) : c'est la dernière
+  Sentinelle (rayon 0,6) de la file, dans la **porte sud** au moment du changement d'ordre.
+  - Prise en compte du nouvel ordre : 0,13 s. Chemin de 88 points calculé au même pas : aucune attente de chemin.
+  - Pas de collision avec le terrain ni d'attente devant une porte fermée : les seuls contacts relevés sont ceux
+    des deux autres Sentinelles.
+  - **Blocage mutuel** : trois Sentinelles ont le même prochain point de passage, le centre de l'unique case
+    franchissable de la porte, à atteindre à moins de 0,3 case. Deux l'ont déjà dépassé, poussées par la file, et
+    y reviennent ; la troisième pousse en sens inverse. Vitesse ≈ 0,01 case/s pendant ~5 s, sans que le
+    garde-fou de navigation se déclenche (les corps bougent encore un peu).
+  - Les **petits gisements n'y sont pour rien** : sans eux la même file existe (unité la plus lente : 2,27 s) ;
+    les positions diffèrent de ~0,1 case et le blocage ne se forme pas. Effet papillon, pas une cause.
+- **Correction** (`sim/systems/movement.ts`, `waypointReached`) : un point de passage est franchi quand l'unité
+  est à portée de son centre (règle d'origine) **ou** qu'elle se trouve dans sa case et l'a déjà dépassé en
+  direction du point suivant. Une unité poussée au-delà du centre continue au lieu de revenir.
+- **Mesure après correction** : prise en compte 0,13 s ; 2 cases parcourues en 1,03 s au plus (avec et sans petits
+  gisements : 1,57 s avant l'ajout des bouts de rocher).
+- **Le contrôle ne confondait pas** attente normale et absence de réaction : le blocage était réel. La vérification
+  de réactivité est conservée telle quelle.
 
 ### KI-79 — Éditeur : taille du monde ignorée
 

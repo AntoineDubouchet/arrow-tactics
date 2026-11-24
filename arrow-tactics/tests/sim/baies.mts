@@ -41,8 +41,9 @@ const cellOf = (o: any) => `${Math.floor(o.x)},${Math.floor(o.z)}`;
 // ---- 1. Donnees.
 {
   const k = RES.HARVEST_NODE_KINDS.food;
-  check('donnees : buisson de baies = 100 nourriture, 2 s par unite, sans outil (toujours recoltable), geste de cueillette ; cargo 10 (inchange)',
-    k.amount === 100 && k.seconds === 2 && k.tool === null && k.working === 'forage' && RES.canHarvestResource({ tools: [] }, 'food') && RES.CARGO_CAPACITY.villageois === 10 && RES.CARGO_CAPACITY.hero === 10, k);
+  // ATTENTE ADAPTEE le 2026-11-24 (G72, reserves des arbres et des baies, gisements agrandis) : 350 nourriture par buisson (100 avant).
+  check('donnees : buisson de baies = 350 nourriture, 2 s par unite, sans outil (toujours recoltable), geste de cueillette ; cargo 10 (inchange)',
+    k.amount === 350 && k.seconds === 2 && k.tool === null && k.working === 'forage' && RES.canHarvestResource({ tools: [] }, 'food') && RES.CARGO_CAPACITY.villageois === 10 && RES.CARGO_CAPACITY.hero === 10, k);
   check('donnees : nourriture transportee (cargo, derniere des ressources : egalites d avant inchangees) ; Hotel de ville seul point qui l accepte',
     JSON.stringify(RES.CARGO_RESOURCES) === '["wood","stone","minedGold","food"]' && JSON.stringify(getBuilding('townhall').dropOff) === '["wood","stone","minedGold","food"]'
     && !getBuilding('sawmill').dropOff!.includes('food') && !getBuilding('miner_camp').dropOff!.includes('food') && getBuilding('ballista').dropOff === undefined);
@@ -55,21 +56,34 @@ const cellOf = (o: any) => `${Math.floor(o.x)},${Math.floor(o.z)}`;
 
 // ---- 2. Generation : determinisme et rien d'autre ne bouge.
 // Empreintes du generateur AVANT les baies (2026-11-22, meme hachage) : obstacles hors baies, relief, tas, camps, depart.
+// ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : la carte ne pose plus de petits tas (`piles` : 'aucun', empreintes
+// d'avant G69 : b9df904f..., 9b3c36e4..., dd2881f2..., 113a31a1...) ; les buissons de baies, tires apres les tas sur les
+// cases encore libres, sont figes a leur empreinte d'AVANT la suppression (`berries`, mesuree sur les sources d'avant) :
+// la suppression ne decale ni les baies ni rien d'autre.
+// ATTENTE ADAPTEE le 2026-11-24 (G83, refonte de l'eau : lacs, rivieres, gues, abords de l'eau) : l'eau change TOUT ce
+// qui est decide apres elle (forets, couloirs, camps, gisements, decors, rotation du camp) ; relief et cases de terrain
+// restent identiques. Empreintes recalees sur le generateur G83 (meme verification qu'avant : les baies ne decalent rien).
 const FROZEN: Record<string, Record<string, string>> = {
-  '12345x1': { obstacles: 'b36d45da64c01fe0', relief: 'f900c9ed8e5e6575', piles: 'b9df904fb7b92de9', camps: '52346f85438f3dcb', startingBase: 'f9ea323e56ee4c14', surfaces: '5685e350b0e14a4f', cells: 'e8483738cc7e7a1a' },
-  '42x1': { obstacles: '4b28e69957c18b95', relief: '9499b1e809939313', piles: '9b3c36e41d04425a', camps: '7c8de57e88a57c1b', startingBase: '3ea8009b6c8480f6', surfaces: '9168a940cf204db7', cells: 'a1b731344371a057' },
-  '117x1': { obstacles: '43d8ebe1afc3a826', relief: 'dc0a64f1c73cb0df', piles: 'dd2881f2a3ab18d4', camps: '8c105633af04dbea', startingBase: '3ea8009b6c8480f6', surfaces: '3a630fb7f768d67c', cells: '119cb054f3395a39' },
-  '12345x20': { obstacles: '505867dac8b008af', relief: '553842b789e8b38f', piles: '113a31a17fb65e86', camps: 'e610b5a8b01a29bf', startingBase: 'f9ea323e56ee4c14', surfaces: '219e1e90b769913d', cells: '1d57e35b9f32bbc5' },
+  '12345x1': { obstacles: 'e58f8255585db871', relief: 'f900c9ed8e5e6575', piles: 'aucun', camps: '04c210ddd6abe7e9', startingBase: 'f9ea323e56ee4c14', surfaces: '9a0933ac20c8ff33', cells: 'e8483738cc7e7a1a', berries: 'b800e63fd5042e30' },
+  '42x1': { obstacles: '4c30c6f008f08f31', relief: '9499b1e809939313', piles: 'aucun', camps: '5489561aaf6776ef', startingBase: '3ea8009b6c8480f6', surfaces: '3499bdc187a1b4da', cells: 'a1b731344371a057', berries: 'dd35f0550357478d' },
+  '117x1': { obstacles: 'bd96fea89b37f3d0', relief: 'dc0a64f1c73cb0df', piles: 'aucun', camps: '43f6810068d305a4', startingBase: '3ea8009b6c8480f6', surfaces: '1ce36c2a6f5933af', cells: '119cb054f3395a39', berries: '92e27d127bc9b37f' },
+  '12345x20': { obstacles: 'a767b9e094b53261', relief: '553842b789e8b38f', piles: 'aucun', camps: 'ea7446880c3a426b', startingBase: 'e5b3582c5732b8ea', surfaces: '11d751b2cda974d1', cells: '1d57e35b9f32bbc5', berries: '176710f5f72707b8' },
 };
+// ATTENTE ADAPTEE le 2026-11-24 (G71, reserves des gisements et petits gisements) : environ un tiers des gisements du monde sont
+// desormais PETITS (une case, `deposit: 'small'`), choisis en dernier par un hachage de leur position. Pour comparer
+// aux empreintes d'AVANT, chaque petit gisement est remis en gisement 2 x 2 a son coin (il occupe la premiere case
+// de son emplacement) : la liste retrouvee doit etre identique octet pour octet — emplacements, nombre et tout le
+// reste du monde inchanges.
+const withoutSmallDeposits = (obstacles: any[]): any[] => obstacles.map((o) => (o.kind === 'rock' && o.deposit === 'small' ? { kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: o.cornerX, cornerZ: o.cornerZ, ...(o.ore ? { ore: o.ore } : {}) } : o));
 const maps = new Map<string, any>();
 const mapOf = (seed: number, area: number) => { const k = `${seed}x${area}`; if (!maps.has(k)) maps.set(k, generateSurvivalMap(seed, { area })); return maps.get(k); };
 for (const [key, want] of Object.entries(FROZEN)) {
   const [seed, area] = key.split('x').map(Number) as [number, number];
   const m = mapOf(seed, area);
-  const got = { obstacles: h16(m.obstacles.filter((o: any) => !isBerry(o))), relief: h16(m.elevationCells), piles: h16(m.resourcePiles), camps: h16(m.camps), startingBase: h16(m.startingBase), surfaces: h16(m.surfaceCells), cells: h16(m.cells) };
+  const got = { obstacles: h16(withoutSmallDeposits(m.obstacles).filter((o: any) => !isBerry(o))), relief: h16(m.elevationCells), piles: m.resourcePiles === undefined ? 'aucun' : h16(m.resourcePiles), camps: h16(m.camps), startingBase: h16(m.startingBase), surfaces: h16(m.surfaceCells), cells: h16(m.cells), berries: h16(m.obstacles.filter(isBerry)) };
   const firstBerry = m.obstacles.findIndex(isBerry);
   const tail = firstBerry >= 0 && m.obstacles.slice(firstBerry).every(isBerry);
-  check(`generation ${key} : relief, eau, sol, forets, gisements, decors, tas, camps et camp de depart identiques a avant les baies ; baies ajoutees apres tous les autres obstacles (${m.obstacles.length - firstBerry} buissons)`,
+  check(`generation ${key} : relief, eau, sol, forets, gisements, decors, camps et camp de depart identiques a avant les baies ; aucun petit tas (G69) ; baies aux memes places qu'avant la suppression des tas ; baies ajoutees apres tous les autres obstacles (${m.obstacles.length - firstBerry} buissons)`,
     JSON.stringify(got) === JSON.stringify(want) && tail, { got, want, firstBerry });
 }
 {
@@ -111,7 +125,7 @@ for (const [seed, area] of CASES) {
   const deposits = new Set<string>();
   for (const o of m.obstacles) if (o.kind === 'rock') for (let dz = 0; dz < o.tilesZ; dz++) for (let dx = 0; dx < o.tilesX; dx++) deposits.add(`${o.cornerX + dx},${o.cornerZ + dz}`);
   const water = new Set<string>((m.surfaceCells ?? []).map((s: any) => `${s.x},${s.z}`));
-  const piles = new Set<string>(m.resourcePiles.map(cellOf));
+  const piles = new Set<string>((m.resourcePiles ?? []).map(cellOf));
   const props = new Set<string>(m.obstacles.filter((o: any) => o.kind === 'prop' && !isBerry(o)).map(cellOf));
   const field = resolveMapHeightField(m);
   const bad: string[] = [];
@@ -226,8 +240,12 @@ function run(w: any, seconds: number, onStep?: () => void) {
 }
 {
   // Epuisement complet : 100 exactement, cases liberees, source suivante du meme groupe.
+  // ATTENTE ADAPTEE le 2026-11-24 (G72, reserves des arbres et des baies, gisements agrandis) : la reserve du buisson (350) est ramenee a 100 pour l'essai, apres
+  // verification de sa capacite initiale.
   const { w, food } = camp(5);
   const bush = food[0]!;
+  const initialBush = w.resourceNodeAmounts.get(bush.id);
+  w.resourceNodeAmounts.set(bush.id, 100);
   const v = w.spawn('villageois', 'player', L.units[0]!.x, L.units[0]!.z);
   w.issueCommand({ kind: 'harvest', entityIds: [v.id], nodeId: bush.id });
   const cell = `${Math.floor(bush.x)},${Math.floor(bush.z)}`;
@@ -246,7 +264,7 @@ function run(w: any, seconds: number, onStep?: () => void) {
   const next = nextNode !== null ? w.resourceNodes.get(nextNode) : undefined;
   const fromBush = deposited + v.cargo.food - (next ? RES.BERRY_BUSH_FOOD_AMOUNT - (w.resourceNodeAmounts.get(next.id) ?? 0) : 0);
   check(`epuisement : buisson vide a 0 (${fromBush} nourriture tiree, 100 attendues), ses cases liberees (deplacement et construction), plus d ordre possible dessus, le Villageois passe au buisson voisin du meme groupe`,
-    w.resourceNodeAmounts.get(bush.id) === 0 && w.depletedResourceNodes.has(bush.id) && before && !w.resourceCells.has(cell) && fromBush === 100 && !!next && next.resource === 'food' && Math.hypot(next.x - bush.x, next.z - bush.z) <= 6,
+    initialBush === 350 && w.resourceNodeAmounts.get(bush.id) === 0 && w.depletedResourceNodes.has(bush.id) && before && !w.resourceCells.has(cell) && fromBush === 100 && !!next && next.resource === 'food' && Math.hypot(next.x - bush.x, next.z - bush.z) <= 6,
     { left: w.resourceNodeAmounts.get(bush.id), deposited, cargo: v.cargo.food, next: next ? [next.x, next.z] : null, seconds: t / 30 });
   w.issueCommand({ kind: 'harvest', entityIds: [v.id], nodeId: bush.id });
   w.step(DT);

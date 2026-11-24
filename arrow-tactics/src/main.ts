@@ -1,4 +1,7 @@
-import './ui/style.css';
+import './ui/index.css';
+// Gamme de sols (2026-11-24, G80, essai `?matieres=gamme`) : panneau de choix, absent hors essai.
+import './ui/groundRangePanel';
+import { trialHooks, trialVision } from './ui/trialPanel';
 
 import * as THREE from 'three';
 import {
@@ -45,7 +48,9 @@ import { resolveUnitLevel, unitLevelFromUpgradeLevel } from './data/unitLevels';
 import { SURVIVAL_ARENA_MAP, SURVIVAL_BASE_MAP } from './config/maps/survivalArena';
 import { createBlankMap } from './config/maps/blankMap';
 import { loadCameraSpeed, loadHudGrid, loadHudLayout, loadHudUnlocked, loadInventoryWindowPosition, saveCameraSpeed, saveHudGrid, saveHudLayout, saveHudUnlocked, saveInventoryWindowPosition } from './run/userSettings';
-import { officialHudLayout } from './ui/hudDefaultLayout';
+import { HUD_OBSOLETE_BLOCKS, officialHudLayout } from './ui/hudDefaultLayout';
+import { hudThumbnail, hudThumbnailStats, prepareHudThumbnails, type ThumbnailSpec } from './render/hudThumbnails';
+import { CameraGlide } from './render/cameraGlide';
 import { HudLayout, type HudResize } from './ui/hudLayout';
 import { ISLAND_ARENA_MAP } from './config/maps/islandArena';
 import { generateSurvivalMap, richnessQuery, waveSpawnZones, RICHNESS_LABELS, SURVIVAL_STANDARD_AREA, survivalRichness, survivalWorldDims, type SurvivalRichness } from './config/maps/proceduralSurvival';
@@ -59,8 +64,8 @@ import { populationOfEntities } from './data/population';
 import { isNoopGridMove, planGridGroupMove, type GridGroupMovePlan, type GridMoveMember } from './core/gridGroupMove';
 import { BUILDINGS, BUILDING_ROTATION_STEP, buildingContinuousFootprint, buildingFootprint, buildingFootprintTiles, buildingRequiredTownLevel, buildTimeOf, getBuilding, listBuyableBuildingIds } from './data/buildings';
 import { checkBuildingPlacement, type BuildingPlacementWorld } from './run/buildingPlacement';
-import { getUnit, WAVE_UNIT_BY_ROLE, type UnitStats } from './data/units';
-import { ENEMY_GOLD_DROPS, ENEMY_LOOT_TABLES } from './data/loot';
+import { getUnit, UNITS, WAVE_UNIT_BY_ROLE, type UnitStats } from './data/units';
+import { ENEMY_LOOT_TABLES } from './data/loot';
 import {
   EDITOR_BALLISTA_OWNER,
   EditorState,
@@ -77,8 +82,9 @@ import {
 } from './editor/editorState';
 import { EditorHistory } from './editor/history';
 import { forestBrushCells, type ForestBrushSize, type ForestDensity, type ForestTreeTypeId } from './editor/forestBrush';
-import { buildSurfaceIndex, surfaceBrushOrigin, waterCellKeys, type GroundTextureId, type SurfaceBrushSize, type SurfaceCellDef } from './config/groundSurfaces';
-import { leavesSettlementGround, SETTLEMENT_SURFACE, settlementGroundCells, type SettlementSite } from './render/settlementGround';
+import { buildSurfaceIndex, liquidCellKeys, surfaceBrushOrigin, type GroundTextureId, type SurfaceBrushSize, type SurfaceCellDef } from './config/groundSurfaces';
+import { leavesSettlementGround, SETTLEMENT_SURFACE, settlementGroundCells, settlementGroundShapes, type SettlementSite } from './render/settlementGround';
+import { pathMaskActive, pathMaskHidden, setSettlementPathMask } from './render/pathMask';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import {
   buildCellPreview,
@@ -99,14 +105,17 @@ import { buildBallistaTowerPlatform, playBallistaShot, tickBallista } from './re
 import { BattleSelection, isInScreenRect, pickEntityAtScreen, selectableUnitsInScreenRect, type ScreenRect } from './render/battleSelection';
 import { attachUnitSelectionRing, createUnitSelectionRing, exposeRingsForShaderWarmup, placeUnitSelectionRing, teamColor, unitRingTone } from './render/unitSelectionRing';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys, type EnvironmentAssets } from './render/assetLibrary';
-import { createBoard, createZonesGroup, type Board, type BoardOptions } from './render/board';
+import { createBoard, createZonesGroup, placeGroundDemo, type Board, type BoardOptions } from './render/board';
+import { groundDemoActive, setGroundNatural } from './render/groundDemo';
+import { BIOMES, isBiomeId } from './data/biomes';
 import { BuildingView } from './render/buildingView';
-import { buildWallPieceView, disposeWallPieceView, tintWallGhost } from './render/palisade';
+import { addPalisadeGateSpikes, buildPalisadeSegmentSpikes, buildWallPieceView, disposeWallPieceView, removePalisadeSpikes, tintWallGhost } from './render/palisade';
 import { createHeroDeathEffect, type HeroDeathEffect } from './render/heroDeathVfx';
 import { createProceduralLevelUpEffect, type LevelUpEffect } from './render/levelUpVfx';
 import { createProceduralWhirlwindEffect, type WhirlwindEffect } from './render/whirlwindVfx';
-import { planWallLine, segmentWallLine, WALL_ISSUE_LABELS, wallLength, wallSegmentAt, type WallLinePlan, type WallPlacementContext, type WallPoint } from './core/wallLine';
-import { getWallType, WALL_TYPES, wallGateCost, wallLineCost } from './data/walls';
+import { planWallLine, segmentWallLine, WALL_ISSUE_LABELS, wallLength, wallOutwardSide, wallSegmentAt, type WallLinePlan, type WallPlacementContext, type WallPoint } from './core/wallLine';
+import { getWallType, WALL_SPIKES, WALL_TYPES, wallGateCost, wallLineCost } from './data/walls';
+import { isTechnologyAcquired, technologyCost } from './run/technologies';
 import { crossesTerrainCliff } from './sim/geometry';
 import { buildObstacleMesh, obstaclePlacementOffset, placeObstacleMesh } from './render/obstacleFactory';
 import { GROUND_PALETTES, setGroundPalette } from './render/groundSurfaces';
@@ -120,6 +129,7 @@ import { VISUAL_PRESET_SETTINGS, VISUAL_PRESETS, type VisualPresetSettings } fro
 import { setTuftTint } from './render/grassTufts';
 import { setActiveGroundMist, setMistLights, tickMistClock } from './render/groundMist';
 import { applyContactShadingTo, boxStamp, BUILDING_FEATHER, BUILDING_INSET, setActiveContactMap, wallStamp, type ContactStamp } from './render/contactMap';
+import { setActiveWaterField, WaterField } from './render/waterField';
 import { BERRY_BUSH_EMPTY_MODEL } from './render/props';
 import { RELIEF_LOOKS, setReliefLook, setReliefShadows } from './render/reliefLook';
 import { activeTerrain, intersectSculptSurface, intersectTerrain, setActiveTerrain, surfaceY } from './render/terrainSurface';
@@ -160,7 +170,7 @@ import {
   saveMetaProgress,
   unlockTalent,
 } from './run/metaProgress';
-import { computeStartingGoldBonus, computeTalentEconomyHooks } from './run/talentEffects';
+import { computeStartingGoldBonus } from './run/talentEffects';
 import { computeEnemyUnitUpgradeEffects, enemyUnitUpgradeLevel } from './run/enemyWaveEffects';
 import { effectiveBallistaMaxHp } from './run/ballistaUpgradeEffects';
 import { mineProductionIntervalSeconds, rollMineGold } from './run/mineUpgradeEffects';
@@ -168,6 +178,7 @@ import { buildingLevelOf } from './run/buildingUpgrades';
 import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './run/stockCost';
 import {
   cancelOrder,
+  cancelTownResearch,
   completeOrders,
   isBallistaUpgradePending,
   isBuildingUpgradePending,
@@ -177,11 +188,11 @@ import {
   queueBuildingUpgradeOrder,
   queueTechnologyOrder,
   queueUnitOrder,
+  townResearchOrder,
   type OrderLedger,
 } from './run/productionOrders';
 import { getTechnology } from './data/technologies';
 import { FOG_GRID_MARGIN, FogOfWar, markGameplayOverlay, type VisionSource } from './render/fogOfWar';
-import { ResourcePileViews } from './render/resourcePiles';
 import { boxShape, circleShape, OrderTargetRing, setRingZoom, StaticRings, type OrderRingTarget, type RingShape, type StaticRingTarget } from './render/groundRing';
 import { randomSeed, Rng } from './core/rng';
 import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp, getEffectiveBuildingCost } from './run/buildingUpgradeEffects';
@@ -205,6 +216,7 @@ import {
   heroSheetInfo,
   ownedBuildingInfo,
   type EntityInfoViewModel,
+  resourceNodeInfo,
 } from './run/entityInfo';
 import {
   applyWaveVictory,
@@ -234,7 +246,7 @@ import { HeroInventoryPanel } from './ui/heroInventory';
 import { ItemEditor } from './itemEditor/itemEditorUI';
 import { equippedHandVisuals } from './run/heroEquipment';
 import { createHeroInventory, inventoryItems, type HeroInventory, type InventoryAction } from './sim/inventory';
-import { CARGO_LABELS, cargoResourceOf, cargoTotal, HARVEST_NODE_KINDS } from './data/resources';
+import { CARGO_LABELS, cargoTotal, HARVEST_NODE_KINDS, harvestNodeCapacity, harvestNodeName } from './data/resources';
 import { EconomyHud } from './ui/economyHud';
 import { ActionProgressBar } from './ui/actionProgress';
 import { EQUIPMENT, type EquipmentSlot } from './data/equipment';
@@ -244,7 +256,7 @@ import { BuildMenu, type BuildChoice } from './ui/buildMenu';
 import { KeyHighlights } from './ui/keyHighlight';
 import { buildMinimapTerrain, Minimap, type MinimapDot, type MinimapFrame, type MinimapTerrain } from './ui/minimap';
 import { WorldLabel } from './ui/worldLabel';
-import { DEFAULT_HERO_ID, getHero, heroForUnit, heroKit, type HeroDef } from './data/heroes';
+import { DEFAULT_HERO_ID, getHero, HEROES, heroForUnit, heroKit, type HeroDef } from './data/heroes';
 import { getSpell } from './data/spells';
 import { INITIAL_EXPLORED_RADIUS } from './data/vision';
 import { REPAIR_FULL_SECONDS, CHEST_OPEN_SECONDS, CONSTRUCTION_START_HP_FRACTION, HERO_HARVEST_FACTOR, HERO_LEVELS, HERO_UNIT_ID, PICKUP_SECONDS } from './data/hero';
@@ -257,7 +269,7 @@ import { CampViews } from './render/campViews';
 import { RallyMarkers } from './render/rallyMarkers';
 import { formatRepairCost, repairCost, repairRefund, type RepairCost } from './run/buildingRepair';
 import { DestructibleViews } from './render/destructibleViews';
-import { resourceOfObstacle, type ResourceKind, type ResourceNode } from './config/resourceNodes';
+import { isSmallDeposit, resourceOfObstacle, type ResourceKind, type ResourceNode } from './config/resourceNodes';
 import type { HeroEvent } from './sim/systems/hero';
 import { CombatOverlay } from './ui/combatOverlay';
 import { spawnCoinPopup } from './ui/coinPopup';
@@ -328,6 +340,8 @@ const heroInventory = new HeroInventoryPanel(
 const economyHud = new EconomyHud();
 /** Barre d'action globale, centree au-dessus de la barre d'XP. */
 const actionProgressBar = new ActionProgressBar();
+// HUD V1 : l'action en cours du Heros actif s'affiche dans son bloc, au-dessus de ses sorts.
+actionProgressBar.mount(heroHud.actionMount());
 const telegraphView = new TelegraphView();
 const fireballView = new FireballView();
 const healVfxView = new HealVfxView();
@@ -368,7 +382,8 @@ const survivalUrlSeed = survivalUrl.get('seed') !== null ? Number(survivalUrl.ge
 const survivalWorldArea = survivalWorldDims(Number(survivalUrl.get('worldArea') ?? SURVIVAL_STANDARD_AREA)).area;
 // Richesse du monde (2026-11-18, G56, paliers valides par Antoine) : `?wood=N&stone=N&gold=N`, paliers 1 (Tres faible)
 // a 5 (Tres forte) ; absent ou invalide : 3 (Moyenne). Toutes les runs de la page gardent ces paliers.
-const survivalWorldRichness = survivalRichness({ wood: survivalUrl.get('wood') ?? undefined, stone: survivalUrl.get('stone') ?? undefined, gold: survivalUrl.get('gold') ?? undefined });
+// Biome (G83, data/biomes.ts) : ?biome=prairie|clairiere|foret|aride|desert|auto ; absent : reference G79.
+const survivalWorldRichness = survivalRichness({ wood: survivalUrl.get('wood') ?? undefined, stone: survivalUrl.get('stone') ?? undefined, gold: survivalUrl.get('gold') ?? undefined, biome: survivalUrl.get('biome') ?? undefined });
 /** Carte de depart d'une run (2026-11-18 : generation hors du fil principal, run/survivalWorld.ts ;
  *  `?map=island` et `?map=arena` : cartes fixes, rien a generer). `onProgress` : etapes de la generation. */
 function survivalMapFor(seed: number, onProgress: (fraction: number, label: string) => void): Promise<MapDef> {
@@ -381,7 +396,9 @@ function survivalMapFor(seed: number, onProgress: (fraction: number, label: stri
 function survivalGameLink(seed: number, area: number, richness: SurvivalRichness): string {
   return `${location.origin}${location.pathname}?seed=${seed}&worldArea=${area}${richnessQuery(richness) ? `&${richnessQuery(richness)}` : ''}`;
 }
-const richnessText = (r: SurvivalRichness): string => `bois ${RICHNESS_LABELS[r.wood - 1]!.toLowerCase()} · pierre ${RICHNESS_LABELS[r.stone - 1]!.toLowerCase()} · or ${RICHNESS_LABELS[r.gold - 1]!.toLowerCase()}`;
+/** Biome d'une carte generee (G83) : son libelle, ou null (carte sans biome : reference G79). */
+const generatedBiome = (g: MapDef['generator']): string | null => (g?.biome && isBiomeId(g.biome) ? BIOMES[g.biome].label : null);
+const richnessText = (r: SurvivalRichness): string => `bois ${RICHNESS_LABELS[r.wood - 1]!.toLowerCase()} · pierre ${RICHNESS_LABELS[r.stone - 1]!.toLowerCase()} · or ${RICHNESS_LABELS[r.gold - 1]!.toLowerCase()}${r.biome ? ` · biome ${r.biome === 'auto' ? 'automatique' : BIOMES[r.biome].label.toLowerCase()}` : ''}`;
 /** Parametres d'un monde de Survie, en clair (ecrans de chargement). */
 function survivalWorldText(seed: number, area: number, richness: SurvivalRichness): string {
   if (survivalMapParam === 'island' || survivalMapParam === 'arena') return `carte fixe (?map=${survivalMapParam})`;
@@ -463,6 +480,10 @@ let survivalMapUsed = false;
 let worldRequest = 0;
 let currentMap: MapDef = survivalBaseMap;
 world.setMap(currentMap);
+// Panneau d'essai G83 (`?essai`, ui/trialPanel.ts) : camera, carte en cours.
+trialHooks.goTo = (x, z) => renderer.setViewState({ ...renderer.getViewState(), targetX: x, targetZ: z });
+trialHooks.view = () => renderer.getViewState();
+trialHooks.map = () => currentMap;
 
 /** Relief de la carte en jeu (currentMap), pour les regles de pose des
  *  batiments et des murs. */
@@ -651,9 +672,7 @@ loadingScreen.stage('models', null);
 await bootPreloads.catch(bootFailure);
 renderer.scene.add(board.group);
 renderer.scene.add(unitViews.group);
-/** Petits tas de bois et de pierre au sol (World.resourcePiles). */
-const resourcePileViews = new ResourcePileViews();
-renderer.scene.add(resourcePileViews.group);
+// Tas de ressources au sol (vues, selection, survol, ramassage) : retires le 2026-11-23 (G69 puis G70).
 /** Items au sol (butin, World.itemDrops). */
 const itemDropViews = new ItemDropViews();
 renderer.scene.add(itemDropViews.group);
@@ -797,6 +816,112 @@ function ownedBuildingObstacle(owned: OwnedBuilding): ObstacleDef {
   return { ...gameplayBuildingObstacle(owned.buildingId, owned.x, owned.z, rotationY, owned.modelVariant), footprint: buildingContinuousFootprint(owned.buildingId, owned.x, owned.z, rotationY) };
 }
 
+// --- Vignettes du HUD (render/hudThumbnails.ts, HUD V1) ----------------------
+// Image fixe du VRAI modele, construite par les fabriques du jeu, une fois par cle (cache de la session) ; null
+// tant qu'elle n'est pas prete : l'interface la relit a son prochain rafraichissement.
+
+// CATALOGUE (2026-11-23) : chaque vignette est decrite par une spec (cle = type et variante visuelle, fabrique) ;
+// la meme spec sert a la preparation au lancement (hudThumbnailCatalog) et a l'affichage (cache seulement).
+const thumbnailRead = (spec: ThumbnailSpec | null): string | null => (spec ? hudThumbnail(spec.key, spec.factory, spec.options) : null);
+
+/** Batiment gameplay (modele du jeu, variante `modelVariant` : Maison A ou B) ; Baliste : sa tour ; palissade et
+ *  porte : une piece de 3 cases. */
+function buildingThumbnailSpec(buildingId: string, modelVariant?: number): ThumbnailSpec | null {
+  if (buildingId === 'ballista') return { key: 'b:ballista', factory: () => ballistaPlatform.clone(true) };
+  const wallType = Object.values(WALL_TYPES).find((t) => t.segmentBuildingId === buildingId || t.gateBuildingId === buildingId);
+  if (wallType) {
+    const gate = wallType.gateBuildingId === buildingId;
+    return { key: `w:${buildingId}`, factory: () => buildWallPieceView({ ax: -1.5, az: 0, bx: 1.5, bz: 0 }, gate) };
+  }
+  if (!BUILDINGS[buildingId]?.buildingModel) return null;
+  const variant = BUILDINGS[buildingId]!.modelVariants && modelVariant !== undefined ? modelVariant : undefined;
+  return { key: `b:${buildingId}${variant !== undefined ? `:${variant}` : ''}`, factory: () => buildObstacleMesh(gameplayBuildingObstacle(buildingId, 0, 0, 0, variant), environmentAssets) };
+}
+
+function buildingThumbnail(buildingId: string, modelVariant?: number): string | null {
+  return thumbnailRead(buildingThumbnailSpec(buildingId, modelVariant));
+}
+
+/** Choix du menu Construire : batiment, ou piece de mur (identifiants prefixes, wallChoices). */
+function buildChoiceThumbnail(choiceId: string): string | null {
+  const wallId = choiceId.startsWith(WALL_GATE_CHOICE_PREFIX) ? WALL_TYPES[choiceId.slice(WALL_GATE_CHOICE_PREFIX.length)]?.gateBuildingId
+    : choiceId.startsWith(WALL_CHOICE_PREFIX) ? WALL_TYPES[choiceId.slice(WALL_CHOICE_PREFIX.length)]?.segmentBuildingId
+    : choiceId;
+  return wallId ? buildingThumbnail(wallId) : null;
+}
+
+/** Unite (modele du camp : bleu pour le joueur), en pied, de trois quarts face. Deux unites du meme type et du
+ *  meme camp partagent leur image. */
+function unitThumbnailSpec(unitId: string, team: Team): ThumbnailSpec | null {
+  if (!UNITS[unitId]) return null;
+  return { key: `u:${unitId}:${team}`, factory: () => buildUnit(unitId, team), options: { view: [0.5, 0.42, -1], margin: 0.92, ownMaterials: true } };
+}
+
+function unitThumbnail(unitId: string, team: Team): string | null {
+  return thumbnailRead(unitThumbnailSpec(unitId, team));
+}
+
+/** Source de ressource : le decor de la carte lui-meme (meme modele, meme variante), recentre. Une image par
+ *  apparence (ressource, modele, emprise), quelle que soit la source. */
+function resourceThumbnailSpec(def: ObstacleDef): ThumbnailSpec | null {
+  const resource = resourceOfObstacle(def);
+  if (!resource) return null;
+  const key = `r:${resource}:${def.kind}:${def.treeModel ?? def.propModel ?? def.buildingModel ?? ''}:${def.tilesX}x${def.tilesZ}${def.ore ? `:${def.ore}` : ''}${def.deposit ? `:${def.deposit}` : ''}`;
+  return { key, factory: () => buildObstacleMesh({ ...def, x: 0, z: 0, rotationY: def.rotationY ?? 0.6 }, environmentAssets) };
+}
+
+function resourceNodeThumbnail(node: ResourceNode): string | null {
+  const def = currentMap.obstacles[node.id];
+  if (!def || resourceOfObstacle(def) !== node.resource) return null;
+  return thumbnailRead(resourceThumbnailSpec(def));
+}
+
+/**
+ * CATALOGUE des vignettes du HUD pour la carte `map` (2026-11-23), prepare au lancement d'une partie : batiments
+ * (chaque variante visuelle), Baliste, pieces de mur, unites que le joueur peut avoir (depart, recrutement : tous
+ * les batiments, y compris ceux construits plus tard) et unites adverses possibles (toutes les unites du jeu, camp
+ * adverse), apparences des sources de la carte (une par modele et emprise). Depend des donnees et des apparences de
+ * la carte, jamais du nombre d'entites presentes.
+ */
+function hudThumbnailCatalog(map: MapDef): ThumbnailSpec[] {
+  const specs: (ThumbnailSpec | null)[] = [buildingThumbnailSpec('ballista')];
+  for (const def of Object.values(BUILDINGS)) {
+    if (def.modelVariants) def.modelVariants.forEach((_, i) => specs.push(buildingThumbnailSpec(def.id, i)));
+    else specs.push(buildingThumbnailSpec(def.id));
+  }
+  for (const type of Object.values(WALL_TYPES)) specs.push(buildingThumbnailSpec(type.segmentBuildingId), buildingThumbnailSpec(type.gateBuildingId));
+  const playerUnits = new Set<string>(['villageois', 'hero']);
+  for (const def of Object.values(BUILDINGS)) for (const id of def.recruitmentUnlock?.unitIds ?? []) playerUnits.add(id);
+  for (const id of playerUnits) specs.push(unitThumbnailSpec(id, 'player'));
+  for (const id of Object.keys(UNITS)) specs.push(unitThumbnailSpec(id, 'enemy'));
+  for (const def of map.obstacles) specs.push(resourceThumbnailSpec(def));
+  const byKey = new Map<string, ThumbnailSpec>();
+  for (const s of specs) if (s && !byKey.has(s.key)) byKey.set(s.key, s);
+  return [...byKey.values()];
+}
+
+/** Illustrations de la fiche : vignette de l'objet selectionne, des unites d'un groupe et des unites recrutables. */
+function withIllustrations(info: EntityInfoViewModel | null): EntityInfoViewModel | null {
+  if (!info) return null;
+  if (info.kind === 'unit') info.illustration = unitThumbnail(info.unitId, info.team);
+  else if (info.kind === 'building') {
+    // Variante visuelle du batiment inspecte (Maison A ou B) : celle de son modele.
+    const inspected = battleInspectedEntityId !== null ? world.getById(battleInspectedEntityId) : undefined;
+    const model = inspected?.footprintObstacle?.buildingModel;
+    const variants = BUILDINGS[info.buildingId]?.modelVariants;
+    const variant = model && variants ? variants.indexOf(model) : -1;
+    info.illustration = buildingThumbnail(info.buildingId, variant >= 0 ? variant : undefined);
+  }
+  else if (info.kind === 'ballista') info.illustration = buildingThumbnail('ballista');
+  else if (info.kind === 'group') info.compositionIcons = info.compositionUnitIds.map((id) => unitThumbnail(id, info.team));
+  else if (info.kind === 'resource') {
+    const node = selectedResourceNodeId !== null ? world.resourceNodes.get(selectedResourceNodeId) : undefined;
+    info.illustration = node ? resourceNodeThumbnail(node) : null;
+  }
+  for (const action of info.actions ?? []) if (action.id === 'produceUnit' && action.payload) action.icon = unitThumbnail(action.payload, 'player');
+  return info;
+}
+
 /** Emprise de collision et modele d'un batiment GAMEPLAY centre en (x, z) :
  *  la meme pour un batiment possede, un batiment de scenario de l'editeur
  *  et son instance dans « Tester le scénario ». */
@@ -871,6 +996,7 @@ async function rebuildGameBoardVisuals(onProgress?: BoardOptions['onProgress']):
   renderer.scene.remove(board.group);
   board.tufts?.dispose();
   board.contact.dispose();
+  board.water.dispose();
   contactSignature = '';
   board = await createBoard(currentMap, undefined, onProgress ? { onProgress } : {});
   board.gridLines.visible = false;
@@ -1343,7 +1469,6 @@ function spawnEnemyReinforcements(spawns: EnemyReinforcementSpawn[]): void {
       enemyStatOverrides(role, currentRun.waveNumber),
       enemyAbilityDamageBonus(role, currentRun.waveNumber),
     );
-    enemy.goldDrop = ENEMY_GOLD_DROPS[role] ?? null;
     enemy.lootTableId = ENEMY_LOOT_TABLES[role] ?? null;
     rememberEnemyUnitLevel(enemy, currentRun.waveNumber, role);
   }
@@ -1453,9 +1578,6 @@ function startSurvivalWorld(): void {
   const exploredCentre = usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined;
   if (exploredCentre && !inTestMode) world.exploreDisc(exploredCentre.x, exploredCentre.z, INITIAL_EXPLORED_RADIUS);
   minimap.setTerrain(usesHeroRtsRules(currentMap) && !inTestMode ? minimapTerrainOf(currentMap) : null);
-  // Tas au sol deja entames (toujours vides au lancement, conserve pour une
-  // future reprise de run).
-  world.applyResourcePileAmounts(currentRun.resourcePileAmounts);
 
   // Armee de depart (RunState.army) : unites du preset (Villageois) a leurs
   // places ; aucun Heros depuis le 2026-11-21 (G63 : recrutement a l'Auberge).
@@ -1508,8 +1630,6 @@ function startSurvivalWorld(): void {
   spawnMapWalls();
   // Objets destructibles de la carte (barils des camps).
   for (const d of currentMap.destructibles ?? []) world.addDestructible(d.kind, d.x, d.z);
-  // Or des ennemis abattus (tas au sol) : bonus du talent, resolu ici.
-  world.goldDropBonus = Math.round(computeTalentEconomyHooks(metaProgress).bonusGoldPerKill?.() ?? 0);
   campViews.setCamps(currentMap.camps ?? []);
   warmLights.place(startingBaseLayoutOf(currentMap));
   // Mist Clouds (render/mistClouds.ts, rendu officiel) : graine du bruit.
@@ -1603,6 +1723,46 @@ function resetRunViews(): void {
  *  recrutes a l'Auberge). */
 /** Lancement en cours (2026-11-18) : un second clic ne relance rien. */
 let runLaunching = false;
+/** Fiche en cours de preparation d'affichage (warmHudPanels) : sa mise a jour ordinaire est suspendue. */
+let hudPanelWarmup = false;
+
+/**
+ * PREPARATION DE L'AFFICHAGE DES FICHES (2026-11-23) : la premiere fiche affichee figeait encore l'image ~0,2 s
+ * apres la preparation des vignettes. Trace du navigateur : le temps est passe dans son processus GPU, a
+ * RASTERISER la page (premiers degrades, ombres et arrondis du HUD : le navigateur compile alors ses programmes de
+ * dessin), pas dans le WebGL du jeu. La fiche reelle est donc affichee une fois par sorte (batiment producteur avec
+ * ses actions, unite, groupe, ressource) AU-DESSUS de l'ecran de chargement, presque transparente (classe
+ * `hud-panel-warmup`, ui/hud.css), le temps de quelques images : sa rastérisation a lieu pendant le chargement.
+ * Puis la fiche est videe. Aucun etat de jeu n'est touche (fiches construites en lecture seule).
+ */
+async function warmHudPanels(): Promise<void> {
+  const samples: EntityInfoViewModel[] = [];
+  const hall = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall');
+  if (hall) samples.push(withRealtimeActions(battleBuildingInfo(hall, battleOwnedBuildingLevel(hall), null)));
+  const units = world.entities.filter((e) => e.alive && e.team === 'player' && !e.isBuilding && !e.hero && e.unitId);
+  if (units[0]) samples.push(battleUnitInfo(units[0], world.time));
+  if (units.length >= 2) samples.push(battleGroupInfo(units.slice(0, 2)));
+  const gold = HARVEST_NODE_KINDS.gold;
+  samples.push(resourceNodeInfo(gold.name, gold.unit, gold.amount, gold.amount));
+  hudPanelWarmup = true;
+  document.body.classList.add('hud-panel-warmup');
+  try {
+    for (const info of samples) {
+      entityInfoPanel.update(withIllustrations(info));
+      for (let i = 0; i < 3; i++) await nextPaint();
+    }
+  } finally {
+    entityInfoPanel.update(null);
+    document.body.classList.remove('hud-panel-warmup');
+    hudPanelWarmup = false;
+  }
+}
+
+/** Derniere preparation des vignettes au lancement : vignettes ajoutees et duree (ms). Lecture seule (tests). */
+let lastThumbnailPreparation: { added: number; ms: number; panelsMs: number } | null = null;
+(window as unknown as Record<string, unknown>)['arrowThumbnails'] = {
+  stats: () => ({ ...hudThumbnailStats, preparation: lastThumbnailPreparation }),
+};
 function startNewRun(): void {
   if (runLaunching) return;
   runLaunching = true;
@@ -1625,6 +1785,7 @@ async function launchNewRun(): Promise<void> {
     ...(regenerate ? [GENERATION_STAGE] : []),
     ...(rebuild ? BOARD_STAGES : []),
     { id: 'setup', label: 'Mise en place de la partie', weight: 10 },
+    { id: 'thumbnails', label: 'Vignettes de l’interface', weight: 6 },
     DISPLAY_STAGE,
   ]);
   sceneRenderHeld = true;
@@ -1647,6 +1808,16 @@ async function launchNewRun(): Promise<void> {
     // (MAX_FRAME_DELTA, 0,25 s) ; au retrait, son horloge repart de cet instant (Loop.start) : la derniere
     // image de chargement (souvent longue sans cache) n'est pas comptee comme temps de partie.
     loop.timeScale = 0;
+    // Vignettes et portraits du HUD (2026-11-23), APRES la mise en pause (aucun pas de simulation pendant ce
+    // travail) : tout le catalogue, derriere l'ecran ; une selection ne rend plus rien (avant : moteur de rendu cree
+    // et materiaux compiles au premier clic sur un type, ~0,5 s de gel). Une seconde partie ne refait que les cles
+    // nouvelles.
+    loadingScreen.stage('thumbnails', 0);
+    const thumbnails = await prepareHudThumbnails(hudThumbnailCatalog(currentMap), (f) => loadingScreen.stage('thumbnails', f));
+    await prepareHeroPortraits();
+    const warmStart = performance.now();
+    await warmHudPanels();
+    lastThumbnailPreparation = { added: thumbnails.added, ms: Math.round(thumbnails.ms), panelsMs: Math.round(performance.now() - warmStart) };
     // Premieres images de la partie derriere l'ecran : shaders compiles, y compris ceux des decors encore
     // caches par le brouillard (InstancedDecor.exposeForShaderWarmup), puis etat normal.
     loadingScreen.stage('display', null);
@@ -1658,6 +1829,9 @@ async function launchNewRun(): Promise<void> {
     const restoreRings = ringCentre ? exposeRingsForShaderWarmup(renderer.scene, ringCentre.x, ringCentre.z) : undefined;
     // Buisson vide d'une source de nourriture epuisee (2026-11-22, G64) : meme preparation, sous l'Hotel de ville.
     const restoreRemains = ringCentre ? exposeRemainsForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
+    // Pieux defensifs (2026-11-24, G72) : un rang de pieux pose le temps de ces images (geometrie et materiau
+    // prets) ; la premiere amelioration en pleine partie ne prepare plus rien.
+    const restoreSpikes = ringCentre ? exposeSpikesForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
     await nextPaint();
     await nextPaint();
     // Shaders des objets encore caches (camps, unites sous le brouillard) : prepares ici plutot qu'au
@@ -1671,6 +1845,7 @@ async function launchNewRun(): Promise<void> {
     restoreArrow();
     restoreRings?.();
     restoreRemains?.();
+    restoreSpikes?.();
     restoreDecor?.();
     loadingScreen.hide();
     loop.stop();
@@ -1708,7 +1883,6 @@ async function prepareNewRun(boardProgress?: BoardOptions['onProgress']): Promis
   setMistClearanceMap(mistClearance);
   heroCameraLock = false;
   heroCameraHeroId = null;
-  resourcePileViews.clear();
   // Baliste native (Mode survie) : creee directement a sa place dans le camp de
   // depart (G50), derivee de la carte, sans placement par le joueur.
   currentRun.ballistaPosition = resolveBallistaOrigin(survivalBaseMap);
@@ -1803,6 +1977,9 @@ function visionSources(): VisionSource[] {
     const p = e.isBuilding ? e : (unitViews.getPosition(e.id) ?? e);
     out.push({ x: p.x, z: p.z, radius: visionRadiusOf(e) });
   }
+  // Essai G83 (`?essai`, « Vision libre ») : une source de vision au centre de la vue.
+  const trial = trialVision();
+  if (trial) out.push(trial);
   return out;
 }
 
@@ -1812,8 +1989,8 @@ let decorRevealFrame = 0;
 /** Signature (ids) des empreintes dynamiques deja tamponnees dans la carte de contact. */
 let contactSignature = '';
 
-/** Carte de contact (render/contactMap.ts) : empreintes des batiments poses, pieces de palissade et
- *  tas de ressources, re-tamponnees quand leur liste change. Lecture seule du monde, rendu seulement. */
+/** Carte de contact (render/contactMap.ts) : empreintes des batiments poses et pieces de palissade,
+ *  re-tamponnees quand leur liste change. Lecture seule du monde, rendu seulement. */
 function syncContactMap(): void {
   const contact = board.contact;
   let signature = '';
@@ -1827,30 +2004,25 @@ function syncContactMap(): void {
     const line = e.footprintObstacle.line;
     stamps.push(e.wall && line ? wallStamp(line, 0.38) : boxStamp(e.footprintObstacle, BUILDING_INSET, BUILDING_FEATHER, 0.48));
   }
-  for (const p of world.resourcePiles) {
-    if (p.amount <= 0) continue;
-    signature += `p${p.id},`;
-    stamps.push({ kind: 'disc', x: p.x, z: p.z, inner: 0.25, outer: 0.85, strength: 0.34 });
-  }
   if (signature === contactSignature) return;
   contactSignature = signature;
   contact.refresh(stamps);
 }
 
-/** Une frame : vision du moment, unites adverses masquees, tas explores. */
+/** Une frame : vision du moment, unites adverses masquees, butin explore. */
 function updateFogOfWar(): void {
   const on = fogActive();
   renderer.setFogOfWar(on ? fogOfWar : null);
   // Voile de brume (render/groundMist.ts) : grille du brouillard en lecture seule (mode `fog`),
-  // horloge cosmetique, puis feux des camps et sources chaudes du camp dans la brume (4 au plus,
-  // les plus proches du point vise) ; empreintes de contact.
+  // horloge cosmetique, puis feux des camps et sources chaudes du camp dans la brume (8 au plus
+  // depuis G81, les plus proches du point vise) ; empreintes de contact.
   board.mist?.setFogOfWar(on ? fogOfWar : null);
   tickMistClock();
   const view = renderer.getViewState();
   // Sources chaudes (render/warmLights.ts) : portes de palissade vivantes du joueur (lumieres
-  // partagees et brume), point vise pour le choix des portes eclairees.
+  // partagees et brume), point vise et champ de la camera pour le choix des portes eclairees (G81).
   warmLights.syncGates(world.entities.filter((e) => e.alive && e.team === 'player' && e.wall?.door).map((e) => e.wall!));
-  warmLights.setFocus(view.targetX, view.targetZ);
+  warmLights.setFocus(view.targetX, view.targetZ, renderer.camera);
   setMistLights([...campViews.fireLights(), ...warmLights.sources()], view.targetX, view.targetZ);
   // Mist Clouds, debug `?mistUnitMask=on` seulement (non retenu en rendu normal) : unites visibles les plus
   // proches du point vise (masque local de densite autour de leur silhouette, render/mistClouds.ts) ;
@@ -1873,14 +2045,6 @@ function updateFogOfWar(): void {
   // Decors instancies (carte generee) : reveles a l'exploration (KI-35).
   if (on && board.decor && ++decorRevealFrame % 6 === 0) board.decor.reveal((x, z) => fogOfWar!.isExplored(x, z));
   unitViews.hiddenFilter = on ? hiddenByFog : null;
-  resourcePileViews.group.visible = !inEditorMode;
-  // Tas vises par un ordre de ramassage d'un Heros du joueur : anneau
-  // jusqu'au changement d'ordre (2026-11-02).
-  const targeted = new Set<number>();
-  for (const e of world.entities) if (e.alive && e.hero && e.team === 'player' && e.order.type === 'pickup') targeted.add(e.order.pileId);
-  resourcePileViews.setTargets(targeted);
-  // Tas : visibles une fois explores ; scintillement seulement sous les yeux du joueur.
-  resourcePileViews.sync(world.resourcePiles, on ? (x, z) => fogOfWar!.isExplored(x, z) : undefined, on ? (x, z) => fogOfWar!.isVisible(x, z) : undefined);
   // Butin : visible une fois explore.
   itemDropViews.group.visible = !inEditorMode;
   itemDropViews.sync(world.itemDrops, on ? (x, z) => fogOfWar!.isExplored(x, z) : undefined);
@@ -1913,6 +2077,25 @@ function heroPortrait(def: HeroDef): Promise<string> | null {
 
 /** Portraits par Heros (data/heroes.ts), calcules une fois a la premiere demande : HUD et fiche. */
 const heroPortraitUrls = new Map<string, string | null>();
+
+/** Portraits decodes gardes en memoire (prepareHeroPortraits) : le premier affichage ne decode plus rien. */
+const heroPortraitImages: HTMLImageElement[] = [];
+
+/** Portraits de tous les Heros du jeu, prepares au lancement d'une partie (2026-11-23, avec les vignettes du HUD) :
+ *  le premier recrutement n'en calcule plus aucun. Une fois pour la session. */
+async function prepareHeroPortraits(): Promise<void> {
+  await Promise.all(HEROES.map(async (def) => {
+    if (heroPortraitUrls.get(def.id)) return;
+    heroPortraitUrls.set(def.id, null);
+    const url = await (heroPortrait(def) ?? Promise.resolve(null)).catch(() => null);
+    if (!url) return;
+    heroPortraitUrls.set(def.id, url);
+    const img = new Image();
+    img.src = url;
+    heroPortraitImages.push(img);
+    await img.decode().catch(() => undefined);
+  }));
+}
 
 function heroPortraitUrl(heroId: string): string | null {
   if (!heroPortraitUrls.has(heroId)) {
@@ -2027,7 +2210,12 @@ let cameraSpeed = loadCameraSpeed();
  *  limites de la camera (Renderer.pan). Jamais avec une fenetre ouverte
  *  (inventaire, menu, parametres), dans l'editeur, ni souris hors fenetre, ni
  *  fenetre sans le focus (Alt+Tab, 2026-11-14 : sans nouveau mouvement de souris,
- *  le dernier point connu au bord ne fait plus defiler). */
+ *  le dernier point connu au bord ne fait plus defiler).
+ *  2026-11-24 (G71) : mise en mouvement, changement de direction et arret LISSES (render/cameraGlide.ts : la
+ *  vitesse rejoint la vitesse visee par un filtre court, integre sur le temps reel de l'image ; avant, elle sautait
+ *  de 0 a 900 px/s en une image). Vitesse de croisiere inchangee. Pause, chargement, editeur, fenetre ouverte,
+ *  perte du focus, glisser de la camera : mouvement annule AUSSITOT ; curseur sorti du bord ou passe sur le HUD :
+ *  arret court (freinage). */
 const EDGE_SCROLL_MARGIN = 14;
 const EDGE_SCROLL_SPEED = 900;
 let edgePointer: { x: number; y: number; overCanvas: boolean } | null = null;
@@ -2035,21 +2223,36 @@ window.addEventListener('mousemove', (e) => {
   edgePointer = { x: e.clientX, y: e.clientY, overCanvas: e.target === canvas };
 });
 document.documentElement.addEventListener('mouseleave', () => (edgePointer = null));
-window.addEventListener('blur', () => (edgePointer = null));
+/** Mouvement lisse du defilement par les bords : une VITESSE seulement, jamais une destination. */
+const cameraGlide = new CameraGlide();
+window.addEventListener('blur', () => {
+  edgePointer = null;
+  cameraGlide.stop();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cameraGlide.stop();
+});
 
 /** Fenetre Windows (Tauri) : curseur confine a la fenetre pendant une partie active, libere par
  *  Echap ou en quittant la fenetre, repris au premier clic (ui/desktopWindow.ts). Navigateur : rien. */
 const desktopCursor = new DesktopCursorConfinement(() => isBattleTimeRunning() && !inEditorMode && !screens.hasVisibleOverlay());
 
 function updateEdgeScroll(realDt: number): void {
-  if (!document.hasFocus() || !edgePointer?.overCanvas || inEditorMode || pauseMenuOpen || heroInventory.isOpen() || hudLayout.isDragging() || hudLayout.isCalibrating() || document.querySelector('.screen-overlay--visible')) return;
-  if (!inBattlePhase()) return;
+  // Aucun mouvement possible ici : tout elan est annule aussitot (pas de glisse sous un menu, a la pause, pendant
+  // le chargement, dans l'editeur, fenetre sans le focus, ni pendant un glisser de la camera, qui reste exact).
+  if (!document.hasFocus() || inEditorMode || pauseMenuOpen || loadingScreen.active || heroInventory.isOpen() || hudLayout.isDragging() || hudLayout.isCalibrating() || cameraDrag !== null || !inBattlePhase() || document.querySelector('.screen-overlay--visible')) {
+    cameraGlide.stop();
+    return;
+  }
+  // Direction visee : curseur au bord DU CANEVAS ; sur le HUD, hors du bord ou hors de la fenetre : aucune (freinage).
   const m = EDGE_SCROLL_MARGIN;
-  const dirX = edgePointer.x <= m ? 1 : edgePointer.x >= innerWidth - 1 - m ? -1 : 0;
-  const dirY = edgePointer.y <= m ? 1 : edgePointer.y >= innerHeight - 1 - m ? -1 : 0;
-  if (dirX === 0 && dirY === 0) return;
-  const step = EDGE_SCROLL_SPEED * cameraSpeed * Math.min(realDt, 0.1);
-  renderer.pan(dirX * step, dirY * step);
+  const over = edgePointer?.overCanvas ? edgePointer : null;
+  const dirX = !over ? 0 : over.x <= m ? 1 : over.x >= innerWidth - 1 - m ? -1 : 0;
+  const dirY = !over ? 0 : over.y <= m ? 1 : over.y >= innerHeight - 1 - m ? -1 : 0;
+  if (dirX === 0 && dirY === 0 && !cameraGlide.moving) return;
+  const speed = EDGE_SCROLL_SPEED * cameraSpeed;
+  const { dx, dy } = cameraGlide.step(dirX * speed, dirY * speed, realDt);
+  if (dx !== 0 || dy !== 0) renderer.pan(dx, dy);
 }
 
 /** Ciblage d'un sort (2026-11-02) : curseur normal entoure d'un petit cercle
@@ -2171,9 +2374,10 @@ const buildMenu = new BuildMenu(toggleBuildMenu, (buildingId) => {
  *  (FogOfWar.state, la meme que l'affichage et la selection des ennemis), jamais le brouillard affiche. */
 const minimap = new Minimap(minimapFrame, (x, z) => {
   // Clic ou glisser : la camera va au point, zoom et orientation conserves ; le suivi du Heros est
-  // lache ; la selection n'est jamais touchee.
+  // lache ; la selection n'est jamais touchee. Tout elan du defilement est annule (la camera reste au point).
   heroCameraLock = false;
   heroCameraLastTarget = null;
+  cameraGlide.stop();
   renderer.setViewState({ ...renderer.getViewState(), targetX: x, targetZ: z });
 });
 const minimapTerrains = new WeakMap<MapDef, MinimapTerrain>();
@@ -2195,7 +2399,10 @@ function minimapFrame(): MinimapFrame {
   const dots: MinimapDot[] = [];
   for (const e of world.entities) {
     if (!e.alive || !e.unitId || e.destructible) continue;
-    if (e.team === 'player') dots.push({ x: e.x, z: e.z, kind: e.hero ? 'hero' : e.unitId === 'townhall' ? 'townhall' : e.wall ? 'wall' : e.isBuilding ? 'building' : 'unit' });
+    if (e.team === 'player') {
+      const line = e.wall ? e.footprintObstacle?.line : undefined;
+      dots.push({ x: e.x, z: e.z, kind: e.hero ? 'hero' : e.unitId === 'townhall' ? 'townhall' : e.wall ? 'wall' : e.isBuilding ? 'building' : 'unit', ...(line ? { line: { ax: line.ax, az: line.az, bx: line.bx, bz: line.bz } } : {}) });
+    }
     else if (!hiddenByFog(e)) dots.push({ x: e.x, z: e.z, kind: e.isBuilding ? 'enemyBuilding' : 'enemy' });
   }
   // Quatre coins de l'ecran projetes sur le sol (y = 0) le long de la direction de vue.
@@ -2209,7 +2416,12 @@ function minimapFrame(): MinimapFrame {
       view.push({ x: minimapCorner.x + minimapForward.x * t, z: minimapCorner.z + minimapForward.z * t });
     }
   }
-  return { fog: fogActive() ? fogOfWar : null, dots, view: view.length === 4 ? view : null };
+  const target = renderer.getViewState();
+  // Camps neutres : seulement ceux que le joueur a DECOUVERTS (meme regle que l'annonce « camp decouvert ») ; sans
+  // brouillard, tous.
+  const fogOn = fogActive();
+  const camps = world.camps.filter((c) => !fogOn || discoveredCamps.has(c.id)).map((c) => ({ x: c.x, z: c.z, cleared: c.state === 'cleared' }));
+  return { fog: fogOn ? fogOfWar : null, dots, camps, view: view.length === 4 ? view : null, focus: { x: target.targetX, z: target.targetZ } };
 }
 
 /** HUD (ui/hudLayout.ts) : un bloc par element du HUD ; layout officiel
@@ -2218,34 +2430,40 @@ function minimapFrame(): MinimapFrame {
 const hudLayout = new HudLayout(
   (
     [
-      // Pile des cartes de Heros (2026-11-21, G63 : une carte par Heros ; '.hero-panel' avant).
-      ['hero', 'Héros', '.hero-panels'],
-      ['spells', 'Sorts', '.hero-actions'],
-      ['action', 'Action', '.action-progress'],
-      ['inventory', 'Inventaire', '.hud-inventory-button', '.hud-inventory-button'],
-      ['build', 'Construire', '.build-menu', '.build-menu-button'],
+      // HUD V1 (2026-11-22) : un seul bloc Heros (cartes, action en cours, sorts, inventaire), la barre
+      // Construire, la minimap, puis le bandeau superieur (ville, vague, economie). Identifiants NOUVEAUX pour
+      // les blocs refondus : un ancien reglage local (ui/hudDefaultLayout.ts, HUD_OBSOLETE_BLOCKS) ne s'y
+      // applique pas.
+      ['heroBlock', 'Héros', '.hero-block'],
+      ['buildBar', 'Construire', '.build-menu', '.build-menu-button'],
       ['minimap', 'Minimap', '.minimap'],
       ['economy', 'Économie', '.economy-hud'],
-      ['wave', 'Vague', '.wave-indicator'],
-      ['xp', 'XP de la ville', '.hero-xp'],
+      ['waveBar', 'Vague', '.wave-indicator'],
+      ['town', 'Ville', '.town-xp'],
     ] as const
   ).flatMap(([id, label, selector, handle]: readonly [string, string, string, string?]) => {
     const element = document.querySelector<HTMLElement>(selector);
     if (!element) return [];
     const handleEl = handle ? document.querySelector<HTMLElement>(handle) ?? undefined : undefined;
-    // Taille (PROVISOIRE) : echelle uniforme pour les blocs structures ;
-    // largeur et hauteur bornees pour la barre d'action et la barre d'XP.
-    const xpBar = document.querySelector<HTMLElement>('.hero-xp-bar') ?? undefined;
-    const resize: HudResize =
-      id === 'action' ? { mode: 'size', minW: 160, maxW: 900, minH: 8, maxH: 32 }
-      : id === 'xp' ? { mode: 'size', minW: 200, maxW: 4000, minH: 6, maxH: 24, ...(xpBar ? { heightTarget: xpBar } : {}) }
-      : { mode: 'scale' };
-    return [{ id, label, element, keepWidth: id === 'xp', resize, ...(handleEl ? { handle: handleEl } : {}) }];
+    // Taille (PROVISOIRE) : echelle uniforme pour tous les blocs.
+    const resize: HudResize = { mode: 'scale' };
+    return [{ id, label, element, resize, ...(handleEl ? { handle: handleEl } : {}) }];
   }),
-  loadHudLayout(),
+  currentHudLayoutSave(),
   saveHudLayout,
   { grid: loadHudGrid(), saveGrid: saveHudGrid, unlocked: loadHudUnlocked(), saveUnlocked: saveHudUnlocked, defaults: officialHudLayout },
 );
+
+/** Reglages locaux de la disposition du HUD, sans ceux des blocs de l'ancienne disposition (HUD V1) : seules les
+ *  preferences concernees sont retirees, une fois ; minimap et economie gardent les leurs. */
+function currentHudLayoutSave(): ReturnType<typeof loadHudLayout> {
+  const saved = loadHudLayout();
+  const obsolete = HUD_OBSOLETE_BLOCKS.filter((id) => id in saved);
+  if (obsolete.length === 0) return saved;
+  for (const id of obsolete) delete saved[id];
+  saveHudLayout(saved);
+  return saved;
+}
 
 function toggleBuildMenu(): void {
   if (buildMenu.isOpen()) {
@@ -2421,8 +2639,8 @@ function buildingOrderTarget(entity: Entity | undefined): OrderRingTarget | null
   return entity?.alive ? buildingRingFootprint(entity) : null;
 }
 
-/** Tas selectionne au clic gauche (anneau jaune, etiquette), null sinon. */
-let selectedPileId: number | null = null;
+/** Etiquette de la source selectionnee ou visee (« Arbre — 75 bois ») ; nom et classe historiques (petits tas,
+ *  retires le 2026-11-23). */
 const pileLabel = new WorldLabel('pile-label');
 /** Source de ressource SELECTIONNEE (2026-11-02, demande d'Antoine) : arbre, gisement ou buisson (id de
  *  World.resourceNodes), au CLIC GAUCHE seulement ; anneau de selection (ton objet) et ce qu'elle contient dans
@@ -2490,9 +2708,6 @@ function updateHeroUi(): void {
     if (sheet) heroInventory.update(sheet);
     else heroInventory.close();
   }
-  const pile = selectedPileId !== null ? world.resourcePiles[selectedPileId] : undefined;
-  if (battleSelection.size > 0 || !pile || pile.amount <= 0 || !inBattlePhase()) selectedPileId = null;
-  resourcePileViews.setSelected(selectedPileId);
   // Source (arbre, rocher) : retiree si epuisee ou hors bataille ; une
   // nouvelle selection d'unites la retire aussi (setBattleSelection), mais pas
   // l'ordre donne au Heros deja selectionne (clic droit).
@@ -2519,12 +2734,9 @@ function updateHeroUi(): void {
   // Animation (pulse d'un ordre de recolte accepte) : dans la boucle de rendu,
   // avec le temps reel, juste apres cette mise a jour.
   const labelled = shownSource ?? targetSource;
-  if (selectedPileId !== null && pile) {
-    const at = worldToScreen(pile.x, pile.z);
-    pileLabel.show(`${CARGO_LABELS[cargoResourceOf(pile.resource)]} — ${pile.amount}`, at.x, at.y - 22);
-  } else if (labelled) {
+  if (labelled) {
     const at = worldToScreen(labelled.x, labelled.z);
-    pileLabel.show(`${HARVEST_NODE_KINDS[labelled.resource].name} — ${(shownSource ? sourceLeft : targetLeft) ?? 0} ${HARVEST_NODE_KINDS[labelled.resource].unit}`, at.x, at.y - 22);
+    pileLabel.show(`${harvestNodeName(labelled)} — ${(shownSource ? sourceLeft : targetLeft) ?? 0} ${HARVEST_NODE_KINDS[labelled.resource].unit}`, at.x, at.y - 22);
   } else {
     pileLabel.hide();
   }
@@ -2534,7 +2746,8 @@ function updateHeroUi(): void {
  *  bosquet) plus un peu de marge ; rocher : rayon fixe. */
 function resourceRingRadius(source: ResourceNode): number {
   const b = source.block;
-  return b ? Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 0.3 : 0.9;
+  // Gisement agrandi (G72) : l'anneau entoure le rocher, marge comprise.
+  return b ? Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + (b.pad ?? 0) + 0.3 : 0.9;
 }
 
 // --- Camera : suivi du Heros (2026-11-02) ----------------------------------
@@ -2565,6 +2778,7 @@ function centerCameraOnTown(): void {
   if (!point) return;
   heroCameraLock = false;
   heroCameraLastTarget = null;
+  cameraGlide.stop();
   renderer.setViewState({ ...renderer.getViewState(), targetX: point.x, targetZ: point.z });
 }
 
@@ -2579,6 +2793,7 @@ function followHero(heroId: number): void {
   heroCameraHeroId = hero.id;
   heroCameraLock = true;
   heroCameraLastTarget = null;
+  cameraGlide.stop();
   updateHeroCameraLock();
 }
 
@@ -2725,7 +2940,7 @@ function inspectedOwnedBuilding(): { entity: Entity; index: number; owned: Owned
 /** Batiments proposes au Heros (bouton Construire) : cout, disponibilite ;
  *  puis les murs V2 (trace A -> B, porte sur un segment). */
 function buildChoices(): BuildChoice[] {
-  return [...buildingChoices(), ...wallChoices()];
+  return [...buildingChoices(), ...wallChoices()].map((choice) => ({ ...choice, icon: buildChoiceThumbnail(choice.id) }));
 }
 
 /** Niveau de ville requis d'un choix du menu (2026-11-21, G63) : niveau affiche, et raison du verrou tant
@@ -2797,7 +3012,11 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
         ? { id: 'unlockGate', label: 'Mode automatique', enabled: true, hint: 'La porte s’ouvre devant un allié qui approche et se ferme devant un ennemi' }
         : { id: 'lockGate', label: 'Fermer et verrouiller', enabled: true, hint: 'La porte reste fermée, même pour les alliés, jusqu’au retour en mode automatique' }]
       : [];
-    return gateActions.length > 0 || repair ? { ...info, actions: [...(info.actions ?? []), ...gateActions, ...(repair ? [repair] : [])] } : info;
+    // Pieux defensifs (2026-11-24, G72) : piece de mur batie du joueur.
+    const spikes = gate?.wall && !gate.construction ? wallSpikesFiche('wall') : null;
+    return gateActions.length > 0 || repair || spikes
+      ? { ...info, ...(spikes && info.kind === 'building' ? { rows: [...info.rows, ...spikes.rows] } : {}), actions: [...(info.actions ?? []), ...gateActions, ...(spikes?.actions ?? []), ...(repair ? [repair] : [])] }
+      : info;
   }
   const { entity, owned } = inspected;
   const level = buildingLevelOf(currentRun.upgrades, owned);
@@ -2832,7 +3051,9 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
     queueFull: full,
     technologyPending: (techId) => isTechnologyPending(world, techId),
   });
-  return { ...info, rows: owned_.rows, actions: [...actions, ...(owned_.actions ?? [])] };
+  // Hotel de ville (2026-11-25) : etat et annulation de la recherche de la ville (pieux defensifs), hors de sa file.
+  const town = owned.buildingId === 'townhall' ? wallSpikesFiche('townhall') : null;
+  return { ...info, rows: [...owned_.rows, ...(town?.rows ?? [])], actions: [...actions, ...(town?.actions ?? []), ...(owned_.actions ?? [])] };
 }
 
 /** Batiment allie inspecte en jeu (Baliste comprise), null sinon. */
@@ -2937,7 +3158,7 @@ function rallyTargetAt(event: MouseEvent): { x: number; z: number; nodeId?: numb
   if (!point) return null;
   const node = resourceNodeAtClick(event.clientX, event.clientY, point);
   if (!node) return { x: point.x, z: point.z, label: 'Point de ralliement placé' };
-  return { x: node.x, z: node.z, nodeId: node.id, label: `Ralliement sur une ressource : ${HARVEST_NODE_KINDS[node.resource].name} — les Villageois et les Héros produits la récoltent` };
+  return { x: node.x, z: node.z, nodeId: node.id, label: `Ralliement sur une ressource : ${harvestNodeName(node)} — les Villageois et les Héros produits la récoltent` };
 }
 
 function useRallyOnClick(event: MouseEvent): void {
@@ -3002,7 +3223,13 @@ function activateProductionHotkey(event: KeyboardEvent): boolean {
  *  or et stock rendus. */
 function cancelProductionAtInspectedBuilding(orderId: number): void {
   const e = inspectedPlayerBuilding();
-  if (!e || !cancelOrder(currentRun, world, orderLedger, e.id, orderId)) return;
+  if (!e) return;
+  // Recherche de la ville (pieux defensifs, 2026-11-25) : elle n'est dans la file d'aucun batiment ; elle s'annule
+  // depuis toute fiche qui l'affiche (palissade, porte, Hotel de ville), remboursee une seule fois.
+  const done = world.townResearch.some((o) => o.id === orderId)
+    ? cancelTownResearch(currentRun, world, orderLedger, orderId)
+    : cancelOrder(currentRun, world, orderLedger, e.id, orderId);
+  if (!done) return;
   entityInfoSelectionKey = '';
 }
 
@@ -3031,26 +3258,17 @@ function creditStock(resource: 'gold' | ResourceKind, amount: number): void {
 }
 
 /** Cargo economique (2026-11-03, sim/systems/cargo.ts) : depots au point de
- *  collecte (bois, pierre, or extrait -> stock / monnaie), or de butin
- *  ramasse (monnaie directe), tas entames, cargo plein sans point, cargo
- *  perdu a la mort. Le HUD ne lit que le stock : il ne bouge qu'au depot. */
+ *  collecte (bois, pierre, or extrait -> stock / monnaie), cargo plein
+ *  sans point, cargo perdu a la mort. Le HUD ne lit que le stock : il ne bouge qu'au depot. */
 function handleCargoEvents(): void {
   for (const ev of world.cargoEvents) {
     if (ev.type === 'cargoDeposit') {
       creditStock(ev.resource === 'minedGold' ? 'gold' : ev.resource, ev.amount);
       if (ev.resource === 'minedGold') spawnCoinPopup(economyHud.goldElement, ev.amount);
-      if (ev.remaining === 0) waveIndicator.flash(`Dépôt terminé — stock : ${currentRun.resources.food} nourriture, ${currentRun.resources.wood} bois, ${currentRun.resources.stone} pierre, ${formatGold(currentRun.gold)} or`);
-    } else if (ev.type === 'lootGold') {
-      creditStock('gold', ev.amount);
-      if (!inTestMode) currentRun.resourcePileAmounts[ev.pileId] = 0;
-      if (selectedPileId === ev.pileId) selectedPileId = null;
-      spawnCoinPopup(economyHud.goldElement, ev.amount);
-      waveIndicator.flash(`+${formatGold(ev.amount)} or`);
-    } else if (ev.type === 'pilePickup') {
-      if (!inTestMode) currentRun.resourcePileAmounts[ev.pileId] = ev.remaining;
-      if (ev.remaining === 0 && selectedPileId === ev.pileId) selectedPileId = null;
-      const e = world.getById(ev.entityId);
-      if (e?.hero) waveIndicator.flash(`+${ev.amount} ${ev.resource === 'wood' ? 'bois' : 'pierre'} dans le sac${ev.remaining > 0 ? ` — ${ev.remaining} au sol (sac plein)` : ''}`);
+      // Annonce reservee au depot COMMANDE par le joueur (HUD V1, 2026-11-22 ; KI-94) : les depots de la boucle
+      // de recolte (Villageois autonomes, retour d'une recolte meme commandee) occupaient la ligne en continu ;
+      // la ligne economique montre deja le stock.
+      if (ev.remaining === 0 && !ev.auto) waveIndicator.flash(`Dépôt terminé — stock : ${currentRun.resources.food} nourriture, ${currentRun.resources.wood} bois, ${currentRun.resources.stone} pierre, ${formatGold(currentRun.gold)} or`);
     } else if (ev.type === 'cargoFullNoDropOff') {
       const e = world.getById(ev.entityId);
       if (e?.hero) waveIndicator.flash(`Aucun point de collecte pour déposer : ${cargoParts(e.cargo!)}`);
@@ -3090,8 +3308,22 @@ function exposeRemainsForShaderWarmup(x: number, z: number): () => void {
   };
 }
 
+/** Prechauffage (2026-11-24, G72) : pieux defensifs d'un segment fictif, poses le temps de la compilation des
+ *  shaders du lancement. Rendu seulement. Renvoie le retrait. */
+function exposeSpikesForShaderWarmup(x: number, z: number): () => void {
+  const mesh = buildPalisadeSegmentSpikes({ ax: x - 1, az: z, bx: x + 1, bz: z }, 1);
+  mesh.position.set(x, surfaceY(x, z), z);
+  renderer.scene.add(mesh);
+  return () => {
+    renderer.scene.remove(mesh);
+    mesh.geometry.dispose();
+  };
+}
+
 function handleDepletedResources(): void {
   for (const depleted of world.resourceDepletedEvents) {
+    // Minimap : l'arbre abattu quitte le fond (mise a jour locale), le gisement ou le buisson perd son symbole.
+    minimap.resourceDepleted(depleted.nodeId);
     if (!board.decor?.hide(depleted.x, depleted.z)) {
       const mesh = board.obstacles.children.find((c) => Math.hypot(c.position.x - depleted.x, c.position.z - depleted.z) < 0.8 && c.visible);
       if (mesh) mesh.visible = false;
@@ -3121,6 +3353,8 @@ function handleProductionUpgrades(): void {
     return index !== undefined ? currentRun.buildings[index] : undefined;
   };
   for (const done of completeOrders(currentRun, playerProgression(), world, orderLedger, world.productionUpgradeEvents, ballistaEntityId, ownedOf)) {
+    // Pieux defensifs acquis : la regle entre dans la simulation, les pieux apparaissent sur les murs batis.
+    if (done.kind === 'research' && done.techId === WALL_SPIKES.techId) syncWallSpikesRule();
     if (done.kind === 'research') waveIndicator.flash(`Recherche terminée : ${getTechnology(done.techId).name}`);
     else if (done.kind === 'ballistaUpgrade') waveIndicator.flash(`Baliste — Niv. ${displayedUpgradeLevel(done.level)}`);
     else waveIndicator.flash(`${getBuilding(done.buildingId).displayName} — Niv. ${displayedUpgradeLevel(done.level)}${done.scope === 'run' ? ' (tous)' : ''}`);
@@ -3128,11 +3362,60 @@ function handleProductionUpgrades(): void {
   entityInfoSelectionKey = '';
 }
 
+/**
+ * PIEUX DEFENSIFS (2026-11-24, G72, data/walls.ts WALL_SPIKES) : fournit a la simulation la regle deja resolue
+ * (World.wallSpikes) quand la run a acquis l'amelioration, sinon aucune. Point interieur du camp : son centre
+ * initial (point « Baliste » de la carte) — les pieux et leur zone sont du cote oppose de chaque piece de mur. A
+ * appeler au lancement d'une partie (aucune amelioration : regle absente) et a la fin de la recherche.
+ */
+function syncWallSpikesRule(): void {
+  const interior = (usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined) ?? currentRun.ballistaPosition;
+  world.wallSpikes = interior && isTechnologyAcquired(currentRun.upgrades, WALL_SPIKES.techId)
+    ? { damage: WALL_SPIKES.damagePerSecond * WALL_SPIKES.hitInterval, interval: WALL_SPIKES.hitInterval, reach: WALL_SPIKES.reach, interior: { x: interior.x, z: interior.z } }
+    : null;
+}
+
+/**
+ * Fiche de l'amelioration « Pieux defensifs » — recherche de la VILLE (2026-11-25 ; World.townResearch) : son etat
+ * est celui de la partie, le meme sur toutes les fiches qui l'affichent.
+ *  - `site` 'wall' : piece de mur BATIE (palissade ou porte) — acquise : une ligne ; en recherche : progression et
+ *    annulation (or et stock rendus, une fois) ; sinon le bouton de recherche (cout et duree de data/walls.ts) ;
+ *  - `site` 'townhall' : Hotel de ville — meme etat et meme annulation, sans bouton de lancement ; rien tant que
+ *    la recherche n'a pas ete lancee. Elle n'entre pas dans la file de l'Hotel de ville : le recrutement des
+ *    Villageois continue.
+ * Une seule recherche pour toute la partie (run/productionOrders.ts, queueTechnologyOrder) : plusieurs clics ou
+ * plusieurs fiches n'en lancent et n'en paient qu'une.
+ */
+function wallSpikesFiche(site: 'wall' | 'townhall'): { rows: { label: string; value: string }[]; actions: EntityInfoAction[] } {
+  const def = getTechnology(WALL_SPIKES.techId);
+  if (isTechnologyAcquired(currentRun.upgrades, def.id)) return { rows: [{ label: def.name, value: `Terminé — ${def.description}` }], actions: [] };
+  const order = townResearchOrder(world, def.id);
+  if (order) {
+    return {
+      rows: [{ label: def.name, value: 'En recherche (ville)' }],
+      actions: [{ id: 'cancelProduction', payload: String(order.id), enabled: true, hint: 'Clic : annuler (or et stock rendus)', label: `${def.name} ✕`, progress: orderProgress(order) }],
+    };
+  }
+  if (site === 'townhall') return { rows: [], actions: [] };
+  const cost = technologyCost(def.id);
+  const affordable = canAffordCost(currentRun, cost);
+  const hint = affordable ? def.description : `${def.description} — ${formatMissingFor(currentRun, cost)}`;
+  return { rows: [], actions: [{ id: 'research', payload: def.id, label: `Rechercher : ${def.name} — ${formatCost(cost)} · ${def.seconds} s`, enabled: affordable, hint }] };
+}
+
 /** Amelioration ou recherche depuis la fiche d'un batiment possede, Baliste
  *  depuis sa fiche : a la file du batiment, payee maintenant, appliquee a
  *  sa fin (handleProductionUpgrades). Le jeu continue. */
 function realtimeBuildingAction(id: 'upgradeBuilding' | 'research' | 'upgradeBallista', payload?: string): void {
   if (pauseMenuOpen || buildingPlacementMode) return;
+  // Pieux defensifs : recherche de la ville, lancee depuis une piece de mur batie (elle n'est pas un batiment
+  // « possede ») ; elle n'entre dans aucune file (run/productionOrders.ts).
+  if (id === 'research' && payload === WALL_SPIKES.techId) {
+    const piece = inspectedPlayerBuilding();
+    if (!piece?.wall || piece.construction || queueTechnologyOrder(currentRun, world, orderLedger, piece, 0, payload) === null) return;
+    entityInfoSelectionKey = '';
+    return;
+  }
   if (id === 'upgradeBallista') {
     const ballista = inspectedPlayerBuilding();
     if (!ballista || ballista.id !== ballistaEntityId || queueBallistaUpgradeOrder(currentRun, world, orderLedger, ballista) === null) return;
@@ -3423,6 +3706,7 @@ async function openSurvivalPreview(seedInput: number, areaInput: number, richnes
     else {
       // Echec avant l'apercu : etat du jeu rendu, carte vierge editable.
       setActiveContactMap(board.contact);
+      restoreBoardGround();
       setActiveGroundMist(board.mist ?? null);
       groundVariationMap = undefined;
       editorBoardGroup.visible = true;
@@ -3471,6 +3755,7 @@ function closeSurvivalPreview(reloadBlank: boolean): void {
   renderer.scene.remove(p.board.group, p.overlay);
   p.board.tufts?.dispose();
   p.board.contact.dispose();
+  p.board.water.dispose();
   p.board.terrain.dispose();
   p.board.gridLines.geometry.dispose();
   p.board.decor?.group.traverse((o) => {
@@ -3483,6 +3768,7 @@ function closeSurvivalPreview(reloadBlank: boolean): void {
     (mesh.material as THREE.Material | undefined)?.dispose?.();
   });
   setActiveContactMap(board.contact);
+  restoreBoardGround();
   setActiveGroundMist(board.mist ?? null);
   renderer.setDepthReach(0);
   loop.timeScale = p.timeScaleBefore;
@@ -3502,13 +3788,12 @@ function closeSurvivalPreview(reloadBlank: boolean): void {
 function buildSurvivalPreviewOverlay(map: MapDef, assets: EnvironmentAssets): THREE.Group {
   const root = new THREE.Group();
   if (map.ballista) root.add(editorStartMarker(map.ballista.x, map.ballista.z, startingBaseLayoutOf(map), assets, false, false));
-  // Detail (hauteur de vue sous PREVIEW_DETAIL_HEIGHT) : camps (gardes, coffre, marqueur), barils, tas.
+  // Detail (hauteur de vue sous PREVIEW_DETAIL_HEIGHT) : camps (gardes, coffre, marqueur), barils.
   const detail = new THREE.Group();
   detail.name = 'preview-detail';
   let id = -1;
   for (const camp of map.camps ?? []) detail.add(editorFeatureView({ id: id--, kind: 'camp', camp }, false, assets, false));
   for (const destructible of map.destructibles ?? []) detail.add(editorFeatureView({ id: id--, kind: 'destructible', destructible }, false, assets));
-  for (const pile of map.resourcePiles ?? []) detail.add(editorFeatureView({ id: id--, kind: 'pile', pile }, false, assets));
   // Vue haute : un disque par camp neutre (rouge : grand, orange : petit), lisible a l'echelle de la carte.
   const overview = new THREE.Group();
   overview.name = 'preview-overview';
@@ -3538,13 +3823,12 @@ function updateSurvivalPreviewDetail(): void {
 function survivalPreviewInfoLines(p: SurvivalPreview): string[] {
   const m = p.map;
   const count = (test: (o: ObstacleDef) => boolean) => m.obstacles.filter(test).length;
-  const piles = m.resourcePiles ?? [];
   const camps = m.camps ?? [];
   const small = camps.filter((c) => getCampKind(c.kind).layout === 'small').length;
   return [
     `Graine ${p.seed} · surface ×${p.area} · ${m.width} × ${m.height} · ${resolveMapCells(m).length.toLocaleString('fr-FR')} cases`,
-    `Richesse : ${richnessText(p.richness)}`,
-    `Arbres ${count((o) => o.kind === 'tree')} · gisements : pierre ${count((o) => o.kind === 'rock' && !o.ore)}, or ${count((o) => o.kind === 'rock' && o.ore === 'gold')} · tas : bois ${piles.filter((t) => t.resource === 'wood').length}, pierre ${piles.filter((t) => t.resource === 'stone').length}`,
+    `Richesse : ${richnessText(p.richness)}${p.richness.biome === 'auto' && generatedBiome(m.generator) ? ` (${generatedBiome(m.generator)!.toLowerCase()})` : ''}`,
+    `Arbres ${count((o) => o.kind === 'tree')} · gisements : pierre ${count((o) => o.kind === 'rock' && !o.ore)}, or ${count((o) => o.kind === 'rock' && o.ore === 'gold')}`,
     `Camps ${camps.length} (petits ${small}, grands ${camps.length - small}) · barils ${(m.destructibles ?? []).length} · préparé en ${(p.buildMs / 1000).toFixed(1).replace('.', ',')} s`,
   ];
 }
@@ -3584,15 +3868,15 @@ function zoomSurvivalPreview(direction: number): void {
  *  l'editeur, 2026-11-03) : toujours l'etat actuel, jamais une statistique
  *  figee de la graine (ajout, suppression, generation, chargement). */
 function editorInfoLines(state: EditorState): string[] {
-  let trees = 0, stone = 0, gold = 0, berries = 0;
+  let trees = 0, stone = 0, gold = 0, berries = 0, smallStone = 0, smallGold = 0;
   for (const o of state.obstacles) {
     const r = resourceOfObstacle(o);
     if (r === 'wood') trees++;
-    else if (r === 'stone') stone++;
-    else if (r === 'gold') gold++;
+    else if (r === 'stone') { stone++; if (isSmallDeposit(o)) smallStone++; }
+    else if (r === 'gold') { gold++; if (isSmallDeposit(o)) smallGold++; }
     else if (r === 'food') berries++;
   }
-  const piles = state.features.filter((f): f is Extract<EditorFeature, { kind: 'pile' }> => f.kind === 'pile');
+  const smallNote = (n: number) => (n > 0 ? ` (dont ${n} petit${n > 1 ? 's' : ''})` : '');
   const camps = state.features.filter((f): f is Extract<EditorFeature, { kind: 'camp' }> => f.kind === 'camp');
   const barrels = state.features.filter((f) => f.kind === 'destructible').length + camps.reduce((n, f) => n + campLayoutOf(f.camp).barrels.length, 0);
   const small = camps.filter((f) => getCampKind(f.camp.kind).layout === 'small').length;
@@ -3600,9 +3884,9 @@ function editorInfoLines(state: EditorState): string[] {
   const ramps = state.elevationCells.filter((e) => e.slope).length;
   const levels = camps.map((f) => f.camp.level ?? 1);
   return [
-    `Graine ${state.generator?.seed ?? '—'} · Départ Survie ${state.ballistaExplicit ? `(${state.ballista.x.toFixed(1)} ; ${state.ballista.z.toFixed(1)})` : 'absent'}`,
-    `Arbres ${trees} · gisements : pierre ${stone}, or ${gold} · buissons de baies ${berries}`,
-    `Petits tas ${piles.length} (bois ${piles.filter((p) => p.pile.resource === 'wood').length}, pierre ${piles.filter((p) => p.pile.resource === 'stone').length}) · barils ${barrels}`,
+    `Graine ${state.generator?.seed ?? '—'}${generatedBiome(state.generator) ? ` · Biome ${generatedBiome(state.generator)}${state.generator?.biomeAuto ? ' (tiré de la graine)' : ''}` : ''} · Départ Survie ${state.ballistaExplicit ? `(${state.ballista.x.toFixed(1)} ; ${state.ballista.z.toFixed(1)})` : 'absent'}`,
+    `Arbres ${trees} · gisements : pierre ${stone}${smallNote(smallStone)}, or ${gold}${smallNote(smallGold)} · buissons de baies ${berries}`,
+    `Barils ${barrels}`,
     `Camps ${camps.length} (petits ${small}, grands ${camps.length - small})${levels.length > 0 ? ` · niveaux ${Math.min(...levels)}–${Math.max(...levels)}` : ''}`,
     `Relief : ${relief} cases surélevées, dont ${ramps} rampes`,
   ];
@@ -3783,15 +4067,9 @@ function editorFeatureView(f: EditorFeature, selected: boolean, assets: Environm
     return group;
   }
   group.position.set(x, surfaceY(x, z), z);
-  if (f.kind === 'pile') {
-    const disc = markerMesh(new THREE.CylinderGeometry(0.32, 0.38, 0.22, 12), mat(f.pile.resource === 'wood' ? 0x9a6a3a : 0x9aa0a8));
-    disc.position.y = 0.11;
-    group.add(disc);
-  } else {
-    const barrel = markerMesh(new THREE.CylinderGeometry(0.28, 0.28, 0.6, 12), mat(0x8b5a2b));
-    barrel.position.y = 0.3;
-    group.add(barrel);
-  }
+  const barrel = markerMesh(new THREE.CylinderGeometry(0.28, 0.28, 0.6, 12), mat(0x8b5a2b));
+  barrel.position.y = 0.3;
+  group.add(barrel);
   return group;
 }
 
@@ -3936,6 +4214,7 @@ function rebuildEditorBoard(): void {
   // morceaux proches des cases changees.
   if (!editorTerrainView) editorTerrainView = new ChunkedTerrainView();
   editorTerrainView.rebuild(cells, field, editorState.surfaceIndex);
+  refreshEditorWaterField();
   editorBoardGroup.add(editorTerrainView.group);
   editorBoardGroup.add(buildCellGridLines(cells, COLORS.gridLine, field));
   editorZonesGroup = null;
@@ -3957,7 +4236,34 @@ let editorTerrainView: ChunkedTerrainView | null = null;
 function refreshEditorTerrainSurfaces(): void {
   if (!editorState || !editorTerrainView) return;
   editorTerrainView.updateSurfaces(editorState.surfaceIndex);
+  refreshEditorWaterField();
   scheduleEditorMapStatus();
+}
+
+/** Champ de l'eau de l'editeur (G83, render/waterField.ts) : l'eau peinte a la main recoit le meme rendu que l'eau
+ *  generee (profondeur, rives, berges humides) ; recalcule apres chaque changement de surfaces (petite carte : rapide).
+ *  Avec lui, le sol naturel du brouillon (biome de la carte generee) et la bande G79 de son camp de depart. */
+let editorWaterField: WaterField | null = null;
+function refreshEditorWaterField(): void {
+  if (!editorState) return;
+  editorWaterField?.dispose();
+  editorWaterField = new WaterField(editorState.cells, editorState.surfaceCells, editorState.rivers);
+  setActiveWaterField(editorWaterField);
+  const draft = { ballista: editorState.ballista, survivalRules: editorState.survivalRules, startingBase: editorState.startingBase, obstacles: editorState.obstacles, generator: editorState.generator, surfaceCells: editorState.surfaceCells, cells: editorState.cells, width: editorState.width, height: editorState.height, playerUnits: [], enemyUnits: [], name: '', version: 1 } as MapDef;
+  setGroundNatural(draft);
+  if (groundDemoActive()) placeGroundDemo(draft);
+}
+
+/** Eau, sol naturel et bande G79 du plateau affiche (G83 : uniformes partages) : le brouillon dans l'editeur, sinon le
+ *  plateau de jeu. Apres un apercu, un test de scenario ou la sortie de l'editeur. */
+function restoreBoardGround(): void {
+  if (inEditorMode && editorState) {
+    refreshEditorWaterField();
+    return;
+  }
+  setActiveWaterField(board.water);
+  setGroundNatural(currentMap);
+  if (groundDemoActive()) placeGroundDemo(currentMap);
 }
 
 /** Remplace seulement les zones de l'editeur — apres un coup de pinceau de
@@ -4361,7 +4667,9 @@ const editorUI = new EditorUI({
   },
   onSelectSurfaceTool: (surface) => {
     if (!editorState) return;
-    editorState.setTool({ type: 'paint-surface', surface, size: editorSurfaceSize });
+    editorState.setTool({ type: 'paint-surface', surface, size: editorSurfaceSize, natural: editorSurfaceNatural });
+    // Matieres recentes (G83) : changer de matiere d'un clic.
+    editorUI.noteRecentSurface(surface);
     clearEditorGhost();
     refreshEditorObjects();
   },
@@ -4370,6 +4678,14 @@ const editorUI = new EditorUI({
     editorUI.setSurfaceBrushSize(size);
     if (!editorState || editorState.tool.type !== 'paint-surface') return;
     editorState.setTool({ ...editorState.tool, size });
+    refreshEditorObjects();
+    updateEditorGhost(lastEditorGhostX, lastEditorGhostZ);
+  },
+  onSelectSurfaceEdge: (natural) => {
+    editorSurfaceNatural = natural;
+    editorUI.setSurfaceEdge(natural);
+    if (!editorState || editorState.tool.type !== 'paint-surface') return;
+    editorState.setTool({ ...editorState.tool, natural });
     refreshEditorObjects();
     updateEditorGhost(lastEditorGhostX, lastEditorGhostZ);
   },
@@ -4772,6 +5088,10 @@ function exitEditor(): void {
   if (cameraBeforeEditor) renderer.setViewState(cameraBeforeEditor);
   cameraBeforeEditor = null;
   board.group.visible = true;
+  // Eau et sol naturel du plateau de jeu (G83) : l'editeur avait les siens.
+  editorWaterField?.dispose();
+  editorWaterField = null;
+  restoreBoardGround();
   // Le modele de la Baliste suivait la position de l'editeur : retour a
   // celle du jeu.
   repositionBallista();
@@ -4834,6 +5154,7 @@ async function testScenario(): Promise<void> {
     renderer.scene.remove(testBoard.group);
     testBoard.tufts?.dispose();
     testBoard.contact.dispose();
+    testBoard.water.dispose();
   }
   testBoard = await createBoard(testMap);
   testBoard.gridLines.visible = false;
@@ -4895,6 +5216,7 @@ function returnToEditorAfterTest(): void {
     renderer.scene.remove(testBoard.group);
     testBoard.tufts?.dispose();
     testBoard.contact.dispose();
+    testBoard.water.dispose();
     // Retour au plateau de jeu : ses materiaux relisent sa carte de contact et sa brume.
     setActiveContactMap(board.contact);
     setActiveGroundMist(board.mist);
@@ -4920,6 +5242,8 @@ function returnToEditorAfterTest(): void {
   // le brouillon (inEditorMode vient de repasser a vrai) AVANT de reposer
   // decors et unites, sinon ils retombent a la hauteur de la carte de jeu.
   syncActiveTerrain();
+  // Eau et sol naturel du brouillon (G83) : le plateau de test avait les siens.
+  restoreBoardGround();
   refreshEditorObjects();
 }
 
@@ -5095,7 +5419,7 @@ function updateEditorGhost(x: number, z: number): void {
   } else if (editorState.tool.type === 'paint-surface') {
     // Cases qui seront peintes (contour leger, la texture actuelle reste
     // visible) ; hors carte et trous : rien.
-    const cells = editorState.surfaceBrushCells(editorState.tool.size, x, z);
+    const cells = editorState.surfaceBrushCells(editorState.tool.size, x, z, editorState.tool.natural === true);
     if (cells.length === 0) return;
     editorGhost = buildSurfaceBrushPreview(cells, editorState.tool.surface === null);
     editorGhostGroup.add(editorGhost);
@@ -5267,8 +5591,9 @@ function strokeOriginsBetween(from: { x: number; z: number } | null, target: { x
   return origins;
 }
 
-/** Taille du pinceau Surface (1×1 : details, 4×4 : grandes zones). */
+/** Taille du pinceau Surface (1×1 : details, 4×4 : zones, 8 et 16 : grandes etendues, G83) et bord naturel. */
 let editorSurfaceSize: SurfaceBrushSize = 4;
+let editorSurfaceNatural = false;
 
 /** Trait du pinceau Surface (bouton gauche maintenu) : purement visuel,
  *  applique en direct (seul le sol est reconstruit), une seule entree
@@ -5279,15 +5604,17 @@ interface SurfaceStroke {
   before: SurfaceCellDef[];
   surface: GroundTextureId | null;
   size: SurfaceBrushSize;
+  /** Bord naturel (G83, surfaceBrushKeeps). */
+  natural: boolean;
   last: { x: number; z: number } | null;
   changed: boolean;
 }
 let surfaceStroke: SurfaceStroke | null = null;
 
-function startSurfaceStroke(surface: GroundTextureId | null, size: SurfaceBrushSize): void {
+function startSurfaceStroke(surface: GroundTextureId | null, size: SurfaceBrushSize, natural = false): void {
   if (!editorState) return;
   if (surfaceStroke) endSurfaceStroke();
-  surfaceStroke = { before: editorState.surfaceCells, surface, size, last: null, changed: false };
+  surfaceStroke = { before: editorState.surfaceCells, surface, size, natural, last: null, changed: false };
 }
 
 /** Peint le tampon sous (x, z) et les tampons intermediaires si la souris a
@@ -5299,7 +5626,7 @@ function surfaceStrokeAt(x: number, z: number): void {
   const target = surfaceBrushOrigin(stroke.size, x, z);
   let changed = false;
   for (const o of strokeOriginsBetween(stroke.last, target)) {
-    for (const c of editorState.surfaceBrushCellsAt(stroke.size, o.x, o.z)) {
+    for (const c of editorState.surfaceBrushCellsAt(stroke.size, o.x, o.z, stroke.natural)) {
       if (editorState.paintSurfaceCell(c.x, c.z, stroke.surface)) changed = true;
     }
   }
@@ -5598,7 +5925,17 @@ function handleEditorClick(event: MouseEvent): void {
   // Pinceau Surface : meme geste (appui, glisser, relachement : une entree
   // d'historique) ; jamais bloque par un objet pose sur la case.
   if (editorState.tool.type === 'paint-surface') {
-    startSurfaceStroke(editorState.tool.surface, editorState.tool.size);
+    // Pipette (G83) : Alt + clic reprend la surface de la case (peinte, sinon « Par defaut »).
+    if (event.altKey) {
+      const picked = editorState.surfaceIndex.get(cellKey(Math.floor(groundHit.x), Math.floor(groundHit.z))) ?? null;
+      editorState.setTool({ type: 'paint-surface', surface: picked, size: editorSurfaceSize, natural: editorSurfaceNatural });
+      editorUI.noteRecentSurface(picked);
+      clearEditorGhost();
+      refreshEditorObjects();
+      updateEditorGhost(groundHit.x, groundHit.z);
+      return;
+    }
+    startSurfaceStroke(editorState.tool.surface, editorState.tool.size, editorState.tool.natural === true);
     surfaceStrokeAt(groundHit.x, groundHit.z);
     updateEditorGhost(groundHit.x, groundHit.z);
     return;
@@ -6250,7 +6587,15 @@ function currentEntityInfoBase(): EntityInfoViewModel | null {
     return enemies.length === 1 ? battleUnitInfo(enemies[0]!, world.time) : battleGroupInfo(enemies);
   }
   const units = aliveEntities(battleSelection.ids);
-  if (units.length === 0) return null;
+  if (units.length === 0) {
+    // Source SELECTIONNEE (clic gauche) : sa fiche (HUD V1). La cible d'un ordre de recolte (clic droit) n'en a
+    // jamais : les unites restent la selection (G66), et leur fiche reste affichee.
+    const node = selectedResourceNodeId !== null ? world.resourceNodes.get(selectedResourceNodeId) : undefined;
+    if (!node) return null;
+    // Reserve restante sur la reserve INITIALE de cette source (taille du gisement, quantite de la carte : G71).
+    const capacity = harvestNodeCapacity(node);
+    return resourceNodeInfo(harvestNodeName(node), HARVEST_NODE_KINDS[node.resource].unit, world.resourceNodeAmounts.get(node.id) ?? capacity, capacity);
+  }
   // Heros seul selectionne (2026-11-06, G50, decision d'Antoine ; aucune fiche depuis
   // le 2026-11-02) : portrait et nom ; ses statistiques sont dans son HUD et son
   // inventaire (touche I). Dans un groupe, la fiche du groupe reste.
@@ -6265,16 +6610,18 @@ let entityInfoSelectionKey = '';
 let entityInfoLastRefresh = 0;
 
 function updateEntityInfoPanel(now: number): void {
+  // Preparation de l'affichage au lancement (warmHudPanels) : la fiche montre ses exemples.
+  if (hudPanelWarmup) return;
   if (!isEntityInfoContextActive()) {
     entityInfoSelectionKey = '';
     entityInfoPanel.update(null);
     return;
   }
-  const key = `b:${battleSelection.ids.join(',')}:${battleEnemyInspection.ids.join(',')}:${battleInspectedEntityId}`;
+  const key = `b:${battleSelection.ids.join(',')}:${battleEnemyInspection.ids.join(',')}:${battleInspectedEntityId}:${selectedResourceNodeId}`;
   if (key === entityInfoSelectionKey && now - entityInfoLastRefresh < ENTITY_INFO_REFRESH_MS) return;
   entityInfoSelectionKey = key;
   entityInfoLastRefresh = now;
-  entityInfoPanel.update(currentEntityInfo());
+  entityInfoPanel.update(withIllustrations(currentEntityInfo()));
 }
 
 /** Clic gauche maintenu en jeu, en attente de son relachement :
@@ -6316,7 +6663,6 @@ function inspectVisibleSameTypeBuildings(anchor: Entity): void {
   battleInspectedEntityId = anchor.id;
   battleInspectedGroupIds = new Set(ids.length > 0 ? ids : [anchor.id]);
   battleInspectionPulseStart = performance.now();
-  selectedPileId = null;
   selectedResourceNodeId = null;
 }
 
@@ -6364,17 +6710,14 @@ function resolveBattleSelectionClick(event: MouseEvent): void {
     lastBattleBuildingClickTime = nowB;
     battleInspectedGroupIds = new Set();
     const next = building !== null && building.id !== battleInspectedEntityId ? building.id : null;
-    // Petit tas explore sous le curseur (2026-11-02) : selection (anneau, quantite) ; un second clic dessus
-    // la retire. Arbre (tronc ou feuillage), gisement ou buisson explore : selection (anneau, contenu) ; un
-    // second clic dessus la retire.
-    const pileId = pick?.kind === 'pile' ? pick.pileId : null;
+    // Arbre (tronc ou feuillage), gisement ou buisson explore : selection (anneau, contenu) ; un second clic
+    // dessus la retire.
     const source = pick?.kind === 'node' ? pick.node : null;
     setBattleSelection([]);
     battleInspectedEntityId = next;
-    selectedPileId = pileId !== null && pileId !== selectedPileId ? pileId : null;
     selectedResourceNodeId = source && source.id !== selectedResourceNodeId ? source.id : null;
-    // Flash de selection : vrai evenement du joueur, pour un batiment comme pour une source ou un tas.
-    if (next !== null || selectedPileId !== null || selectedResourceNodeId !== null) battleInspectionPulseStart = performance.now();
+    // Flash de selection : vrai evenement du joueur, pour un batiment comme pour une source.
+    if (next !== null || selectedResourceNodeId !== null) battleInspectionPulseStart = performance.now();
     return;
   }
 
@@ -6435,11 +6778,8 @@ function setBattleEnemyInspection(entityIds: Iterable<number>): void {
   battleEnemyInspection.set(entityIds);
   battleSelection.clear();
   battleInspectedEntityId = null;
-  // Etat coherent (2026-11-23) : inspecter un ennemi retire aussi la source ou le tas selectionnes.
-  if (battleEnemyInspection.size > 0) {
-    selectedPileId = null;
-    selectedResourceNodeId = null;
-  }
+  // Etat coherent (2026-11-23) : inspecter un ennemi retire aussi la source selectionnee.
+  if (battleEnemyInspection.size > 0) selectedResourceNodeId = null;
 }
 
 /** Objet du monde sous le curseur, pour le joueur. */
@@ -6450,16 +6790,14 @@ type BattlePick =
   | { kind: 'enemy'; entity: Entity }
   /** Batiment allie ou Baliste (inspectable). */
   | { kind: 'building'; entity: Entity }
-  /** Petit tas explore. */
-  | { kind: 'pile'; pileId: number }
   /** Source de ressource exploree et non epuisee. */
   | { kind: 'node'; node: ResourceNode };
 
 /**
  * REGLE COMMUNE du clic gauche et du survol (2026-11-23) : ce que le joueur designe a l'ecran, dans cet ordre —
  * une unite (alliee ou adverse visible ; elle garde la priorite sur un batiment proche, la Baliste notamment,
- * dont le rayon de pointage a l'ecran est large), un batiment allie (silhouette ou emprise au sol), un petit
- * tas explore, une source exploree (arbre : tronc ou feuillage ; gisement, buisson : au sol). Jamais une
+ * dont le rayon de pointage a l'ecran est large), un batiment allie (silhouette ou emprise au sol), une source
+ * exploree (arbre : tronc ou feuillage ; gisement, buisson : au sol). Jamais une
  * entite adverse hors de la vision (pickableEntities), ni un objet d'une case inexploree.
  */
 function pickBattleObject(event: MouseEvent): BattlePick | null {
@@ -6470,14 +6808,12 @@ function pickBattleObject(event: MouseEvent): BattlePick | null {
   const building = pickBattleInspectableBuilding(event, picked);
   if (building !== null) return { kind: 'building', entity: building };
   const ground = computeGroundPoint(event);
-  const pile = ground ? resourcePileNear(ground.x, ground.z) : null;
-  if (pile !== null && (!fogActive() || fogOfWar!.isExplored(pile.x, pile.z))) return { kind: 'pile', pileId: pile.id };
   const source = resourceNodeAtClick(event.clientX, event.clientY, ground);
   return source ? { kind: 'node', node: source } : null;
 }
 
 /** Anneaux de SELECTION des objets fixes de cette image : batiments inspectes (principal et groupe), source
- *  selectionnee. Le tas selectionne porte son propre anneau (render/resourcePiles.ts). */
+ *  selectionnee. */
 function selectedObjectRingTargets(): StaticRingTarget[] {
   const targets: StaticRingTarget[] = [];
   if (battleInspectedEntityId !== null) {
@@ -6540,9 +6876,6 @@ function updateHover(now: number): void {
   } else if (pick?.kind === 'node') {
     const n = pick.node;
     if (n.id !== selectedResourceNodeId && n.id !== harvestTargetNodeId && (world.resourceNodeAmounts.get(n.id) ?? 1) > 0) objects.push({ key: `n${n.id}`, x: n.x, z: n.z, shape: circleShape(resourceRingRadius(n)), tone: 'object' });
-  } else if (pick?.kind === 'pile') {
-    const p = world.resourcePiles[pick.pileId];
-    if (p && p.amount > 0 && p.id !== selectedPileId) objects.push({ key: `p${p.id}`, x: p.x, z: p.z, shape: circleShape(0.66), tone: 'object' });
   }
   hoverObjectRings.sync(objects);
   if (unit) {
@@ -6726,13 +7059,10 @@ function issueRightClickOrder(event: MouseEvent): void {
       return;
     }
     const drop = depot || site || chest ? null : itemDropNear(point.x, point.z);
-    const pile = depot || site || chest || drop ? null : resourcePileNear(point.x, point.z);
-    const node = depot || site || chest || drop || pile ? null : resourceNodeAtClick(event.clientX, event.clientY, point);
+    const node = depot || site || chest || drop ? null : resourceNodeAtClick(event.clientX, event.clientY, point);
     // Depot manuel (2026-11-03) : clic droit sur un point de collecte avec
     // une ressource qu'il accepte (BuildingDef.dropOff) ; seules les unites
-    // concernees y vont, rien n'est vide en silence ; tout tas (bois,
-    // pierre, or de butin) se ramasse en y allant (ordre pickup, geste de
-    // ramassage).
+    // concernees y vont, rien n'est vide en silence.
     const accepted = depot ? getBuilding(depot.unitId).dropOff ?? [] : [];
     const canDeposit = (id: number): boolean => { const c = world.getById(id)?.cargo; return !!c && accepted.some((r) => c[r] > 0); };
     const carries = (ids: readonly number[]): boolean => ids.some((id) => { const c = world.getById(id)?.cargo; return !!c && cargoTotal(c) > 0; });
@@ -6746,8 +7076,6 @@ function issueRightClickOrder(event: MouseEvent): void {
           ? { kind: 'openChest', entityIds: heroIds, chestId: chest.id }
           : drop
           ? { kind: 'pickupItem', entityIds: heroIds, dropId: drop.id }
-          : pile
-          ? { kind: 'pickup', entityIds: heroIds, pileId: pile.id }
           : node
             ? { kind: 'harvest', entityIds: heroIds, nodeId: node.id }
             : null;
@@ -6760,7 +7088,6 @@ function issueRightClickOrder(event: MouseEvent): void {
     const workerCommand: PlayerCommand | null = workerIds.length === 0 ? null
       : depot ? (workerCargo ? { kind: 'deposit', entityIds: depositWorkerIds, targetEntityId: depot.id } : null)
       : site ? { kind: 'build', entityIds: workerIds, targetEntityId: site.id }
-      : pile && pile.resource !== 'gold' ? { kind: 'pickup', entityIds: workerIds, pileId: pile.id }
       : node ? { kind: 'harvest', entityIds: workerIds, nodeId: node.id }
       : null;
     if (depot && !heroCargo && !workerCargo && (heroIds.length > 0 || workerIds.length > 0)) {
@@ -6840,22 +7167,6 @@ function startRepairByUnits(building: Entity, repairerIds: readonly number[]): n
   world.issueCommand({ kind: 'repair', entityIds: [repairer.id], targetEntityId: building.id, repairId, budgetHp });
   entityInfoSelectionKey = '';
   return repairer.id;
-}
-
-/** Petit tas au sol encore present le plus proche de (x, z), a moins de
- *  0,8 case (clic facile sur un petit objet), ou null. */
-function resourcePileNear(x: number, z: number): (typeof world.resourcePiles)[number] | null {
-  let best: (typeof world.resourcePiles)[number] | null = null;
-  let bestD = 0.8;
-  for (const p of world.resourcePiles) {
-    if (p.amount <= 0) continue;
-    const d = Math.hypot(p.x - x, p.z - z);
-    if (d < bestD) {
-      bestD = d;
-      best = p;
-    }
-  }
-  return best;
 }
 
 /** Coffre pas encore ouvert le plus proche de (x, z) a moins de 0,8 case, explore. */
@@ -6946,15 +7257,13 @@ function treeAtScreen(clientX: number, clientY: number, ground: { x: number; z: 
 
 /** Evenements du Heros d'un pas : bois et pierre au stock de la run, annonces
  *  (niveau, mort, retour). */
-/** Camps neutres (apres chaque pas) : or du nettoyage, butin d'un ennemi. */
+/** Camps neutres (apres chaque pas) : annonce du nettoyage, butin d'un ennemi. */
 function handleCampEvents(): void {
   for (const ev of world.campEvents) {
     if (ev.type !== 'campCleared') continue;
-    // L'or du camp tombe au sol pres du feu (World.dropGold) : a ramasser,
-    // porter et deposer a l Hotel de ville (2026-11-08 ; la Baliste avant) avant de pouvoir le depenser.
+    // Plus d'or au sol au nettoyage (2026-11-23, G70) : l'annonce ne parle que du coffre.
     const camp = world.camps[ev.campId]!;
-    // Annonce prioritaire (KI-72) : le « +N or » du dernier garde, ramasse au contact, s'affiche juste apres.
-    waveIndicator.flash(`${getCampKind(camp.kind).name} nettoyé ! ${ev.gold} or au sol — le coffre peut être ouvert`, 'important');
+    waveIndicator.flash(`${getCampKind(camp.kind).name} nettoyé ! Le coffre peut être ouvert`, 'important');
   }
   for (const ev of world.lootEvents) {
     if (ev.source === 'enemy') waveIndicator.flash(`Butin au sol : ${EQUIPMENT[ev.itemId]?.name ?? ev.itemId}`);
@@ -7132,7 +7441,7 @@ function heroHudState(): HeroHudState {
 }
 
 /** Action en cours du Heros (barre de progression du HUD, sans nature) :
- *  incantation, ramassage d'un tas, cycle de recolte (une unite toutes les
+ *  incantation, ramassage d'un item, cycle de recolte (une unite toutes les
  *  HARVEST_NODE_KINDS[r].seconds x HERO_HARVEST_FACTOR), construction du
  *  chantier vise ; null sinon. */
 function heroActionProgress(hero: Entity): { progress: number; remaining: number } | null {
@@ -7208,7 +7517,7 @@ function computeGroundPoint(event: MouseEvent): { x: number; z: number } | null 
  *  2026-11-02, demande d'Antoine), loin des murs et des unites vivantes. */
 function buildingPlacementWorld(): BuildingPlacementWorld {
   return {
-    // Eau (isWaterSurface) : ni batiment, ni mur.
+    // Eau et gues (isWaterTile) : ni batiment, ni mur.
     isBuildableCell: (cellX, cellZ) => isMapTile(cellX + 0.5, cellZ + 0.5) && !isWaterTile(cellX + 0.5, cellZ + 0.5),
     flatLevelOver: (minX, maxX, minZ, maxZ) => gameTerrain().flatLevelOver(minX, maxX, minZ, maxZ),
     // Les DECORS (arbres, rochers, vegetation, structures decoratives…) sont
@@ -7265,14 +7574,14 @@ function isMapTile(x: number, z: number): boolean {
   return mapTilesCache.keys.has(cellKey(Math.floor(x), Math.floor(z)));
 }
 
-/** Cases d'eau de `currentMap` (waterCellKeys), recalculees quand sa liste
- *  de surfaces change. */
+/** Cases d'eau ou de gue de `currentMap` (liquidCellKeys ; G83 : un gue est praticable mais jamais constructible),
+ *  recalculees quand sa liste de surfaces change. Regles de POSE seulement (la navigation est celle de la simulation). */
 let waterTilesCache: { cells: readonly SurfaceCellDef[] | undefined; keys: Set<string> } | null = null;
 
-/** Vrai si le point (x, z) est sur une case d'eau de la carte courante. */
+/** Vrai si le point (x, z) est sur une case d'eau ou de gue de la carte courante. */
 function isWaterTile(x: number, z: number): boolean {
   const cells = currentMap.surfaceCells;
-  if (!waterTilesCache || waterTilesCache.cells !== cells) waterTilesCache = { cells, keys: waterCellKeys(cells) };
+  if (!waterTilesCache || waterTilesCache.cells !== cells) waterTilesCache = { cells, keys: liquidCellKeys(cells) };
   return waterTilesCache.keys.has(cellKey(Math.floor(x), Math.floor(z)));
 }
 
@@ -7306,20 +7615,33 @@ function updateSettlementGround(realDt: number): void {
     const b = obstacleBounds(e.footprintObstacle);
     const key = `${b.minX},${b.minZ},${b.maxX},${b.maxZ}`;
     if (settlementSites.has(key)) continue;
-    settlementSites.set(key, b);
+    // Centre et rotation VISUELLE (2026-11-23) : la terre suit l'orientation du batiment.
+    const centre = obstacleCenter(e.footprintObstacle);
+    settlementSites.set(key, { buildingId: e.unitId, x: centre.x, z: centre.z, rotationY: e.footprintObstacle.rotationY ?? 0, ...b });
     added = true;
   }
   if (added) repaintSettlementGround();
 }
 
 /** Surfaces de la carte + terre battue du village (jamais sur l'eau ni hors
- *  de la carte), seuls les morceaux de sol touches sont reconstruits. */
+ *  de la carte), seuls les morceaux de sol touches sont reconstruits. Les batiments du camp de depart sont deja
+ *  traces dans la carte (data/villagePaths.ts) : seuls les autres recoivent leur terre ici (2026-11-23). */
 function repaintSettlementGround(): void {
   if (settlementMapCells?.map !== currentMap) settlementMapCells = { map: currentMap, keys: new Set(resolveMapCells(currentMap).map((c) => cellKey(c.x, c.z))) };
   const inMap = settlementMapCells.keys;
   const painted = buildSurfaceIndex(currentMap.surfaceCells);
-  const dirt = settlementGroundCells([...settlementSites.values()], (x, z) => inMap.has(cellKey(x, z)) && !isWaterTile(x + 0.5, z + 0.5));
-  for (const key of dirt) painted.set(key, SETTLEMENT_SURFACE);
+  const existing = new Set<string>();
+  for (const [key, surface] of painted) if (surface === SETTLEMENT_SURFACE) existing.add(key);
+  const layout = startingBaseLayoutOf(currentMap);
+  const starting = layout ? [...layout.buildings.map((b) => ({ id: b.buildingId, x: b.x, z: b.z })), { id: 'ballista', x: layout.ballista.x, z: layout.ballista.z }] : [];
+  const fromMap = (site: SettlementSite): boolean => starting.some((s) => s.id === site.buildingId && Math.abs(s.x - site.x) < 0.6 && Math.abs(s.z - site.z) < 0.6);
+  const dirt = settlementGroundCells([...settlementSites.values()], (x, z) => inMap.has(cellKey(x, z)) && !isWaterTile(x + 0.5, z + 0.5), existing, fromMap);
+  if (pathMaskActive()) {
+    // Habillage continu (2026-11-29, G77 ; Sous-bois de nuit) : formes compactes au masque, cases de chemin en herbe.
+    setSettlementPathMask(settlementGroundShapes([...settlementSites.values()], (x, z) => existing.has(cellKey(x, z)), fromMap), dirt);
+    const hidden = pathMaskHidden();
+    for (const key of [...painted.keys()]) if (hidden(key)) painted.delete(key);
+  } else for (const key of dirt) painted.set(key, SETTLEMENT_SURFACE);
   board.terrain.updateSurfaces(painted);
   board.tufts?.clearCells(dirt);
 }
@@ -7601,7 +7923,26 @@ let lastWallGhostZ = 0;
 
 /** Vues des pieces de mur en jeu (segments, portes) : groupe 3D, vue de
  *  batiment (flash, chantier, fumee, effondrement) et ouverture affichee. */
-const wallViews = new Map<number, { group: THREE.Group; view: BuildingView; openness: number }>();
+const wallViews = new Map<number, { group: THREE.Group; view: BuildingView; openness: number; spikes: boolean }>();
+
+/** Pieux defensifs d'une piece de mur (2026-11-24, G72) : presents quand la regle est active (World.wallSpikes)
+ *  et que la piece est vivante et batie, du cote exterieur du camp (meme calcul que la simulation) ; retires
+ *  sinon. Porte : pieux fixes aux vantaux, ils tournent avec eux. Rendu seulement. */
+function syncWallSpikeView(entity: Entity): void {
+  const v = wallViews.get(entity.id);
+  if (!v || !entity.wall) return;
+  const rule = world.wallSpikes;
+  const want = rule !== null && entity.alive && !entity.construction;
+  if (want === v.spikes) return;
+  v.spikes = want;
+  if (!want) {
+    removePalisadeSpikes(v.group);
+    return;
+  }
+  const side = wallOutwardSide(entity.wall, rule!.interior);
+  if (entity.wall.door) addPalisadeGateSpikes(v.group, entity.wall, side);
+  else v.group.add(buildPalisadeSegmentSpikes(entity.wall, side));
+}
 /** Segment masque par l'apercu d'une porte (setGatePreviewHidden), null sinon. */
 let gatePreviewHiddenId: number | null = null;
 
@@ -7613,7 +7954,7 @@ function addWallPieceView(entity: Entity): void {
   view.setConstruction(entity.construction ? entity.construction.progress : null);
   const openness = w.door?.open ? 1 : 0;
   view.setDoorOpenness(openness);
-  wallViews.set(entity.id, { group, view, openness });
+  wallViews.set(entity.id, { group, view, openness, spikes: false });
   buildingViewsByEntityId.set(entity.id, view);
 }
 
@@ -7956,11 +8297,6 @@ const loop = new Loop(
     // et jamais depuis le rendu. Un ordre refuse n'affiche rien.
     for (const result of world.commandResults) {
       if (result.command.kind === 'attack' && result.rejection === null) attackOrderFeedback.spawn(result.command.targetEntityId);
-      // Ramassage accepte : impulsion sur le tas vise (langage des ordres de
-      // deplacement), puis anneau tant que l'ordre dure (updateFogOfWar).
-      // 2026-11-02 : bref pulse de l'anneau jaune du tas, a la place de
-      // l'impulsion au sol.
-      if (result.command.kind === 'pickup' && result.rejection === null) resourcePileViews.pulse(result.command.pileId);
       // Ordres MANUELS acceptes (2026-11-08, decision d'Antoine) : bref pulse
       // de l'anneau jaune de la cible — source (arbre, rocher, gisement),
       // batiment a reparer. Seules les commandes du joueur passent ici : une
@@ -7999,6 +8335,12 @@ const loop = new Loop(
     // l'impact, comme un coup d'Archer.
     for (const event of world.buildingAttackEvents) {
       if (event.kind === 'impact' && event.hit) playHitFlash(event.targetId);
+    }
+    // Alertes de la minimap (2026-11-23) : unite ou batiment du joueur qui a reellement encaisse des degats a ce
+    // pas ; seule sa position (connue) est signalee, jamais l'attaquant. Regroupement : ui/minimap.ts.
+    for (const ev of world.damageEvents) {
+      const target = world.getById(ev.entityId);
+      if (target && target.team === 'player' && target.unitId && !target.destructible) minimap.alert(target.x, target.z);
     }
 
     const procTextsThisStep = new Map<number, number>();
@@ -8181,9 +8523,9 @@ const loop = new Loop(
     }
 
     // Ennemis vaincus : aucun compteur (2026-11-05, deblocage par victoire
-    // retire). L'or des kills est physique (2026-11-02) : l'ennemi lache un
-    // tas d'or au sol (World, ENEMY_GOLD_DROPS + talent), a ramasser et
-    // deposer.
+    // retire) et plus aucun or (2026-11-23, G69 : le tas d'or lache au sol est
+    // supprime, sans credit a la place). Restent l'XP de la ville et le butin
+    // d'equipement (World.rollDeathLoot).
 
     // Fin de vague et defaite. countCombatants (architecture BUILDING) : une
     // entite compte pour la survie de sa faction selon Entity.countsForDefeat
@@ -8390,7 +8732,6 @@ const loop = new Loop(
     // VFX de soin (Oracle, Heros) — voir render/healVfx.ts.
     healVfxView.sync(realDt);
     moveOrderFeedback.sync(realDt);
-    resourcePileViews.animate(realDt);
     itemDropViews.animate(realDt);
     campViews.animate(realDt);
     warmLights.animate(realDt);
@@ -8464,6 +8805,7 @@ const loop = new Loop(
         // pendant la pause (render/buildingDamageFx.ts).
         const current = buildingViewsByEntityId.get(entityId) ?? view;
         // Porte de palissade : battants animes vers l'etat de la simulation.
+        if (entity.wall) syncWallSpikeView(entity);
         const wallView = entity.wall?.door ? wallViews.get(entityId) : undefined;
         if (wallView && loop.timeScale !== 0) {
           const target = entity.wall!.door!.open ? 1 : 0;
@@ -8548,7 +8890,6 @@ if (perfProbeRequested()) {
       { object: combatOverlay, method: 'syncBuildings', section: 'hpBars' },
       { object: projectiles, method: 'sync', section: 'projectiles' },
       { object: projectiles, method: 'syncSimulated', section: 'projectiles' },
-      { object: resourcePileViews, method: 'sync', section: 'worldViews' },
       { object: itemDropViews, method: 'sync', section: 'worldViews' },
       { object: destructibleViews, method: 'sync', section: 'worldViews' },
       { object: campViews, method: 'sync', section: 'worldViews' },
@@ -8822,7 +9163,7 @@ window.addEventListener('keydown', (event) => {
     (event.target as HTMLElement).blur();
   }
 
-  // Touches 1 a 6 : barre d'action du Heros (sorts), meme action qu'un clic
+  // Touches 1 a 4 (6 jusqu'au 2026-11-23, quatre emplacements fixes) : barre d'action du Heros (sorts), meme action qu'un clic
   // sur l'emplacement. Seulement en run, sans ecran par-dessus ; un appui
   // maintenu n'agit qu'une fois.
   const actionSlot = heroActionShortcutSlot(event.code);
@@ -9088,6 +9429,8 @@ let lastMouseY = 0;
 
 function startCameraDrag(mode: 'rotate' | 'pan', event: MouseEvent): void {
   cameraDrag = mode;
+  // Le glisser reste exact : aucun elan du defilement par les bords ne s'y ajoute.
+  cameraGlide.stop();
   unitMovePreview.hide();
   lastMouseX = event.clientX;
   lastMouseY = event.clientY;

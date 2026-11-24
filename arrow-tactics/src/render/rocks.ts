@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { obstacleCenter, TILE, type ObstacleDef } from '../config/constants';
+import { depositModelWidth, depositYaw } from '../config/resourceNodes';
 import { cloneScaledTo, type EnvironmentAssets } from './assetLibrary';
 import { applyContactShading } from './contactMap';
 
@@ -7,9 +8,10 @@ import { applyContactShading } from './contactMap';
  *  catalogue Nature de l'editeur). */
 export const DEPOSIT_ROCK_MODEL = 'kaykit_rock_single_E';
 
-/** Largeur du rocher rapportee a l'emprise (un peu plus present que l'ancien
- *  amas, sans deborder de ses cases bloquantes). */
-const DEPOSIT_WIDTH_RATIO = 0.95;
+// Largeur du rocher : config/resourceNodes.ts, depositModelWidth (2026-11-24, G72 : rochers agrandis de 30 %,
+// normal 2,47 cases pour un 2 x 2, petit 1,56 case ; la meme valeur fixe l'encombrement : collision des deux bouts, emplacements, anneaux). Le
+// rocher ENTIER est mis a l'echelle : eclats, filons et pepites du gisement d'or (geometries dans le repere du
+// modele) grandissent avec lui, leur composition ne change pas.
 
 /**
  * Habillage du GISEMENT D'OR (passe visuelle du 2026-11-23, demande d'Antoine). Le rocher KayKit reste le coeur du
@@ -17,11 +19,11 @@ const DEPOSIT_WIDTH_RATIO = 0.95;
  *  - SILHOUETTE : trois eclats de roche sombre, dresses et inclines contre le rocher : le contour devient dentele,
  *    different du galet rond du gisement de pierre, reconnaissable de loin ;
  *  - MATIERE : ces eclats sont plus sombres et plus froids que le rocher : l'or s'en detache ;
- *  - OR : un amas de grosses pepites et de cristaux trapus au SOMMET et sur le dessus (toujours visibles de la
- *    camera, quelle que soit l'orientation du gisement), des grappes de pepites sur les flancs, deux FILONS
- *    (chapelets de plaques dorees qui descendent la paroi en zigzag) ; matiere doree claire, peu metallique et
- *    legerement emissive : elle reste jaune a l'ombre du rocher et sous la brume ;
- *  - POSE AU SOL : pepites et eclats de roche au pied, dans l'emprise (rayon <= celui du rocher).
+ *  - OR (reparti le 2026-11-23, retour d'Antoine) : quelques PETITS amas irreguliers de pepites aplaties, de tailles
+ *    variees — un au sommet, decentre (toujours visible de la camera), d'autres sur des faces differentes, dans les
+ *    interstices au pied des eclats — un FILON fin en zigzag ; matiere doree claire, peu metallique et legerement
+ *    emissive : elle reste jaune a l'ombre du rocher et sous la brume ;
+ *  - POSE AU SOL : deux ou trois petits groupes de pepites et des eclats de roche au pied, dans l'emprise.
  *
  * Rendu : tout l'or d'un gisement tient dans UNE geometrie fusionnee (couleurs par sommet), tous les eclats dans
  * une autre ; trois variantes, calculees une fois dans le repere du modele puis PARTAGEES par tous les gisements
@@ -137,13 +139,18 @@ function buildGoldVariant(rock: THREE.Object3D, variant: number): { gold: THREE.
   const cluster = (at: { point: THREE.Vector3; normal: THREE.Vector3 }, scale: number, count: number, crystals = 0): void => {
     const t1 = new THREE.Vector3().crossVectors(at.normal, Math.abs(at.normal.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
     const t2 = new THREE.Vector3().crossVectors(at.normal, t1);
+    // Amas IRREGULIER (2026-11-23) : pepites de tailles variees, ecartees inegalement, APLATIES contre la roche
+    // (hauteur 0,55 a 0,7 de leur largeur, le long de la normale) : elles affleurent au lieu de former un tas.
+    const basis = new THREE.Matrix4().makeBasis(t1, at.normal, t2);
+    const flat = new THREE.Quaternion().setFromRotationMatrix(basis);
     for (let i = 0; i < count; i++) {
-      const a = (i / Math.max(1, count - 1)) * Math.PI * 2 + rand();
-      const spread = i === 0 ? 0 : 0.75 + rand() * 0.3;
-      const size = scale * (i === 0 ? 0.62 : 0.34 + rand() * 0.2);
-      const at2 = at.point.clone().addScaledVector(t1, Math.cos(a) * spread * scale * 0.6).addScaledVector(t2, Math.sin(a) * spread * scale * 0.6).addScaledVector(at.normal, size * 0.35);
-      m.compose(at2, q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3)), new THREE.Vector3(size, size * (0.75 + rand() * 0.2), size * (0.85 + rand() * 0.2)));
-      append(gold, nugget, m, goldTone(rand()));
+      const a = (i / Math.max(1, count)) * Math.PI * 2 + rand() * 1.4;
+      const spread = i === 0 ? rand() * 0.25 : 0.55 + rand() * 0.6;
+      const size = scale * (i === 0 ? 0.5 + rand() * 0.12 : 0.22 + rand() * 0.24);
+      const at2 = at.point.clone().addScaledVector(t1, Math.cos(a) * spread * scale * 0.6).addScaledVector(t2, Math.sin(a) * spread * scale * 0.6).addScaledVector(at.normal, size * 0.26);
+      const twist = new THREE.Quaternion().setFromAxisAngle(UP, rand() * 6.28);
+      m.compose(at2, flat.clone().multiply(twist), new THREE.Vector3(size * (0.9 + rand() * 0.25), size * (0.55 + rand() * 0.15), size * (0.8 + rand() * 0.25)));
+      append(gold, nugget, m, goldTone(0.45 + rand() * 0.55));
     }
     for (let i = 0; i < crystals; i++) {
       const a = (i / crystals) * Math.PI * 2 + rand() * 2;
@@ -156,41 +163,56 @@ function buildGoldVariant(rock: THREE.Object3D, variant: number): { gold: THREE.
     }
   };
 
-  // Amas du sommet (toujours visible), legerement decentre, et deux plus petits sur le dessus.
-  const summit = onTop(center.x + (rand() - 0.5) * R * 0.3, center.z + (rand() - 0.5) * R * 0.3);
-  if (summit) cluster(summit, R * 0.3, 5, 2);
+  // REPARTITION (2026-11-23, retour d'Antoine : pepites trop grosses et trop regroupees au centre) : la roche reprend
+  // la silhouette ; l'or est reparti en quelques petits amas irreguliers, de tailles variees, sur les differentes
+  // faces, dans les interstices au pied des eclats et au pied du rocher. Moins de pepites qu'avant (~32 contre ~45).
   const turn = rand() * Math.PI * 2;
-  for (let i = 0; i < 2; i++) {
-    const a = turn + 1 + i * Math.PI + (rand() - 0.5) * 0.8;
-    const hit = onTop(center.x + Math.cos(a) * R * 0.42, center.z + Math.sin(a) * R * 0.42);
-    if (hit) cluster(hit, R * 0.2, 3, 1);
+  // Sommet : un petit amas DECENTRE (toujours visible de la camera), sans tas central.
+  const summit = onTop(center.x + Math.cos(turn) * R * 0.22, center.z + Math.sin(turn) * R * 0.22);
+  if (summit) cluster(summit, R * 0.26, 5, 1);
+  // Dessus : deux amas plus petits, sur d'autres faces superieures (eclairees, visibles de la camera).
+  for (const [da, r, k, n] of [[2.4, 0.5, 0.19, 3], [-2.1, 0.55, 0.17, 3]] as const) {
+    const hit = onTop(center.x + Math.cos(turn + da) * R * r, center.z + Math.sin(turn + da) * R * r);
+    if (hit) cluster(hit, R * k, n);
   }
-  // Grappes des flancs.
-  for (let i = 0; i < 4; i++) {
-    const hit = onFlank(turn + (i / 4) * Math.PI * 2 + (rand() - 0.5) * 0.5, 0.4 + rand() * 0.35);
-    if (hit) cluster(hit, R * (0.2 + rand() * 0.06), 3, i % 2);
+  // Flanc : une grappe a mi-hauteur.
+  {
+    const hit = onFlank(turn + 1.2 + (rand() - 0.5) * 0.4, 0.42 + rand() * 0.15);
+    if (hit) cluster(hit, R * 0.18, 3);
   }
-  // Filons : chapelets de plaques dorees qui descendent la paroi en zigzag.
-  for (let v = 0; v < 2; v++) {
-    const a0 = turn + Math.PI / 4 + v * Math.PI + (rand() - 0.5) * 0.6;
-    const steps = 6;
+  // Un filon fin qui descend une face en zigzag.
+  {
+    const a0 = turn + Math.PI * 0.75 + (rand() - 0.5) * 0.5;
+    const steps = 4;
     for (let s = 0; s < steps; s++) {
-      const hit = onFlank(a0 + (s % 2 === 0 ? -0.09 : 0.09) + s * 0.03, 0.14 + (s / (steps - 1)) * 0.62);
+      const hit = onFlank(a0 + (s % 2 === 0 ? -0.08 : 0.08) + s * 0.03, 0.2 + (s / (steps - 1)) * 0.45);
       if (!hit) continue;
       const along = new THREE.Vector3().crossVectors(hit.normal, new THREE.Vector3(Math.cos(a0 + Math.PI / 2), 0, Math.sin(a0 + Math.PI / 2))).normalize();
       const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(along, hit.normal).normalize(), hit.normal, along);
-      const w = R * (0.09 + rand() * 0.035);
-      m.compose(hit.point.clone().addScaledVector(hit.normal, w * 0.25), q.setFromRotationMatrix(basis), new THREE.Vector3(w, w * 0.45, w * 1.7));
+      const w = R * (0.075 + rand() * 0.025);
+      m.compose(hit.point.clone().addScaledVector(hit.normal, w * 0.2), q.setFromRotationMatrix(basis), new THREE.Vector3(w, w * 0.4, w * 1.6));
       append(gold, nugget, m, goldTone(0.4 + rand() * 0.6));
     }
   }
-  // Pepites au pied (dans l'emprise).
-  for (let i = 0; i < 6; i++) {
-    const a = turn + (i / 6) * Math.PI * 2 + rand() * 0.7;
-    const d = R * (0.82 + rand() * 0.16);
-    const s = R * (0.045 + rand() * 0.03);
-    m.compose(new THREE.Vector3(center.x + Math.cos(a) * d, ground + s * 0.55, center.z + Math.sin(a) * d), q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3)), new THREE.Vector3(s * 1.3, s * 0.85, s));
-    append(gold, nugget, m, goldTone(rand()));
+  // Interstices : un petit amas bas sur la paroi, au droit de chaque eclat (la ou l'eclat touche le rocher).
+  for (let i = 0; i < 3; i++) {
+    const a = turn + Math.PI / 3 + (i / 3) * Math.PI * 2 + 0.35 + (rand() - 0.5) * 0.2;
+    const hit = onFlank(a, 0.12 + rand() * 0.1);
+    if (hit) cluster(hit, R * (0.12 + rand() * 0.05), i === 1 ? 2 : 3);
+  }
+  // Pied du rocher : deux ou trois petits groupes de deux ou trois pepites, tailles variees (dans l'emprise).
+  const groups = 2 + Math.floor(rand() * 2);
+  for (let g = 0; g < groups; g++) {
+    const a = turn + 0.9 + (g / groups) * Math.PI * 2 + rand() * 0.6;
+    const d = R * (0.8 + rand() * 0.12);
+    const n = 2 + Math.floor(rand() * 2);
+    for (let i = 0; i < n; i++) {
+      const aa = a + (rand() - 0.5) * 0.25;
+      const dd = d + (rand() - 0.5) * R * 0.12;
+      const s = R * (0.05 + rand() * 0.045);
+      m.compose(new THREE.Vector3(center.x + Math.cos(aa) * dd, ground + s * 0.3, center.z + Math.sin(aa) * dd), q.setFromEuler(new THREE.Euler(0, rand() * 6.28, (rand() - 0.5) * 0.4)), new THREE.Vector3(s * 1.3, s * 0.6, s));
+      append(gold, nugget, m, goldTone(rand()));
+    }
   }
 
   // Eclats de roche sombre, dresses contre le rocher.
@@ -242,20 +264,21 @@ function addGoldOre(rock: THREE.Object3D, seed: number): void {
 
 /**
  * Gros gisement (`kind: 'rock'`, 2026-11-02) : le « Rocher E » KayKit,
- * calé sur l'emprise (DEPOSIT_WIDTH_RATIO), orientation fixée par la graine
+ * calé sur l'emprise (depositModelWidth), orientation fixée par la graine
  * d'aspect ou `rotationY`. Gisement d'or (`ore: 'gold'`) : même rocher, habillé
  * d'éclats de roche sombre, de cristaux, de filons et de pépites dorés
  * (procéduraux, aucun asset dédié : addGoldOre).
  */
 export function createRock(def: ObstacleDef, assets: EnvironmentAssets, random: () => number): THREE.Group {
-  const width = def.tilesX * TILE;
-  const depth = def.tilesZ * TILE;
   const { x: centerX, z: centerZ } = obstacleCenter(def);
   const prototype = assets.propsByName[DEPOSIT_ROCK_MODEL];
   const root = new THREE.Group();
   if (!prototype) throw new Error(`Rocher inconnu : ${DEPOSIT_ROCK_MODEL}`);
-  const rock = cloneScaledTo(prototype, Math.min(width, depth) * DEPOSIT_WIDTH_RATIO * (def.scale ?? 1), 'width');
-  const yaw = def.rotationY ?? random() * Math.PI * 2;
+  const rock = cloneScaledTo(prototype, depositModelWidth(def) * TILE * (def.scale ?? 1), 'width');
+  // Orientation : un quart de tour exact, regle de config/resourceNodes.ts (2026-11-25) — la collision du rocher
+  // (deux bouts qui depassent de ses cases) suppose le grand axe aligne sur X ou Z. `random` n'est plus lu.
+  void random;
+  const yaw = depositYaw(def);
   rock.rotation.y = yaw;
   root.add(rock);
   if (def.ore === 'gold') addGoldOre(rock, Math.round(centerX * 73 + centerZ * 131) >>> 0);

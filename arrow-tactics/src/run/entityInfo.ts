@@ -87,6 +87,9 @@ export interface EntityInfoAction {
   progress?: { progress: number; remaining: number };
   /** `produceUnit` (G50) : touche qui fait la meme chose que le bouton. */
   hotkey?: string;
+  /** Vignette du modele produit (HUD V1, 2026-11-22 : render/hudThumbnails.ts), fournie par l'orchestration ;
+   *  null tant qu'elle n'est pas prete, absente pour une action sans modele. */
+  icon?: string | null;
 }
 
 export interface EntityInfoStatus {
@@ -103,6 +106,9 @@ interface EntityInfoCommon {
   status: EntityInfoStatus | null;
   /** Actions proposees (boutons) ; absent = aucune. */
   actions?: EntityInfoAction[];
+  /** Illustration de la fiche (HUD V1, 2026-11-22) : vignette du VRAI modele du jeu (render/hudThumbnails.ts),
+   *  fournie par l'orchestration ; null tant qu'elle n'est pas prete. */
+  illustration?: string | null;
 }
 
 export interface UnitInfo extends EntityInfoCommon {
@@ -114,6 +120,10 @@ export interface GroupInfo extends EntityInfoCommon {
   kind: 'group';
   /** Repartition par classe, deja formulee ("4 Fantassins"). */
   composition: string[];
+  /** Unite de chaque ligne de `composition` (meme ordre) : vignettes du groupe. */
+  compositionUnitIds: string[];
+  /** Vignette de chaque ligne (meme ordre), fournie par l'orchestration ; null : pas encore prete. */
+  compositionIcons?: (string | null)[];
 }
 
 export interface BuildingInfo extends EntityInfoCommon {
@@ -133,7 +143,35 @@ export interface HeroCardInfo extends EntityInfoCommon {
   portrait: string | null;
 }
 
-export type EntityInfoViewModel = UnitInfo | GroupInfo | BuildingInfo | BallistaInfo | HeroCardInfo;
+/** Source de ressource SELECTIONNEE (clic gauche ; HUD V1, 2026-11-22) : nom, quantite restante. `hp` porte
+ *  la quantite (restante / initiale) pour reutiliser la barre de la fiche ; aucun camp. Jamais produite pour la
+ *  cible d'un ordre de recolte (clic droit) : ce n'est pas une selection (G66). */
+export interface ResourceInfo {
+  kind: 'resource';
+  title: string;
+  team: null;
+  hp: EntityInfoHp;
+  rows: EntityInfoRow[];
+  sections: EntityInfoSection[];
+  status: null;
+  actions?: EntityInfoAction[];
+  illustration?: string | null;
+}
+
+export type EntityInfoViewModel = UnitInfo | GroupInfo | BuildingInfo | BallistaInfo | HeroCardInfo | ResourceInfo;
+
+/** Fiche d'une source de ressource : `left` restant sur `total` (quantite initiale de ce type de source). */
+export function resourceNodeInfo(name: string, unit: string, left: number, total: number): ResourceInfo {
+  return {
+    kind: 'resource',
+    title: name,
+    team: null,
+    hp: { current: String(left), max: String(total), fraction: total > 0 ? Math.min(1, Math.max(0, left / total)) : 0 },
+    rows: [{ label: 'Ressource', value: unit.charAt(0).toUpperCase() + unit.slice(1) }, { label: 'Récolte', value: 'Clic droit avec un Villageois ou un Héros' }],
+    sections: [],
+    status: null,
+  };
+}
 
 // --- Mise en forme ---------------------------------------------------------
 
@@ -459,8 +497,8 @@ function buildGroupInfo(members: GroupMember[], team: Team): GroupInfo {
   }
   // Ordre stable : celui des definitions d'unites, jamais l'ordre de clic.
   const order = Object.keys(UNITS);
-  const composition = [...counts.entries()]
-    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+  const sorted = [...counts.entries()].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+  const composition = sorted
     .map(([unitId, count]) => `${count} ${count > 1 ? unitPluralName(getUnit(unitId)) : getUnit(unitId).name}`);
   // Un seul type et un seul niveau : rappele sur la ligne de composition.
   const memberLevels = new Set(members.map((m) => m.level));
@@ -475,6 +513,7 @@ function buildGroupInfo(members: GroupMember[], team: Team): GroupInfo {
     sections: [],
     status: null,
     composition,
+    compositionUnitIds: sorted.map(([unitId]) => unitId),
   };
 }
 

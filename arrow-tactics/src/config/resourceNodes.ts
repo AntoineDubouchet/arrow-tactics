@@ -19,7 +19,7 @@ export type ResourceKind = 'wood' | 'stone' | 'food';
 export const RESOURCE_KINDS: readonly ResourceKind[] = ['food', 'wood', 'stone'];
 export const RESOURCE_LABELS: Readonly<Record<ResourceKind, string>> = { food: 'Nourriture', wood: 'Bois', stone: 'Pierre' };
 
-/** Matiere d'un petit tas au sol (MapDef.resourcePiles) : bois ou pierre seulement (jamais de nourriture). */
+/** Matiere d'un ancien petit tas de carte (MapDef.resourcePiles, OBSOLETE depuis G69) : bois ou pierre. */
 export type PileMaterial = 'wood' | 'stone';
 
 /** Ressource d'une source du monde (meme liste que data/resources.ts,
@@ -35,6 +35,104 @@ export function isBerryBushPropModel(model: string | undefined): boolean {
   return model === BERRY_BUSH_PROP_MODEL;
 }
 
+/** TAILLE DU ROCHER d'un gisement (2026-11-24, G72 : agrandi de 30 %, decision d'Antoine) — regle unique du rendu
+ *  (render/rocks.ts) et de son encombrement (depositEndCaps). Largeur du rocher, en cases :
+ *  normal = emprise x DEPOSIT_WIDTH_RATIO x DEPOSIT_MODEL_SCALE (2,47 cases pour un 2 x 2 ; 1,9 avant) ;
+ *  petit = SMALL_DEPOSIT_WIDTH x DEPOSIT_MODEL_SCALE (1,56 case pour sa case ; 1,2 avant). PROVISOIRE. */
+export const DEPOSIT_MODEL_SCALE = 1.3;
+export const DEPOSIT_WIDTH_RATIO = 0.95;
+export const SMALL_DEPOSIT_WIDTH = 1.2;
+/** Largeur (cases) du rocher d'un gisement, hors echelle propre du decor (`scale`). */
+export function depositModelWidth(o: Pick<ObstacleDef, 'kind' | 'deposit' | 'tilesX' | 'tilesZ'>): number {
+  return (isSmallDeposit(o) ? SMALL_DEPOSIT_WIDTH : Math.min(o.tilesX, o.tilesZ) * DEPOSIT_WIDTH_RATIO) * DEPOSIT_MODEL_SCALE;
+}
+
+/**
+ * ENCOMBREMENT DU ROCHER d'un gisement agrandi (2026-11-25). Mesure du modele (« Rocher E », x1,30) : 2,47 x 1,76
+ * cases pour un gisement 2 x 2, 1,56 x 1,11 pour un petit. Il ne tient dans ses cases sous aucune orientation ;
+ * pose DROIT (grand axe le long de X ou de Z), il n'en deborde que par ses deux BOUTS, de 0,23 case (0,28 pour un
+ * petit), sur la partie centrale du cote. Regle unique, lue par le rendu et la simulation :
+ *  - ORIENTATION (depositYaw) : grand axe aligne sur X ou Z, choisi par un hachage de la position (stable), ou par
+ *    la rotation enregistree de la carte ramenee au quart de tour le plus proche ;
+ *  - COLLISION : aux cases du gisement s'ajoutent deux boites, une par bout (depositEndCaps), de la profondeur du
+ *    debord. Le volume principal du rocher est ainsi entierement dans la collision ; restent dehors quelques
+ *    centiemes de case d'aretes (moins de 0,07) ;
+ *  - NAVIGATION (sim/pathfinding.ts) : une case qui borde un bout et dont la suite est bouchee est fermee ;
+ *  - EMPLACEMENTS DE TRAVAIL (sim/harvestStands.ts) : ecartes d'autant devant les deux bouts ;
+ *  - ANNEAUX (main.ts) : agrandis de la meme marge.
+ * Les coins du gisement gardent leur degagement d'origine : un corps passe en diagonale comme avant.
+ * Une marge UNIFORME sur les quatre cotes a ete essayee et retiree : elle fermait le passage en diagonale entre le
+ * coin d'un gisement et un arbre voisin a un corps de rayon 0,6 (1,13 case d'ecart pour 1,2 de large).
+ */
+/** Part du debord du rocher prise comme profondeur de collision (aretes laissees dehors). */
+const DEPOSIT_PAD_SHARE = 1;
+/** Demi-longueur d'un bout de collision, rapportee a la largeur du rocher (mesure : le debord occupe la partie
+ *  centrale du cote, de -0,41 a +0,68 case pour un 2 x 2). */
+const DEPOSIT_CAP_HALF_LENGTH = 0.32;
+
+/** Axe du grand cote du rocher d'un gisement : 'x' ou 'z'. Deterministe (position), ou rotation de la carte. */
+export function depositAxis(o: ObstacleDef): 'x' | 'z' {
+  if (o.rotationY !== undefined) return Math.abs(Math.sin(o.rotationY)) > Math.SQRT1_2 ? 'z' : 'x';
+  const c = obstacleCenter(o);
+  return (depositHash(c.x, c.z) & 1) === 0 ? 'x' : 'z';
+}
+
+/** Orientation (radians, autour de l'axe vertical) du rocher d'un gisement : un quart de tour exact. */
+export function depositYaw(o: ObstacleDef): number {
+  const base = depositAxis(o) === 'x' ? 0 : Math.PI / 2;
+  const c = obstacleCenter(o);
+  const flip = o.rotationY !== undefined ? Math.cos(o.rotationY - base) < 0 : (depositHash(c.x, c.z) & 2) !== 0;
+  return base + (flip ? Math.PI : 0);
+}
+
+function depositHash(x: number, z: number): number {
+  let h = Math.imul(Math.round(x * 2), 0x27d4eb2d) ^ Math.imul(Math.round(z * 2), 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+/** Profondeur (cases) dont le rocher deborde de ses cases a chacun de ses deux bouts ; 0 pour toute autre source.
+ *  2 x 2 : 0,23 ; petit : 0,28 ; 3 x 3 : 0,35. */
+export function depositBodyPad(o: Pick<ObstacleDef, 'kind' | 'deposit' | 'tilesX' | 'tilesZ' | 'scale'>): number {
+  if (o.kind !== 'rock') return 0;
+  const overflow = (depositModelWidth(o) * (o.scale ?? 1) - Math.min(o.tilesX, o.tilesZ)) / 2;
+  return Math.max(0, Math.round(overflow * DEPOSIT_PAD_SHARE * 100) / 100);
+}
+
+/** Bout de collision d'un gisement : boite (monde) et direction vers l'exterieur. */
+export interface DepositEndCap extends ObstacleBounds {
+  dx: -1 | 0 | 1;
+  dz: -1 | 0 | 1;
+}
+
+/** Les deux bouts de collision du rocher (vide pour un decor qui n'est pas un gisement, ou sans debord). */
+export function depositEndCaps(o: ObstacleDef): DepositEndCap[] {
+  const pad = depositBodyPad(o);
+  if (pad <= 0) return [];
+  const b = obstacleBounds(o);
+  const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+  const reach = DEPOSIT_CAP_HALF_LENGTH * depositModelWidth(o) * (o.scale ?? 1);
+  if (depositAxis(o) === 'x') {
+    const h = Math.min((b.maxZ - b.minZ) / 2, reach);
+    return [
+      { minX: b.minX - pad, maxX: b.minX, minZ: cz - h, maxZ: cz + h, dx: -1, dz: 0 },
+      { minX: b.maxX, maxX: b.maxX + pad, minZ: cz - h, maxZ: cz + h, dx: 1, dz: 0 },
+    ];
+  }
+  const h = Math.min((b.maxX - b.minX) / 2, reach);
+  return [
+    { minX: cx - h, maxX: cx + h, minZ: b.minZ - pad, maxZ: b.minZ, dx: 0, dz: -1 },
+    { minX: cx - h, maxX: cx + h, minZ: b.maxZ, maxZ: b.maxZ + pad, dx: 0, dz: 1 },
+  ];
+}
+
+/** Emprise d'une source : rectangle de ses cases bloquees ; pour un gisement agrandi, profondeur de ses deux bouts
+ *  et axe sur lequel ils se trouvent (`padAxis` = 'x' : bouts a l'ouest et a l'est). */
+export interface ResourceBlock extends ObstacleBounds {
+  pad?: number;
+  padAxis?: 'x' | 'z';
+}
+
 /** Source exploitable : `id` = indice du decor dans la liste des obstacles de
  *  la carte (stable pour une carte donnee), centre et ressource. `block` :
  *  rectangle des cases bloquees (la recolte se mesure jusqu'a lui, l'unite
@@ -44,11 +142,20 @@ export interface ResourceNode {
   x: number;
   z: number;
   resource: NodeResource;
-  block?: ObstacleBounds;
+  block?: ResourceBlock;
+  /** Petit gisement (ObstacleDef.deposit, 2026-11-24, G71) ; absent : taille normale. */
+  size?: 'small';
+  /** Quantite initiale personnalisee par la carte (ObstacleDef.resourceAmount) ; absente : capacite du type. */
+  amount?: number;
 }
 
-/** Petit tas au sol (MapDef.resourcePiles) : planches ou cailloux, quantite
- *  finie, ramasse a la main par le Heros (sans outil). */
+/** Vrai pour un PETIT gisement (rocher marque `deposit: 'small'`). */
+export function isSmallDeposit(o: Pick<ObstacleDef, 'kind' | 'deposit'>): boolean {
+  return o.kind === 'rock' && o.deposit === 'small';
+}
+
+/** OBSOLETE (2026-11-23, G69) : entree d'un ancien petit tas de carte (MapDef.resourcePiles), ignoree au
+ *  chargement. Garde pour le format des anciennes cartes. */
 export interface ResourcePileDef {
   x: number;
   z: number;
@@ -124,6 +231,8 @@ export function resourceNodesOf(obstacles: readonly ObstacleDef[]): ResourceNode
     if (!resource) return;
     const c = obstacleCenter(o);
     const node: ResourceNode = { id, x: c.x, z: c.z, resource };
+    if (isSmallDeposit(o)) node.size = 'small';
+    if (typeof o.resourceAmount === 'number' && Number.isFinite(o.resourceAmount) && o.resourceAmount >= 1) node.amount = Math.floor(o.resourceAmount);
     const cells = resourceNodeCells(o);
     if (cells.length > 0) {
       node.block = {
@@ -132,6 +241,11 @@ export function resourceNodesOf(obstacles: readonly ObstacleDef[]): ResourceNode
         minZ: Math.min(...cells.map((p) => p.z)),
         maxZ: Math.max(...cells.map((p) => p.z)) + 1,
       };
+      const pad = depositBodyPad(o);
+      if (pad > 0) {
+        node.block.pad = pad;
+        node.block.padAxis = depositAxis(o);
+      }
     }
     nodes.push(node);
   });

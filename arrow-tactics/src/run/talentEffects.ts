@@ -1,6 +1,5 @@
-import { TALENT_BONUS_GOLD_PER_KILL, TALENT_STARTING_GOLD_BONUS } from '../config/constants';
+import { TALENT_STARTING_GOLD_BONUS } from '../config/constants';
 import { isTalentUnlocked, type MetaProgress } from './metaProgress';
-import type { TalentEconomyHooks } from './runState';
 
 /**
  * REFONTE 2026-08-10 (voir CLAUDE.md, retour a une base simple) : ce module
@@ -18,12 +17,6 @@ export function computeStartingGoldBonus(progress: MetaProgress): number {
   return isTalentUnlocked(progress, 'or_depart') ? TALENT_STARTING_GOLD_BONUS : 0;
 }
 
-/** butin_de_guerre : or supplementaire par ennemi tue. */
-export function computeTalentEconomyHooks(progress: MetaProgress): TalentEconomyHooks {
-  const butinActive = isTalentUnlocked(progress, 'butin_de_guerre');
-  return {
-    bonusGoldPerKill(): number {
-      return butinActive ? TALENT_BONUS_GOLD_PER_KILL : 0;
-    },
-  };
-}
+// butin_de_guerre : sans effet depuis le 2026-11-23 (G69 : il ajoutait de l'or au tas lache par un ennemi tue ; ces
+// tas sont supprimes sans compensation, son crochet economique aussi), puis RETIRE de l'arbre le meme jour (G70),
+// rembourse au chargement (run/metaProgress.ts, REMOVED_TALENT_REFUNDS).

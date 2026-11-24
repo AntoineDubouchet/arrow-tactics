@@ -171,8 +171,13 @@ function mk(obstacles: any[] = [sources.tree, sources.stone, sources.gold], seed
     w.issueCommand({ kind: 'harvest', entityIds: [v.id], nodeId: node.id });
     let at: any = null;
     for (let i = 0; i < 30 * 20 && !at; i++) { w.step(DT); const got = r === 'gold' ? v.cargo.minedGold : v.cargo[r]; if (got >= 1) at = { x: v.x, z: v.z }; }
-    const gap = at ? boxDist(at, node.block) - v.stats.radius : NaN;
-    rows.push({ r, gap: +gap.toFixed(3), inside: at ? boxDist(at, node.block) === 0 : null, radius: v.stats.radius });
+    // ATTENTE ADAPTEE le 2026-11-25 : le bord geometrique d'un gisement est celui de son ROCHER — ses cases, plus
+    // son debord (ResourceBlock.pad) du cote de ses deux bouts (padAxis), ou une boite de collision le prolonge.
+    // Avant : les cases seules. L'arbre n'a pas de debord.
+    const b = node.block; const px = b.padAxis === 'x' ? b.pad ?? 0 : 0; const pz = b.padAxis === 'z' ? b.pad ?? 0 : 0;
+    const body = { minX: b.minX - px, maxX: b.maxX + px, minZ: b.minZ - pz, maxZ: b.maxZ + pz };
+    const gap = at ? boxDist(at, body) - v.stats.radius : NaN;
+    rows.push({ r, gap: +gap.toFixed(3), inside: at ? boxDist(at, body) < v.stats.radius - 1e-6 : null, radius: v.stats.radius });
   }
   check(`premiere unite recoltee : le bord du corps du Villageois est a <= ${WORKER_HARVEST_REACH} du bord geometrique de la source (arbre 1 x 1, pierre 2 x 2, or 2 x 2), jamais dedans ; plus court que la portee du Heros (${HARVEST_REACH})`, WORKER_HARVEST_REACH < HARVEST_REACH && rows.every((q) => Number.isFinite(q.gap) && q.gap <= WORKER_HARVEST_REACH + 1e-6 && q.inside === false), rows);
 }
@@ -181,21 +186,23 @@ function mk(obstacles: any[] = [sources.tree, sources.stone, sources.gold], seed
 {
   const { w, spawn } = mk();
   const amounts = Object.fromEntries([...w.resourceNodes.values()].map((n: any) => [n.resource, w.resourceNodeAmounts.get(n.id)]));
-  check('source de verite : HARVEST_NODE_KINDS = 75 bois / 250 pierre / 250 or, constantes derivees egales, quantites initiales du monde identiques', HARVEST_NODE_KINDS.wood.amount === 75 && HARVEST_NODE_KINDS.stone.amount === 250 && HARVEST_NODE_KINDS.gold.amount === 250 && TREE_WOOD_AMOUNT === 75 && STONE_DEPOSIT_AMOUNT === 250 && GOLD_DEPOSIT_AMOUNT === 250 && amounts.wood === 75 && amounts.stone === 250 && amounts.gold === 250, amounts);
+  // ATTENTE ADAPTEE le 2026-11-24 (G71, reserves des gisements et petits gisements) : 3 500 pierre et 5 000 or par gisement normal (250 / 250 avant).
+  check('source de verite : HARVEST_NODE_KINDS = 250 bois (G72) / 3 500 pierre / 5 000 or, constantes derivees egales, quantites initiales du monde identiques', HARVEST_NODE_KINDS.wood.amount === 250 && HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && TREE_WOOD_AMOUNT === 250 && STONE_DEPOSIT_AMOUNT === 3500 && GOLD_DEPOSIT_AMOUNT === 5000 && amounts.wood === 250 && amounts.stone === 3500 && amounts.gold === 5000, amounts);
   // Decompte : 1 unite par coup ; la source garde amount - cargo.
   const tree = [...w.resourceNodes.values()].find((n: any) => n.resource === 'wood');
   const v = spawn(2.5, 0.5); v.worker.autoRetryIn = 1e9;
   w.issueCommand({ kind: 'harvest', entityIds: [v.id], nodeId: tree.id });
   for (let i = 0; i < 30 * 12 && v.cargo.wood < 3; i++) w.step(DT);
-  check('decompte : 3 bois coupes -> l arbre passe de 75 a 72', v.cargo.wood === 3 && w.resourceNodeAmounts.get(tree.id) === 72, { cargo: v.cargo.wood, reste: w.resourceNodeAmounts.get(tree.id) });
+  check('decompte : 3 bois coupes -> l arbre passe de 250 a 247', v.cargo.wood === 3 && w.resourceNodeAmounts.get(tree.id) === 247, { cargo: v.cargo.wood, reste: w.resourceNodeAmounts.get(tree.id) });
   // Epuisement : quantite ramenee a 2, puis coupee jusqu'a 0 -> source epuisee (regle inchangee).
   w.resourceNodeAmounts.set(tree.id, 2);
   for (let i = 0; i < 30 * 12 && !w.depletedResourceNodes.has(tree.id); i++) w.step(DT);
   check('epuisement a zero : quantite 0, source marquee epuisee, plus jamais recoltee', w.resourceNodeAmounts.get(tree.id) === 0 && w.depletedResourceNodes.has(tree.id) && v.cargo.wood === 5, { reste: w.resourceNodeAmounts.get(tree.id), cargo: v.cargo.wood });
-  // Tas au sol : quantite de la carte, independante des sources.
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : une ancienne carte qui contient des petits tas se charge, ses tas
+  // ignores (avant : tas poses avec les quantites de la carte), sa source intacte.
   const w2 = new World(5);
   w2.setMap({ name: 'tas', version: 1, width: 20, height: 20, obstacles: [sources.tree], playerUnits: [], enemyUnits: [], resourcePiles: [{ x: 3.5, z: 3.5, resource: 'wood', amount: 5 }, { x: 4.5, z: 3.5, resource: 'stone', amount: 8 }] });
-  check('tas au sol inchanges : quantites de la carte (5 bois, 8 pierre), pas celles des sources', w2.resourcePiles.map((p: any) => [p.resource, p.amount]).join(';') === 'wood,5;stone,8' && w2.resourceNodeAmounts.get([...w2.resourceNodes.keys()][0]) === 75, w2.resourcePiles);
+  check('ancienne carte avec deux petits tas : chargee, tas ignores (aucun au sol), arbre de la carte intact (250)', w2.resourcePiles === undefined && w2.resourceNodes.size === 1 && w2.resourceNodeAmounts.get([...w2.resourceNodes.keys()][0]) === 250, w2.resourcePiles);
 }
 
 // ---- 10. Source enfermee sur ses quatre cotes : aucun point de travail -> refusee, autre source choisie.

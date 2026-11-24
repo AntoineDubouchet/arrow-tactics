@@ -29,10 +29,9 @@ export interface CampKindDef {
   /** Fraction des PV max rendue par seconde aux gardes revenus a leur poste,
    *  camp au calme (pas d'usure par allers-retours). */
   regenPerSecond: number;
-  /** Table de butin du coffre (data/loot.ts). */
+  /** Table de butin du coffre (data/loot.ts). Plus d'or au nettoyage (8 / 15 or au sol, retire le 2026-11-23,
+   *  G70, sans compensation). */
   chestLootTable: string;
-  /** Or verse au nettoyage complet du camp. */
-  clearGold: number;
 }
 
 export const CAMP_KINDS: Readonly<Record<string, CampKindDef>> = {
@@ -46,7 +45,6 @@ export const CAMP_KINDS: Readonly<Record<string, CampKindDef>> = {
     leashRadius: 11,
     regenPerSecond: 0.1,
     chestLootTable: 'camp_chest_small',
-    clearGold: 8,
   },
   /** Grand camp : trop dur pour un Paladin niveau 1 (il y meurt), gagnable au
    *  niveau 2 avec un premier item ; meilleur butin. */
@@ -60,7 +58,6 @@ export const CAMP_KINDS: Readonly<Record<string, CampKindDef>> = {
     leashRadius: 12,
     regenPerSecond: 0.1,
     chestLootTable: 'camp_chest_large',
-    clearGold: 15,
   },
 };
 

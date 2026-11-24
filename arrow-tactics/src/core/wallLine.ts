@@ -85,6 +85,18 @@ export function wallSegmentObstacle(s: WallSegment, halfWidth: number): Obstacle
   };
 }
 
+/**
+ * Cote EXTERIEUR d'un segment de mur par rapport a un point interieur (le centre du camp) : +1 si l'exterieur est
+ * du cote de la normale gauche (-dz, dx) du segment A -> B, -1 sinon. Ne depend que de la geometrie du segment et
+ * du point : stable, identique pour la simulation (zone des pieux) et le rendu (pieux dessines), quel que soit le
+ * sens dans lequel la ligne a ete tracee. Point interieur exactement sur la droite du segment : +1.
+ */
+export function wallOutwardSide(s: WallSegment, interior: { x: number; z: number }): 1 | -1 {
+  const mx = (s.ax + s.bx) / 2 - interior.x;
+  const mz = (s.az + s.bz) / 2 - interior.z;
+  return mx * -(s.bz - s.az) + mz * (s.bx - s.ax) >= 0 ? 1 : -1;
+}
+
 /** Point du segment le plus proche de (px, pz), et son parametre t (0 en A,
  *  1 en B). */
 export function closestOnSegment(px: number, pz: number, s: WallSegment): { x: number; z: number; t: number } {

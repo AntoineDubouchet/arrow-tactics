@@ -1,9 +1,12 @@
 import { isBlockingMapObstacle, obstacleCenter, type ObstacleDef } from '../config/constants';
+import { isSmallDeposit, resourceOfObstacle } from '../config/resourceNodes';
+import { HARVEST_NODE_KINDS, harvestNodeCapacity } from '../data/resources';
 import { BERRY_BUSH_PROP_MODEL } from '../config/resourceNodes';
 import { VISUAL_FACTIONS } from '../config/factions';
-import { GROUND_SURFACE_PALETTE, GROUND_TEXTURE_CATEGORIES, GROUND_TEXTURES, isWaterSurface, WATER_SURFACE_IDS, type GroundTextureId, type SurfaceBrushSize } from '../config/groundSurfaces';
+import { GROUND_MATIERE_SECTIONS, GROUND_SURFACE_PALETTE, GROUND_TEXTURE_CATEGORIES, GROUND_TEXTURES, groundTextureDir, isWaterSurface, SURFACE_BRUSH_SIZES, WATER_SURFACE_IDS, type GroundTextureId, type SurfaceBrushSize } from '../config/groundSurfaces';
 import type { TerrainType } from '../config/mapDef';
 import { RICHNESS_DEFAULT, RICHNESS_LABELS, richnessLevel, richnessQuery, SURVIVAL_STANDARD_AREA, type SurvivalRichness } from '../config/maps/proceduralSurvival';
+import { BIOME_IDS, BIOMES, biomeChoice } from '../data/biomes';
 import { TERRAIN_LEVEL_MAX, TERRAIN_LEVEL_MIN, type ReliefBrushSize, type ReliefDelta } from '../config/terrainElevation';
 import type { TerritoryTeam } from '../config/territory';
 import { getBuilding, listBuyableBuildingIds } from '../data/buildings';
@@ -52,6 +55,8 @@ export interface EditorUIHandlers {
   onSelectSurfaceTool: (surface: GroundTextureId | null) => void;
   /** Taille du pinceau Surface (1×1 ou 4×4). */
   onSelectSurfaceBrushSize: (size: SurfaceBrushSize) => void;
+  /** Bord du pinceau Surface (G83) : net ou naturel (irregulier). */
+  onSelectSurfaceEdge: (natural: boolean) => void;
   /** Pinceau Foret (editor/forestBrush.ts) : plante, ou gomme (`erase`). */
   onSelectForestTool: (erase: boolean) => void;
   /** Reglages du pinceau Foret : chacun active le pinceau. */
@@ -89,7 +94,7 @@ export interface EditorUIHandlers {
   onPreviewFrame: () => void;
   onPreviewCamp: () => void;
   onPreviewClose: () => void;
-  /** Petit tas ou baril (groupe « Survie »), pose continue. */
+  /** Element du groupe « Survie » (Depart, camp, baril), pose continue. */
   onSelectFeatureTool: (template: EditorFeatureTemplate) => void;
   /** Niveau d'un camp selectionne (champ de la fiche, 2026-11-03). */
   onSetCampLevel: (level: number) => void;
@@ -109,8 +114,9 @@ interface AssetEntry {
   template: PlacementTemplate;
 }
 
-/** Gros gisements (`kind: 'rock'`, 2026-11-02) : pierre (40) ou or (25),
- *  BLOQUANTS en jeu, rendus avec le « Rocher E » (render/rocks.ts). */
+/** Gisements (`kind: 'rock'`, 2026-11-02) : pierre ou or, BLOQUANTS en jeu, rendus avec le « Rocher E »
+ *  (render/rocks.ts). Reserves (data/resources.ts, 2026-11-24, G71) : normal 3 500 pierre / 5 000 or ; petit
+ *  (`deposit: 'small'`, une case) 1 500 / 2 500. */
 /** Buisson de baies (2026-11-22, G64) : source de nourriture, BLOQUANTE en jeu comme un arbre (render/props.ts). */
 const BERRY_ASSETS: AssetEntry[] = [
   { label: 'Buisson de baies (nourriture)', template: { kind: 'prop', tilesX: 1, tilesZ: 1, propModel: BERRY_BUSH_PROP_MODEL } },
@@ -120,6 +126,8 @@ const ROCK_ASSETS: AssetEntry[] = [
   { label: 'Gisement de pierre (2×2)', template: { kind: 'rock', tilesX: 2, tilesZ: 2 } },
   { label: 'Gisement de pierre (3×3)', template: { kind: 'rock', tilesX: 3, tilesZ: 3 } },
   { label: 'Gisement d’or (2×2)', template: { kind: 'rock', tilesX: 2, tilesZ: 2, ore: 'gold' } },
+  { label: 'Petit gisement de pierre (1×1)', template: { kind: 'rock', tilesX: 1, tilesZ: 1, deposit: 'small' } },
+  { label: 'Petit gisement d’or (1×1)', template: { kind: 'rock', tilesX: 1, tilesZ: 1, deposit: 'small', ore: 'gold' } },
 ];
 
 /** Un bouton par modele d'arbre reellement disponible (voir
@@ -619,7 +627,7 @@ function presentAsset(asset: AssetEntry, section: CatalogSection, category: Cata
     size = `${caseSize[1]!.replace('.', ',')} case`;
   }
   name = name.replace(/^KayKit — /, '');
-  if (template.kind === 'rock') name = template.ore === 'gold' ? 'Gisement d’or' : 'Gisement de pierre';
+  if (template.kind === 'rock') name = `${template.deposit === 'small' ? 'Petit gisement' : 'Gisement'} ${template.ore === 'gold' ? 'd’or' : 'de pierre'}`;
   if (section.tint) name = `${name.replace(/ \((bleu|rouge)\)$/, '')} — décor ${section.tint}`;
   const blocking = isBlockingMapObstacle(template as ObstacleDef);
   const id = template.treeModel ?? template.propModel ?? template.buildingModel ?? template.kind;
@@ -640,10 +648,21 @@ interface DecorInfo {
   structure: boolean;
 }
 
-/** Cle d'un decor : son type et son modele (ou son emprise pour un rocher),
+/** Cle d'un decor : son type et son modele (ou, pour un rocher, son emprise, son minerai et sa taille de
+ *  gisement : 2026-11-24, G71 ; avant, l'or et la pierre de meme emprise partageaient une cle),
  *  commune aux gabarits du catalogue et aux obstacles poses ou charges. */
-function decorKey(o: Pick<ObstacleDef, 'kind' | 'treeModel' | 'propModel' | 'buildingModel' | 'tilesX' | 'tilesZ'>): string {
-  return `${o.kind}:${o.treeModel ?? o.propModel ?? o.buildingModel ?? `${o.tilesX}x${o.tilesZ}`}`;
+function decorKey(o: Pick<ObstacleDef, 'kind' | 'treeModel' | 'propModel' | 'buildingModel' | 'tilesX' | 'tilesZ' | 'ore' | 'deposit'>): string {
+  return `${o.kind}:${o.treeModel ?? o.propModel ?? o.buildingModel ?? `${o.tilesX}x${o.tilesZ}${o.ore ? `:${o.ore}` : ''}${o.deposit ? `:${o.deposit}` : ''}`}`;
+}
+
+/** Reserve initiale d'une source posee (« 3 500 pierre »), null pour un decor sans ressource. Meme regle que la
+ *  simulation (data/resources.ts, harvestNodeCapacity) : quantite de la carte, sinon taille, sinon type. */
+function reserveOfObstacle(o: ObstacleDef): string | null {
+  const resource = resourceOfObstacle(o);
+  if (!resource) return null;
+  const custom = typeof o.resourceAmount === 'number' && Number.isFinite(o.resourceAmount) && o.resourceAmount >= 1 ? Math.floor(o.resourceAmount) : undefined;
+  const amount = harvestNodeCapacity({ resource, ...(isSmallDeposit(o) ? { size: 'small' as const } : {}), ...(custom !== undefined ? { amount: custom } : {}) });
+  return `${amount.toLocaleString('fr-FR')} ${HARVEST_NODE_KINDS[resource].unit}${custom !== undefined ? ' (quantité de la carte)' : ''}`;
 }
 
 /** Index des objets du catalogue (decors et obstacles / structures),
@@ -701,6 +720,7 @@ function teamName(team: TerritoryTeam | null): string {
 }
 
 /** Bulle d'aide d'une surface d'eau. */
+const FORD_HINT = 'Gué : eau peu profonde, PRATICABLE à pied (passage d’une rive à l’autre) ; aucun bâtiment, mur ni Baliste dessus.';
 const WATER_HINT = 'Eau : infranchissable pour les unités (déplacement, destination, pose), sans bloquer les tirs ; aucun bâtiment, mur ni Baliste dessus.';
 
 /** Nom d'une surface : celui de la palette simplifiee en
@@ -738,6 +758,7 @@ function describeProperties(subject: PropertiesSubject): PropertiesView {
               ['Catégorie', info.category],
               ['Taille', info.presentation.size],
               ['Collision', info.presentation.blocking ? 'Bloquant' : 'Traversable'],
+              ...(reserveOfObstacle(o) ? [['Réserve', reserveOfObstacle(o)!] as [string, string]] : []),
             ],
             notes: info.structure ? ['Aucun effet de jeu : simple obstacle.'] : [],
           },
@@ -826,18 +847,10 @@ function describeProperties(subject: PropertiesSubject): PropertiesView {
           kind: 'Camp neutre (objet de Survie)',
           technicalId: kind.id,
           sections: [
-            { label: 'Camp', rows: [['Type', kind.name], ['Niveau', `${f.camp.level ?? 1}`], ['Gardes', `${kind.guards.length}`], ['Butin', `coffre, ${kind.clearGold} or`]], notes: ['Les gardes prennent le niveau du camp. Coffre, feu, tente, barils et décor suivent le camp.'] },
+            { label: 'Camp', rows: [['Type', kind.name], ['Niveau', `${f.camp.level ?? 1}`], ['Gardes', `${kind.guards.length}`], ['Butin', 'coffre']], notes: ['Les gardes prennent le niveau du camp. Coffre, feu, tente, barils et décor suivent le camp.'] },
             { label: 'Position', rows: [['X', formatCoord(f.camp.x)], ['Z', formatCoord(f.camp.z)]], notes: ['Clic au sol : déplacer le camp entier (position validée).'] },
           ],
           fields: [{ id: 'campLevel', label: 'Niveau du camp', value: f.camp.level ?? 1, min: 1, max: 99 }],
-          actions: ['delete'],
-        };
-      }
-      if (f.kind === 'pile') {
-        return {
-          name: f.pile.resource === 'wood' ? 'Tas de bois' : 'Tas de pierre',
-          kind: 'Ressource au sol (Survie)',
-          sections: [{ label: 'Tas', rows: [['Quantité', `${f.pile.amount}`], ['X', formatCoord(f.pile.x)], ['Z', formatCoord(f.pile.z)]], notes: ['Clic au sol : déplacer.'] }],
           actions: ['delete'],
         };
       }
@@ -958,6 +971,12 @@ export class EditorUI {
   private readonly surfaceButton: HTMLButtonElement;
   private readonly surfaceValueButtons = new Map<GroundTextureId | null, HTMLButtonElement>();
   private readonly surfaceSizeButtons = new Map<SurfaceBrushSize, HTMLButtonElement>();
+  private readonly surfaceEdgeButtons = new Map<boolean, HTMLButtonElement>();
+  /** Matieres recentes (G83) : dernieres surfaces choisies, la plus recente d'abord. */
+  private readonly recentSurfaces: GroundTextureId[] = [];
+  private readonly recentGrid = document.createElement('div');
+  /** Apercu agrandi d'une matiere au survol de sa vignette (G83). */
+  private readonly surfacePreview = document.createElement('div');
   private readonly forestButton: HTMLButtonElement;
   private readonly forestEraseButton: HTMLButtonElement;
   private readonly forestTypeButtons = new Map<ForestTreeTypeId, HTMLButtonElement>();
@@ -973,6 +992,8 @@ export class EditorUI {
   private readonly seedInput = document.createElement('input');
   /** Multiplicateur de surface de l'apercu de la survie (2026-11-18, `?worldArea` en jeu). */
   private readonly areaInput = document.createElement('input');
+  /** Biome du monde genere (G83, data/biomes.ts) : reference G79 (vide), automatique ou un biome. */
+  private readonly biomeSelect = document.createElement('select');
   /** Richesse du monde genere (2026-11-18, G56) : panneau a trois curseurs a crans (bois, pierre,
    *  or ; paliers 1 a 5), ouvert par le bouton « Richesse » de la barre ; sert a « Aperçu survie »
    *  et a « Générer ». `previewShown` : parametres du monde affiche par l'apercu, ou null. */
@@ -1081,10 +1102,11 @@ export class EditorUI {
     toolbar.appendChild(areaLabel);
     this.seedInput.addEventListener('input', () => this.refreshRichness());
     this.areaInput.addEventListener('input', () => this.refreshRichness());
-    // Richesse (2026-11-18, G56) : bouton de la barre (resume B/P/O) et panneau a trois curseurs.
+    // Richesse (2026-11-18, G56) : bouton de la barre (resume B/P/O) et panneau a trois curseurs ; depuis G83, le
+    // choix du biome est dans ce panneau (dans la barre, il la faisait deborder a 1280 px de large).
     this.richnessButton.type = 'button';
     this.richnessButton.className = 'editor-button editor-richness-toggle';
-    this.richnessButton.title = 'Richesse du monde généré en bois, pierre et or (cinq paliers) : ouvre ou ferme les curseurs';
+    this.richnessButton.title = 'Richesse du monde généré en bois, pierre et or (cinq paliers) et biome : ouvre ou ferme les réglages';
     this.richnessButton.addEventListener('click', () => {
       this.richnessPanel.hidden = !this.richnessPanel.hidden;
       this.placeRichnessPanel();
@@ -1298,17 +1320,43 @@ export class EditorUI {
     surfaceSizeLabel.className = 'editor-segmented-label';
     surfaceSizeLabel.textContent = 'Taille';
     surfaceSizeRow.appendChild(surfaceSizeLabel);
-    for (const size of [1, 4] as const) {
+    for (const size of SURFACE_BRUSH_SIZES) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'editor-segment';
-      button.textContent = `${size}×${size}`;
+      button.textContent = String(size);
+      button.title = `Pinceau de ${size} × ${size} cases${size >= 8 ? ' (disque : grandes étendues)' : size === 1 ? ' (retouches précises)' : ''}`;
       button.addEventListener('click', () => handlers.onSelectSurfaceBrushSize(size));
       this.surfaceSizeButtons.set(size, button);
       surfaceSizeRow.appendChild(button);
     }
     browser.appendChild(surfaceSizeRow);
     this.setSurfaceBrushSize(4);
+    // Bord du pinceau (G83) : net, ou naturel (bord irregulier, transitions organiques entre matieres).
+    const edgeRow = document.createElement('div');
+    edgeRow.className = 'editor-segmented';
+    const edgeLabel = document.createElement('span');
+    edgeLabel.className = 'editor-segmented-label';
+    edgeLabel.textContent = 'Bord';
+    edgeRow.appendChild(edgeLabel);
+    for (const [natural, label, hint] of [[false, 'Net', 'Carré plein (disque à partir de 8)'], [true, 'Naturel', 'Bord irrégulier : le contour se fond dans la matière voisine (à partir de 4)']] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'editor-segment';
+      button.textContent = label;
+      button.title = hint;
+      button.addEventListener('click', () => handlers.onSelectSurfaceEdge(natural));
+      this.surfaceEdgeButtons.set(natural, button);
+      edgeRow.appendChild(button);
+    }
+    browser.appendChild(edgeRow);
+    this.setSurfaceEdge(false);
+    // Matieres recentes (G83) : un clic pour revenir a une surface deja utilisee ; Alt + clic sur la carte : pipette.
+    this.recentGrid.className = 'editor-surface-grid editor-surface-recent';
+    browser.append(this.subcategoryHeader('Récentes · Alt + clic sur la carte : pipette'), this.recentGrid);
+    this.surfacePreview.className = 'editor-surface-preview';
+    this.surfacePreview.hidden = true;
+    document.body.appendChild(this.surfacePreview);
     // `?groundLook=living` et `rich` (render/groundLook.ts) : palette simplifiee
     // (une herbe, deux de ses etats, une terre, puis le catalogue elargi),
     // vignettes de la matiere rendue ;
@@ -1328,7 +1376,24 @@ export class EditorUI {
       const water = document.createElement('div');
       water.className = 'editor-surface-grid';
       for (const id of WATER_SURFACE_IDS) water.appendChild(this.surfaceSwatch(id, surfaceLabel(id), groundSwatchUrl(id), WATER_HINT));
+      // Gue (G83) : eau peu profonde, praticable a pied.
+      water.appendChild(this.surfaceSwatch('eau-gue', 'Gué', groundSwatchUrl('eau-gue'), FORD_HINT));
       browser.appendChild(water);
+      // Matieres (2026-11-24, G82 ; familles G83) : par famille, en cartes plus grandes (vignette recadree a l'echelle
+      // du jeu, nom dessous) ; au survol, apercu agrandi (motif entier, nom, famille, identifiant).
+      for (const section of GROUND_MATIERE_SECTIONS) {
+        browser.appendChild(this.subcategoryHeader(section.label));
+        const grid = document.createElement('div');
+        grid.className = 'editor-surface-grid editor-matiere-grid';
+        for (const id of section.ids) {
+          const t = GROUND_TEXTURES.find((v) => v.id === id)!;
+          const card = this.surfaceSwatch(id, t.short, groundSwatchUrl(id, { px: 112, crop: 0.625 }), `${t.label} : matière peinte (visuel uniquement)`);
+          card.classList.add('editor-matiere-card');
+          this.attachSurfacePreview(card, id, section.label);
+          grid.appendChild(card);
+        }
+        browser.appendChild(grid);
+      }
     }
     for (const category of living ? [] : GROUND_TEXTURE_CATEGORIES) {
       browser.appendChild(this.subcategoryHeader(category.label));
@@ -1337,7 +1402,7 @@ export class EditorUI {
       for (const t of GROUND_TEXTURES) {
         if (t.category !== category.id) continue;
         const hint = t.id === 'terre-strates' ? 'Conçue pour les flancs de falaise : sur le dessus d’une case, elle forme des rayures.' : isWaterSurface(t.id) ? WATER_HINT : t.label;
-        grid.appendChild(this.surfaceSwatch(t.id, t.short, `variants/${t.file}`, hint, 'nearest' in t && t.nearest));
+        grid.appendChild(this.surfaceSwatch(t.id, t.short, `${groundTextureDir(t)}/${t.file}`, hint, 'nearest' in t && t.nearest));
       }
       browser.appendChild(grid);
     }
@@ -1402,13 +1467,11 @@ export class EditorUI {
     }
     // Murs V2 (data/walls.ts) : trace A -> B et porte, memes regles qu'en jeu.
     // Elements de carte Survie (2026-11-03) : Depart Survie, camps (un par
-    // type de data/camps.ts), petits tas et baril.
+    // type de data/camps.ts) et baril. Les petits tas de bois et de pierre sont retires (2026-11-23, G69).
     browser.appendChild(this.groupHeader('Survie'));
     const survivalCards: [EditorFeatureTemplate, string, string][] = [
       ['start', 'Départ Survie', 'Position de la Baliste principale (le Héros apparaît à côté). Un seul par carte : un nouveau placement remplace l’ancien.'],
       ...Object.values(CAMP_KINDS).map((kind): [EditorFeatureTemplate, string, string] => [`camp:${kind.id}`, kind.shortName, `${kind.name} : ${kind.guards.length} gardes, coffre. Clairière plate de ${CAMP_KINDS[kind.id]!.layout === 'large' ? '7' : '7'} cases, loin de l’eau, des camps et du Départ.`]),
-      ['pile-wood', 'Tas de bois (5)', ''],
-      ['pile-stone', 'Tas de pierre (5)', ''],
       ['barrel', 'Baril', ''],
     ];
     for (const [template, label, title] of survivalCards) {
@@ -1653,7 +1716,7 @@ export class EditorUI {
         const value = this.surfaceValueButtons.get(tool.surface);
         if (value) active.push(value);
         const name = tool.surface ? surfaceLabel(tool.surface) : 'Par défaut (effacer)';
-        status = `Outil : Surface — ${name} (${tool.size}×${tool.size}) · Clic / glisser : peindre le dessus des cases, sous les objets compris · visuel uniquement, sauf l’eau (infranchissable, jamais sous une unité ou un bâtiment) · Échap : Sélection`;
+        status = `Outil : Surface — ${name} (${tool.size}×${tool.size}${tool.natural && tool.size >= 4 ? ', bord naturel' : ''}) · Clic / glisser : peindre · Alt + clic : pipette · visuel uniquement, sauf l’eau (infranchissable, jamais sous une unité ou un bâtiment ; le gué reste praticable) · Échap : Sélection`;
         break;
       }
       case 'place-feature': {
@@ -1664,7 +1727,7 @@ export class EditorUI {
           ? 'Outil : Départ Survie · Clic : poser la Baliste principale (3 × 3 plat, hors eau, loin des camps ; remplace l’ancien départ) · Échap : Sélection'
           : campKind !== null
             ? `Outil : ${getCampKind(campKind).shortName} · Clic : poser le camp (aperçu vert / rouge : clairière plate, hors eau, loin des camps et du Départ) · Échap : Sélection`
-            : `Outil : ${tool.feature === 'barrel' ? 'Baril' : tool.feature === 'pile-wood' ? 'Tas de bois' : 'Tas de pierre'} · Clic : poser sur la case (pose continue) · Échap : Sélection`;
+            : 'Outil : Baril · Clic : poser sur la case (pose continue) · Échap : Sélection';
         break;
       }
       case 'forest-brush': {
@@ -1729,6 +1792,60 @@ export class EditorUI {
       button.classList.toggle('is-active', s === size);
       button.setAttribute('aria-pressed', String(s === size));
     }
+  }
+
+  /** Bord du pinceau Surface choisi (G83) : bouton actif. */
+  setSurfaceEdge(natural: boolean): void {
+    for (const [n, button] of this.surfaceEdgeButtons) {
+      button.classList.toggle('is-active', n === natural);
+      button.setAttribute('aria-pressed', String(n === natural));
+    }
+  }
+
+  /** Surface choisie (G83) : en tete des recentes (six au plus, sans doublon ; « Par defaut » n'y entre pas). */
+  noteRecentSurface(surface: GroundTextureId | null): void {
+    if (!surface) return;
+    const i = this.recentSurfaces.indexOf(surface);
+    if (i === 0) return;
+    if (i > 0) this.recentSurfaces.splice(i, 1);
+    this.recentSurfaces.unshift(surface);
+    this.recentSurfaces.length = Math.min(this.recentSurfaces.length, 6);
+    this.recentGrid.replaceChildren(...this.recentSurfaces.map((id) => {
+      const t = GROUND_TEXTURES.find((v) => v.id === id);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'editor-surface-swatch';
+      button.title = t?.label ?? id;
+      const thumb = document.createElement('span');
+      thumb.className = 'editor-surface-thumb';
+      void groundSwatchUrl(id).then((url) => (thumb.style.backgroundImage = `url("${url}")`));
+      button.append(thumb, t && 'matiere' in t ? t.short : surfaceLabel(id));
+      button.addEventListener('click', () => this.handlers.onSelectSurfaceTool(id));
+      return button;
+    }));
+  }
+
+  /** Apercu agrandi d'une matiere au survol de sa carte (G83) : motif entier (quatre cases), a sa couleur rendue. */
+  private attachSurfacePreview(card: HTMLElement, id: GroundTextureId, family: string): void {
+    const t = GROUND_TEXTURES.find((v) => v.id === id)!;
+    card.addEventListener('mouseenter', () => {
+      const r = card.getBoundingClientRect();
+      const p = this.surfacePreview;
+      const img = document.createElement('div');
+      img.className = 'editor-surface-preview-img';
+      void groundSwatchUrl(id, { px: 240, crop: 1 }).then((url) => (img.style.backgroundImage = `url("${url}")`));
+      const name = document.createElement('div');
+      name.className = 'editor-surface-preview-name';
+      name.textContent = t.label;
+      const meta = document.createElement('div');
+      meta.className = 'editor-surface-preview-meta';
+      meta.textContent = `${family} · ${id}`;
+      p.replaceChildren(img, name, meta);
+      p.style.left = `${Math.round(r.right + 10)}px`;
+      p.style.top = `${Math.round(Math.min(window.innerHeight - 320, Math.max(8, r.top - 60)))}px`;
+      p.hidden = false;
+    });
+    card.addEventListener('mouseleave', () => (this.surfacePreview.hidden = true));
   }
 
   /** Bouton d'une surface : vignette de la texture (`texture` : PNG du sol,
@@ -1812,8 +1929,9 @@ export class EditorUI {
 
   /** Paliers de richesse choisis (curseurs). */
   richness(): SurvivalRichness {
-    const of = (k: keyof SurvivalRichness) => richnessLevel(Number(this.richnessInputs.get(k)?.value ?? RICHNESS_DEFAULT));
-    return { wood: of('wood'), stone: of('stone'), gold: of('gold') };
+    const of = (k: 'wood' | 'stone' | 'gold') => richnessLevel(Number(this.richnessInputs.get(k)?.value ?? RICHNESS_DEFAULT));
+    const biome = biomeChoice(this.biomeSelect.value);
+    return { wood: of('wood'), stone: of('stone'), gold: of('gold'), ...(biome ? { biome } : {}) };
   }
 
   /** Paliers affiches par les curseurs (monde apercu, carte generee ou chargee avec ses paliers). */
@@ -1822,6 +1940,8 @@ export class EditorUI {
       const input = this.richnessInputs.get(k);
       if (input) input.value = String(richnessLevel(r[k]));
     }
+    // Biome de la carte (G83) : garde le choix (un biome, ou Automatique), reference sinon.
+    this.biomeSelect.value = r.biome ?? '';
     this.refreshRichness();
   }
 
@@ -1830,7 +1950,7 @@ export class EditorUI {
     this.richnessPanel.hidden = true;
     const title = document.createElement('div');
     title.className = 'editor-richness-title';
-    title.textContent = 'Richesse du monde';
+    title.textContent = 'Richesse et biome du monde';
     this.richnessPanel.appendChild(title);
     for (const [k, label] of [['wood', 'Bois'], ['stone', 'Pierre'], ['gold', 'Or']] as const) {
       const row = document.createElement('label');
@@ -1854,12 +1974,29 @@ export class EditorUI {
       this.richnessValues.set(k, value);
       this.richnessPanel.appendChild(row);
     }
+    // Biome (G83) : reglage de la generation, comme la richesse ; « Référence G79 » : la Survie sans biome.
+    const biomeRow = document.createElement('label');
+    biomeRow.className = 'editor-richness-row editor-richness-row--biome';
+    const biomeName = document.createElement('span');
+    biomeName.className = 'editor-richness-name';
+    biomeName.textContent = 'Biome';
+    this.biomeSelect.className = 'editor-biome-select';
+    this.biomeSelect.title = 'Biome du monde généré : sols, essences d’arbres, végétation, décors et eau ; Automatique : tiré de la graine (même graine, même biome)';
+    for (const [value, label] of [['', 'Référence G79'], ['auto', 'Automatique'], ...BIOME_IDS.map((id) => [id, BIOMES[id].label] as const)] as const) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      this.biomeSelect.appendChild(option);
+    }
+    this.biomeSelect.addEventListener('change', () => this.refreshRichness());
+    biomeRow.append(biomeName, this.biomeSelect);
+    this.richnessPanel.appendChild(biomeRow);
     this.richnessNote.className = 'editor-richness-note';
     const reset = document.createElement('button');
     reset.type = 'button';
     reset.className = 'editor-button editor-richness-reset';
     reset.textContent = 'Tout à Moyenne';
-    reset.addEventListener('click', () => this.setRichness({ wood: RICHNESS_DEFAULT, stone: RICHNESS_DEFAULT, gold: RICHNESS_DEFAULT }));
+    reset.addEventListener('click', () => this.setRichness({ wood: RICHNESS_DEFAULT, stone: RICHNESS_DEFAULT, gold: RICHNESS_DEFAULT, ...(this.richness().biome ? { biome: this.richness().biome } : {}) }));
     this.richnessPanel.append(this.richnessNote, reset);
     this.refreshRichness();
   }

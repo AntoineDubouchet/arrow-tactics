@@ -136,12 +136,19 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await clearSelection(); await L.blur(p); await L.selectHero(p); await L.wait(p, 250);
   // Place libre a cote de l'Auberge reelle (le producteur teste plus haut est l'Hotel de ville, au centre du camp).
   const realTavern = (await byId('tavern'))[0];
-  const cSpot = { x: realTavern.x + 5, z: realTavern.z + 4 };
-  await setView(cSpot.x, cSpot.z, 16); await L.wait(p, 300);
-  await p.locator('.build-menu-button').click({ timeout: 4000 }); await L.wait(p, 200);
-  await p.locator('.build-menu-item', { hasText: 'Église' }).first().click({ timeout: 4000 }); await L.wait(p, 200);
-  const cScr = await screen(cSpot.x, cSpot.z); await p.mouse.move(cScr.x, cScr.y, { steps: 2 }); await L.wait(p, 150);
-  await p.mouse.click(cScr.x, cScr.y); await L.wait(p, 350);
+  // PREPARATION ADAPTEE le 2026-11-24 (G79) : l'Auberge du camp est passee en 3 x 3 (modele x 1,5) et en (6,5 ; 5,5) ;
+  // l'ancien point (Auberge + (5 ; 4)) tombe contre la palissade et le jeu refuse la pose. Premier point accepte parmi
+  // des decalages autour de l'Auberge (mesures avec la regle de pose), l'ancien en premier ; controles inchanges.
+  for (const [dx, dz] of [[5, 4], [5, -4], [-5, 4], [0, 5]]) {
+    const cSpot = { x: realTavern.x + dx, z: realTavern.z + dz };
+    await setView(cSpot.x, cSpot.z, 16); await L.wait(p, 300);
+    await p.locator('.build-menu-button').click({ timeout: 4000 }); await L.wait(p, 200);
+    await p.locator('.build-menu-item', { hasText: 'Église' }).first().click({ timeout: 4000 }); await L.wait(p, 200);
+    const cScr = await screen(cSpot.x, cSpot.z); await p.mouse.move(cScr.x, cScr.y, { steps: 2 }); await L.wait(p, 150);
+    await p.mouse.click(cScr.x, cScr.y); await L.wait(p, 350);
+    if (await p.evaluate(() => window.__world.entities.some((e) => e.alive && e.unitId === 'church'))) break;
+    await p.keyboard.press('Escape'); await L.wait(p, 150);
+  }
   const church = await p.evaluate(() => { const c = window.__world.entities.find((e) => e.alive && e.unitId === 'church'); if (!c) return null; c.construction.progress = 0.995; const h = window.__hero(); h.x = h.prevX = c.x + c.stats.radius + 1.5; h.z = h.prevZ = c.z; window.__world.issueCommand({ kind: 'build', entityIds: [h.id], targetEntityId: c.id }); return { id: c.id, x: c.x, z: c.z }; });
   for (let i = 0; i < 30 && church; i++) { await L.wait(p, 250); if (await p.evaluate((id) => !window.__world.getById(id).construction, church.id)) break; }
   await clearSelection();

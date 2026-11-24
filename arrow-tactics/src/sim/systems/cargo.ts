@@ -1,5 +1,5 @@
 import { getBuilding } from '../../data/buildings';
-import { HERO_HARVEST_FACTOR, PICKUP_SECONDS } from '../../data/hero';
+import { HERO_HARVEST_FACTOR } from '../../data/hero';
 import { cargoResourceOf, cargoRoom, cargoTotal, CARGO_RESOURCES, HARVEST_NODE_KINDS, type CargoResource } from '../../data/resources';
 import type { CargoState, Entity } from '../entity';
 
@@ -17,9 +17,9 @@ import type { HeroWorkContext } from './hero';
  * collecte (BuildingDef.dropOff : Baliste pour tout, Scierie pour le bois,
  * Camp de mineur pour la pierre et l'or extrait ; aucune regle par id de
  * batiment ici). Le stock de la run ne monte qu'au depot (evenement
- * `cargoDeposit`). L'or de butin au sol (monstres, coffres, barils) n'y
- * passe jamais : monnaie directe, ramasse par le Heros au contact
- * (sim/systems/hero.ts, evenement `lootGold`), jamais par un Villageois.
+ * `cargoDeposit`). Plus aucun tas au sol a ramasser (or des ennemis, des camps
+ * et des barils, petits tas de bois et de pierre : retires le 2026-11-23, G69
+ * et G70) : le cargo ne se remplit qu'a une source.
  *
  * Boucle (meme regle pour les deux unites) :
  *  - `harvest` au contact : une unite toutes les HARVEST_NODE_KINDS[r].seconds
@@ -27,8 +27,6 @@ import type { HeroWorkContext } from './hero';
  *    cargo ; plein -> depot automatique au point allie le plus proche qui
  *    accepte la ressource la plus portee (a defaut, la suivante), puis
  *    retour a la source (`cargo.returnTo`) ;
- *  - `pickup` d'un tas de bois / pierre : PICKUP_SECONDS, puis autant que
- *    le cargo peut prendre ; le reste attend au sol, depot, retour au tas ;
  *  - `deposit` : transfert INSTANTANE au contact (2026-11-04, plus de
  *    temporisation par unite), seules les ressources acceptees par CE
  *    point, le reste demeure dans le cargo ;
@@ -43,11 +41,9 @@ import type { HeroWorkContext } from './hero';
  * Tout ordre manuel oublie la tache a reprendre (`returnTo`).
  */
 export type CargoEvent =
-  | { type: 'cargoDeposit'; entityId: number; resource: CargoResource; amount: number; remaining: number }
-  /** Or de butin ramasse au sol : monnaie directe. */
-  | { type: 'lootGold'; entityId: number; pileId: number; amount: number }
-  /** Tas de bois / pierre : part prise dans le cargo, reste au sol. */
-  | { type: 'pilePickup'; entityId: number; pileId: number; resource: CargoResource; amount: number; remaining: number }
+  /** `auto` : depot de la BOUCLE de recolte (CargoState.auto : cargo plein, source finie, retour d'une recolte,
+   *  meme commandee par le joueur) ; faux : depot commande par le joueur. Information pour l'interface (annonces). */
+  | { type: 'cargoDeposit'; entityId: number; resource: CargoResource; amount: number; remaining: number; auto: boolean }
   /** Depot automatique impossible (cargo plein, source finie, point perdu
    *  en chemin) : aucun point de collecte valide pour ce que porte l'unite. */
   | { type: 'cargoFullNoDropOff'; entityId: number }
@@ -119,13 +115,9 @@ function goDeposit(e: Entity, entities: readonly Entity[], returnTo: CargoReturn
 function resumeOrder(e: Entity, work: HeroWorkContext): Entity['order'] | null {
   const back = e.cargo!.returnTo;
   if (!back) return null;
-  if (back.kind === 'node') {
-    const node = work.nodes.get(back.nodeId);
-    if (node && (work.nodeAmounts.get(node.id) ?? 1) > 0 && work.canHarvest(node.resource)) return { type: 'harvest', nodeId: node.id };
-    return null;
-  }
-  const pile = work.piles[back.pileId];
-  return pile && pile.amount > 0 && pile.resource !== 'gold' ? { type: 'pickup', pileId: pile.id } : null;
+  const node = work.nodes.get(back.nodeId);
+  if (node && (work.nodeAmounts.get(node.id) ?? 1) > 0 && work.canHarvest(node.resource)) return { type: 'harvest', nodeId: node.id };
+  return null;
 }
 
 /** Source `nodeId` finie : la plus proche du meme type a
@@ -168,7 +160,7 @@ function cargoFull(e: Entity): boolean {
 /**
  * Apres movementSystem, pour toute entite a cargo vivante. `goal` :
  * workGoal (sim/systems/hero.ts) deja evalue ; `reached` au contact.
- * Rend vrai si l'ordre a ete traite ici (recolte, tas, depot), faux pour
+ * Rend vrai si l'ordre a ete traite ici (recolte, depot), faux pour
  * les autres ordres (construction, sort... : au systeme du Heros).
  */
 export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | null } | null, work: HeroWorkContext, entities: readonly Entity[], dt: number, events: CargoEvent[]): boolean {
@@ -176,15 +168,15 @@ export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | 
   const c = e.cargo;
   if (!w || !c) return false;
   const order = e.order;
-  if (order.type !== 'harvest' && order.type !== 'pickup' && order.type !== 'deposit') {
+  if (order.type !== 'harvest' && order.type !== 'deposit') {
     // Tout autre ordre (deplacement, Stop, attaque, chantier...) oublie la
     // tache a reprendre : la boucle est annulee, le cargo garde.
     c.returnTo = null;
     c.auto = false;
     return false;
   }
-  // Ordre de travail sans but (source disparue, tas vide, depot perdu,
-  // outil perdu en chemin).
+  // Ordre de travail sans but (source disparue, depot perdu, outil perdu en
+  // chemin).
   if (!goal) {
     if (order.type === 'harvest') afterSource(e, work, entities, order.nodeId, events, true);
     else if (order.type === 'deposit') {
@@ -195,11 +187,6 @@ export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | 
         c.auto = false;
         e.order = { type: 'guard' };
       }
-    } else {
-      const resumed = resumeOrder(e, work);
-      c.returnTo = null;
-      e.order = resumed ?? { type: 'guard' };
-      if (!resumed && cargoTotal(c) > 0 && order.type === 'pickup') e.order = { type: 'guard' };
     }
     w.working = null;
     w.workTimer = 0;
@@ -221,7 +208,7 @@ export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | 
       if (!accepted.includes(r) || c[r] <= 0) continue;
       const amount = c[r];
       c[r] = 0;
-      events.push({ type: 'cargoDeposit', entityId: e.id, resource: r, amount, remaining: cargoTotal(c) });
+      events.push({ type: 'cargoDeposit', entityId: e.id, resource: r, amount, remaining: cargoTotal(c), auto: c.auto });
     }
     {
       w.working = null;
@@ -234,46 +221,6 @@ export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | 
       c.returnTo = null;
       c.auto = false;
       e.order = resumed ?? { type: 'guard' };
-    }
-    return true;
-  }
-
-  if (order.type === 'pickup') {
-    const pile = work.piles[order.pileId]!;
-    if (pile.resource === 'gold') {
-      // Or de butin (2026-11-05) : ramasse par le Heros au CONTACT, sans
-      // geste (sim/systems/hero.ts, avant ce travail) ; un Villageois ne le
-      // ramasse jamais (sa boucle economique n'est pas detournee) : l'ordre
-      // s'acheve ici, tas intact.
-      e.order = { type: 'guard' };
-      w.working = null;
-      w.workTimer = 0;
-      return true;
-    }
-    if (cargoFull(e)) {
-      // Plein a l'arrivee : depot puis retour au tas.
-      w.working = null;
-      w.workTimer = 0;
-      if (!goDeposit(e, entities, { kind: 'pile', pileId: pile.id }, events)) e.order = { type: 'guard' };
-      return true;
-    }
-    w.working = 'gather';
-    w.workTimer += dt;
-    if (w.workTimer < PICKUP_SECONDS) return true;
-    const resource: CargoResource = pile.resource;
-    const taken = Math.min(pile.amount, cargoRoom(c));
-    pile.amount -= taken;
-    c[resource] += taken;
-    events.push({ type: 'pilePickup', entityId: e.id, pileId: pile.id, resource, amount: taken, remaining: pile.amount });
-    w.working = null;
-    w.workTimer = 0;
-    if (pile.amount > 0) {
-      // Reste au sol : depot, puis retour au tas.
-      if (!goDeposit(e, entities, { kind: 'pile', pileId: pile.id }, events)) e.order = { type: 'guard' };
-    } else {
-      c.returnTo = null;
-      c.auto = false;
-      e.order = { type: 'guard' };
     }
     return true;
   }

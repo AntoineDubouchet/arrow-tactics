@@ -43,8 +43,6 @@ export type UnitOrder =
   /** Heros : construire le chantier `targetEntityId`, au contact. `auto` :
    *  enchainement automatique, abandonne sans message s'il echoue. */
   | { type: 'build'; targetEntityId: number; auto?: true }
-  /** Heros : ramasser le petit tas au sol `pileId` (World.resourcePiles). */
-  | { type: 'pickup'; pileId: number }
   /** Heros : ramasser l'item au sol `dropId` (World.itemDrops, butin). */
   | { type: 'pickupItem'; dropId: number }
   /** Heros : ouvrir le coffre `chestId` (World.chests), camp nettoye. */
@@ -79,7 +77,6 @@ export type PlayerCommand =
   /** Heros seulement (les autres entites sont refusees). */
   | { kind: 'harvest'; entityIds: readonly number[]; nodeId: number }
   | { kind: 'build'; entityIds: readonly number[]; targetEntityId: number }
-  | { kind: 'pickup'; entityIds: readonly number[]; pileId: number }
   | { kind: 'pickupItem'; entityIds: readonly number[]; dropId: number }
   | { kind: 'openChest'; entityIds: readonly number[]; chestId: number }
   | { kind: 'repair'; entityIds: readonly number[]; targetEntityId: number; repairId: number; budgetHp: number }
@@ -94,9 +91,9 @@ export type CommandRejectionReason = 'no-commandable-entity' | 'invalid-destinat
 /** Ordres de TRAVAIL du Heros (recolte, construction, ramassage, depot,
  *  sort) : comme un deplacement, ils suspendent le ciblage et l'attaque de
  *  base. */
-export type WorkOrder = Extract<UnitOrder, { type: 'harvest' | 'build' | 'pickup' | 'pickupItem' | 'openChest' | 'deposit' | 'cast' | 'repair' }>;
+export type WorkOrder = Extract<UnitOrder, { type: 'harvest' | 'build' | 'pickupItem' | 'openChest' | 'deposit' | 'cast' | 'repair' }>;
 export function isWorkOrder(order: UnitOrder): order is WorkOrder {
-  return order.type === 'harvest' || order.type === 'build' || order.type === 'pickup' || order.type === 'pickupItem' || order.type === 'openChest' || order.type === 'deposit' || order.type === 'cast' || order.type === 'repair';
+  return order.type === 'harvest' || order.type === 'build' || order.type === 'pickupItem' || order.type === 'openChest' || order.type === 'deposit' || order.type === 'cast' || order.type === 'repair';
 }
 
 /** Ce que la validation des ordres de travail lit du monde (World). */
@@ -104,8 +101,6 @@ export interface WorkLookups {
   /** Source d'un arbre ou d'un rocher : exploitable, verrouillee (permission
    *  absente) ou inexistante. */
   node(id: number): 'ok' | 'locked' | 'missing';
-  /** Petit tas au sol encore present. */
-  hasPile(id: number): boolean;
   /** Item au sol encore present (butin). */
   hasDrop(id: number): boolean;
   /** Coffre : ouvrable, verrouille (camp encore defendu) ou absent / deja ouvert. */
@@ -114,7 +109,7 @@ export interface WorkLookups {
   isDepot(entity: Entity): boolean;
 }
 
-const NO_WORK: WorkLookups = { node: () => 'missing', hasPile: () => false, hasDrop: () => false, chest: () => 'missing', isDepot: () => false };
+const NO_WORK: WorkLookups = { node: () => 'missing', hasDrop: () => false, chest: () => 'missing', isDepot: () => false };
 
 /** Resultat de l'application d'une commande — sert au retour visuel et a la
  *  verification. Une commande peut etre acceptee pour une partie seulement
@@ -456,7 +451,6 @@ export function applyCommands(commands: readonly PlayerCommand[], lookup: Entity
         break;
       case 'harvest':
       case 'build':
-      case 'pickup':
       case 'pickupItem':
       case 'openChest':
       case 'repair':
@@ -464,10 +458,10 @@ export function applyCommands(commands: readonly PlayerCommand[], lookup: Entity
         // Travail : Heros ; recolte, depot (2026-11-03), CONSTRUCTION
         // (2026-11-05, G46 : les Villageois construisent, memes regles que le
         // Heros) et REPARATION (2026-11-08, canRepair) : Villageois aussi.
-        // Source exploitable, chantier allie vivant, tas encore present,
-        // depot allie vivant ou batiment allie bati et endommage.
+        // Source exploitable, chantier allie vivant, item au sol encore
+        // present, depot allie vivant ou batiment allie bati et endommage.
         // Tourbillon en cours (2026-11-03) : aucun travail.
-        const worker = command.kind === 'harvest' || command.kind === 'pickup' || command.kind === 'deposit' || command.kind === 'build';
+        const worker = command.kind === 'harvest' || command.kind === 'deposit' || command.kind === 'build';
         const channeling = accepted.some((e) => e.hero?.whirlwind);
         const canWork = (e: Entity): boolean => (e.hero !== null && !e.hero.whirlwind) || (worker && e.worker !== null) || (command.kind === 'repair' && e.hero === null && canRepair(e));
         for (const e of accepted) if (!canWork(e)) result.rejectedEntityIds.push(e.id);
@@ -482,7 +476,6 @@ export function applyCommands(commands: readonly PlayerCommand[], lookup: Entity
         const valid =
           command.kind === 'harvest' ? nodeState === 'ok'
           : command.kind === 'build' ? allied && target!.construction !== null
-          : command.kind === 'pickup' ? work.hasPile(command.pileId)
           : command.kind === 'pickupItem' ? work.hasDrop(command.dropId)
           : command.kind === 'openChest' ? nodeState === 'ok'
           : command.kind === 'repair' ? allied && target!.isBuilding && target!.construction === null && target!.hp < target!.stats.maxHp && command.budgetHp > 0
@@ -494,7 +487,6 @@ export function applyCommands(commands: readonly PlayerCommand[], lookup: Entity
         order =
           command.kind === 'harvest' ? { type: 'harvest', nodeId: command.nodeId }
           : command.kind === 'build' ? { type: 'build', targetEntityId: command.targetEntityId }
-          : command.kind === 'pickup' ? { type: 'pickup', pileId: command.pileId }
           : command.kind === 'pickupItem' ? { type: 'pickupItem', dropId: command.dropId }
           : command.kind === 'openChest' ? { type: 'openChest', chestId: command.chestId }
           : command.kind === 'repair' ? { type: 'repair', targetEntityId: command.targetEntityId, repairId: command.repairId, budgetHp: command.budgetHp }

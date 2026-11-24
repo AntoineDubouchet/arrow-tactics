@@ -1,29 +1,28 @@
-import { BOARD_H, BOARD_W, isBlockingMapObstacle, obstacleBounds, OBSTACLES, TILE, type ObstacleDef } from '../config/constants';
+import { BOARD_H, BOARD_W, isBlockingMapObstacle, obstacleBounds, obstacleCenter, OBSTACLES, TILE, type ObstacleDef } from '../config/constants';
 import { ExplorationGrid, WAVE_SPAWN_UNEXPLORED_MARGIN } from './exploration';
 import { visionRadiusOf } from './vision';
 import { buildCellIndex, cellKey, computeMapCellBounds, resolveMapCells, type MapBounds, type MapDef } from '../config/mapDef';
 import { waterCellKeys } from '../config/groundSurfaces';
-import { resourceNodeCellKeys, resourceNodeCells, resourceNodesOf, type ResourceNode } from '../config/resourceNodes';
+import { depositEndCaps, isBlockingResourceNode, resourceNodeCellKeys, resourceNodeCells, resourceNodesOf, type ResourceNode } from '../config/resourceNodes';
 import { computeCliffObstacles, resolveMapHeightField } from '../config/terrainElevation';
 import { Rng, randomSeed } from '../core/rng';
 import { getBuilding, type BuildingDef } from '../data/buildings';
 import { getUnit, withEffectiveMoveSpeed, type UnitStats } from '../data/units';
-import { NO_EQUIPMENT_BONUS, type ConstructionState, type Entity, type HeroEquipmentBonus, type ProductionOrder, type RallyPoint, type Team } from './entity';
+import { NO_EQUIPMENT_BONUS, type ConstructionState, type Entity, type HeroEquipmentBonus, type ProductionOrder, type RallyPoint, type Team, type TownResearchOrder } from './entity';
 import { CONSTRUCTION_START_HP_FRACTION, heroStatsForLevel } from '../data/hero';
 import { areAllied } from './relations';
 import { ENEMY_LOOT_TABLES, LOOT_TABLES, rollLoot } from '../data/loot';
 import { applyInventoryAction, createHeroInventory, resolveEquipmentBonus, type HeroInventory, type InventoryAction } from './inventory';
-import { DESTRUCTIBLE_LOOT, ENEMY_GOLD_DROPS } from '../data/loot';
-import { CARGO_CAPACITY, createCargo, STARTING_HARVEST_PERMISSIONS, type HarvestPermissions, type PileResource } from '../data/resources';
+import { CARGO_CAPACITY, createCargo, STARTING_HARVEST_PERMISSIONS, type HarvestPermissions } from '../data/resources';
 import type { NodeResource } from '../config/resourceNodes';
 import { campClearSystem, campSystem, isChestLocked, type CampEvent, type CampSpec, type CampState, type Chest, type LootDropEvent } from './systems/camps';
-import { canReachSite, heroDeathSystem, heroRespawnSystem, heroSpellSystem, heroWhirlwindSystem, heroWorkSystem, interruptHeroSpells, refreshHeroStats, type HeroEvent, type HeroWorkContext, type ItemDrop, type ResourcePile } from './systems/hero';
+import { canReachSite, heroDeathSystem, heroRespawnSystem, heroSpellSystem, heroWhirlwindSystem, heroWorkSystem, interruptHeroSpells, refreshHeroStats, type HeroEvent, type HeroWorkContext, type ItemDrop } from './systems/hero';
 import { loseCargoOnDeath, type CargoEvent } from './systems/cargo';
 import { rallyHarvestNode, workerSystem } from './systems/workers';
 import { createTownProgress, gainTownXp, isBuildingUnlocked, townXpSystem, type TownEvent, type TownProgress } from './town';
 import { DEFAULT_HERO_ID, heroKit, type HeroKit } from '../data/heroes';
 import { DEFAULT_UNIT_LEVEL, normalizeUnitLevel } from '../data/unitLevels';
-import { canHarvestResource, HARVEST_NODE_KINDS } from '../data/resources';
+import { canHarvestResource, harvestNodeCapacity } from '../data/resources';
 import { applyCommands, canGather, resetNavigation, resolveOrders, type CommandResult, type OrderEndEvent, type PlayerCommand } from './orders';
 import {
   createPlayerArrowState,
@@ -34,12 +33,13 @@ import {
   type PlayerArrowState,
 } from './playerArrow';
 import { abilitySystem, type AbilityEvent, type BlastProjectile } from './systems/abilities';
-import { buildingProductionSystem, tickProductionOrders, type ProductionSpawnEvent, type ProductionUpgradeEvent } from './systems/buildingProduction';
+import { buildingProductionSystem, tickProductionOrders, tickTownResearch, type ProductionSpawnEvent, type ProductionUpgradeEvent } from './systems/buildingProduction';
 import { PRODUCTION_QUEUE_MAX } from '../data/production';
 import { buildingAttackSystem, type BuildingAttackEvent, type BuildingProjectile } from './systems/buildingAttack';
 import { combatSystem, type CombatEvent } from './systems/combat';
 import { deathSystem } from './systems/death';
 import { doorDemandSystem, doorSystem } from './systems/doors';
+import { wallSpikeSystem, type WallSpikeParams } from './systems/wallSpikes';
 import { localDefenseSystem } from './systems/localDefense';
 import { segmentWallLine, wallLength, wallSegmentObstacle, type WallSegment } from '../core/wallLine';
 import { getWallType, wallPieceBuildTime, wallPieceMaxHp } from '../data/walls';
@@ -122,11 +122,24 @@ function computeWaterObstacles(water: ReadonlySet<string>, cellIndex: Map<string
 function computeResourceObstacles(obstacles: readonly ObstacleDef[], water: ReadonlySet<string>, cellIndex: Map<string, unknown>, bounds: MapBounds): ObstacleDef[] {
   const cells = resourceNodeCellKeys(obstacles);
   if (cells.size === 0) return [];
-  return rowSpanObstacles(
+  const blocks = rowSpanObstacles(
     bounds,
     (x, z) => cells.has(cellKey(x, z)) && cellIndex.has(cellKey(x, z)) && !water.has(cellKey(x, z)),
-    (cornerX, cornerZ, tilesX) => ({ kind: 'tree', cornerX, cornerZ, tilesX, tilesZ: 1, terrainResource: true, blocksShots: false }),
+    (cornerX, cornerZ, tilesX): ObstacleDef => ({ kind: 'tree', cornerX, cornerZ, tilesX, tilesZ: 1, terrainResource: true, blocksShots: false }),
   );
+  // Bouts de collision des gisements (2026-11-25 ; rochers agrandis de 30 %, G72) : le rocher deborde de ses cases
+  // par ses deux bouts (config/resourceNodes.ts, depositEndCaps) ; une petite boite par bout arrete les corps. La
+  // grille de deplacement ne ferme que la case qui borde un bout quand la suite est bouchee (sim/pathfinding.ts) ;
+  // jamais les tirs. Ils disparaissent avec le gisement epuise.
+  for (const o of obstacles) {
+    if (o.kind !== 'rock' || !isBlockingResourceNode(o)) continue;
+    const c = obstacleCenter(o);
+    if (!cellIndex.has(cellKey(Math.floor(c.x - 1e-6), Math.floor(c.z - 1e-6)))) continue;
+    for (const cap of depositEndCaps(o)) {
+      blocks.push({ kind: 'rock', x: (cap.minX + cap.maxX) / 2, z: (cap.minZ + cap.maxZ) / 2, tilesX: cap.maxX - cap.minX, tilesZ: cap.maxZ - cap.minZ, terrainResource: true, blocksShots: false, bodyPad: { dx: cap.dx, dz: cap.dz } });
+    }
+  }
+  return blocks;
 }
 
 /**
@@ -176,8 +189,16 @@ export class World {
    *  (sim/systems/buildingProduction.ts) : le niveau est applique par
    *  l'orchestration. */
   productionUpgradeEvents: ProductionUpgradeEvent[] = [];
-  /** Prochain id de commande de production (World.queueProduction). */
+  /** Prochain id de commande de production (World.queueProduction, World.queueTownResearch). */
   private nextProductionOrderId = 1;
+  /**
+   * RECHERCHES DE LA VILLE (2026-11-25) : recherches GLOBALES a la partie, portees par le monde et non par la file
+   * d'un batiment (pieux defensifs ; data/technologies.ts, `town`). Chacune avance a chaque pas, sans attendre ni
+   * occuper aucune file de production ; la destruction d'un batiment, y compris celui d'ou elle a ete lancee, ne
+   * la touche pas. Terminee : World.productionUpgradeEvents (kind 'townResearch'). `techId` est opaque pour la
+   * simulation ; cout, remboursement et effet restent a l'orchestration. Videe par clear() (nouvelle partie).
+   */
+  townResearch: TownResearchOrder[] = [];
   /** Evenements du Heros du dernier step (niveau suivi, mort, resurrection,
    *  recolte, chantier termine), voir sim/systems/hero.ts. */
   heroEvents: HeroEvent[] = [];
@@ -211,13 +232,12 @@ export class World {
   /** Or extrait d'un gisement pendant ce pas (monnaie, 2026-11-02) : credite
    *  par l'orchestration (RunState.gold), jamais mis dans un sac. */
   /** Cargo economique (2026-11-03, sim/systems/cargo.ts) : depots au point
-   *  de collecte, or de butin ramasse, tas entames, cargo plein sans point,
-   *  cargo perdu a la mort ; lus par l'orchestration apres chaque pas. */
+   *  de collecte, cargo plein sans point, cargo perdu a la mort ; lus par
+   *  l'orchestration apres chaque pas. */
   cargoEvents: CargoEvent[] = [];
-  /** Petits tas au sol de la carte (MapDef.resourcePiles), indice = id ;
-   *  `amount` baisse au ramassage. Remis a plein par setMap ; la run
-   *  reapplique ses quantites (applyResourcePileAmounts). */
-  resourcePiles: ResourcePile[] = [];
+  // Tas de ressources au sol : RETIRES (2026-11-23, G69 puis G70). Plus aucun tas de carte (MapDef.resourcePiles,
+  // ignore), d'ennemi, de camp nettoye ni de baril ; le mecanisme (World.resourcePiles, dropGold, dropResource,
+  // ordre pickup) est supprime. Le butin d'equipement (itemDrops) reste.
   /** Items au sol (butin, 2026-11-02), indice = id ; vides a chaque carte. */
   itemDrops: ItemDrop[] = [];
   /** Camps neutres (sim/systems/camps.ts, World.addCamp), indice = id. */
@@ -226,6 +246,13 @@ export class World {
   chests: Chest[] = [];
   /** Evenements des camps du dernier pas (alerte, nettoyage). */
   campEvents: CampEvent[] = [];
+  /** Entites touchees au dernier pas (2026-11-23, alertes de la minimap) : degats reellement encaisses
+   *  (Entity.damageTaken, toutes sources, applyDamageToEntity), releves juste avant la defense locale qui les remet
+   *  a zero. Lecture seule pour l'interface : aucune regle ne s'en sert. Vide et repeuple a chaque pas. */
+  damageEvents: { entityId: number; amount: number }[] = [];
+  /** Pieux defensifs des murs (2026-11-24, G72, sim/systems/wallSpikes.ts) : parametres deja resolus, fournis par
+   *  l'orchestration quand l'amelioration est acquise ; null : aucun pieu. Remis a null a chaque carte. */
+  wallSpikes: WallSpikeParams | null = null;
   /** Items tombes au sol au dernier pas (coffre, ennemi abattu). */
   lootEvents: LootDropEvent[] = [];
   /** Outils de recolte deja RESOLUS par l'orchestration (run/
@@ -321,9 +348,6 @@ export class World {
   private equipmentQueue: { entityId: number; bonus: HeroEquipmentBonus }[] = [];
   private inventoryQueue: { entityId: number; action: InventoryAction }[] = [];
   private rallyQueue: { entityId: number; point: { x: number; z: number; nodeId?: number } | null }[] = [];
-  /** Or en plus sur chaque tas lache par un ennemi (talent, resolu par
-   *  l'orchestration). */
-  goldDropBonus = 0;
 
   constructor(seed: number = randomSeed()) {
     this.seed = seed;
@@ -383,9 +407,11 @@ export class World {
     // Arbres (2026-11-02) : leurs cases aussi (computeTreeObstacles).
     this.resourceNodes = new Map(resourceNodesOf(map.obstacles).map((n) => [n.id, n]));
     this.resourceNodeAmounts.clear();
-    for (const n of this.resourceNodes.values()) this.resourceNodeAmounts.set(n.id, HARVEST_NODE_KINDS[n.resource].amount);
+    // Reserve initiale : quantite de la carte, sinon taille du gisement, sinon type (data/resources.ts, G71).
+    for (const n of this.resourceNodes.values()) this.resourceNodeAmounts.set(n.id, harvestNodeCapacity(n));
     this.depletedResourceNodes.clear();
-    this.resourcePiles = (map.resourcePiles ?? []).map((p, id) => ({ id, x: p.x, z: p.z, resource: p.resource, amount: p.amount }));
+    this.wallSpikes = null;
+    // Petits tas d'une ancienne carte (MapDef.resourcePiles) : obsoletes, ignores (2026-11-23, G69).
     this.itemDrops = [];
     this.camps = [];
     this.chests = [];
@@ -517,7 +543,6 @@ export class World {
       huntZone: null,
       // Butin a la mort (data/loot.ts) : par type d'ennemi.
       lootTableId: team === 'enemy' ? ENEMY_LOOT_TABLES[unitId] ?? null : null,
-      goldDrop: team === 'enemy' ? ENEMY_GOLD_DROPS[unitId] ?? null : null,
       lootPending: team === 'enemy',
       destructible: null,
       rally: null,
@@ -525,6 +550,7 @@ export class World {
       rootTimer: 0,
       tauntTimer: 0,
       tauntSourceId: null,
+      spikeCooldown: 0,
       shield: 0,
       shieldTimer: 0,
       tauntShieldBonus,
@@ -678,7 +704,6 @@ export class World {
       campGuard: null,
       huntZone: null,
       lootTableId: null,
-      goldDrop: null,
       lootPending: false,
       destructible: null,
       rally: null,
@@ -686,6 +711,7 @@ export class World {
       rootTimer: 0,
       tauntTimer: 0,
       tauntSourceId: null,
+      spikeCooldown: 0,
       shield: 0,
       shieldTimer: 0,
       tauntShieldBonus: 0,
@@ -941,7 +967,6 @@ export class World {
       detectRadius: spec.detectRadius,
       leashRadius: spec.leashRadius,
       regenPerSecond: spec.regenPerSecond,
-      clearGold: spec.clearGold,
       guardIds: [],
       state: 'active',
       alerted: false,
@@ -972,45 +997,17 @@ export class World {
   }
 
   /** Apres les morts du pas, une fois par ennemi tombe (ordre des
-   *  entites, RNG du monde) : son or au sol (ENEMY_GOLD_DROPS + bonus) et sa
-   *  table de butin (item pose a cote). */
+   *  entites, RNG du monde) : sa table de butin (item pose a cote). Plus
+   *  d'or au sol (2026-11-23, G69) : aucun tirage, aucun credit. Un baril
+   *  detruit ne lache plus rien (G70 : ni tirage, ni tas, ni credit). */
   private rollDeathLoot(): void {
     for (const e of this.entities) {
       if (e.alive || !e.lootPending) continue;
       e.lootPending = false;
-      if (e.destructible) {
-        // Objet destructible : `chance` d'une ressource (1..2) au sol, sinon rien.
-        const loot = DESTRUCTIBLE_LOOT[e.destructible];
-        if (loot && this.rng.next() < loot.chance && loot.entries.length > 0) {
-          const entry = loot.entries[Math.min(loot.entries.length - 1, Math.floor(this.rng.next() * loot.entries.length))]!;
-          const amount = entry.min + Math.floor(this.rng.next() * (entry.max - entry.min + 1));
-          const dropId = entry.resource === 'gold' ? this.dropGold(e.x, e.z, amount) : this.dropResource(entry.resource, e.x, e.z, amount);
-          this.lootEvents.push({ source: 'destructible', sourceId: e.id, itemId: entry.resource, dropId, amount });
-        }
-        continue;
-      }
-      const gold = e.goldDrop;
-      if (gold) {
-        const amount = gold.min + Math.floor(this.rng.next() * (gold.max - gold.min + 1)) + this.goldDropBonus;
-        if (amount > 0) this.dropGold(e.x + 0.25, e.z - 0.2, amount);
-      }
       const table = e.lootTableId ? LOOT_TABLES[e.lootTableId] : undefined;
       e.lootTableId = null;
       const itemId = table ? rollLoot(table, () => this.rng.next()) : null;
       if (itemId) this.lootEvents.push({ source: 'enemy', sourceId: e.id, itemId, dropId: this.dropItem(itemId, e.x, e.z) });
-    }
-  }
-
-  /** Camp nettoye : son or en tas de 5 au plus autour du feu (ordre fixe). */
-  private dropCampGold(): void {
-    for (const ev of this.campEvents) {
-      if (ev.type !== 'campCleared' || ev.gold <= 0) continue;
-      const camp = this.camps[ev.campId]!;
-      const piles = Math.ceil(ev.gold / 5);
-      for (let i = 0; i < piles; i++) {
-        const a = (i / piles) * Math.PI * 2 + 0.6;
-        this.dropGold(camp.x + Math.cos(a) * 1.1, camp.z + Math.sin(a) * 1.1, Math.min(5, ev.gold - i * 5));
-      }
     }
   }
 
@@ -1054,23 +1051,6 @@ export class World {
     return true;
   }
 
-  /** Tas d'or au sol (ennemi abattu, camp nettoye, baril). L'or est une
-   *  MONNAIE : le Heros va le ramasser (ordre pickup, 2026-11-03), il est
-   *  credite au stock, jamais au sac. Renvoie son id. */
-  dropGold(x: number, z: number, amount: number): number {
-    const id = this.resourcePiles.length;
-    this.resourcePiles.push({ id, x, z, resource: 'gold', amount });
-    return id;
-  }
-
-  /** Tas de ressource physique au sol (butin : bois, pierre), pris dans le
-   *  cargo d'une unite economique (ordre pickup). Renvoie son id. */
-  dropResource(resource: Exclude<PileResource, 'gold'>, x: number, z: number, amount: number): number {
-    const id = this.resourcePiles.length;
-    this.resourcePiles.push({ id, x, z, resource, amount });
-    return id;
-  }
-
   /** Objet neutre destructible (baril) sur la case de (x, z) : une case
    *  bloquante, aucune attaque, jamais cible automatiquement, hors du compte
    *  de fin de vague. Deterministe : ordre d'appel. */
@@ -1082,7 +1062,8 @@ export class World {
     const e = this.spawnBuilding(def, 'enemy', cx, cz, footprint);
     e.destructible = kind;
     e.countsForDefeat = false;
-    e.lootPending = true;
+    // Aucun butin a sa destruction (2026-11-23, G70) : ni tirage, ni tas au sol.
+    e.lootPending = false;
     return e;
   }
 
@@ -1139,6 +1120,22 @@ export class World {
     if (attackDamage !== undefined && entity.buildingAttack) entity.buildingAttack = { ...entity.buildingAttack, damage: attackDamage };
   }
 
+  /** Recherche de la ville (World.townResearch) : `techId` pendant `seconds` s de simulation. Renvoie l'id de la
+   *  commande, ou null si cette recherche est deja en cours (une seule par `techId` : deux demandes au meme pas
+   *  n'en lancent qu'une). */
+  queueTownResearch(techId: string, seconds: number): number | null {
+    if (this.townResearch.some((o) => o.techId === techId)) return null;
+    const id = this.nextProductionOrderId++;
+    this.townResearch.push({ id, kind: 'research', techId, remaining: seconds, total: seconds });
+    return id;
+  }
+
+  /** Annule la recherche de la ville `orderId` ; la renvoie, ou null si elle n'y est plus (terminee, deja annulee). */
+  cancelTownResearch(orderId: number): TownResearchOrder | null {
+    const index = this.townResearch.findIndex((o) => o.id === orderId);
+    return index < 0 ? null : this.townResearch.splice(index, 1)[0]!;
+  }
+
   /** Annule la commande `orderId` de la file du batiment `entityId` (la
    *  suivante prend sa place) ; la renvoie, ou null si elle n'y est plus. */
   cancelProduction(entityId: number, orderId: number): ProductionOrder | null {
@@ -1146,14 +1143,6 @@ export class World {
     const index = e ? e.productionOrders.findIndex((o) => o.id === orderId) : -1;
     if (!e || index < 0) return null;
     return e.productionOrders.splice(index, 1)[0]!;
-  }
-
-  /** Quantites restantes des tas deja entames (run : id -> quantite). */
-  applyResourcePileAmounts(amounts: Readonly<Record<number, number>>): void {
-    for (const [id, amount] of Object.entries(amounts)) {
-      const pile = this.resourcePiles[Number(id)];
-      if (pile) pile.amount = amount;
-    }
   }
 
   /** Contexte du travail du Heros (sources et tas). */
@@ -1164,7 +1153,6 @@ export class World {
       depleted: this.depletedThisStep,
       canHarvest: (resource) => canHarvestResource(this.harvestPermissions, resource),
       isVisible: (x, z) => this.visibility === null || this.visibility(x, z),
-      piles: this.resourcePiles,
       drops: this.itemDrops,
       chests: this.chests,
       chestLocked: (chest) => isChestLocked(chest, this.camps),
@@ -1273,6 +1261,7 @@ export class World {
     this.time = 0;
     this.combatEvents = [];
     this.abilityEvents = [];
+    this.damageEvents = [];
     this.blasts = [];
     this.playerArrow = createPlayerArrowState();
     this.playerArrowEvents = [];
@@ -1281,6 +1270,7 @@ export class World {
     this.nextBuildingProjectileId = 1;
     this.productionSpawnEvents = [];
     this.productionUpgradeEvents = [];
+    this.townResearch = [];
     this.resourceDepletedEvents = [];
     this.enemyReinforcements = null;
     this.enemyReinforcementSpawns = [];
@@ -1290,7 +1280,6 @@ export class World {
     this.equipmentQueue = [];
     this.inventoryQueue = [];
     this.rallyQueue = [];
-    this.goldDropBonus = 0;
     this.camps = [];
     this.chests = [];
     this.campEvents = [];
@@ -1365,7 +1354,6 @@ export class World {
           if (!node || (this.resourceNodeAmounts.get(id) ?? 1) <= 0) return 'missing';
           return canHarvestResource(this.harvestPermissions, node.resource) ? 'ok' : 'locked';
         },
-        hasPile: (id) => (this.resourcePiles[id]?.amount ?? 0) > 0,
         hasDrop: (id) => this.itemDrops[id]?.taken === false,
         chest: (id) => {
           const chest = this.chests[id];
@@ -1458,17 +1446,21 @@ export class World {
     this.combatEvents = combatSystem(this.entities, dt, this.rng, this.obstacles);
     this.buildingAttackEvents = buildingAttackSystem(this.entities, lookup, this.buildingProjectiles, dt, () => this.nextBuildingProjectileId++);
     this.playerArrowEvents = stepPlayerArrow(this.playerArrow, dt, this.entities);
+    // Pieux defensifs des murs : apres les deplacements du pas, avant le releve des degats et les morts.
+    if (this.wallSpikes) wallSpikeSystem(this.entities, this.wallSpikes, dt);
     // Defense locale des batiments (2026-11-08) : apres toutes les sources de
     // degats du pas (capacites, combat, Tour, fleche), avant les morts ; les
     // ordres `defend` donnes ici agissent au pas suivant.
+    this.damageEvents = [];
+    for (const e of this.entities) if (e.damageTaken > 0) this.damageEvents.push({ entityId: e.id, amount: e.damageTaken });
     localDefenseSystem(this.entities, this.defenseAlerts, this.time, dt, this.orderEvents);
     this.productionUpgradeEvents = tickProductionOrders(this.entities, dt);
+    for (const done of tickTownResearch(this.townResearch, dt)) this.productionUpgradeEvents.push(done);
     this.productionSpawnEvents = buildingProductionSystem(this.entities, this.obstacles);
     deathSystem(this.entities);
     // Cargo perdu a la mort (2026-11-03, PROVISOIRE : pas de sac au sol).
     for (const e of this.entities) if (e.cargo && !e.alive && aliveBefore.has(e.id)) loseCargoOnDeath(e, this.cargoEvents);
     campClearSystem(this.camps, this.entityById, this.campEvents);
-    this.dropCampGold();
     this.rollDeathLoot();
     // Experience de la ville (2026-11-21, G63) : chaque unite ennemie tombee ce pas, une fois, avec ou sans Heros.
     townXpSystem(this.entities, aliveBefore, this.town, this.heroEvents, this.townEvents);

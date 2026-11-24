@@ -127,6 +127,23 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G57 | Cohésion souple des déplacements communs : les unités qui reçoivent ensemble un ordre de déplacement voyagent à l'allure de la plus lente, referment les trous de la colonne et n'attendent pas indéfiniment un retardataire | Active (2026-11-19), demandée par Antoine ; **règles et valeurs PROVISOIRES, ressenti à valider** ; regroupement en bloc après un passage étroit : **Ouverte** |
 | G58 | Retours de jeu du 2026-11-20 : vision du Paladin × 1,30 (11,7 cases), touche B pour Construire, surbrillance du survol pour les touches tenues et les sorts actifs, carte du Paladin allégée | Active (2026-11-20), demandée par Antoine ; ressenti à valider |
 | G59 | Vagues créées seulement sur des cases jamais explorées ; minimap (première version) ; plus aucun gain de fin de vague ; Espace centre sur l'Hôtel de ville | Active (2026-11-20), demandée par Antoine ; choix de la passe PROVISOIRES ; **Ouverte** : vagues quand toute la carte est explorée, points de talent au record de vague, cadrage de la minimap |
+| G83 | Éditeur de terrain (22 matières en quatre familles, cartes et aperçu agrandi, pinceau de 1 à 16 cases à bord net ou naturel, récentes, pipette, gué) ; sol G79 officiel de la Survie ; biomes (cinq, choix manuel ou automatique par graine) ; refonte de la génération de l'eau (lacs, rivières, fleuves, gués, connexité) ; nouveau rendu de l'eau ; panneau d'essai G83 | Demandé par Antoine (2026-11-24, passe autonome) ; 22 matières **validées** ; G79 officiel **décidé par Antoine** ; tout le reste **PROVISOIRE, à juger ensemble** (liste des réglages dans la section G83) |
+| G82 | Les 18 sols G80 et l'herbe d'essai G79 dans l'outil Surface (sections Herbe, Terre et herbe, Sable et herbe), rendus avec leur propre texture ; carte de contrôle ; sol G79 prolongé autour du camp ; famille « Motif G79 » (M1 à M3) dans l'essai ; biomes par graine : proposition | Demandé par Antoine (2026-11-24) ; palette **validée** (les 18 sols) ; bande G79 et motif : **à juger** (PROVISOIRES) ; motifs à ajouter à l'éditeur : **choix d'Antoine** ; biomes : **à décider** (rien d'implémenté) |
+| G80 | Gamme de sols : 18 prototypes (herbes H1 à H6, herbes terreuses T1 à T6, herbes sableuses et sables S1 à S6), essai `?matieres=gamme` avec sélecteur sans rechargement (nuit et jour), planches comparées au témoin G79 | Demandé par Antoine (2026-11-24) ; les 18 sols **validés par Antoine** (G82) et ajoutés à la palette de l'éditeur ; panneau d'essai gardé |
+| G81 | Éclairage des portes de palissade stable en mouvement : réservoir de 4 lumières de portes (2 avant), choisies selon le cadre ; brume éclairée par 8 sources (4 avant) | Demandé par Antoine (2026-11-24) ; cause mesurée, correctif vérifié en mouvement ; ressenti **à juger** ; coût mesuré PC chargé (environ +0,1 ms de GPU par image), **à confirmer** PC libre ; au-delà de 4 portes utiles à la fois (KI-104) : **Ouverte** |
+| G79 | Fenêtres de nuit allumées sur toute la vitre ; Auberge agrandie ×1,5 (3 × 3) et Auberge de départ décalée de 2 cases vers l'est pour dégager le feu de camp | Demandés par Antoine (2026-11-24) ; aspect et valeurs **à juger** (PROVISOIRES) ; parvis de l'Auberge raccordé par l'agrandissement, sans tronçon ; feu de camp dans les autres rotations du camp (rotation 2 : flamme cachée par la tour de la Baliste ; rotations 1 et 3 : une Maison devant le feu, flamme visible de justesse, calcul non vérifié en jeu) : **Ouverte** |
+| G78 | Essai de la terre des chemins et des parvis (`matieres=terre`, F7 : terre mate / terre G77) ; fenêtres de la tour de la Baliste allumées en mode nuit | Herbe d'essai et tracé G77 appréciés par Antoine (2026-11-23), gardés comme référence ; terre G77 refusée ; terre mate et fenêtres de la tour : **à juger** ; extension aux ouvertures identiques (Tour, Caserne, Camp d'archerie) : **Ouverte** ; raccord des parvis au chemin (défaut G77, KI-102) : correctif proposé, **à décider** (Auberge : raccordée en G79 par son agrandissement ; Maisons : à décider) |
+| G77 | Sol G76 retiré ; chemins du village corrigés (forme continue, largeur régulière, abords compacts, habillage continu de nuit) ; essai limité de matières (`matieres=demo`, F7) | Retrait : demandé par Antoine (2026-11-29) ; chemins et matières : **à juger** sur captures et à l'essai avant toute généralisation |
+| G76 | Éclairage du Sous-bois de nuit validé ; matière des sols (facettes, usure, détails) et fenêtres allumées en mode nuit | Éclairage : **validé par Antoine** (2026-11-28) ; fenêtres : à juger ; sols : **refusés, retirés (G77)** ; mode nuit toujours d'essai (`?ambiance=sousbois-nuit`) |
+| G75 | Sous-bois crépusculaire retenu comme base de travail ; variante d'essai Sous-bois de nuit (nuit fixe, `?ambiance=sousbois-nuit`) | Active (2026-11-27), décision d'Antoine pour la base ; **rendu final non validé** ; nuit fixe d'essai, sans effet de jeu ; cycle jour/nuit : chantier distinct |
+| G74 | Ambiances sombres abouties (Sous-bois crépusculaire, Terres cendrées) : système commun de palettes, sols, végétation, minimap, foyers chauds | Propositions à l'essai (2026-11-26), demandées par Antoine ; **aucune retenue** : choix artistique **ouvert**, rendu actuel conservé comme référence |
+| G73 | Recherche des Pieux défensifs portée par la ville (globale à la partie, hors de toute file) ; rochers des gisements posés droit avec deux bouts de collision ; franchissement des points de passage revu (KI-98) | Active (2026-11-25), demandée par Antoine ; recherche de la ville **validée** (continue sans Hôtel de ville ; lancement depuis les murs, consultation et annulation aussi à l'Hôtel de ville) ; plusieurs recherches globales simultanées : **ouvert** ; coût, durée et dégâts des pieux toujours PROVISOIRES ; ressenti des passages et aspect des gisements à juger en partie |
+| G72 | Arbre 250 bois, buisson 350 nourriture ; gisements agrandis de 30 % ; amélioration « Pieux défensifs » (palissades et portes, 4 dégâts par seconde au contact) ; deux propositions d'ambiance sombre à l'essai | Active (2026-11-24), demandée par Antoine ; coûts, délais, dégâts PROVISOIRES ; direction artistique **ouverte** (deux propositions, aucune retenue) |
+| G71 | Réserves des gisements (pierre 3 500, or 5 000) et petits gisements (1 500 / 2 500, une case, un tiers des emplacements hors du camp) ; défilement de la caméra lissé ; contenu de la minimap redessiné (carte tactique) | Active (2026-11-24), demandée par Antoine ; répartition, réglages de lissage et dessin PROVISOIRES ; caméra et minimap **à juger en partie** |
+| G70 | Fin des anciens ramassages : plus de butin de baril ni d'or de camp nettoyé, mécanisme des tas au sol supprimé ; talent « Butin de guerre » retiré et remboursé | Active (2026-11-23), décision d'Antoine ; remplace les exceptions de G69 ; aucune compensation ; effet sur l'économie à juger en partie |
+| G69 | Or lâché par les ennemis et petits tas de bois et de pierre de la carte retirés, sans compensation | Active (2026-11-23), décision d'Antoine (ramassages peu agréables) ; effet sur l'économie à juger en partie ; exceptions (barils, or des camps) et talent « Butin de guerre » tranchés par G70 |
+| G68 | Chemins de terre battue du village (place autour de l'Hôtel de ville, un chemin vers chaque porte de l'enceinte initiale), habillage déterministe ; marqueur de déplacement au dessin des anneaux ; anneaux continus en vue éloignée | Active (2026-11-23), demandée par Antoine ; chemins **purement visuels** (aucune règle) ; valeurs du tracé et de l'animation **provisoires** |
+| G67 | HUD V1 de la partie : bandeau supérieur (ville, vague et annonces, économie), bloc Héros en bas à gauche (cartes, sorts, inventaire), fiche contextuelle illustrée à droite, barre Construire en tuiles en bas au centre, minimap ; dépôts automatiques silencieux. Finition (2026-11-23) : minimap ronde avec zoom et alertes, quatre emplacements de sorts (trois classiques et un ultime), médaillon corrigé, vague sans pictogramme | Active (2026-11-22, finition le 2026-11-23), demandée par Antoine d'après sa capture de référence ; **direction générale et panneau Construire appréciés** par Antoine (2026-11-23) ; réglages de zoom et d'alerte **provisoires**, à juger à l'essai |
 | G66 | Ralliement d'un producteur sur une ressource (le Villageois sort avec un ordre de récolte) ; style commun des anneaux au sol (sélection, survol, cible d'ordre), plus d'anneau au dépôt automatique ; orientation des unités qui frappent un bâtiment ; passe visuelle des buissons de baies, des gisements d'or et des icônes de ressources | Active (2026-11-23), demandée par Antoine ; rendu présenté pour G66 **validé par Antoine** (« cela rend très bien », 2026-11-23) ; règles du ralliement, du clic droit et du dépôt tranchées par Antoine le 2026-11-23 |
 | G65 | Échelle des statistiques de combat : Homme d'armes 120 PV et 8 dégâts (5 et 1 avant), PV ×24 et dégâts ×8 en relatif, soins et boucliers comme les dégâts, bâtiments et murs comme les PV, convention ×10 conservée | Active (2026-11-22), demandée par Antoine ; **grille PROVISOIRE** (duels, scénarios et trois premières vagues sans joueur mesurés, aucune partie complète) ; rythme des combats, Baliste, Tourbillon, réparation : **Ouvertes** |
 | G64 | Nourriture : ressource commune payée à la commande (recrutement de toutes les unités, quelques améliorations), 200 au départ, buissons de baies finis récoltés par les mécanismes existants, première grille de coûts | Active (2026-11-22), demandée par Antoine ; **version acceptée pour poursuivre** ; valeurs PROVISOIRES, équilibrage d'une partie complète **ouvert** |
@@ -431,7 +448,9 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
     mais les PointLights restent un réservoir de deux lumières partagées pour
     les portes (centre de la paire de torches des deux portes les plus
     proches du point visé, hystérésis, fondu) plus une pour le feu : jamais
-    une PointLight par torche, nombre constant, aucune recompilation ;
+    une PointLight par torche, nombre constant, aucune recompilation
+    (2026-11-24, G81 : réservoir porté à quatre lumières, choisies selon le
+    cadre ; voir G81) ;
   - **barres HTML** : hors périmètre, inchangées. Elles peuvent toujours
     passer devant un bâtiment : problème préexistant et séparé (KI-77,
     parking) ;
@@ -3967,6 +3986,518 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   `ui/heroHud.ts`, `ui/buildMenu.ts`, `ui/heroSelect.ts`, `ui/style.css`, `main.ts` ;
   `tests/sim/vision-paladin.mts`, `tests/game/raccourcis-hud-jeu.cjs`,
   `tests/game/brouillard-ordre-vision-jeu.cjs`.
+
+### G69 — Passe du 2026-11-23 : or des ennemis et petits tas retirés
+
+- **Statut** : Active (2026-11-23), **décision d'Antoine** : l'or lâché au sol par les ennemis et les petits tas de bois
+  (planches) et de pierre ramassables sont supprimés ; ces ramassages étaient peu agréables en pratique.
+- **Ce qui est retiré** : la création (pas seulement les modèles). Ennemis : plus d'or à la mort (`ENEMY_GOLD_DROPS`,
+  `Entity.goldDrop`, `World.goldDropBonus` supprimés), aucun crédit à la place. Carte : plus de `resourcePiles`
+  générés ni posés (`World.setMap` les ignore) ; éditeur : catalogue, inspecteur, panneau, aperçu, enregistrement.
+- **Conservé** : arbres, gisements, baies ; récolte, cargo, dépôt ; décors ; butin d'équipement des ennemis, coffres ;
+  expérience de la ville ; or d'un camp nettoyé ; **butin des barils** (bois, pierre ou or au sol, même mécanisme que
+  l'or des ennemis : gardé, comme demandé, et signalé). Le mécanisme des tas au sol reste donc pour ces deux sources.
+- **Équilibrage** : volontairement **aucune compensation** (stocks de départ, rendements, coûts, coffres, G65, vagues,
+  richesse inchangés). Effet à juger en partie.
+- **Génération** : les cases des anciens tas sont toujours calculées (mêmes suites aléatoires) et réservées, sans rien
+  y poser : à graine égale, arbres, gisements, baies, relief et camps sont identiques (vérifié octet pour octet).
+- **Ancienne carte** : se charge, tas ignorés, fichier non réécrit (choix demandé). Le champ `MapDef.resourcePiles`
+  reste déclaré, marqué obsolète.
+- **Ouvert** (tranché le même jour par G70) : le talent « Butin de guerre » (+1 or par tas d'ennemi) n'avait plus
+  d'objet ; il restait dans l'arbre, sans effet. **Décision d'Antoine (G70)** : retiré, avec remboursement.
+
+### G70 — Passe du 2026-11-23 : fin des anciens ramassages
+
+- **Statut** : Active (2026-11-23), **décision d'Antoine**, qui **remplace** les exceptions gardées par G69 (butin des
+  barils, or des camps).
+- **Gains économiques retirés, sans compensation** : un baril détruit ne pose plus de tas (avant : une chance sur
+  trois de 1 ou 2 bois, pierre ou or) ; un camp nettoyé ne pose plus ses 8 / 15 or près du feu ; aucun crédit
+  automatique ni autre récompense à la place. Le baril reste destructible. Stocks de départ, rendements, coûts,
+  coffres, vagues, G65 inchangés.
+- **Conservés** : coffres et équipement, butin d'équipement des ennemis, expérience de la ville, annonces de camp
+  (découvert, nettoyé — sans mention d'or), progression des vagues ; récolte, cargo, dépôts.
+- **Nettoyage technique** : sans source restante, le mécanisme des tas au sol est supprimé (simulation : tas, ordre
+  `pickup`, événements ; jeu : vues, sélection, survol, clic droit, annonces). Le sac porté et le butin d'équipement,
+  qui partagent du code avec lui, restent.
+- **Talent « Butin de guerre »** : retiré de l'arbre ; sauvegarde remboursée au chargement (1 point, rang unique),
+  une seule fois (dérivé des données brutes à chaque chargement, effacé du fichier à la sauvegarde suivante), sans
+  toucher aux autres talents, aux points ni aux records ; pas de changement de `TALENT_TREE_VERSION` (qui remettrait
+  tout le profil à zéro). Aucun talent ne l'avait pour prérequis. La branche Économie reste déclarée, vide, non
+  affichée ; l'arbre garde Or de départ en racine et deux fondateurs.
+- **Cartes et graines** : comme G69 (anciennes cartes lisibles, cases des anciens tas toujours réservées).
+- **À juger en partie** : l'or ne vient plus que des gisements, des Mines et de l'or de départ.
+
+### Clôture de G83 (2026-11-24) : sauvegarde et phase de test par le joueur
+
+- **Statut** : décision d'Antoine. Le travail de G67 à G83 est sauvegardé ensemble (commit « feat: expand terrain
+  editor, biomes and water (G83) », branche `reprise-2026`). Ouverture d'une **phase de test par le joueur** : Antoine
+  joue pour évaluer le plaisir de jeu, l'équilibrage, l'ergonomie, les performances et les bugs ; pas de nouveau
+  chantier avant ses retours.
+- **Décisions validées par Antoine** (rappel ; détail dans chaque passe) :
+  - or des ennemis, petits tas, butin des barils, or des camps et anciens ramassages retirés (G69, G70) ;
+  - capacités des gisements : pierre 3 500 / 1 500, or 5 000 / 2 500 (G71) ; réserves : arbre 250, buisson 350 (G72) ;
+  - Sous-bois crépusculaire retenu comme base de travail, rendu final non validé (G75) ; éclairage de nuit validé
+    (G76) ; matière de sol G76 refusée et retirée (G77) ; herbe d'essai G79 et tracé des chemins gardés comme
+    référence, terre d'essai G77 refusée (G78) ;
+  - 18 sols de la gamme G80 validés (G82) ; herbe G79 et déclinaisons M1 à M3 validées : 22 matières (G83) ;
+  - herbe G79 **sol officiel de la Survie** (G83), avec la bande de 5 cases et le fondu de 7 comme réglages de départ.
+- **Encore provisoire, à juger pendant la phase de test** :
+  - HUD V1 (G67, appréciation d'Antoine en partie attendue) ; répartition et forme des petits gisements, lissage de la
+    caméra, dessin de la minimap (G71, KI-86) ; Pieux défensifs (G72, `WALL_SPIKES`) ; aspect des rochers posés droit
+    (G73) ;
+  - variante Sous-bois de nuit (G75) ; fenêtres allumées et vitres entières (G76, G79), fenêtres de la tour et terre
+    mate des chemins (G78) ; chemins corrigés (G77) ; Auberge agrandie et décalée (G79) ; éclairage des portes (G81) ;
+    éclaircissement du rendu officiel de jour (KI-110) ;
+  - biomes (sols, essences, densités, décors, bois disponible : désert 10 à 20 fois moins d'arbres) ; génération de
+    l'eau (lacs, rivières, gués, distance au camp) et son rendu ; vignettes et bord naturel de l'éditeur : réglages
+    détaillés dans G83 ci-dessous.
+- **Ouvertes** (inchangées) : gué qui ralentit, courant de l'eau peinte, biome par défaut, bois des biomes pauvres
+  (G83) ; suites de la direction artistique (`ROADMAP.md` §6 bis).
+
+### G83 — Passe du 2026-11-24 : éditeur de terrain, biomes, refonte de l'eau
+
+- **Statut** : demandé par Antoine (passe autonome pendant son absence). Les 22 matières sont **validées** (18 sols G80,
+  herbe G79, M1 à M3) ; le **sol G79 devient le sol officiel de la Survie** (décision d'Antoine). Tout le reste est
+  **provisoire, à juger ensemble** : réglages ci-dessous.
+- **Éditeur** : outil Surface en quatre familles (Herbes ; Herbes terreuses ; Herbes sableuses et sables ; Motif G79 et
+  déclinaisons), cartes de trois par ligne (vignette recadrée sur deux cases et demie de la texture, à sa teinte), aperçu
+  agrandi au survol (motif entier, nom, famille, identifiant). Pinceau : tailles 1, 2, 4, 8, 16 (disque à partir de 8),
+  bord net ou naturel (contour irrégulier tiré de la case du monde), six matières récentes, pipette (Alt + clic). Gué dans
+  la section Eau. **Palette distincte du catalogue** : retirer une matière de la palette ne la retire jamais d'une carte.
+  Biome de la génération : liste « Biome » du panneau « Richesse » (dans la barre du haut, elle la faisait déborder à
+  1 280 px de large).
+- **Sol G79 officiel** : sans paramètre, dans tous les rendus, sur toute carte à camp de départ (partie, aperçu, test de
+  scénario, éditeur) : bande de 5 cases au-delà de l'enceinte, fondu irrégulier de 7 cases (réglages G82). `?matieres=off`
+  : sol d'avant. Rendu officiel de jour : herbe G79 et matières éclaircies (KI-110).
+- **Biomes** (`data/biomes.ts`) : sans choix, environnement de **référence G79** (forêts, essences, décors d'avant, terre par
+  plaques). **Automatique** : biome tiré de la graine par une suite dédiée (même monde que ce biome choisi à la main ; aucun
+  autre tirage décalé). Cinq biomes :
+
+  | Biome | Sol de base | Couches | Village | Arbres | Part boisée |
+  |---|---|---|---|---|---|
+  | Prairie verdoyante | M1 | H2 (plaques), M2 (plaques), H1 (abords de l'eau) | M1 | feuillus, quelques pins ronds | 12 à 30 % |
+  | Clairière | G79 | M2 (plaques), T1 (sous les bosquets) | G79 | feuillus, quelques pins | 25 à 42 % |
+  | Forêt | H3 | H4 (plaques), T3 (sous-bois), T1 (clairières) | T1 | pins et sapins, chênes, cônes | 55 à 78 % |
+  | Plaine aride | S2 | M3 (plaques), S4 (zones sèches), H5 (abords de l'eau) | M3 | arbres plats, simples, petits, fins | 10 à 20 % |
+  | Désert | S5 | S6 (dunes), S3 et S1 (abords de l'eau) | S3 | palmiers, surtout près de l'eau (oasis) | 4 à 8 % |
+
+  Chaque biome règle aussi les petits décors (fleurs, buissons, champignons, souches, rondins, cactus, rochers), les
+  abords de l'eau (roseaux KayKit, nénuphars), la densité et la teinte des touffes d'herbe (désert : près de l'eau
+  seulement) et la quantité d'eau (lacs et rivières). Plaine aride et désert : **bosquets garantis** près du camp (4 × 11 et
+  5 × 12 arbres, à 26-45 cases), pour un démarrage jouable.
+- **Bois** (monde × 20, graines 12345 / 2024 / 7 ; arbres au total, joignables à moins de 45 cases du camp, à moins de
+  90 cases ; 250 bois par arbre) :
+
+  | Biome | Arbres | ≤ 45 cases | ≤ 90 cases |
+  |---|---|---|---|
+  | Référence G79 | 9 200 à 14 600 | 134 à 352 | 836 à 1 594 |
+  | Prairie | 4 300 à 5 900 | 57 à 156 | 462 à 808 |
+  | Clairière | 7 200 à 8 700 | 99 à 202 | 689 à 989 |
+  | Forêt | 16 700 à 17 800 | 250 à 453 | 1 347 à 1 955 |
+  | Plaine aride | 1 900 à 2 400 | 46 à 104 | 267 à 414 |
+  | Désert | 700 à 1 100 | 44 à 61 | 114 à 272 |
+
+  **Différence d'équilibrage à juger** : le démarrage reste jouable partout (≥ 44 arbres, soit ≥ 11 000 bois, à moins de
+  45 cases), mais le bois du monde est 3 fois moindre en prairie et 10 à 20 fois moindre dans le désert qu'en référence.
+- **Eau** (`config/maps/proceduralWater.ts`) : lacs continus à rives irrégulières (2 à 6,5 % du monde extérieur, grand lac
+  possible près du camp une graine sur deux sur les grands mondes) ; rivières et fleuves à partir d'un rayon de 90 cases
+  (0 à 3 cours, fleuve une fois sur trois au-delà de 150), tracés sur les basses terres (vallées préférées, relief évité
+  avec une berge de 2 cases, jamais le long du bord), méandres, largeur variable, d'un bord à l'autre ou vers un lac ; gués
+  de 5 cases tous les 26 à 40 cases, aux endroits les plus étroits ; **garantie** : toute terre reliée au camp (gué de
+  5 cases au besoin). Jamais d'eau à moins de 38 cases du camp (31 sur la carte de référence × 1, qui n'a ni rivière ni
+  grands lacs : surface des lacs × 0,55).
+- **Gués** : surface `eau-gue`, **praticables sans ralentissement**, interdits à la construction ; dessinés comme de l'eau
+  peu profonde (fond de galets, remous) et marqués de pierres plates (décor).
+- **Rendu de l'eau** (`render/waterField.ts`) : profondeur (claire aux rives et sur les gués, profonde au centre), fond
+  visible en eau peu profonde, ondulations animées (calmes dans les lacs, transportées par le courant le long des
+  rivières générées), reflets du soleil, de la lune et des lumières (ombres comprises) et du ciel, liseré d'écume, berges
+  humides sur la terre. Eau peinte dans l'éditeur : même rendu, sans courant (KI-108). **Coût** (monde × 20, 1920 × 1080,
+  fleuve à l'écran) : environ +0,1 ms GPU au zoom habituel et +0,2 ms en vue large face au même maillage en matériau
+  simple, dans le bruit de mesure (images de 10,5 à 12 ms).
+- **Effets de jeu** : les rivières allongent les trajets (passage aux gués) ; les vagues ennemies trouvent les gués (même
+  recherche de chemin) ; génération × 20 environ 2,6 à 2,9 s (étape de l'eau 0,2 à 0,5 s).
+- **Réglages provisoires à juger** : distance de l'eau au camp (38 / 31 cases) ; part des lacs, grand lac près du camp ;
+  nombre de rivières et part des fleuves ; espacement et longueur des gués, pierres sur 30 % de leurs cases ; couleurs,
+  profondeur pleine à 2,2 cases, ondulations, reflets et berge humide de l'eau (réglables à chaud dans le panneau
+  `?essai=1`) ; matières, essences, densités, décors et bosquets de chaque biome ; éclaircissement du rendu officiel
+  (KI-110) ; vignettes de l'éditeur (2,5 cases) et bord naturel du pinceau.
+- **Ouvertes** : ralentir les unités dans un gué ? ; courant de l'eau peinte (KI-108) ; biome par défaut (référence G79
+  ou Automatique) ; équilibrage du bois des biomes pauvres ; carte de référence × 1 sans rivière.
+
+### G82 — Passe du 2026-11-24 : les sols dans l'éditeur, G79 prolongé, motif G79, biomes (proposition)
+
+- **Statut** : demandé par Antoine. Les 18 sols de la gamme G80 sont **validés** (H1 à H6, T1 à T6, S1 à S6) et
+  rejoignent l'outil Surface avec l'herbe d'essai G79. Bande G79 et motif G79 : **à juger**. Biomes : proposition
+  seulement.
+- **Éditeur** : trois sections (Herbe : G79 et H1 à H6 ; Terre et herbe ; Sable et herbe), vignette tirée de la
+  texture de chaque matière, identifiants stables `sol-…` (nom du fichier de texture ; jamais renommés ni retirés). Rendu
+  « matière » : la texture et la teinte de la surface, deux lectures comme dans l'essai, sans les variations de l'herbe
+  du jeu ni les teintes de rendu ou d'ambiance (avant cette passe, une herbe peinte aurait repris la texture de
+  l'herbe classique). Choix de la passe : transitions et bordure de contact de la famille herbe ; priorité au-dessus
+  des herbes du jeu et sous les terres (un chemin déborde sur une matière) ; touffes d'herbe en relief sur toutes les
+  matières (comme dans l'essai) ; minimap : herbe, sauf T5 et T6 (terre) et S3 à S6 (sable).
+- **Contrastes gardés** : chaque matière garde sa couleur ; les sables gardent leur chemin plus sombre que le sol,
+  plus discret sous les torches (constat G80, voulu : ces matières serviront à des cartes très différentes).
+- **Sol G79 prolongé** : herbe d'essai pleine jusqu'à 5 cases au-delà de l'enceinte, puis fondu de 7 cases vers le
+  terrain sauvage, bord irrégulier (essai `matieres=terre`, témoin et motif de `matieres=gamme`). Avant : fondu de 3
+  cases dès l'enceinte (anneau d'herbe vive autour de la palissade). Le rendu officiel sans paramètre n'a pas
+  d'herbe d'essai : faire du sol G79 le sol par défaut hors essai serait une décision à part (**tranché en G83** :
+  sol officiel de la Survie, décision d'Antoine).
+- **Motif G79** : même texture d'origine que l'herbe d'essai, régénérée avec la même graine (mêmes contours, mêmes
+  emplacements, même échelle, même teinte), zones de terre changées en herbe claire et fraîche (M1 Prairie
+  verdoyante, proposition principale), herbe claire plus douce (M2 Prairie naturelle), herbe pâle tirant vers la
+  paille (M3 Prairie sèche) ; un grain d'herbe fin est ajouté dans ces zones par un générateur à part (le dessin
+  n'est pas touché). Mesure de nuit : écart de couleur avec le témoin de 5,6 (M3) à 9,5 (M1) ; contraste interne du
+  motif 1,65 (M1), 1,43 (M3), 1,02 (M2, le plus doux) contre 1,36 pour G79 ; le chemin devient plus sombre que le
+  sol, lisible par sa couleur. **Ouverte** : lesquels rejoignent l'éditeur (**tranché en G83** : M1, M2 et M3,
+  décision d'Antoine).
+- **Biomes par graine (proposition, rien d'implémenté)** :
+  - Prairie : sol G79 (ou M1, H2), feuillus Kenney et quelques pins en lisière, buissons, fleurs, touffes denses.
+  - Plaine aride : S2 en base, avec H5 ou M3 par plaques ; arbres plus rares (plateau, simple, petit), souches,
+    rondins, herbes plates ; touffes moins denses.
+  - Désert : S5 ou S6 ; palmiers en petits bosquets près de l'eau, cactus, rochers KayKit ; végétation clairsemée.
+  - Point d'intégration : biome choisi à part (`SurvivalWorldOptions.biome`, ou « auto ») et, en automatique, tiré de
+    la graine par un flux dédié (`stream(8)` de `config/maps/proceduralSurvival.ts`, sel libre) : le flux principal
+    (étangs) et les autres étapes ne bougent pas, donc la carte du biome par défaut reste identique (empreintes des
+    tests inchangées). Enregistré dans `MapDef.generator.biome` (seulement hors défaut ; à ajouter à la liste
+    blanche du chargeur, au message du worker et à la clé de l'aperçu). Sol : palette de rendu par carte pour les
+    cases non peintes (jamais des milliers de `surfaceCells`). Végétation : listes de modèles d'arbres et de décors
+    par biome (choisies par position : mêmes emplacements) et facteur de densité comme `woodFactor`. Sans biome : le
+    sol actuel de la Survie, inchangé (herbe d'essai G79 dans l'essai `matieres=terre`).
+  - Effet de jeu à surveiller : une végétation plus rare change le bois disponible ; à décider avec Antoine.
+
+### G80 — Passe du 2026-11-24 : gamme de sols (essai)
+
+- **Statut** : demandé par Antoine ; rien n'est retenu. Prototypes, essai et planches pour qu'il choisisse ; les sols
+  retenus rejoindront ensuite la palette de l'éditeur (étape suivante, après son choix).
+- **Familles** : herbes H1 à H6 (même dessin, même couverture, seule la couleur change) ; herbes terreuses T1 à T6
+  (herbe dominante, mélange, terre dominante × terre brune neutre / chaude) ; herbes sableuses et sables S1 à S6
+  (herbe sur fond sablonneux, clairsemée, sable dominant × sable beige / doré).
+- **Choix de la passe** (à signaler) : témoin = scène G79 exacte (herbe d'essai dans le village) ; un prototype
+  couvre toute la carte (le caractère d'une carte se juge au-delà de l'enceinte) ; jour = Sous-bois crépusculaire,
+  chemins tracés par le même masque que la nuit ; couleurs données en CIELAB et luminance calibrée par couche ; terres
+  plus sombres que l'herbe (le chemin reste plus clair) et sables plus clairs que le chemin (il s'y lit en trace
+  sombre). Poussées après mesure en jeu : T2 (à peine distincte de T1 la nuit : écart de couleur 2,0, puis 3,4), terre
+  chaude plus rousse, herbe claire pour S1 et S2 et touffes plus vertes pour S3 à S6 (sinon même clarté que le
+  chemin), H5 plus sombre et H6 plus pâle (ils avaient la clarté du chemin).
+- **Mesures** (graine 12345, caméra de départ, lumières figées, éclairage des portes G81) : rapport de luminance
+  chemin / sol le long des bords et écart de couleur, sous la lune et sous les feux, de nuit et de jour ; grain fin,
+  moyen et large ; écart entre variantes. Toutes se distinguent au zoom de jeu (les paires de couverture des sables,
+  proches en couleur moyenne, diffèrent par leur grain). Aucune couture visible ; indice de raccord de 0,82 à 1,19.
+- **Favoris proposés** (à juger) : H2 (chemin le plus net sans assombrir la scène : ×1,43 sous la lune, ×1,67 sous
+  les feux) ; T3 (terre lisible en petites trouées, sans plaques ; chemin ×1,62) ; S2 (prairie sèche, sable
+  perceptible sans désert). Variantes à problème : H6 (chemin presque de la clarté du sol), S1, S3 et S4 (sous les
+  torches et au feu, chemin de la même clarté que le sol), S4 (très marbré), S6 (impression de désert) ; T4 et T6
+  (chemin de la même teinte que la terre chaude, lu par sa clarté seulement), H3 et T5 (sols très sombres la nuit).
+- **Éditeur** (constaté, rien de modifié) : dans le rendu par défaut (`meadow`), l'outil Surface montre une palette
+  simplifiée sans sections, et une herbe peinte s'affiche avec la texture de l'herbe classique (jamais son propre
+  PNG). Intégrer les sols retenus demandera donc un rendu « matière » pour ces surfaces (leur texture et leur teinte,
+  comme dans l'essai), des sections « Herbe », « Terre et herbe », « Sable et herbe », des vignettes tirées de leur
+  propre texture, et leurs entrées dans les tables de transitions et de minimap. Nouveaux identifiants seulement :
+  cartes existantes et sol par défaut inchangés.
+- **Ouvertes** : choix des sols ; intégration à l'éditeur ; retrait des prototypes non retenus (8,5 Mo dans chaque
+  build tant qu'ils restent).
+
+### G81 — Passe du 2026-11-24 : éclairage des portes stable en mouvement
+
+- **Statut** : demandé par Antoine (essai G79, `?seed=12345&ambiance=sousbois-nuit&matieres=terre`) ; ressenti **à
+  juger**. Attendu : les quatre portes éclairées ensemble quand elles sont dans le cadre, une porte déjà éclairée en
+  y entrant, vacillement des flammes et ambiance G79 conservés.
+- **Cause** (mesurée image par image sur le parcours d'Antoine : recul maximal, balayage gauche-droite et retour) :
+  - flammes des torches : hors de cause, toujours affichées et animées ;
+  - lumière au sol : `render/warmLights.ts` n'avait que **2 PointLights** pour les portes, données aux 2 portes les
+    plus proches du **point visé** ; les quatre portes à l'écran, le couple changeait avec le point visé (fondu
+    d'extinction puis d'allumage : « à tour de rôle »), et la porte nord n'était jamais éclairée ;
+  - halo de brume : `setMistLights` gardait **4 sources** sur 5 (feu et quatre portes), les plus proches du point
+    visé, sans fondu : le halo d'une porte s'éteignait d'un coup (jusqu'à 10 000 pixels nettement changés autour
+    d'une porte en 1280 × 720).
+  - Aucun seuil de visibilité en cause ; une torche hors cadre dont le halo touche le terrain visible n'était pas
+    prise en compte (choix par distance au point visé seulement).
+- **Correctif** : 4 lumières de portes ; choix d'abord des portes dont la portée de lumière atteint le champ de la
+  caméra, puis par distance au point visé ; jamais d'échange entre deux portes utiles ; chaque lumière suit sa porte
+  par sa position. Brume et nappes : 8 sources. Réglages de lumière (intensité, portée, couleur, vacillement)
+  inchangés.
+- **Coût** : 2 PointLights de plus dans une scène qui en compte 56 ; environ +0,1 ms de GPU par image en
+  1920 × 1080 (médiane sur 10 positions des deux parcours, variantes alternées ; bruit ±0,15 ms, mesure faite
+  pendant qu'une autre application 3D tournait : **à confirmer** PC libre). Coût des 8 sources de brume non isolé
+  (boucle de 8 au lieu de 4, sources vides sautées).
+- **Ouverte** : plus de quatre portes utiles à la fois (portes construites par le joueur) : les suivantes attendent
+  qu'une lumière se libère (mesuré sur un essai à 6 portes : une porte entrée à 89 % de sa lumière pendant 2
+  images). Pistes : réservoir plus grand ou approximation shader (A5). Aucune décision sans Antoine.
+
+### G79 — Passe du 2026-11-24 : vitres entières, Auberge agrandie et décalée
+
+- **Statut** : demandés par Antoine ; résultats **à juger**, valeurs PROVISOIRES.
+- **Vitres** : cause mesurée du « point noir » : le sommet central de l'éventail de chaque vitre a une UV hors du
+  contour, et la bande étroite de G76 n'allumait qu'un anneau. Masque étendu à toute la case de l'atlas (sûr dans les
+  bâtiments du jeu, encadrements hors masque) et émission constante : lueur ambrée uniforme. Choix de la passe : uniforme
+  plutôt que dégradée (l'ancienne formule aurait éclairé le centre plus que les bords). Effet à signaler : les vitres
+  paraissent plus présentes (surface allumée ×1,75 à ×2, même éclat).
+- **Auberge** : modèle ×1,5 sur les trois axes ; emprise 2 × 2 → 3 × 3 (le modèle est ajusté à son emprise : collision
+  cohérente avec le volume visible), rayon 1,5 (sinon le combat rapproché ne l'atteint plus), barre de vie 3,9.
+  Changement de ressenti à signaler : une Auberge construite occupe 9 cases au lieu de 4, même coût et mêmes PV.
+- **Auberge de départ** : décalée de (4 ; 5) à (6 ; 5), plus petit décalage vers la palissade qui dégage la flamme
+  animée du feu de camp avec une marge visible depuis la caméra de départ (feu, autres bâtiments et caméra fixes) ;
+  parvis raccordé au chemin par l'agrandissement lui-même : en 3 × 3, il rejoint la liaison dans le masque de nuit
+  (mesuré). Un court tronçon limité à l'Auberge a été essayé puis retiré, inutile (KI-102 reste ouvert pour les
+  Maisons).
+- **Ouverte** : dans les autres rotations du camp (autres graines), le feu n'est pas dégagé : rotation 2, la tour de
+  la Baliste cache la flamme ; rotations 1 et 3, une Maison est devant le feu et la flamme ne se voit que de justesse
+  (environ 7 et 12 px, calcul non vérifié en jeu). Aucun changement sans décision d'Antoine.
+
+### G78 — Passe du 2026-11-23 : terre des chemins et des parvis, fenêtres de la tour
+
+- **Statut** : retour d'Antoine sur G77 : herbe d'essai appréciée, tracé des chemins jugé meilleur, gardés comme
+  référence ; terre d'essai G77 refusée (grandes taches grises et noires, « couche de crasse »). Terre mate et
+  fenêtres de la tour de la Baliste : **à juger**.
+- **Cause** (mesurée) : les taches viennent de la texture G77 (mélange sombre / clair à plateaux, dérive grise), ni
+  du shader ni de la lumière. Correction par une nouvelle texture plus homogène, une des deux voies proposées par
+  Antoine, plutôt qu'une retouche de l'ancienne.
+- **Choix de la passe** : grain et cailloux juste perceptibles au zoom habituel (une case = 39 × 18 pixels en
+  1920 × 1080) ; teinte réglée pour que le passage à l'herbe d'essai (plus sombre que l'herbe actuelle) ait le
+  contraste du sol de nuit actuel : chemin 1,24 fois plus clair que l'herbe voisine, contre 1,23 (douceur à juger) ;
+  secteur étendu à tout le village pour montrer la porte du haut, un parvis et les torches avec la même herbe.
+  Fenêtres : la tour de la Baliste seule, comme demandé.
+- **Ouverte** : allumer aussi les ouvertures identiques de la Tour, de la Caserne et du Camp d'archerie (même éventail
+  de fenêtre, autre case de l'atlas). Moyens : Tour, marquage par pièce (son sommet a des vitres ordinaires) ;
+  Caserne, simple marquage `tower` ; Camp d'archerie, seconde bande dans le shader (ses deux sortes de fenêtres sont
+  dans la même pièce).
+- **À décider** : raccord des parvis au chemin (`KNOWN_ISSUES.md` KI-102). Défaut G77 rendu visible par la terre
+  plus claire : les parvis des deux Maisons et de l'Auberge du camp sont des îles. Cause (vérifiée en instrumentant le
+  calcul) : chaque bâtiment reçoit bien sa liaison, mais `data/villagePaths.ts` la fait partir de l'entrée des grands
+  abords en cases (`entrancePoint` sans `COMPACT_APRON`), trop loin du parvis compact que dessine le masque de nuit.
+  Correctif proposé : ajouter aux seules formes du masque un court tronçon droit de l'entrée compacte au début de la
+  liaison, comme pour les constructions (`render/settlementGround.ts`), sans toucher aux cases (rendu officiel,
+  minimap et éditeur inchangés). Non appliqué : le tracé est gardé comme référence. Suite (G79) : l'Auberge est
+  raccordée par son agrandissement en 3 × 3, sans ce tronçon ; Maisons : à décider.
+- **Examiné, non retenu** : `dirt.png` de Drummyfish (CC0) : argile craquelée en plaques, sans cailloux.
+
+### G77 — Passe du 2026-11-29 : chemins corrigés, essai de matières
+
+- **Statut** : matière des sols G76 **refusée par Antoine** (grandes facettes artificielles, chemins peu harmonieux)
+  et retirée ; éclairage de nuit et fenêtres conservés. Chemins corrigés et essai de matières : **à juger**.
+- **Cause des chemins** (mesurée) : union lissée appliquée entre les capsules successives d'un même chemin (retraits
+  cumulés : largeur 0,92 à 3,44 cases), puis passage aux cases (0,96 à 8 cases), abords d'une case de marge
+  (3,9 × l'emprise). Détail : `KNOWN_ISSUES.md` KI-101.
+- **Choix de la passe** : la forme est corrigée dans les données (toutes ambiances : chemins réguliers, même en cases) ;
+  l'habillage continu (distance aux formes, abords compacts) est réservé au Sous-bois de nuit, base de travail ;
+  minimap, éditeur, construction et navigation gardent les cases. Ondulation douce du tracé (0,22 case).
+- **Essai de matières** : trois textures stylisées produites par le projet (aucune ressource adaptée dans le dépôt :
+  ni herbe clairsemée avec mousse, ni litière), dans un seul secteur, bascule F7. Généralisation au monde : décision
+  d'Antoine après jugement.
+
+### G76 — Passe du 2026-11-28 : sols et fenêtres du Sous-bois de nuit
+
+- **Statut** : **éclairage de nuit validé par Antoine** (2026-11-28) et conservé comme base. Fenêtres allumées : **à
+  juger**. Matière des sols : **refusée et retirée le 2026-11-29 (G77)**. Référence artistique d'Antoine : sol facetté et
+  fenêtres éclairées (travail des sols et des fenêtres seulement).
+- **Choix de la passe** : relief visuel par le shader du sol (tons et normales des facettes) plutôt que par la
+  géométrie — aucun risque pour l'appui des unités, les bâtiments, les anneaux et les règles de déplacement ; détails
+  effacés quand ils deviennent trop petits à l'écran ; fenêtres par un masque de l'atlas (bande des vitres) plutôt
+  que par une retouche des modèles ; vitres éteintes pendant le chantier ; fenêtres des bâtiments du joueur
+  seulement (les camps ennemis restent sombres).
+- **Hors passe, inchangés** : eau et flaques, interface, décors, brouillard de guerre, cycle jour/nuit.
+
+### G75 — Passe du 2026-11-27 : Sous-bois retenu comme base, variante de nuit
+
+- **Statut** : Active (2026-11-27). **Décision d'Antoine** : Sous-bois crépusculaire retenu comme base de travail,
+  jugé encore trop clair ; son rendu final n'est pas validé. Variante **Sous-bois de nuit** à l'essai
+  (`?ambiance=sousbois-nuit`), à valider par Antoine en jeu.
+- **Nuit fixe**, purement graphique : vision, brouillard de guerre, informations révélées, vagues, combat et
+  économie inchangés. Le **cycle jour/nuit** et ses effets de jeu éventuels sont un chantier distinct.
+- **Choix de la passe** : foyers chauds par les lumières existantes (aucune nouvelle source, aucune ombre de plus) ;
+  fenêtres lumineuses écartées faute de matière isolable dans les modèles ; lecture des unités par la lumière
+  diffuse et le remplissage plutôt que par une auto-illumination (essayée : unités délavées) ; vignettes à
+  éclairage de présentation, feuillages éclaircis dans les vignettes seulement.
+- **À juger** : niveau de nuit, chaleur et portée des foyers, lecture des unités sous les cimes, ton des chemins.
+  **Éclairage validé le 2026-11-28 (G76).** Fenêtres : **faites le 2026-11-28 (G76)** par un masque de l'atlas.
+
+### G74 — Passe du 2026-11-26 : ambiances sombres abouties (propositions)
+
+- **Statut** : propositions à l'essai (2026-11-26), demandées par Antoine. **Ouvert** : choix entre Sous-bois
+  crépusculaire, Terres cendrées, une autre voie ou le rendu actuel, après retour d'Antoine sur les images et en
+  jeu. Toutes les valeurs sont PROVISOIRES (`render/ambiance.ts`).
+- **Système commun** plutôt que deux implémentations : une structure de palette, des points d'accroche neutres sans
+  `?ambiance=` (rendu actuel identique, vérifié au pixel dans le bruit des animations).
+- **Choix de la passe** : sous-bois identifié par la proximité des arbres de la carte (aucune nouvelle donnée de
+  carte) ; chemins distingués de la terre sauvage par leur surface déjà existante (terre battue) ; détails du sol
+  par le shader du sol existant (aucun objet ajouté) ; feuillages recolorés sur les matériaux partagés des modèles
+  (aucune géométrie) ; baies plus rouges sous ambiance pour rester lisibles ; foyers chauds renforcés plutôt que de
+  nouvelles lumières.
+- **Hors passe, inchangés** : eau et flaques, ennemis (futurs squelettes), interface, brouillard de guerre.
+- **Ressenti à juger** : densité de la litière, sombre des conifères, chaleur du village, lisibilité de la
+  vignette de l'arbre.
+
+### G73 — Passe du 2026-11-25 : recherche de la ville, encombrement des rochers, réactivité des groupes
+
+- **Statut** : Active (2026-11-25), demandée par Antoine. Réserves, tailles ×1,30, pieux (coût 300 bois / 200
+  pierre / 150 or, 60 s, dégâts) et propositions d'ambiance : **inchangés**.
+- **Règle de recherche globale** : une recherche marquée « de la ville » (`TechnologyDef.town` ; aujourd'hui les
+  seuls Pieux défensifs) appartient à la **partie**. Elle se lance depuis ses sites (palissade ou porte bâtie),
+  mais n'entre dans la file d'aucun bâtiment : elle avance à côté des productions, n'en bloque aucune, survit à la
+  destruction de la pièce de lancement, s'affiche et s'annule depuis toute fiche concernée (pièces de mur, Hôtel
+  de ville). Paiement au lancement, remboursement unique à l'annulation volontaire, application unique à la fin,
+  remise à zéro à chaque nouvelle partie. Les autres technologies (Forge, Caserne) gardent la file de leur
+  bâtiment.
+- **Validé par Antoine (2026-11-25)** :
+  - la recherche des pieux reste portée par la ville : elle **continue même si l'Hôtel de ville est détruit**,
+    tant que la partie continue ;
+  - le **lancement** se fait depuis les palissades et les portes ; l'**Hôtel de ville** permet de consulter la
+    recherche et de l'annuler, pas de la lancer.
+- **Ouvert — plusieurs recherches de la ville en même temps** : à définir lors de l'ajout d'une deuxième recherche
+  globale (simultanées, file commune, ou une seule à la fois). Ce n'est **pas** une règle validée. Le code actuel
+  les ferait avancer côte à côte (`World.townResearch`, une seule recherche existe aujourd'hui) : comportement
+  technique par défaut, à revoir à ce moment-là.
+- **Rochers** : ×1,30 conservé, emprises conservées. Rocher posé droit, deux bouts de collision, chemins et
+  emplacements de travail alignés sur ce volume (`KNOWN_ISSUES.md` KI-99). Le 3 × 3 généralisé est écarté : il
+  changeait les cartes et les passages du village sans nécessité. **Changement visuel** : les rochers n'ont plus
+  que 4 orientations. **Aspect des gisements à juger par Antoine en partie.**
+- **Réactivité des groupes** (KI-98) : la cause était un blocage mutuel sur le point de passage d'une porte, pas
+  les petits gisements. Règle de franchissement des points de passage complétée ; seuils du test inchangés ;
+  aucun changement de vitesse. Mesuré en simulation seulement : **ressenti des passages (portes, couloirs d'une
+  case, abords des gisements) à juger par Antoine en partie.**
+
+### G72 — Passe du 2026-11-24 : réserves, gisements agrandis, Pieux défensifs, ambiance
+
+- **Statut** : Active (2026-11-24), demandée par Antoine. Réserves : **valeurs d'Antoine** (arbre 250, buisson 350 ;
+  minerais de G71 confirmés). Pieux : choix de travail proposés par Antoine, PROVISOIRES, centralisés
+  (`data/walls.ts`, `WALL_SPIKES`).
+- **Gisements ×1,30** : le modèle entier grandit (composition des pépites conservée). La collision reste celle des
+  cases : élargir la collision à la taille du rocher bloquait des groupes en déplacement et supprimait des points
+  de récolte entre deux gisements voisins (essayé, mesuré, retiré). Conséquence assumée : le rocher déborde de ses
+  cases d'un quart de case. **À décider par Antoine si le frôlement gêne** : passer les gisements normaux en
+  emprise 3 × 3 (change les cartes générées) ou accepter. **Traité le 2026-11-25 (G73)** : rocher posé droit et
+  bouts de collision, emprises conservées.
+- **Pieux défensifs** : amélioration globale, hébergée par la pièce de mur cliquée (file commune). Règle de
+  dégâts dans la simulation, paramètres résolus fournis par l'orchestration (`World.wallSpikes`), intervalle par
+  ennemi (pas par pièce), côté extérieur par géométrie. **Point à juger** : la recherche est perdue sans
+  remboursement si la pièce qui la porte est détruite (règle commune des files) ; pour une amélioration chère
+  lancée depuis un mur, cela peut être frustrant — l'héberger à l'Hôtel de ville serait une alternative.
+  **Remplacé le 2026-11-25 (G73)** : recherche portée par la ville, plus par une pièce de mur.
+  **Équilibrage** : dégâts gratuits et permanents contre tout ennemi de mêlée qui attaque un mur ; à juger en vague.
+- **Direction artistique** (ouverte) : RTS de survie sombre et mystérieux, squelettes comme ennemis principaux à
+  terme. Deux propositions de sols à l'essai (`?ambiance=sousbois`, `?ambiance=cendres`), rendu par défaut
+  inchangé ; aucune n'est retenue. **Eau, intention consignée, non réalisée** : de futures flaques peu profondes
+  compatibles avec la construction, traitement distinct des eaux profondes (rivières, lacs) ; chantier séparé.
+  Remplacement des ennemis par des squelettes : passe ultérieure.
+
+### G71 — Passe du 2026-11-24 : réserves des gisements, caméra lissée, minimap redessinée
+
+- **Statut** : Active (2026-11-24), demandée par Antoine. Capacités : **décidées par Antoine** (pierre 3 500 / 1 500,
+  or 5 000 / 2 500). Choix de la passe, PROVISOIRES : répartition des petits gisements, forme du petit gisement,
+  constantes du lissage, dessin de la minimap.
+- **Gisements** : réserves finies, vitesses, cargo et coûts inchangés. Petit gisement = rocher d'UNE case marqué
+  `deposit: 'small'` (collision, emplacements de travail et anneaux suivent l'emprise, comme pour toute source) ;
+  la taille est un champ explicite, pas l'emprise (des rochers 3 × 3 existent, de capacité normale). Générateur :
+  garantis du camp et or proche normaux ; ailleurs un tiers environ, choisi EN DERNIER par un hachage de la
+  position (aucun autre tirage décalé : le reste du monde est identique à avant). Le petit gisement tient sur la
+  première case de son emplacement 2 × 2 (les marges garanties autour de l'emplacement restent valables).
+  Quantité personnalisée par source possible dans une carte (`resourceAmount`), prioritaire.
+- **Caméra** : la rugosité venait de sauts de vitesse (0 ↔ 900 px/s en une image) ; lissage par filtre du premier
+  ordre sur la VITESSE (pas de position visée : aucun retour possible vers une ancienne destination ; pas
+  d'oscillation), intégré sur le temps réel. Le glisser reste exact. L'irrégularité des images (mesurée, non
+  traitée) est un sujet de performance distinct, volontairement non masqué.
+- **Minimap** : fond cartographique 2D mis en cache (aucun rendu 3D), mises à jour locales, brouillard dans une
+  image à part lissée au dessin, symboles et repères par-dessus. Aucune information inconnue montrée : symboles
+  des sources sur case explorée seulement, camps découverts seulement, ennemis visibles seulement, noir qui
+  déborde sur le connu plutôt que l'inverse. Vue de départ au palier 36.
+- **À juger par Antoine** : sensation de la caméra (constantes 0,07 s / 0,045 s), lisibilité de la minimap en
+  partie, part d'un tiers et silhouette des petits gisements, effet des grandes réserves sur l'économie.
+
+### G68 — Complément du 2026-11-23 : anneaux, marqueur de déplacement, chemins du village
+
+- **Statut** : Active (2026-11-23), demandée par Antoine en complément de la finition du HUD V1. Simulation,
+  économie, collisions et navigation **inchangées**.
+- **Retour d'Antoine (2026-11-23)** : il apprécie le **style des anneaux** actuels (G66). Rien n'y est changé,
+  hors du défaut de profondeur ci-dessous.
+- **Anneaux rognés** (KI-97) : défaut de rendu, pas de hauteur du sol ni de superposition des couches. La
+  profondeur relue par les repères vient d'un rendu multi-échantillonné ; l'écart qui en résulte grandit avec le
+  dézoom et dépassait la marge fixe des repères. Correction dans le mécanisme partagé (`makeOverlayDepthAware`,
+  `render/fogOfWar.ts`) : tolérance d'un pixel de pente de profondeur. Sélection, survol, cible d'ordre,
+  anneaux d'unité, plaque de placement et marqueurs en profitent ; hauteur de pose (0,03) et biais de référence
+  inchangés, l'occultation par les bâtiments et obstacles est gardée.
+- **Marqueur de déplacement** : même dessin que les anneaux, au ton de la relation ; l'anneau du point visé
+  converge puis s'estompe (~0,6 s) pour se distinguer d'une sélection ; pastilles de groupe pleines, cernées du
+  même ton. Choix de la passe : la couleur suit le ton des anneaux (bleu cyan pour le joueur) plutôt que la
+  couleur saturée du camp. Brouillard, ancrage et destinations inchangés.
+- **Chemins du village** : idée tirée d'une image de référence générée, rien d'autre (ni ses bâtiments, ni sa
+  composition). Surfaces `terre-battue` ajoutées à la carte par `data/villagePaths.ts` après tout le reste de
+  la génération, sans tirage : même monde par ailleurs, mêmes chemins dans l'aperçu et la partie. Choix de la
+  passe : place en carré arrondi de 3,4 cases autour du centre de l'Hôtel de ville ; plus court chemin pondéré
+  (abords des obstacles plus chers, cases déjà empruntées bien moins chères pour former un réseau, léger bruit
+  fixe) ; lissage de Chaikin ; demi-largeur 0,92 case ± 0,22 (vague) ± 0,12 (irrégularité). Les chemins ne
+  donnent aucun bonus de vitesse.
+- **Ouvert** : appréciation à l'essai (largeur des chemins, durée et convergence du marqueur).
+
+#### Reprise du 2026-11-23 (gel, terre, boutons de zoom, or)
+
+- **Gel des premières sélections** : solution locale proposée et retenue par Antoine — les vignettes du HUD sont
+  produites pendant le chargement de la partie, derrière l'écran existant. Choix de la passe : catalogue tiré des
+  données (bâtiments et variantes, unités du joueur possibles par le recrutement, toutes les unités pour le camp
+  adverse) et des apparences de la carte, jamais du nombre d'entités ; un seul moteur auxiliaire, libéré à la fin ;
+  images décodées d'avance ; cache de la session (une deuxième partie ne refait rien). La mesure a montré une
+  seconde cause (premier dessin des fiches par le navigateur) : les fiches types sont affichées une fois derrière
+  l'écran, presque transparentes.
+- **Terre du village** (retour d'Antoine : renflements, raccords irréguliers) : formes continues (abords orientés,
+  parvis, chemins à largeur progressive) réunies par une union lissée, sans bruit ajouté ; la terre des bâtiments
+  de départ passe dans la carte (aperçu et partie identiques) ; même fonction pour les constructions du joueur.
+  Remplace l'anneau d'une case et les ruelles d'une case vers le bâtiment le plus proche. Valeurs **provisoires**.
+- **Boutons de zoom de la minimap** (demande d'Antoine) : « − » et « + » accolés dans une pastille au-dessus du
+  disque ; place réservée dans le HUD.
+- **Gisement d'or** (retour d'Antoine : pépites trop grosses, trop regroupées) : or réparti en petits amas
+  irréguliers sur les faces, les interstices et le pied, pépites plus petites et plus plates, moins nombreuses ; la
+  roche reprend la silhouette. Quantités, emprise, interactions inchangées.
+
+### G67 — Passe du 2026-11-22 : HUD V1 de la partie
+
+- **Statut** : Active (2026-11-22), demandée par Antoine. Première version jouable, branchée sur les fonctions
+  et les données existantes ; simulation, économie et statistiques G65 **inchangées**. Rendu contrôlé sur
+  captures (1600 × 900 et 1024 × 640) ; **appréciation d'Antoine en partie attendue**.
+- **Référence** : capture fournie par Antoine. Repris : organisation en cinq zones, panneaux sombres à contour
+  doré, sorts sous le portrait du Héros actif, fiches et barre de construction illustrées. **Non repris**, faute
+  d'exister dans le jeu : objectifs, limite à six vagues, « employés », rendements « +N/t », troisième sort,
+  boutons de vitesse et de paramètres, onglets Unités / Économie / Défense / Recherche, zoom et couches de la
+  minimap.
+- **Choix de la passe** :
+  - le bloc Héros regroupe cartes, action en cours, sorts et inventaire ; les Héros inactifs sont des cartes
+    compactes dans le même bloc ; le libellé « Sorts : Nom » disparaît (les sorts sont sous la carte active) ;
+  - seuls les emplacements de sort occupés sont affichés (touches 1 à 6 inchangées) ;
+  - la fiche garde une seule colonne, sans onglets : le contenu actuel n'en justifie pas ; les actions
+    existantes sont seulement regroupées et titrées ;
+  - une source sélectionnée au clic gauche a maintenant une fiche ; un tas garde son étiquette seule ;
+  - les annonces restent une ligne, un message à la fois, dans une pastille sous le compteur de vague ;
+  - un dépôt ne s'annonce que s'il est commandé (réponse à KI-94) ;
+  - vignettes : images fixes des vrais modèles, par un petit moteur de rendu hors écran créé à la demande et
+    libéré ensuite, comme les portraits ; aucune scène animée par bouton.
+- **Technique** : `ui/hud.css` porte tout le style du HUD de partie, hors couche ; `ui/style.css` est chargé
+  dans la couche `base` (`ui/index.css`) : le nouveau style l'emporte sans retoucher l'ancien fichier. Les
+  classes fonctionnelles des éléments (fiche, menu Construire, cartes, sorts, vague, économie) sont conservées.
+- **Ouvert** : appréciation en partie ; nettoyage des anciennes règles du HUD dans `ui/style.css` ; infobulles
+  riches pour les sorts et les actions de la fiche ; fiche d'un tas ; fenêtres plus étroites que 1 024 px.
+
+#### Finition du 2026-11-23 (présentation du HUD et minimap)
+
+- **Retour d'Antoine (2026-11-23)** : il apprécie la **direction générale** du HUD V1 et le **panneau
+  Construire**. Ce retour porte sur ces deux points ; les nouveaux réglages de zoom et d'alerte restent à juger
+  à l'essai.
+- **Direction retenue par Antoine pour les futurs Héros** : trois sorts classiques et un quatrième de type
+  **ultime**. Le bloc Héros présente donc quatre emplacements fixes (touches 1 à 4) ; le Paladin garde Soin en 1
+  et Tourbillon en 2, les emplacements 3 et 4 restent vides et inactifs — aucun sort, coût ni condition de
+  déblocage inventé. **Remplace** « seuls les emplacements de sort occupés sont affichés (touches 1 à 6) ». Le
+  bouton Inventaire devient carré pour ne pas comprimer la barre.
+- **Minimap** (choix de travail d'Antoine pour cette version) : disque à contour doré ; zoom propre à la
+  minimap (boutons « + » et « − », molette) ; départ en vue régionale autour du village ; dézoom jusqu'au monde
+  entier ; en vue rapprochée, suit la zone visée par la caméra, nord en haut ; vue figée pendant un
+  clic-glisser. **Remplace** « zoom de la minimap non repris » de la passe précédente. Paliers choisis dans la
+  passe (**provisoires**) : rayon de vue de 24, 36, 48, 80 et 130 cases puis le monde ; départ à 48.
+- **Alertes de la minimap** (première version demandée par Antoine) : un allié qui encaisse réellement des
+  dégâts pulse environ 3 s ; une même zone (10 cases) ne se réactive qu'une fois toutes les 5 s ; hors du disque,
+  flèche au bord ; clic : caméra sur le lieu, sélection inchangée. Valeurs **provisoires** (point de départ du
+  brief). La simulation relève seulement les dégâts encaissés par pas (`World.damageEvents`, lecture seule
+  pour l'interface) ; aucune règle ne change.
+- **Choix techniques de la passe** : les coins de la boîte de la minimap, hors du disque, laissent passer les
+  clics vers le terrain (ce qu'on voit là est le monde) ; les alertes comptent en temps de l'interface (une
+  pause ne les fige pas) ; regroupement par distance à une alerte récente, pas par entité.
 
 ### G66 — Passe du 2026-11-23 : interactions, sélection et visuels des ressources
 

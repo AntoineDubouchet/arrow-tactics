@@ -176,11 +176,19 @@ const DEG15 = Math.PI / 12;
   await setView(6.5, 3.5, 14); await L.wait(p, 300);
   const knownA = (await p.evaluate(() => window.__sites('tavern'))).map((h) => h.id);
   await openMenu('Auberge');
-  const ptA = await moveTo(6.37, 3.41);
+  // PREPARATION ADAPTEE le 2026-11-24 (G79) : l'Auberge est passee en 3 x 3 (modele x 1,5) et celle du camp de depart
+  // en (6,5 ; 5,5) ; le point fixe (6,37 ; 3,41) la chevauche et le jeu refuse la pose (fantome rouge). Le test prend le
+  // premier point VALIDE (fantome vert, Auberge tournee de 45°) parmi des positions flottantes proches, l'ancien en
+  // premier (points mesures avec la regle de pose) ; controles inchanges.
   await p.keyboard.press('r'); await L.wait(p, 80);
   await p.keyboard.press('r'); await L.wait(p, 80);
   await p.keyboard.press('r'); await L.wait(p, 100);
-  await p.mouse.click(ptA.x, ptA.y); await L.wait(p, 250);
+  let ptA = null;
+  for (const [x, z] of [[6.37, 3.41], [6.37, 0.91], [5.85, 1.48], [6.89, 1.48]]) {
+    const pt = await moveTo(x, z);
+    if ((await ghost())?.color === GREEN) { ptA = pt; break; }
+  }
+  if (ptA) { await p.mouse.click(ptA.x, ptA.y); await L.wait(p, 250); }
   const tav = (await p.evaluate(() => window.__sites('tavern'))).find((h) => !knownA.includes(h.id));
   const tavDone = tav ? await waitBuilt([tav.id], 30) : false;
   check('Auberge a 45° (R x 3), a position flottante : batie', !!tav && tavDone && Math.abs(tav.cos - Math.cos(Math.PI / 4)) < 1e-6, { tav, tavDone });

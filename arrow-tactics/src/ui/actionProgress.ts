@@ -60,4 +60,9 @@ export class ActionProgressBar {
     this.root.hidden = !this.visible || action === null;
     if (action) setProgressBar(this.bar, action);
   }
+
+  /** Monte la barre dans `parent` (HUD V1 : dans le bloc du Heros actif, au-dessus de ses sorts). */
+  mount(parent: HTMLElement): void {
+    parent.appendChild(this.root);
+  }
 }

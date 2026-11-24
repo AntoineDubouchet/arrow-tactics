@@ -13,6 +13,12 @@ Homme d'armes a 120 PV et 8 dégâts (5 et 1 avant).
 Pour l'organisation technique, voir `ARCHITECTURE.md`. Ce document ne
 contient ni intentions de design ni décisions futures.
 
+**Phase actuelle (depuis le 2026-11-24, clôture de G83) : test par le
+joueur.** Le travail de G67 à G83 est sauvegardé (commit « feat: expand
+terrain editor, biomes and water (G83) ») ; Antoine joue pour évaluer le
+plaisir de jeu, l'équilibrage, l'ergonomie, les performances et les bugs.
+Inventaire à la clôture : §6 trevicies.
+
 ## Sommaire
 
 1. Résumé
@@ -36,6 +42,13 @@ contient ni intentions de design ni décisions futures.
 6 quattuordecies. Nourriture, buissons de baies et coûts de recrutement
 6 quindecies. Échelle des statistiques de combat (grille G65)
 6 sexdecies. Ralliement sur une ressource, anneaux au sol, visuels des ressources (G66)
+6 septdecies. HUD V1 de la partie (G67)
+6 octodecies. Chemins du village (G68)
+6 novodecies. Or des ennemis et petits tas retirés (G69)
+6 vicies. Butin des barils, or des camps et « Butin de guerre » retirés (G70)
+6 unvicies. Réserves des gisements, petits gisements, caméra lissée, minimap redessinée (G71)
+6 duovicies. Réserves des arbres et des baies, gisements agrandis, Pieux défensifs, propositions d'ambiance (G72), puis ville, ambiance Sous-bois, fenêtres, chemins, sols, biomes et eau (G73 à G83)
+6 trevicies. Inventaire à la clôture de G83 : phase de test par le joueur
 7. Économie d'or
 8. Boutique de run (retirée le 2026-11-04)
 9. Inventaire et parchemins de bataille (retirés le 2026-11-04)
@@ -996,9 +1009,8 @@ Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md`
 passe par le **cargo économique**, jamais par l'inventaire RPG, voir
 §6 undecies ; les mentions de « sac » ci-dessous désignent ce cargo) :
 
-- **petits tas au sol** (`MapDef.resourcePiles`) : planches (bois) et petits
-  cailloux (pierre), **finis** (1 à 4 unités), générés avec la carte. Les
-  seules ressources accessibles au début ;
+- **petits tas au sol** (`MapDef.resourcePiles`) : **retirés le 2026-11-23** (G69, §6 novodecies) — la carte n'en
+  pose plus ; avant : planches (bois) et petits cailloux (pierre), finis (1 à 4 unités), générés avec la carte ;
 - **lisibilité** (2026-11-02, refaite à la passe suivante) : tas affichés
   plus gros (**bois ×1,4, pierre ×1,6**, visuel seulement) ; un tas
   **visible** (vision actuelle) a des **éclats** ponctuels : toutes les 0,9
@@ -1051,14 +1063,15 @@ passe par le **cargo économique**, jamais par l'inventaire RPG, voir
   piles de 5), jamais le stock ; sac plein :
   seulement ce qui entre, rien n'est perdu (la source garde le reste) ; un
   arbre étant bloquant, sa portée se mesure jusqu'à sa case ;
-- **gros gisements de pierre** (2026-11-02) : **250 pierre** chacun
+- **gros gisements de pierre** (2026-11-02) : **3 500 pierre** chacun depuis le 2026-11-24 (G71, §6 unvicies ;
+  petit gisement : 1 500 ; 250 du 2026-11-05 au 2026-11-23)
   (`STONE_DEPOSIT_AMOUNT`, provisoire ; 40 jusqu'au 2026-11-05, G43 ;
   inépuisables avant), même logique que
   les arbres (`HARVEST_NODE_KINDS`, `data/resources.ts`, **seule source de
   vérité** des quantités : simulation, générateur, camp de départ et
   éditeur la lisent ; les petits tas au sol gardent leurs propres
   quantités). Sélection :
-  « **Gisement de pierre — 250 pierre** » (quantité restante). À 0 : extraction
+  « **Gisement de pierre — 3 500 pierre** » (quantité restante ; 250 avant G71). À 0 : extraction
   arrêtée, rocher retiré, **gravats** décoratifs à sa place. Depuis le
   2026-11-03, les gros gisements (pierre et or) **bloquent** le déplacement
   et la construction comme les arbres ; épuisés, leurs cases sont libérées
@@ -1076,7 +1089,7 @@ passe par le **cargo économique**, jamais par l'inventaire RPG, voir
   l'autre est debout. **Sélection** : clic gauche sur un arbre
   exploré (tronc ou feuillage) → **anneau jaune** autour (même anneau que le
   dépôt et les tas) et « **Arbre — 75 bois** » (bois restant) ; gisement
-  exploré : même anneau, « **Gisement de pierre — 250 pierre** » ; un second clic, un clic
+  exploré : même anneau, « **Gisement de pierre — 3 500 pierre** » (« Petit gisement de pierre — 1 500 pierre ») ; un second clic, un clic
   ailleurs ou une nouvelle sélection d'unités le retire. Depuis le
   2026-11-23 : anneau de sélection ivoire (§6 sexdecies) ;
 - seul le Héros ramasse et dépose, et seulement en bataille.
@@ -1183,7 +1196,7 @@ peuvent choisir le même chantier, sans bonus nouveau.
   à ×20 (37 à 38 avant) ; clairière plate au même niveau, en plaine ou sur un plateau ;
   abords sans eau, vide ni falaise à 2,5 cases (pente praticable admise), y compris pour le repli
   intermédiaire ; dernier repli libre inchangé (même nombre de camps) ;
-- **petits tas** : **16 à 18** (35 à 38 avant G50, mesuré sur 12 graines : ratio 0,46 à
+- **petits tas** (**retirés le 2026-11-23**, G69 : leurs cases restent réservées, plus aucun tas posé) : **16 à 18** (35 à 38 avant G50, mesuré sur 12 graines : ratio 0,46 à
   0,50 ; 111 avant le 2026-11-02), toujours sur une case reliée au camp ; quantité par
   tas inchangée ; **tirages conservés** : les tirages de l'ancien budget réservent encore
   leur case pendant la génération, donc arbres, gisements et camps d'une graine ne bougent
@@ -1672,12 +1685,11 @@ Première boucle d'exploration (2026-11-02, valeurs PROVISOIRES,
   brouillard) ; ensuite mémoire normale, gardes visibles seulement dans la
   vision ; annonce « Camp de pillards découvert ! » ;
 - **états** : non découvert (présentation, `main.ts`), actif, nettoyé
-  (tous les gardes morts : annonce, **or** 8 / 15, pas de retour des gardes
-  pendant la run) ;
+  (tous les gardes morts : annonce, coffre ouvrable, pas de retour des gardes
+  pendant la run ; plus d'or au sol depuis le 2026-11-23, G70 : avant 8 / 15) ;
 - **annonces prioritaires** (2026-11-23, KI-72) : « … découvert ! » et
-  « … nettoyé ! N or au sol » gardent la ligne d'annonce pendant leur
-  affichage (1,6 s) ; un message ordinaire arrivé entre-temps (le « +N or »
-  du dernier garde ramassé au contact, par exemple) s'affiche juste après
+  « … nettoyé ! Le coffre peut être ouvert » (« … N or au sol » avant G70) gardent la ligne d'annonce pendant leur
+  affichage (1,6 s) ; un message ordinaire arrivé entre-temps s'affiche juste après
   (le dernier seulement), il n'est plus perdu ni n'efface l'annonce du camp ;
 - **XP** : système existant (zone de partage, plafond par kill) : 58 XP
   pour le petit camp (le Paladin passe niveau 2). Pas de prime d'or par
@@ -1707,15 +1719,11 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   cases), puis cases libres ; sac plein : ramassage **partiel**, le reste
   reste au sol ; un équipement qui va au sac exige une case libre (règle
   d'acquisition, §6 ter) ; rien ne disparaît ;
-- **or** : depuis le 2026-11-03, l'or est une **monnaie** (§6 nonies) : un
-  tas d'or au sol est **ramassé automatiquement par le Héros au contact**
-  (2026-11-05, G42 : corps + 0,5 case ; aucun ordre, aucun geste, aucun
-  arrêt, aucune barre ; un clic droit sur le tas ne sert qu'à y marcher),
-  crédité aussitôt, sans sac ni dépôt ; jamais par un Villageois. (Avant :
-  geste de ramassage de 0,6 s sur ordre.) Ennemis : tas à leur mort
-  (`ENEMY_GOLD_DROPS`, RNG du monde ; plus de prime versée au stock ; talent
-  « Butin de guerre » : +1 par tas). Camp nettoyé : 8 / 15 or en tas de 5
-  près du feu. **Exceptions** (versées au stock) : Mine (infrastructure,
+- **or** : depuis le 2026-11-03, l'or est une **monnaie** (§6 nonies). **Plus aucun tas d'or au sol depuis
+  le 2026-11-23** : ni à la mort d'un ennemi (G69, §6 novodecies ; avant : `ENEMY_GOLD_DROPS`), ni au nettoyage
+  d'un camp (avant : 8 / 15 or en tas de 5 près du feu), ni dans un baril (G70, §6 vicies) ; rien n'est crédité
+  à la place. (Avant : tas ramassé automatiquement par le Héros au contact, G42.) **Sources d'or** : gisements
+  (extrait, déposé), **Mine** (infrastructure,
   tranche toutes les 60 s), or de départ (une vague repoussée ne donne plus d'or depuis G46) ;
 - **dépôt** à la Baliste : **supprimé le 2026-11-03** (§6 undecies) ; les
   équipements restent dans le sac ;
@@ -1882,8 +1890,8 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G16) :
   coups), jamais ciblés automatiquement (seulement sur ordre d'attaque),
   ni XP, ni prime, hors du compte de fin de vague. Petit tremblement à
   chaque coup, éclats de bois à la destruction. Visibles une fois la case
-  explorée. **Butin** : 30 % de chance d'une ressource au sol (1 ou 2 bois,
-  pierre ou or, RNG du monde), sinon rien ; jamais d'équipement. Ceux des
+  explorée. **Aucun butin depuis le 2026-11-23** (G70, §6 vicies ; avant : 30 % de chance d'une ressource au
+  sol, 1 ou 2 bois, pierre ou or, RNG du monde) ; jamais d'équipement. Ceux des
   camps (2 au petit, 3 au grand) sont **dérivés** du camp (2026-11-04,
   `data/campLayout.ts`) ; un baril posé dans l'éditeur est indépendant ;
 - **Mine 3 × 3** : emprise logique (collision, pose, chantier, sélection,
@@ -2010,14 +2018,13 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
 - **Or = monnaie** : `RunState.gold`, jamais un objet du sac (le sac ne
   contient que bois et pierre ; aucune case d'or). Affiché sous la grille de
   l'inventaire (« 🪙 N », même valeur que le HUD). Tas d'or au sol (ennemis,
-  camps nettoyés, barils) : depuis le 2026-11-05 (G42), **ramassé
-  automatiquement par le Héros au contact**, sans geste ni arrêt ; un clic
-  droit dessus ne fait que l'y envoyer (avant : geste de ramassage de
-  0,6 s ; avant encore : crédit immédiat au clic, sans déplacement).
+  camps nettoyés, barils) : **retirés le 2026-11-23** (G69, G70) ; avant, depuis le 2026-11-05 (G42), ramassés
+  automatiquement par le Héros au contact.
   Mine inchangée (versement toutes les
   60 s). Toutes les dépenses lisent le même or.
 - **Gisement d'or** : gros rocher (« Rocher E ») veiné d'or, 2 × 2,
-  **250 or** (`HARVEST_NODE_KINDS.gold` ; 25 jusqu'au 2026-11-05, G43),
+  **5 000 or** depuis le 2026-11-24 (G71, §6 unvicies ; petit gisement d'une case : 2 500 ; 250 du 2026-11-05 au
+  2026-11-23 ; `HARVEST_NODE_KINDS.gold` ; 25 jusqu'au 2026-11-05, G43),
   extrait à la pioche, 1 or / 3 s (Villageois ; Héros 3,75 s ; G44)
   **crédité directement** (`World.goldMinedEvents`, `creditMinedGold`),
   jamais porté. Étiquette « Gisement d'or — N or ». Épuisé : gravats, cases
@@ -2059,7 +2066,8 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
 - **Ralliement** : proposé à tout bâtiment qui produit des unités par sa
   file (Église et Sanctuaire compris), plus seulement aux producteurs
   legacy.
-- **Auberge** (`blue_tavern`, 2 × 2, 10 or + 20 bois depuis G45, 480 PV, 8 s) :
+- **Auberge** (`blue_tavern`, 3 × 3 depuis le 2026-11-24 — modèle agrandi ×1,5, 2 × 2 avant —, rayon 1,5, 10 or +
+  20 bois depuis G45, 480 PV, 8 s) :
   producteur standard du **Villageois** (5 or, 8 s) jusqu'au 2026-11-08 ;
   recrute le **Paladin** depuis le 2026-11-21 (§6 tredecies).
 - **Villageois** (première unité économique) : humain fragile (60 PV),
@@ -2090,9 +2098,8 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
   unité. **Clic droit**
   sur un arbre, un gisement de pierre ou d'or : récolte (bois, pierre et or
   dès le départ, comme le Héros) ; deux Villageois sont présents dès le
-  départ (camp de départ, §6 duodecies) ; sur un tas de bois / pierre :
-  ramassage (jamais un tas d'or, réservé au Héros) ; sur un point de
-  collecte qui accepte ce qu'il porte : dépôt.
+  départ (camp de départ, §6 duodecies) ; sur un point de
+  collecte qui accepte ce qu'il porte : dépôt (plus de tas au sol à ramasser depuis le 2026-11-23, G70).
   **Autonomie** (2026-11-05, G42, `sim/systems/workers.ts`) : un Villageois
   réellement inactif — en Garde, sans ordre du joueur, sans boucle de cargo
   — pendant plus de **1 s** se choisit seul une source, **parmi les
@@ -2206,10 +2213,8 @@ le « stock direct » G30 du même jour) :
   **Villageois 5** (6 bois + 3 pierre + 1 or = plein).
 - **Or de gisement ≠ or de butin.** L'or **extrait d'un gisement** est une
   ressource transportée (`minedGold`) : il ne devient de la monnaie qu'au
-  dépôt. L'or de **butin** (monstres, coffres, barils, récompenses) reste une
-  monnaie créditée dès que le Héros le **touche** (2026-11-05 : ramassage
-  automatique au contact, sans geste ni arrêt ; « +N or ») ; il ne passe
-  jamais dans le cargo, et un Villageois ne le ramasse jamais.
+  dépôt. L'or de **butin** au sol (monstres, camps, barils) n'existe plus depuis le 2026-11-23 (G69, G70 ;
+  avant : monnaie créditée au contact du Héros, jamais dans le cargo).
 - **Récolte** (arbre : hache ; gisement de pierre ou d'or : pioche, Forge
   terminée) : chaque unité (bois 2 s, pierre 2,5 s, or 3 s ; Héros ×1,25 ;
   G44) entre dans le cargo, le **stock et le
@@ -2217,9 +2222,8 @@ le « stock direct » G30 du même jour) :
   collecte allié le plus proche qui accepte la ressource la **plus portée**
   (à défaut la suivante) → retour à la source → reprise. Un ordre manuel
   pendant le trajet annule la boucle (le cargo est gardé).
-- **Petits tas** de bois / pierre : clic droit → déplacement, geste 0,6 s,
-  autant que le cargo peut prendre ; le reste attend au sol, dépôt, retour
-  au tas, fin du tas.
+- **Tas** de bois / pierre : **retirés le 2026-11-23** (G69 pour ceux de la carte, G70 pour le butin des barils) ;
+  l'ordre de ramassage d'un tas n'existe plus (avant : clic droit, geste 0,6 s, reste au sol, retour au tas).
 - **Points de collecte** (`BuildingDef.dropOff`, liste des ressources
   acceptées par un bâtiment **terminé et allié** ; un chantier ne compte
   pas ; jamais le butin RPG), depuis le 2026-11-03 soir (G33) :
@@ -2406,9 +2410,17 @@ valeurs **provisoires**) :
   constructions suivantes. **Couloirs** : 5 cases de large sur 10 au-delà de
   l'enceinte sans arbre ni gisement (générateur), pour des sorties lisibles.
   **Noyau** (2026-11-06, G50, repère local, valeurs **provisoires**) : Hôtel de ville (0 ; 0),
-  4 × 4 ; Baliste (−4 ; −5), Maison A (−5 ; 4), Maison B (5 ; −4), Auberge (4 ; 5), en
-  tourniquet, à 6,4 cases du centre au plus, jamais collés (1,97 case au moins), décalages
-  entiers (mêmes passages dans les 4 rotations). **Or proche garanti** (G46) : au moins un **second gisement
+  4 × 4 ; Baliste (−4 ; −5), Maison A (−5 ; 4), Maison B (5 ; −4), Auberge (6 ; 5) en 3 × 3 (G79 :
+  (4 ; 5) en 2 × 2 avant), en tourniquet, à 7,8 cases du centre au plus, jamais collés (1,97 case au moins),
+  décalages entiers (mêmes passages dans les 4 rotations). **Auberge agrandie et décalée** (2026-11-24, G79,
+  demande d'Antoine) : vue de la caméra de départ, elle cachait déjà la base du feu de camp et environ la moitié de sa
+  flamme ; agrandie ×1,5, elle l'aurait cachée entièrement. Décalée de 2 cases vers l'est : plus petit décalage vers la palissade qui
+  dégage la flamme animée avec une marge visible (18 px en 1920 × 1080, mesurée sur 16 instants de l'animation) ;
+  4,7 cases jusqu'à la palissade. Vérifié en jeu : un Paladin recruté sort devant l'Auberge et rejoint la place de
+  l'Hôtel de ville ; une unité passe entre l'Auberge et la palissade. Feu, autres bâtiments et caméra inchangés. Limite
+  (calcul non vérifié en jeu) : dans les autres rotations du camp (autres graines), rotation 2, la tour de la Baliste
+  cache la flamme ; rotations 1 et 3, une Maison est devant le feu et la flamme ne se voit que de justesse (environ
+  7 et 12 px). **Or proche garanti** (G46) : au moins un **second gisement
   d'or** hors de l'enceinte mais dans la vision initiale de l'Hôtel de ville
   (`preset.nearbyGold`, 18,5 cases du centre, jamais devant une porte : à plus
   de 25° des quatre axes, 4 × 4 cases libres et arbres retirés à deux cases, posé
@@ -2676,16 +2688,534 @@ Décision : `DESIGN_DECISIONS.md` G66 ; limites : `KNOWN_ISSUES.md` KI-95.
   - Un **dépôt**, automatique ou commandé, n'allume aucun anneau autour de l'Hôtel de ville ; son anneau de
     sélection et son survol restent normaux. Une unité adverse inspectée qui repasse dans le brouillard quitte
     l'inspection, avec son anneau.
+  - **Profondeur** (corrigé le 2026-11-23, KI-97) : en vue éloignée (hauteur de vue au-delà d'environ 28), le
+    bord des anneaux disparaissait par endroits, même sur un sol plat. Le test de profondeur des repères tolère
+    désormais un pixel de pente de profondeur : l'anneau reste continu sur le sol visible, à toutes les hauteurs
+    de vue et inclinaisons essayées ; un bâtiment, un tronc ou une unité devant lui le masquent toujours.
+- **Marqueur d'un ordre de déplacement** (harmonisé le 2026-11-23) : même dessin que les anneaux (contour fin,
+  halo intérieur, quatre repères), au ton de la relation (bleu cyan pour le joueur). L'anneau du point visé
+  **converge** (1,5 fois sa taille vers sa taille finale en environ 0,15 s), reste un instant puis s'estompe
+  (environ 0,6 s en tout) : il confirme l'ordre et ne ressemble pas à une sélection, fixe et persistante. Pour un
+  groupe, chaque destination reçoit une petite **pastille pleine** cernée d'un liseré du même ton. Ancrage au
+  monde, comportement dans le brouillard et destinations inchangés.
 - **Buissons de baies** : trois silhouettes, feuillage à facettes en dégradé, baies en grappes ; buisson
   épuisé : même silhouette amaigrie, feuillage olive, sans baies, brindilles nues. Quantités, positions,
   récolte et traversabilité inchangées.
-- **Gisements d'or** : rocher habillé d'éclats de roche sombre, d'un amas de pépites et de cristaux au sommet,
-  de grappes sur les flancs, de deux filons et de pépites au pied. Emprise, quantités, collisions et
-  génération inchangées.
+- **Gisements d'or** : rocher habillé d'éclats de roche sombre ; l'or est réparti (2026-11-23, retour d'Antoine)
+  en quelques petits amas irréguliers de pépites aplaties, de tailles variées — un petit amas décentré au sommet,
+  deux sur d'autres faces supérieures, une grappe sur un flanc, de petits amas dans les interstices au pied des
+  éclats —, un filon fin, et deux ou trois petits groupes au pied ; la roche reprend la silhouette (environ 32
+  pépites au lieu de 45, plus petites et plus plates). Emprise, quantités, collisions et génération inchangées.
 - **Icônes des ressources** : grappe de baies (nourriture), deux bûches (bois), bloc de roche (pierre), pièces
   d'or (or), buste (population). Mêmes images dans la ligne économique, les coûts des boutons de la fiche, la
   ligne « Coût » et le menu Construire ; le mot de la ressource reste dans le document (infobulles, lecteurs
   d'écran), masqué à l'écran dans les coûts.
+
+## 6 septdecies. HUD V1 de la partie (2026-11-22, G67)
+
+Décision : `DESIGN_DECISIONS.md` G67 ; limites : `KNOWN_ISSUES.md` KI-96. Cette section **remplace** les
+descriptions de disposition du HUD des sections précédentes (§6 quinquies, §6 tredecies) ; les règles de
+sélection, de sorts, d'inventaire, de coûts et de files n'ont pas changé. Finition du 2026-11-23 : bandeau de
+vague sans pictogramme, minimap ronde avec zoom et alertes, quatre emplacements de sorts, médaillon corrigé.
+
+- **Style** : panneaux bleu nuit, fin contour doré, angles arrondis, texte sans empattement. Survol, focus,
+  touche tenue et sort en cours : même halo doré ; action indisponible : grisée, coût en rouge, raison écrite.
+- **Bandeau supérieur.**
+  - À gauche, la **ville** : « Ville · Niv. N », points d'expérience et barre. Toujours visible, même sans Héros.
+  - Au centre, la **vague** : numéro, puis état (« dans N s », renforts, attente), centrés, sans pictogramme
+    (les épées croisées sont retirées le 2026-11-23). Les **annonces** s'affichent
+    dans une pastille séparée, juste dessous : le compteur de vague reste lisible. Un long message passe à la
+    ligne plutôt que de recouvrir la fiche.
+  - À droite, l'**économie** : nourriture, bois, pierre, or, population (icônes G66).
+  - Un **dépôt** ne s'annonce plus que s'il est commandé par le joueur. Les dépôts de la boucle de récolte
+    (Villageois autonomes, retour d'une récolte même commandée) restent silencieux.
+- **Bloc Héros**, en bas à gauche, masqué tant qu'aucun Héros n'est recruté :
+  - carte du Héros **actif** : portrait, nom, niveau, PV, mana, sort en cours. Le portrait est un médaillon rond
+    dont l'anneau doré est dessiné à l'intérieur du cercle (rien ne déborde, rien n'est rogné) ; il s'éclaire au
+    survol, rougit quand le Héros est à terre ;
+  - barre de l'action en cours, puis **quatre emplacements de sorts fixes**, toujours affichés (touches 1 à 4) :
+    trois sorts classiques puis un sort **ultime** (direction retenue pour les futurs Héros, G67). Le Paladin a
+    Soin en 1 et Tourbillon en 2 ; 3 et 4 sont vides et inactifs (pointillés, ni coût ni condition), le 4 est
+    légèrement distingué (liseré violet, petit losange). Les touches 5 et 6 ne font plus rien ;
+  - à droite des sorts, le bouton **Inventaire**, carré (sac et touche I, nom dans l'infobulle) ;
+  - les **autres Héros** : petites cartes au-dessus (portrait, fines barres de PV et de mana), sur une rangée
+    qui passe à la ligne puis défile (la carte du Héros actif reste toujours visible) ; un clic sur un portrait
+    rend ce Héros actif et le sélectionne.
+- **Fiche contextuelle**, à droite, pour l'objet réellement sélectionné : vignette du vrai modèle, nom, type
+  (Unité, Groupe, Bâtiment, Défense, Héros, Ressource), camp, PV, lignes d'information, puis les actions
+  existantes rangées en groupes : Recrutement (vignette de l'unité, touche, coût en icônes, durée), File de
+  production (commande en cours avec sa barre, clic pour annuler), Commandes (ralliement, réparation, porte,
+  mode de la Baliste), Améliorations (amélioration, recherches). La raison d'un blocage est écrite sous l'action,
+  l'effet d'une recherche aussi ; l'effet du niveau suivant d'un bâtiment est une ligne de la fiche.
+  - **Groupe** : une pastille par type d'unité (vignette et effectif), PV cumulés, blessées.
+  - **Ressource** sélectionnée au clic gauche : vignette de la source, quantité restante sur la quantité
+    initiale. La cible d'un ordre de récolte (clic droit) n'a pas de fiche : celle des unités reste affichée.
+  - La fiche ne descend jamais sur la minimap : son corps défile.
+- **Barre Construire**, en bas au centre, entre le bloc Héros et la fiche : le bouton « Construire » (touche B,
+  actif avec un Villageois ou un Héros sélectionné) ouvre une grille de tuiles — vignette du bâtiment, nom, coût
+  en icônes ; un cadenas marque un bâtiment verrouillé par le niveau de la ville. Le survol ou le focus d'une
+  tuile affiche sa carte : nom, coût, description, niveau de ville requis, raison du blocage. La carte reste
+  dans la fenêtre.
+- **Minimap**, en bas à droite, **ronde** depuis le 2026-11-23 : disque à contour doré (diamètre : au plus 26 %
+  de la hauteur, 20 % de la largeur, 240 px), nord toujours en haut ; terrain, brouillard, repères, cadre de la
+  caméra et alertes sont dessinés avec la même transformation et découpés dans le cercle.
+  - **Zoom** propre à la minimap (la caméra ne bouge pas) : boutons « − » et « + » accolés dans une petite
+    pastille au-dessus du disque (2026-11-23 ; place réservée dans le HUD, la fiche s'arrête au-dessus), molette au-dessus du disque (un palier par cran). Paliers **provisoires** : rayon de vue de 24,
+    36, 48, 80 et 130 cases, puis le monde entier ; un palier proche de la taille du monde est omis. Départ :
+    vue régionale de 48 cases (l'enceinte, l'anneau des apparitions et leurs abords) ; sur la carte de
+    référence des tests (rayon 47), le monde entier.
+  - En vue rapprochée, le disque **suit le point visé par la caméra** (borné pour rester dans le monde) ; au
+    palier du monde, il est fixe. Pendant un clic-glisser, la vue est **figée** : la carte ne bouge pas sous le
+    pointeur. Clic et glisser : caméra au point, à chaque palier, y compris près du bord du monde.
+  - Les coins de la boîte hors du disque ne sont pas à la minimap : un clic y atteint le terrain. Disque et
+    boutons arrêtent tous leurs événements : ni ordre, ni sélection, ni zoom de la caméra. Clic droit : rien.
+  - **Alertes** : quand une unité ou un bâtiment du joueur encaisse réellement des dégâts, deux anneaux orange
+    pulsent environ 3 s à sa position. Les coups à moins de 10 cases d'une alerte de moins de 5 s sont
+    regroupés avec elle ; une autre zone attaquée donne sa propre alerte. Hors du disque rapproché : flèche
+    orange au bord, dans la direction du lieu. Un clic sur une alerte centre la caméra sur le lieu, sans toucher
+    à la sélection. Seule la position de l'allié est signalée (jamais l'attaquant, un camp ou une apparition dans
+    le brouillard). Alertes vidées en quittant la partie et à chaque nouvelle partie. Valeurs **provisoires**.
+- **Vignettes** : images fixes des vrais modèles (bâtiments et leurs variantes, unités des deux camps, palissade,
+  sources de la carte). Depuis le 2026-11-23, tout ce catalogue est préparé au lancement d'une partie, derrière
+  l'écran de chargement (étape « Vignettes de l'interface », environ 2 s au premier lancement, rien ensuite : cache
+  de la session), avec les portraits des Héros ; les fiches types y sont aussi affichées une fois. Une sélection ne
+  produit plus aucune image : la fiche et sa vignette s'affichent tout de suite.
+- **Fenêtre étroite** (moins de 1 200 px) : mêmes blocs ; les libellés de l'économie et le texte d'XP
+  disparaissent, les tailles de texte ne changent pas. Vérifié à 1600 × 900 et 1024 × 640.
+- **Disposition personnalisée** (Paramètres > HUD) : les blocs réglables sont Héros, Construire, Minimap,
+  Économie, Vague et Ville. Les anciens réglages locaux des blocs refondus ne sont plus appliqués ; ceux de la
+  minimap et de l'économie sont gardés.
+
+## 6 octodecies. Chemins du village (2026-11-23, G68)
+
+Source : `data/villagePaths.ts` (appelé par `run/survivalWorld.ts`, `survivalWorldMap`) ; formes communes :
+`data/settlementShapes.ts`. **Reprise le 2026-11-23** (renflements et raccords irréguliers) : toute la terre du
+village — abords des bâtiments, place, chemins, liaisons, terre des constructions du joueur — est décrite par des
+formes continues réunies par une union lissée, puis tracée en cases :
+- **abords** : rectangle arrondi qui suit l'emprise et l'orientation du bâtiment, environ une case autour ;
+  **parvis** devant l'entrée (bâtiments à porte : ni Baliste, ni Tour, ni mur) ;
+- **chemins** : demi-largeur 0,56 case qui varie lentement, sans bruit fin ; liaisons plus étroites (0,48) ;
+- **jonctions** arrondies par l'union lissée ; les petits îlots d'herbe (quatre cases au plus) enfermés dans la terre
+  sont comblés ;
+- le routage évite de longer les abords d'un bâtiment (bande d'herbe gardée), et chaque autre bâtiment du camp est
+  relié au réseau depuis son entrée ; le lissage est vérifié : aucun tracé ne traverse une emprise ;
+- les bâtiments du camp de départ sont tracés dans la carte (donc aussi dans l'aperçu) ; une construction du joueur
+  reçoit en jeu les mêmes abords et une liaison droite vers la terre la plus proche si elle n'y touche pas.
+
+- Des **chemins de terre battue** relient une petite **place** autour de l'Hôtel de ville à chacune des quatre
+  **portes** de l'enceinte initiale ; chaque chemin traverse l'ouverture et déborde d'environ deux cases dehors.
+- Tracé à partir des positions réelles du camp : le plus court chemin sur la grille contourne les emprises des
+  bâtiments et de la Baliste, les ressources de départ (gisements, bosquet, baies) et les murs, longe leurs
+  abords sans les raser, et rejoint un chemin déjà tracé plutôt que de courir à côté : un seul réseau. Courbes
+  lissées, largeur d'une à deux cases qui varie doucement ; le bord irrégulier habituel des surfaces s'y ajoute.
+- **Habillage seulement** : ce sont des surfaces peintes de la carte (`terre-battue`). Aucune vitesse, aucune
+  collision, aucune règle de navigation ni de construction ne change (la simulation ne lit des surfaces que
+  l'eau). Une case déjà peinte n'est jamais repeinte.
+- Déterministe, sans tirage : le reste du monde est généré avant, inchangé. L'aperçu de Survie et la partie
+  passent par la même fonction : mêmes chemins à graine identique. Le tracé ne dépend que du camp, donc il est
+  le même d'une graine à l'autre, à la rotation du camp près.
+- La minimap montre cette terre en couleur de terre. Au cœur du camp, l'Hôtel de ville et une Maison sont à environ
+  deux cases l'un de l'autre : leurs abords se rejoignent en une place commune (à juger). L'Auberge en était aussi à
+  environ deux cases ; depuis G79 (agrandie et décalée vers la palissade), elle en est à environ trois cases (2,9 entre
+  emprises, 2,2 avant) et reste reliée au réseau depuis son entrée.
+
+## 6 novodecies. Or des ennemis et petits tas retirés (2026-11-23, G69)
+
+Décision : `DESIGN_DECISIONS.md` G69 (Antoine : ces ramassages étaient peu agréables en pratique).
+
+- **Ennemis abattus** : plus aucun or au sol (vagues, gardes des camps, toutes unités) et **aucun crédit
+  automatique** à la place. Restent : l'**expérience de la ville**, le **butin d'équipement** (tables de butin,
+  Maraudeur), les **coffres** et leur item. (L'or d'un camp nettoyé et le butin des barils, gardés par cette passe,
+  sont retirés ensuite par G70, §6 vicies.)
+- **Petits tas de bois et de pierre de la carte** (planches, cailloux) : plus générés ni posés. Le générateur calcule
+  encore leurs cases, sans rien y poser, pour que tout le reste du monde (arbres, gisements, buissons de baies,
+  relief, camps) reste identique à graine égale (vérifié octet pour octet sur quatre cartes, dont ×20).
+- **Éditeur** : plus de « Tas de bois (5) » ni « Tas de pierre (5) » dans le catalogue, plus de tas à l'inspecteur,
+  au panneau d'informations ni à l'aperçu. Une **ancienne carte** qui en contient se charge : ses tas sont ignorés
+  (éditeur, aperçu, partie), le reste est intact, son fichier n'est pas réécrit ; un nouvel enregistrement ne les
+  contient plus.
+- **Talent « Butin de guerre »** : il ajoutait 1 or au tas d'un ennemi tué ; laissé sans effet par cette passe, puis
+  **retiré et remboursé** par G70 (§6 vicies).
+- **Conservés** : arbres, gisements de pierre et d'or, buissons de baies, récolte, transport, dépôt, décors (pierres
+  et bois purement décoratifs). Équilibrage inchangé : aucune compensation (stocks de départ, rendements, coûts,
+  coffres, G65, vagues, paliers de richesse).
+
+## 6 vicies. Butin des barils, or des camps et « Butin de guerre » retirés (2026-11-23, G70)
+
+Décision : `DESIGN_DECISIONS.md` G70 (Antoine : fin de la suppression des anciens ramassages ; remplace les exceptions
+gardées par G69).
+
+- **Gains économiques retirés** (sans rien à la place : aucun crédit, aucune compensation) :
+  - **baril détruit** : plus de tas de bois, de pierre ou d'or (avant : une chance sur trois d'un tas de 1 ou 2) ; le
+    baril reste un objet destructible (40 PV, ordre d'attaque, éclats), sans XP ni butin ;
+  - **camp nettoyé** : plus les 8 or (petit camp) / 15 or (grand camp) posés près du feu ; l'annonce devient « Camp
+    de pillards nettoyé ! Le coffre peut être ouvert » ;
+  - **talent « Butin de guerre »** (1 point, Économie) : retiré de l'arbre.
+- **Conservés** : coffres et leur item d'équipement, butin d'équipement des ennemis (Maraudeur), expérience de la
+  ville, annonces de camp découvert / nettoyé, progression des vagues ; récolte classique, cargo des Villageois et du
+  Héros, dépôts. Équilibrage : stocks de départ, rendements, coûts, coffres, vagues et G65 inchangés.
+- **Sauvegarde** : « Butin de guerre » acheté → retiré et **remboursé (1 point) au chargement**, une seule fois
+  (calcul refait à chaque chargement depuis les données brutes, le talent disparaît du fichier à la prochaine
+  sauvegarde) ; les autres talents (Tir rapide, Mitraillette, Réflexes, achetés après lui ou non), les points
+  disponibles et les records (meilleure vague, paliers, premier point) sont gardés ; aucune remise à zéro du profil.
+  Aucun talent ne l'avait pour prérequis. L'arbre a désormais **deux** fondateurs (Tir rapide, Réflexes de vétéran)
+  sous Or de départ ; la branche Économie reste déclarée mais n'a plus de talent (elle n'est pas affichée).
+- **Nettoyage technique** (aucun effet de jeu de plus) : mécanisme des tas au sol supprimé — `World.resourcePiles`,
+  `dropGold`, `dropResource`, ordre `pickup` (Héros, Villageois), événements `lootGold` / `pilePickup`,
+  `DESTRUCTIBLE_LOOT`, `clearGold` des camps ; côté jeu, vues des tas (modèles, éclats, anneaux), sélection, survol,
+  étiquette et clic droit sur un tas, empreinte de contact au sol, annonces « +N or » et « +N bois dans le sac ».
+  Gardés : le sac porté par les unités (planches, cailloux, baies : `render/resourcePiles.ts`, nom historique),
+  l'étiquette des sources, le butin d'équipement au sol et son ramassage.
+- **Cartes** : inchangé depuis G69 (ancienne carte avec des tas : chargée, tas ignorés ; cases des anciens tas
+  toujours réservées par le générateur, graines stables).
+
+## 6 unvicies. Réserves des gisements, petits gisements, caméra lissée, minimap redessinée (2026-11-24, G71)
+
+Décision : `DESIGN_DECISIONS.md` G71. Trois demandes d'Antoine ; valeurs de répartition, de lissage et de dessin
+PROVISOIRES ; caméra et minimap **à juger en partie**.
+
+**Gisements**
+
+| Ressource | Gisement normal | Petit gisement |
+|---|---:|---:|
+| Pierre | 3 500 | 1 500 |
+| Or | 5 000 | 2 500 |
+
+- Réserves **finies** (décompte par unité extraite, épuisement à 0 : rocher retiré, gravats). Vitesses de récolte
+  (pierre 2,5 s, or 3 s), cargo (10), coûts : **inchangés**. **Équilibrage** : les réserves sont multipliées par 14
+  (pierre) et 20 (or) ; un gisement ne s'épuise plus en quelques minutes.
+- **Petit gisement** (`deposit: 'small'` sur un rocher) : **une case** bloquée (quatre pour un normal), rocher de
+  1,2 case de large (1,9 pour un normal), anneau de sélection, de survol et d'ordre à sa taille, emplacements de
+  travail autour de sa case (quatre au lieu de huit) ; le Villageois mine au contact. Nom : « Petit gisement de
+  pierre », « Petit gisement d'or » (étiquette, fiche « Reste N / 1 500 », ralliement). Vignette propre, préparée au
+  chargement avec les autres (aucun rendu au premier clic).
+- **Répartition** (générateur, PROVISOIRE) : les gisements garantis du camp de départ (pierre, or) et l'or proche
+  restent **normaux** ; ailleurs, environ **un tiers** des emplacements deviennent de petits gisements (12345 ×20 :
+  151 sur 464). Le nombre d'emplacements reste celui des curseurs de richesse. Le choix se fait en dernier, par un
+  hachage de la position de l'emplacement, indépendant de tous les autres tirages : arbres, baies, relief, camps et
+  emplacements sont identiques à avant, octet pour octet (vérifié sur quatre cartes). Le petit gisement occupe la
+  première des quatre cases de son emplacement, les trois autres restent libres.
+- **Éditeur** : « Petit gisement de pierre (1×1) » et « Petit gisement d'or (1×1) » au catalogue ; la fiche d'un
+  gisement posé donne son nom exact et sa **réserve** ; le panneau d'informations compte les petits (« pierre 10
+  (dont 1 petit) »). Une carte peut porter une **quantité personnalisée** par source (`resourceAmount`, entier
+  positif) : elle est prioritaire sur la taille, lue par la simulation, affichée (« quantité de la carte ») et
+  réécrite telle quelle à l'enregistrement. Aucune carte existante n'en porte : les cartes éditées prennent les
+  nouvelles capacités de leur type. Pas de champ de saisie de cette quantité dans l'éditeur pour l'instant.
+- **Aperçu de Survie** : même générateur, mêmes obstacles : l'aperçu montre les petits gisements de la partie.
+
+**Caméra**
+
+- **Diagnostic** : le défilement par les bords passait de 0 à 900 px/s en UNE image (et retour), à l'entrée, à la
+  sortie du bord et au changement de direction : c'est la rugosité de la commande. Séparément, les images ne sont
+  pas régulières sur la machine de référence (fenêtre d'essai, monde ×20 : médiane 13 ms, 95 % sous 21 ms, pires
+  images à 38 ms pendant un défilement) : ce second point n'est **pas** traité ni masqué par cette passe.
+- **Défilement par les bords** : la vitesse rejoint la vitesse visée par un filtre court (`render/cameraGlide.ts`),
+  intégré exactement sur le temps réel de chaque image. Mise en mouvement et changement de direction : constante
+  de 0,07 s (50 % de la vitesse à 0,05 s, 95 % à 0,2 s) ; arrêt : constante de 0,045 s (glisse d'environ 40 px
+  d'écran à pleine vitesse, immobile en un quart de seconde). Vitesse de croisière inchangée (900 px/s × réglage des
+  Paramètres). Même trajet à 30, 60, 144 ou 240 images par seconde. Aucun dépassement ni oscillation possibles.
+- **Glisser** (clic gauche + droit) : inchangé, exact, sans élan. Zoom, pivot et inclinaison : inchangés.
+- **Aucune destination mémorisée** (une vitesse seulement) : Espace, clic sur la minimap, suivi du Héros posent la
+  caméra et annulent l'élan ; rien ne la ramène ailleurs. Pause, chargement, éditeur, fenêtre ouverte, perte du
+  focus, onglet masqué : élan annulé aussitôt. Curseur sur le HUD : aucun défilement (freinage s'il y en avait un).
+
+**Minimap** (`ui/minimap.ts`, contenu redessiné ; disque doré, boutons « − » « + », alertes, clic et glisser
+conservés)
+
+- **Fond cartographique en cache** : image de 3 à 8 pixels par case selon la taille du monde (8 sur la carte de
+  référence, 4 en ×20), calculée une fois par carte (≈ 170 ms en ×20, pendant le chargement). Les limites entre
+  herbe, terre battue, sable, roche et eau sont des courbes continues (plus de marches d'escalier) ; chemins
+  continus à fin liseré ; eau à rive claire ; relief suggéré (clarté par niveau, ombrage des pentes, lumière du
+  nord-ouest) ; forêts en masses (lisière sombre, intérieur nuancé), arbres isolés en petits points.
+- **Brouillard** : inexploré noir, exploré hors vision assombri, visible clair, transitions adoucies. Le noir
+  déborde d'une case sur le terrain connu : une case inexplorée reste entièrement noire, rien de l'inconnu ne
+  transparaît (le fondu est dans le terrain connu).
+- **Symboles** (sur une case explorée et montrée seulement) : gisement de pierre (roche grise), d'or (pépite
+  dorée), plus petits pour les petits gisements, buisson de baies (baie rouge), camp neutre **découvert** (tente
+  rouge, grise une fois nettoyé). Une source **épuisée** perd son symbole ; un **arbre abattu** quitte le fond par
+  une mise à jour locale (plus de reconstruction).
+- **Repères** : Hôtel de ville (blason bleu cerné de blanc), Héros (losange doré), bâtiments (carrés bleus), murs
+  (trait bleu continu le long de l'enceinte), unités (cyan), ennemis (rouge orangé, seulement visibles). Unités et
+  symboles proches à l'écran sont **regroupés** ; tout rétrécit en vue éloignée.
+- **Cadre de la caméra** : même géométrie, trait fin et discret. **Repère du nord** (flèche dorée et « N ») en haut.
+- **Vue de départ** : palier **36 cases** (48 avant ; le monde entier sur une petite carte) : le village et la zone
+  explorée remplissent le disque. Le choix du joueur est gardé ensuite ; « − » va jusqu'au monde entier.
+- Limites : le butin au sol n'a pas de symbole ; le fond est lissé au-delà de ses pixels en vue la plus proche sur
+  un écran à forte densité ; le nord de la minimap est l'axe −Z du monde (la caméra de jeu est tournée de 45°).
+
+## 6 duovicies. Réserves des arbres et des baies, gisements agrandis, Pieux défensifs, propositions d'ambiance (2026-11-24, G72)
+
+Décision : `DESIGN_DECISIONS.md` G72. Coûts, délais, dégâts et tailles : PROVISOIRES.
+
+**Réserves par source** (valeurs d'Antoine)
+
+| Source | Réserve |
+|---|---:|
+| Arbre (toute apparence, bosquet compris) | 250 bois (75 avant) |
+| Buisson de baies | 350 nourriture (100 avant) |
+| Gisement de pierre | 3 500 (petit : 1 500) |
+| Gisement d'or | 5 000 (petit : 2 500) |
+
+Vitesses de récolte, cargaisons, stocks de départ et nombre de sources inchangés. Génération, simulation, fiche,
+étiquette, éditeur et aperçu lisent la même règle (`harvestNodeCapacity`). Une quantité personnalisée enregistrée
+dans une carte (`resourceAmount`) reste prioritaire. **Équilibrage** : un arbre dure 3,3 fois plus longtemps, un
+buisson 3,5 fois.
+
+**Gisements agrandis de 30 %** (normal et petit, même écart entre eux)
+
+- Rocher d'un gisement 2 × 2 : 2,47 cases de large (1,9 avant) ; petit gisement : 1,56 case (1,2 avant). Tout le
+  rocher est mis à l'échelle : éclats, filon et pépites du gisement d'or gardent leur composition.
+- Anneaux de sélection, de survol et d'ordre agrandis avec le rocher. Vignettes de la fiche refaites au chargement.
+- **Encombrement du rocher** (2026-11-25, G73 ; `KNOWN_ISSUES.md` KI-99) : le rocher est posé **droit** (grand axe
+  sur X ou Z, quart de tour fixé par sa position). Il dépasse de ses cases par ses deux bouts seulement : 0,23 case
+  (0,28 pour un petit). Ces deux bouts ont une **collision** : aucune unité ne traverse le volume principal du
+  rocher ; restent dehors des arêtes de moins de 0,07 case. Les tirs ne sont pas concernés.
+- **Chemins** : une case qui borde un bout est fermée quand le passage restant est trop étroit pour un corps ;
+  sinon son point de passage est décalé dans sa partie libre.
+- **Points de récolte** : reculés de la profondeur du bout devant les deux bouts, inchangés sur les flancs ; le
+  travailleur se tient à 0,15 case du rocher, jamais dedans. Même nombre d'emplacements (8 pour un normal, 4 pour
+  un petit).
+- Emprises inchangées (2 × 2 et 1 × 1), aucun gisement déplacé. Monde standard, graines 12345 et 99999 : aucune
+  case de passage fermée ; accès aux gisements et passages du village conservés.
+- **À juger en partie** : aspect des rochers posés droit et ressenti des passages autour des gisements et des
+  portes (mesures en simulation seulement).
+
+**Pieux défensifs** (`data/walls.ts` `WALL_SPIKES`, toutes valeurs PROVISOIRES)
+
+- Amélioration **globale**, une fois par partie, lancée depuis la fiche d'une **palissade ou d'une porte
+  terminée** : **300 bois, 200 pierre, 150 or**, **60 s** de simulation, payés au lancement.
+- **Recherche de la ville** (2026-11-25, G73) : sa progression appartient à la partie, pas à la pièce de mur
+  cliquée ni à aucun bâtiment.
+  - Elle n'entre dans **aucune file** : elle avance seule, et le recrutement des Villageois à l'Hôtel de ville
+    continue pendant ce temps (sa file garde ses 5 places).
+  - **Pièce de lancement détruite** : la recherche continue, rien n'est perdu ni rendu.
+  - **Même état partout** : toute palissade, toute porte et l'**Hôtel de ville** affichent « Pieux défensifs — En
+    recherche (ville) » avec la progression et le bouton d'annulation. L'Hôtel de ville ne propose pas le
+    lancement.
+  - **Annulation volontaire** : rend les 300 bois, 200 pierre et 150 or, une seule fois, depuis n'importe laquelle
+    de ces fiches.
+  - **Une seule recherche** : des clics répétés ou des achats depuis plusieurs fiches n'en lancent et n'en paient
+    qu'une. Terminée, elle est appliquée une fois ; ensuite ni achat ni annulation.
+  - Elle continue même si l'Hôtel de ville est détruit, tant que la partie continue (la défaite reste décidée
+    par la Baliste). Ce point et le partage lancement (murs) / consultation et annulation (murs et Hôtel de ville)
+    sont **validés par Antoine** (2026-11-25, `DESIGN_DECISIONS.md` G73).
+  - Plusieurs recherches de la ville en même temps : **non défini** (une seule existe) ; à décider lors de l'ajout
+    d'une deuxième recherche globale.
+- Terminée, elle équipe **toutes** les pièces de mur bâties, présentes et futures (une pièce en chantier reçoit ses
+  pieux à la fin de sa construction). Remise à zéro à chaque nouvelle partie.
+- **Pieux visibles** sur la face **extérieure** : deux rangs de pieux inclinés. L'extérieur est le côté opposé au
+  centre initial du camp, calculé sur la géométrie de chaque pièce : stable, identique pour une ligne tracée dans
+  un sens ou dans l'autre. Porte : pieux fixés aux vantaux, ils pivotent avec eux.
+- **Dégâts** : **4 dégâts affichés par seconde et par ennemi au contact** (un impact de 2 toutes les 0,5 s),
+  dégâts physiques par la voie commune. Zone : de l'axe du mur à 0,78 case côté extérieur, la place des pieux
+  dessinés. Un ennemi à la jonction de deux pièces n'est blessé qu'une fois par intervalle ; sortir et rentrer ne
+  raccourcit pas l'intervalle ; les alliés ne sont jamais blessés ; un ennemi collé au mur côté intérieur non plus.
+- **Porte ouverte** : aucune zone dangereuse. **Chantier** ou **pièce détruite** : aucun dégât. Les pieux ne
+  changent ni les PV, ni l'emprise, ni la réparation, ni le passage des alliés.
+- Mort par les pieux : expérience de la ville une fois, butin d'équipement, aucun or au sol (règles communes).
+- Pieux préparés au chargement (géométrie et matériau du bois des palissades) : pas de gel à la première
+  amélioration.
+- Limites : les ennemis ne contournent pas les pieux et ne les ciblent pas (ils attaquent le mur comme avant, en
+  prenant les dégâts) ; les unités à distance ne sont pas touchées ; aucun son ni effet d'impact propre.
+
+**Propositions d'ambiance sombre** (à l'essai ; `render/ambiance.ts`). Depuis le 2026-11-27 (G75), **Sous-bois
+crépusculaire retenu comme base de travail** par Antoine ; son rendu final n'est pas validé.
+
+- Réglage d'essai par l'adresse : `?ambiance=sousbois` (Sous-bois crépusculaire : herbe olive et mousse
+  désaturées, terre brun grisé plus claire que l'herbe, roche gris-bleu froide, lumière et brume refroidies) ou
+  `?ambiance=cendres` (Terres cendrées : sol gris-kaki sec, terre gris-brun cendré, plus de plaques de terre nue,
+  roche neutre plus contrastée). Sans paramètre : rendu actuel, réglages identiques à avant.
+- **Abouties le 2026-11-26 (G74)**, toujours à l'essai, aucune retenue. Un **système commun** : une seule
+  structure de palette (`AmbianceSettings`), les mêmes points d'accroche, deux jeux de valeurs.
+- **Sol** : grandes nuances de l'herbe (champ lisse d'environ 26 à 30 cases, entre deux teintes) ; **couvert
+  forestier** : à moins de 2 cases d'un arbre, herbe assombrie (mousse froide dans le sous-bois, cendre grise dans
+  les terres cendrées) et taches de litière (aiguilles, feuilles, brindilles ; un tiers de case, sans scintillement
+  au déplacement) ; **chemins du village** (terre battue de la carte et des bâtiments) plus clairs et plus lisses que
+  la **terre sauvage**, elle plus irrégulière ; raccords aux bâtiments et entre chemins inchangés (mêmes formes).
+- **Végétation** : feuillus, conifères, troncs et petites plantes recolorés pour chaque palette (une teinte par
+  modèle de feuillu, variation mesurée entre silhouettes) ; feuillage des buissons de baies accordé, **baies d'un
+  rouge plus franc** pour rester visibles à l'ombre. Pierre et or inchangés.
+- **Lumière** : foyers chauds du village (feu de camp, portes) plus intenses et un peu plus étendus (×1,35 et ×1,2
+  dans le sous-bois ; ×1,2 et ×1,1 dans les terres cendrées) ; extérieur froid (lumières de G72).
+- **Minimap** : fond (herbe, terre, sable, minéral, forêt) accordé à chaque palette ; eau, symboles, alliés,
+  ennemis, Héros et alertes inchangés.
+- **Vignettes** : celles du HUD clonent les matériaux du jeu et suivent donc la palette ; préparation au
+  chargement et cache inchangés.
+- Inchangés : tailles, collisions, points de récolte, navigation, tracés, relief, surfaces constructibles,
+  brouillard de guerre (règles et teinte), eau, ennemis, interface, couleurs d'équipe. Aucune flaque.
+- Coût mesuré (monde ×20, navigateur de test) : appels de dessin et temps d'image identiques au rendu actuel ;
+  chargement identique (environ 18,4 s) ; relevé du couvert forestier 18 à 29 ms, une fois, derrière l'écran de
+  chargement.
+- Limites : dans l'éditeur, le couvert forestier est celui du dernier plateau construit (pas mis à jour en
+  peignant des arbres) ; calibré pour le rendu officiel seulement ; la litière se lit comme des taches, pas comme des
+  aiguilles distinctes. Vignette de l'arbre trop sombre : **corrigée le 2026-11-27** (feuillages éclaircis dans les
+  vignettes seulement, `thumbnailLift` ; préparation et cache inchangés).
+- **Sous-bois de nuit** (`?ambiance=sousbois-nuit`, 2026-11-27, G75 ; variante d'essai, **nuit fixe**) : même
+  palette que le Sous-bois, sous la lune. **Éclairage de nuit validé par Antoine le 2026-11-28** (G76) ; fenêtres
+  allumées à juger ; matière des sols G76 refusée et retirée (G77) ; chemins corrigés et essai de matières (G77) ;
+  essai de la terre des chemins et fenêtres de la tour de la Baliste (G78).
+  - Lumière principale froide bleu-gris désaturée (ombres et volumes conservés), lumière diffuse et remplissage
+    réduits ; sols et chemins nettement plus sombres, terres brun froid grisé, chemins toujours distincts de
+    l'herbe ; feuillages un peu plus clairs que le jour, pour garder leur volume.
+  - Brume de distance, fond et nappes bleu nuit (plus de halo pâle autour du village) ; opacités, transitions et
+    règles du brouillard de guerre inchangées.
+  - Foyers du village (feu de camp, torches des portes) : mêmes lumières, intensité ×2,3 et portée ×1,6 ; aucune
+    lumière ni ombre calculée de plus. Les foyers n'éclairent que le rendu : aucune vision, aucune révélation.
+  - **Fenêtres allumées** (2026-11-28, G76) : émission ambrée discrète des vitres des bâtiments du joueur, sans
+    lumière dynamique, en mode nuit seulement. La plupart des vitres des bâtiments du joueur utilisent une même
+    case de l'atlas de nuanciers, que rien d'autre n'utilise dans ces bâtiments. **Vitre entière depuis le
+    2026-11-24 (G79)** : la bande étroite de G76 n'allumait qu'un anneau (51 à 57 % de chaque vitre, point sombre au
+    centre, bas éteint) ; le masque couvre maintenant toute la case et l'émission est constante : lueur ambrée
+    uniforme sur toute la vitre, même éclat moyen qu'avant, encadrements toujours sombres et lisibles. Les vitres
+    paraissent plus présentes (surface allumée ×1,75 à ×2).
+    Bâtiment en chantier : éteint ; terminé : allumé ; détruit : éteint. Aucun fichier de modèle modifié
+    (`docs/ASSETS.md`). Enceinte, camps ennemis et vignettes : pas de fenêtres allumées.
+  - **Tour de la Baliste** (2026-11-23, G78, demande d'Antoine) : ses 10 ouvertures en arc s'allument aussi, avec le
+    même éclat que les maisons. **Écart corrigé** : G76 les comptait parmi les meurtrières ; ce sont les mêmes
+    fenêtres que celles des maisons, sur une autre case de l'atlas (mesure des modèles). Elles se rallument quand la
+    Baliste est remise à zéro entre deux batailles. Les mêmes ouvertures existent sur la Tour, la Caserne et une partie
+    du Camp d'archerie : elles restent éteintes (extension non décidée).
+  - **Matière des sols G76 : refusée** par Antoine (grandes facettes artificielles) et **retirée le 2026-11-29**
+    (G77) : le sol de G75 est retrouvé (prairie, couvert forestier, terre). Éclairage de nuit et fenêtres conservés.
+  - **Chemins du village corrigés** (2026-11-29, G77). Cause (mesurée, graine 12345 ×20) :
+    - forme : chaque chemin était un chapelet de petites capsules réunies deux à deux par l'union lissée des
+      carrefours ; chaque union retire jusqu'à 0,175 case et ces retraits s'additionnaient là où les capsules se
+      superposent (courbes) : 0,92 à 3,44 cases de large au lieu de 1,12 ;
+    - grille : une case est peinte si son centre est dans la forme, puis les petits trous sont comblés : largeur
+      peinte de 0,96 à 8 cases (écart-type 1,32) ;
+    - abords : marge d'une case, coins et parvis : 3,9 fois l'emprise des bâtiments, d'où les « plaques ».
+  - Correction de la forme (toutes ambiances, données de la carte) : une forme par chemin, d'épaisseur exacte ; tracé
+    en cases simplifié (marches retirées), lissé, légèrement ondulé (0,22 case, nul aux extrémités) ; aucun tracé ne
+    traverse une emprise. Largeur mesurée : médiane 1,16 case, 80 % des mesures entre 1,04 et 1,24 ; plus large aux
+    carrefours seulement. Le rendu officiel et les autres ambiances, qui dessinent encore les cases, ont des chemins
+    plus étroits et réguliers ; abords inchangés pour eux. Grille de construction et de navigation inchangée.
+  - **Habillage continu** (Sous-bois de nuit) : les cases de chemin sont dessinées en herbe et le shader de l'herbe y
+    peint la terre d'après la distance aux formes (texture de 4 points par case) : bord régulier, légèrement
+    irrégulier, indépendant de la taille des cases ; abords compacts (0,45 case autour de l'emprise, petit parvis) ;
+    les constructions du joueur reçoivent les mêmes abords et une liaison continue. Minimap et éditeur gardent les
+    cases. Masque calculé en 38 ms derrière l'écran de chargement, puis à chaque construction.
+  - **Essai de matières** (à juger, limité à un secteur) : `?ambiance=sousbois-nuit&matieres=demo`. Dans un disque
+    autour d'un bâtiment du camp et de la lisière la plus proche, trois textures stylisées remplacent le sol : herbe
+    clairsemée avec mousse, litière forestière sous couvert (transition irrégulière), terre tassée sur les chemins.
+    **F7** bascule entre ces matières et le sol actuel (même scène, même caméra). Textures générées par le projet
+    (`tools/ground-textures/generate-matieres.mjs`, `docs/ASSETS.md` §9 ter). Deux lectures à échelles et
+    rotations différentes, choisies par un bruit lent : pas de répétition visible ; textures fixées au sol.
+  - **Essai de la terre des chemins et des parvis** (2026-11-23, G78, à juger) : `?ambiance=sousbois-nuit&matieres=terre`.
+    Avis d'Antoine sur G77 : herbe d'essai appréciée et tracé des chemins meilleur, gardés comme référence ; terre
+    d'essai refusée (« couche de crasse »).
+    - Cause des taches (mesurée) : elles sont dans la texture `terre-tassee.png` elle-même, ni dans le shader ni dans
+      la lumière. Son mélange sombre / clair à plateaux (plaques d'un tiers de case) porte 99 % de sa variance à
+      grande échelle et toutes ses plaques sombres ; sa dérive vers un gris froid ajoute des taches grises de couleur.
+      En jeu, lumière retirée, environ 20 % de la terre est en plaques sombres ; sous la lune, elles sortent plus
+      sombres que l'herbe voisine.
+    - Nouvelle terre `terre-mate.png` (générée par le projet) : brun-gris légèrement chaud, mate, grain fin et
+      discret, environ deux petits cailloux par case, aucune plaque (0 % en jeu, contre environ 20 % pour la terre G77).
+      Teinte de nuit calibrée sur les captures (même image figée, feux et torches figés) : brun-gris légèrement chaud
+      sous la lune, brun orangé un peu plus saturé que le sol actuel sous les torches et au feu de camp. Douceur du
+      passage à l'herbe (à juger) : chemin 1,24 fois plus clair que l'herbe voisine, contre 1,23 pour le sol de nuit
+      actuel (sous l'éclairage validé) et 1,17 pour la terre G77 ; même ordre que le sol actuel sous la lune, aux
+      torches des portes et au feu (écarts de −7 % à +2 %).
+    - Le secteur couvre tout le village, enceinte comprise ; **F7** compare la terre mate (au chargement) et la terre
+      G77, avec la même herbe, le même tracé et le même éclairage. `?matieres=demo` (G77) est inchangé.
+    - `dirt.png` de Drummyfish (OpenGameArt, CC0) examiné et non retenu : argile craquelée en plaques, sans cailloux,
+      lue comme un dallage à l'échelle du jeu.
+    - Limites : au zoom habituel (vue d'ouverture), une case fait 39 × 18 pixels en 1920 × 1080 ; les cailloux y sont
+      tout juste perceptibles et se voient surtout en rapprochant la caméra. Teinte calibrée pour la nuit seulement.
+      Les parvis des deux Maisons du camp ne touchent pas le chemin (défaut du masque de nuit G77, `KNOWN_ISSUES.md`
+      KI-102) ; celui de l'Auberge le touche depuis G79 : agrandie (emprise 3 × 3), elle rejoint la liaison sans tronçon
+      ajouté. Coût de cet essai non mesuré.
+  - Coût de l'habillage continu et de l'essai G77 (monde ×20, navigateur de test) : 408 appels de dessin par image (417 avant : moins de maillages de terre),
+    médiane 8,3 ms, premiers affichages inchangés.
+  - Minimap : même palette, plus claire que la scène ; symboles, alertes et brouillard inchangés. HUD inchangé.
+  - Aucun effet de jeu : vagues, combat, économie, vision et unités cachées inchangés. Rendu actuel, Sous-bois et
+    Terres cendrées conservés.
+  - Limites : sous des cimes denses, une unité non sélectionnée reste sombre (lisible par ses reflets et ses
+    couleurs d'équipe, pas détachée du fond) ; une auto-illumination des unités a été essayée et retirée (elle
+    rallume l'émission intégrée aux textures des modèles : unités pâles).
+  - **Gamme de sols, essai** (2026-11-24, G80, demande d'Antoine ; les 18 sols validés par Antoine en G82, rejoints
+    par la palette de l'éditeur, ci-dessous) :
+    `?seed=12345&ambiance=sousbois-nuit&matieres=gamme` (nuit) ou `ambiance=sousbois` (jour, même tracé des chemins).
+    Panneau de choix à gauche (`ui/groundRangePanel.ts`), F7 / Maj+F7 : témoin G79, **motif G79** (G82 : M1 Prairie
+    verdoyante, M2 Prairie naturelle, M3 Prairie sèche, à choisir par Antoine) et 18 prototypes, en familles (herbes
+    H1 à H6, herbes terreuses T1 à T6, herbes sableuses et sables S1 à S6), changés sans relancer la
+    partie ni bouger la caméra ; bouton jour / nuit (recharge la page sur la même matière, `?sol=`). Un prototype
+    remplace l'herbe sur toute la carte ; le témoin et le motif G79 gardent l'étendue du sol G79 (village et bande
+    autour, ci-dessous). Le motif G79 reprend exactement le dessin de l'herbe d'essai (mêmes contours, mêmes
+    emplacements, même échelle, même teinte) et change seulement la matière de ses zones de terre : herbe claire et
+    fraîche (M1), herbe claire plus douce (M2), herbe pâle tirant vers la paille (M3).
+    Terre mate G78 des chemins et des parvis, tracé, litière sous les arbres (texture G77) et lumières identiques
+    d'une matière à l'autre. Inchangés : terre sauvage et surfaces peintes hors herbe, touffes d'herbe en relief,
+    minimap.
+  - **Sol G79 prolongé autour du camp** (2026-11-24, G82, demande d'Antoine ; essai `matieres=terre` et témoin de
+    `matieres=gamme`) : l'herbe d'essai ne s'arrête plus au bord des palissades. Pleine jusqu'à 5 cases au-delà de
+    l'enceinte, puis fondu de 7 cases vers le terrain sauvage, bord irrégulier (bruit lent, aucun cercle visible).
+    Avant : fondu de 3 cases dès l'enceinte, qui laissait un anneau d'herbe vive autour de la palissade. Terre mate,
+    tracé, litière et éclairage inchangés. Contrôlé sur les graines 12345 et 42. Valeurs PROVISOIRES. **Depuis G83
+    (2026-11-24, décision d'Antoine), c'est le sol officiel de la Survie** : voir « Sol G79 officiel » ci-dessous.
+  - **Sol G79 officiel de la Survie** (2026-11-24, G83) : sans paramètre et dans tous les rendus (officiel, Sous-bois de
+    jour et de nuit), toute carte à camp de départ (partie, aperçu de l'éditeur, « Tester le scénario », éditeur) a l'herbe
+    G79 autour du camp : bande de 5 cases au-delà de l'enceinte, fondu irrégulier de 7 cases. De nuit, terre mate des
+    chemins et litière comme dans l'essai `matieres=terre` (qui reste disponible, avec F7). Rendu officiel de jour : herbe
+    G79 éclaircie (réglage provisoire, KI-110). `?matieres=off` : sol d'avant (comparaison).
+  - **Biomes** (2026-11-24, G83 ; PROVISOIRE) : réglage de génération `?biome=prairie|clairiere|foret|aride|desert|auto`
+    (et liste « Biome » du panneau « Richesse » de l'éditeur, voir `EDITOR.md`) ; sans réglage, environnement de
+    référence G79. Un biome change le sol naturel
+    (matières en couches : bruit lent, abords de l'eau, sous-bois, clairières ; sol du village), les essences d'arbres, la
+    part boisée et les densités, les petits décors, les abords de l'eau (roseaux, nénuphars), les touffes d'herbe et la
+    quantité d'eau. Automatique : biome tiré de la graine (même graine et mêmes réglages, même monde). Plaine aride et
+    désert : bosquets garantis près du camp. Bois du monde : voir DESIGN_DECISIONS G83 (désert 10 à 20 fois moins
+    d'arbres que la référence, démarrage jouable).
+  - **Eau** (2026-11-24, G83, refonte ; PROVISOIRE) : lacs à rives irrégulières (grand lac possible près du camp),
+    rivières et fleuves sinueux à largeur variable sur les grands mondes (rayon ≥ 90 cases), d'un bord du monde à l'autre
+    ou vers un lac, tracés dans les basses terres ; **gués** praticables (5 cases, tous les 26 à 40 cases, pierres plates)
+    ; toute terre reliée au camp ; jamais d'eau à moins de 38 cases du camp (31 sur la carte × 1, sans rivière). Rendu :
+    profondeur, fond visible en eau peu profonde, ondulations, courant des rivières, reflets (soleil, lune, lumières,
+    ciel), écume, berges humides ; eau peinte dans l'éditeur : même rendu, sans courant. Minimap : gués en bleu clair.
+  - **Panneau d'essai G83** (`?essai=1`, à droite) : biome et lumière (rechargent la page), courant, ondulations,
+    reflets et profondeur de l'eau (à chaud), « Aller à » (camp, lac, rivière, gué), vision libre (le brouillard se
+    lève où l'on regarde), bande G79 avec ou sans.
+  - **Éclairage des portes stable** (2026-11-24, G81, demande d'Antoine) : les quatre portes du camp de départ
+    gardent leur lumière au sol et leur halo de brume en permanence, y compris en balayant le village. Avant :
+    deux lumières seulement, données aux deux portes les plus proches du point visé ; en déplaçant la caméra,
+    l'éclairage passait d'une porte à l'autre (la porte nord n'était jamais éclairée), et le halo de brume d'une porte
+    s'éteignait d'un coup (4 sources pour 5 : feu et quatre portes). Mesuré sur le même parcours avant / après : plus
+    aucune porte à l'écran sans pleine lumière, plus aucun basculement ; feu de camp allumé tout du long. Flammes des
+    torches inchangées (elles étaient déjà toujours affichées et animées). Coût mesuré : environ +0,1 ms de GPU par
+    image en 1920 × 1080 (PC chargé par une autre application : à confirmer PC libre).
+  - Coût mesuré (monde ×20, mesures alternées) : mêmes appels de dessin et mêmes temps d'image que le Sous-bois de
+    jour et le rendu actuel ; premiers affichages équivalents.
+
+## 6 trevicies. Inventaire à la clôture de G83 : phase de test par le joueur (2026-11-24)
+
+Ce que le jeu contient en plus depuis le commit du 2026-11-22 (G61 à G66), au début de la phase de test par le
+joueur. Le détail est dans les sections citées ; décisions validées et réglages encore provisoires :
+`DESIGN_DECISIONS.md`, « Clôture de G83 ».
+
+- **Partie** : HUD V1 (§6 septdecies, G67) ; anneaux au sol, marqueur de déplacement, chemins du village (§6
+  octodecies, G68) ; or des ennemis, petits tas, butin des barils, or des camps et « Butin de guerre » retirés (§6
+  novodecies et vicies, G69, G70) ; réserves des gisements, des arbres et des baies, petits gisements, gisements
+  agrandis, caméra lissée, minimap redessinée (§6 unvicies et duovicies, G71, G72) ; Pieux défensifs et recherche de
+  la ville (§6 duovicies, G72, G73).
+- **Village et ambiance** (§6 duovicies) : ambiances Sous-bois et Sous-bois de nuit (`?ambiance=sousbois`,
+  `?ambiance=sousbois-nuit`, G74 à G76 ; le rendu sans paramètre reste l'ambiance officielle) ; fenêtres allumées,
+  vitres entières, ouvertures de la tour de la Baliste (G76, G78, G79) ; terre des chemins et des parvis (G77, G78) ;
+  Auberge agrandie (× 1,5, emprise 3 × 3) et décalée pour dégager le feu de camp (G79) ; éclairage des portes stable
+  en mouvement (G81).
+- **Sols** : 18 sols de la gamme G80, herbe G79 et ses déclinaisons M1 à M3, soit 22 matières dans l'éditeur (G80,
+  G82, G83) ; herbe G79 sol officiel de la Survie autour du camp, dans tous les rendus (G83).
+- **Éditeur** (§16 et `EDITOR.md`) : outil Surface en quatre familles, vignettes et aperçu au survol, pinceau de 1 à
+  16 cases, bord net ou naturel, matières récentes, pipette, gué ; biome de la génération dans le panneau
+  « Richesse ».
+- **Monde** (G83) : biomes (Référence G79 par défaut, Automatique, cinq biomes) ; lacs, rivières, fleuves et gués ;
+  nouveau rendu de l'eau.
+- **Outils d'essai** : gamme de sols (`?matieres=gamme`, G80) ; panneau d'essai G83 (`?essai=1`) ; outils de
+  captures et de mesure des passes (`arrow-tactics/tests/README.md`).
+- **Tests à la clôture** (bilan exact : `arrow-tactics/tests/README.md`, passe G83) : simulation complète, 54 scripts
+  sur 56 (échecs consignés : KI-106, KI-107) ; tous les scripts en jeu lancés pendant la passe réussis à leur dernier
+  passage.
+- **Phase de test par le joueur** : Antoine évalue le plaisir de jeu, l'équilibrage, l'ergonomie, les performances et
+  les bugs ; les améliorations reprennent après ses retours. Build d'essai G83 servi sur le port 4190 ; copie
+  permanente hors dépôt, avec son lanceur, à côté du dossier du dépôt (`../arrow-tactics-sauvegardes/G83/`).
 
 ## 7. Économie d'or
 
@@ -3034,7 +3564,11 @@ Sources : `config/terrainElevation.ts`, `sim/world.ts` (`setMap`),
   le designer peint le **dessus** des cases avec l'une des 16 textures
   (10 d'origine, plus pavés, sable, sol rocheux, sol volcanique, lave et
   eau depuis le 2026-10-31 ; pinceau 1×1 ou 4×4, « Par défaut » pour
-  effacer). La carte enregistre
+  effacer), ou depuis le 2026-11-24 (G82) l'une des **matières** : depuis G83, **22 matières** (les 18 sols de la
+  gamme G80, l'herbe G79 et ses déclinaisons M1 à M3) en quatre familles (Herbes, Herbes terreuses, Herbes sableuses et
+  sables, Motif G79 et déclinaisons), en cartes à vignette agrandie avec aperçu au survol, chacune affichée avec sa propre
+  texture et sa teinte dans l'éditeur, « Tester le scénario » et le jeu ; et le **gué** (eau peu profonde praticable,
+  G83). Pinceau Surface depuis G83 : tailles 1 à 16, bord net ou naturel, matières récentes, pipette (Alt + clic). La carte enregistre
   seulement les cases peintes (`MapDef.surfaceCells`, `{ x, z, surface }`,
   identifiants de `config/groundSurfaces.ts`). Une surface peinte l'emporte
   toujours ; `?sol=` ne décide que des cases non peintes. Les flancs gardent
@@ -3142,7 +3676,8 @@ Sources : `config/terrainElevation.ts`, `sim/world.ts` (`setMap`),
     lanterne, pas de source devant l'Auberge (parking, `ROADMAP.md` §7). Les
     feux des camps neutres gardent leurs valeurs du 2026-11-02 ;
   - **lumière dans la brume** (`setMistLights`) : feux des camps et sources du
-    camp alimentent le voile, **4 sources au plus** (les plus proches du point
+    camp alimentent le voile, **8 sources au plus** depuis le 2026-11-24 (G81 ;
+    4 avant : feu et quatre portes n'y tenaient pas ensemble) (les plus proches du point
     visé), halo local (rayon 5 cases pour une source, 6 pour un feu,
     décroissance quadratique), teinte 0,8 et alpha +0,8 au cœur. Contrainte
     documentée : le système n'est pas prévu pour une `PointLight` par
@@ -3269,11 +3804,16 @@ Sources : `config/terrainElevation.ts`, `sim/world.ts` (`setMap`),
     porte construite). Flammes de la famille des feux de camps neutres,
     fusionnées en un mesh par foyer et animées dans le vertex shader
     (aucun travail CPU par torche). Budget de lumières : 1 PointLight pour le
-    feu et un **réservoir de 2 PointLights** partagées pour les portes, posées
-    au centre de la paire de torches des deux portes les plus proches du
-    point visé (hystérésis, fondu), nombre constant quel que soit le nombre
-    de portes ; feu et chaque porte vivante alimentent la brume et les nappes
-    (4 sources au plus en shader). Purement décoratifs : ni collision, ni
+    feu et un **réservoir de 4 PointLights** (2 avant le 2026-11-24, G81) partagées
+    pour les portes, posées au centre de la paire de torches : d'abord les portes
+    dont la lumière atteint le cadre (sphère de portée contre le champ de la
+    caméra : une porte encore hors cadre est déjà éclairée quand elle entre), puis
+    par distance au point visé ; une porte dont la lumière atteint le cadre ne la
+    perd jamais au profit d'une autre ; nombre constant quel que soit le nombre de
+    portes. Au-delà de quatre portes utiles à la fois (portes construites), les
+    suivantes attendent qu'une lumière se libère (`KNOWN_ISSUES.md` KI-104). Feu et
+    chaque porte vivante alimentent la brume et les nappes (8 sources au plus en
+    shader depuis G81). Purement décoratifs : ni collision, ni
     interaction, ni effet sur le pathfinding ;
   - **calcul half-res** : les nappes sont évaluées dans une passe dédiée de la
     moitié de la taille (cible HalfFloat d'un quart de l'écran, un draw call
@@ -3550,7 +4090,6 @@ Palier I (coût 1 chacun, débloquables indépendamment les uns des autres) :
 
 | Branche | Talent | Effet |
 |---|---|---|
-| Économie | Butin de guerre | +1 or par ennemi tué |
 | Précision | Tir rapide | Voir §5 |
 | Armée | Réflexes de vétéran | +30 % de chance d'esquive pour les Hommes d'armes du joueur |
 
@@ -3566,7 +4105,8 @@ Palier II (coût 2, prérequis = le talent de Palier I de la même branche) :
   « Maître de la forge » (2), et depuis le 2026-11-04 « Aux petits
   oignons » (1), « Blizzard » (1), « Soins excédentaires » (2) et
   « Recyclage » (2), qui dépendaient des parchemins de bataille ou de la
-  revente d'unités (§8, §9). Les autres talents sont conservés.
+  revente d'unités (§8, §9), et depuis le 2026-11-23 « Butin de guerre » (1 ; G70, §6 vicies : sans effet depuis
+  G69 ; la branche Économie n'a plus de talent). Les autres talents sont conservés.
 - **Exclusivité** : une exclusivité existe entre talents qui partagent le
   même prérequis ; aucun talent actuel n'est concerné.
 - **Réinitialisation** : « Réinitialiser les talents » rembourse tous les
@@ -3724,7 +4264,7 @@ Format de carte : camps sémantiques (anciens fichiers convertis). « Tester
 le scénario » : Héros à côté du Départ, camps au niveau authored, fin
 seulement par la défaite ou Échap. **2026-11-03** (`EDITOR.md` §1 bis) : **Générer** une carte
 procédurale (vrai générateur de la Survie, champ Graine, Nouvelle graine,
-panneau d'informations), **Vue globale**, camps / petits tas / barils
+panneau d'informations), **Vue globale**, camps / barils (petits tas jusqu'au 2026-11-23, G69)
 affichés, sélectionnables, supprimables et enregistrés (tas et barils
 posables), `survivalRules` et `generator` conservés ; le chargement garde
 désormais camps, tas, barils, règles et graine ; « Tester le scénario »

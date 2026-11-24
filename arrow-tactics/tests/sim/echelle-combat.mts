@@ -136,7 +136,8 @@ const steps = (w: any, seconds: number, each?: () => void) => { for (let i = 0; 
   check('Baril 40 PV : le Paladin niv. 1 le casse toujours en deux coups', getBuilding('barrel').maxHp === 400 && !barrel.alive && hits === 2, { hits, alive: barrel.alive });
   const rc = repairCost('townhall', 0.5);
   check('reparation : cout par PROPORTION reparee inchange (Hotel de ville a 50 % : 7,5 or, 5 bois, 5 pierre), 10 s pour 100 %', rc.gold === 7.5 && rc.wood === 5 && rc.stone === 5 && REPAIR_FULL_SECONDS === 10, rc);
-  check('ressources inchangees : arbre 75 bois, pierre 250, or 250, buisson de baies 100 nourriture', HARVEST_NODE_KINDS.wood.amount === 75 && HARVEST_NODE_KINDS.stone.amount === 250 && HARVEST_NODE_KINDS.gold.amount === 250 && HARVEST_NODE_KINDS.food.amount === 100);
+  // ATTENTE ADAPTEE le 2026-11-24 (G71, reserves des gisements et petits gisements) : pierre 3 500 et or 5 000 (250 / 250 avant) ; G65 lui-meme ne touche pas aux ressources.
+  check('ressources (hors G65) : arbre 250 bois (G72), pierre 3 500, or 5 000 (G71), buisson de baies 350 nourriture (G72)', HARVEST_NODE_KINDS.wood.amount === 250 && HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && HARVEST_NODE_KINDS.food.amount === 350);
   const segments = (maxHp: number) => { const pips = Math.round(maxHp / P); let n = 0; if (pips >= C.HEALTH_BAR_SEGMENT_MIN_PIPS) for (let hp = C.HEALTH_BAR_SEGMENT_INTERVAL; hp < pips; hp += C.HEALTH_BAR_SEGMENT_INTERVAL) n++; return n; };
   check('barres de PV : meme decoupage qu avant (Homme d armes et Cavalier sans trait, Paladin 2, Sentinelle 4)', segments(1200) === 0 && segments(4300) === 0 && segments(7200) === 2 && segments(12000) === 4, [segments(1200), segments(4300), segments(7200), segments(12000)]);
 }

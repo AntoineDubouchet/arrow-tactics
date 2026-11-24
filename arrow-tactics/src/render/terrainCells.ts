@@ -6,6 +6,7 @@ import { cellTriangles, EDGE_CORNERS, FLAT_TERRAIN, TERRAIN_ELEVATION_STEP, OPPO
 import { GROUND_SURFACES, groundFlankSurface, groundSurfaceAt, type GroundSurfaceId } from './groundSurfaces';
 import { applyGroundLayer, attachGroundClock, groundLookTint, groundMacro, groundRenderSurface, groundStates, groundSurfaceDef } from './groundLook';
 import { applyContactShading } from './contactMap';
+import { applyWetBank } from './waterField';
 import { appendSurfaceBlend } from './surfaceBlend';
 import { buildStylizedTerrain } from './terrainStylized';
 
@@ -137,6 +138,8 @@ export function groundMaterial(materials: TerrainMaterials, key: string, id: Gro
     const material = new THREE.MeshLambertMaterial({ map: def.texture(), vertexColors: true });
     material.color.setRGB(def.color[0] * tint[0], def.color[1] * tint[1], def.color[2] * tint[2], THREE.LinearSRGBColorSpace);
     applyGroundLayer(material, id);
+    // Berge humide pres de l'eau (G83, render/waterField.ts) : tout le sol sauf l'eau elle-meme.
+    if (!material.userData['water'] && id !== 'lave') applyWetBank(material);
     // Ombre de contact et voile de brume (render/contactMap.ts, rendu officiel 2026-11-07).
     applyContactShading(material);
     return material;

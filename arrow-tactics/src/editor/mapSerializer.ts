@@ -1,8 +1,8 @@
 import { isGroundTextureId, type SurfaceCellDef } from '../config/groundSurfaces';
 import { CAMP_CLEAR_RADIUS, dropLegacyWalls, type MapBuildingPlacement, type MapCampDef, type MapDef, type WallLineDef } from '../config/mapDef';
 import { RICHNESS_DEFAULT, richnessLevel } from '../config/maps/proceduralSurvival';
-import type { ResourcePileDef } from '../config/resourceNodes';
 import { CAMP_KINDS } from '../data/camps';
+import { isBiomeId } from '../data/biomes';
 import { SLOPE_SHAPES, TERRAIN_LEVEL_MAX, TERRAIN_LEVEL_MIN, type SlopeShape, type TerrainElevationCellDef } from '../config/terrainElevation';
 import { BUILDINGS } from '../data/buildings';
 import { WALL_TYPES } from '../data/walls';
@@ -77,18 +77,18 @@ export function exportMapDef(state: EditorState, base: MapDef): MapDef {
     // est derive, config/startingBase.ts).
     ...(state.startingBase ? { startingBase: { preset: state.startingBase.preset, rotation: state.startingBase.rotation } } : {}),
     ...(state.generator ? { generator: { ...state.generator } } : {}),
+    // Cours d'eau generes (MapDef.rivers, G83) : rendu du courant, conserves tels quels.
+    ...(state.rivers && state.rivers.length > 0 ? { rivers: state.rivers.map((r) => ({ pts: [...r.pts], w: [...r.w] })) } : {}),
   };
 }
 
-/** Camps, petits tas et objets destructibles de l'editeur, dans leur ordre
- *  (indice d'un tas = son identifiant en jeu) ; listes vides omises. */
-function featureLists(state: EditorState): Pick<MapDef, 'camps' | 'resourcePiles' | 'destructibles'> {
+/** Camps et objets destructibles de l'editeur, dans leur ordre ; listes vides
+ *  omises. Plus de petits tas (2026-11-23, G69) : jamais ecrits. */
+function featureLists(state: EditorState): Pick<MapDef, 'camps' | 'destructibles'> {
   const camps = state.features.flatMap((f) => (f.kind === 'camp' ? [structuredClone(f.camp)] : []));
-  const piles = state.features.flatMap((f) => (f.kind === 'pile' ? [{ ...f.pile }] : []));
   const destructibles = state.features.flatMap((f) => (f.kind === 'destructible' ? [{ ...f.destructible }] : []));
   return {
     ...(camps.length > 0 ? { camps } : {}),
-    ...(piles.length > 0 ? { resourcePiles: piles } : {}),
     ...(destructibles.length > 0 ? { destructibles } : {}),
   };
 }
@@ -168,31 +168,24 @@ export async function loadMapDefFromFile(file: File): Promise<MapDef> {
     ...(Array.isArray(data.surfaceCells) ? { surfaceCells: readSurfaceCells(data.surfaceCells) } : {}),
     // Elements de carte Survie et metadonnees (2026-11-03) : OPTIONNELS,
     // entrees invalides ecartees (avant : ignores au chargement).
-    ...(Array.isArray(data.resourcePiles) ? { resourcePiles: readResourcePiles(data.resourcePiles) } : {}),
+    // Petits tas (`resourcePiles`) : OBSOLETES depuis le 2026-11-23 (G69), ignores a la lecture ; le reste de
+    // la carte est lu normalement et son fichier n'est pas reecrit (un nouvel enregistrement ne les contient plus).
     ...(campsRead ? { camps: campsRead.camps } : {}),
     ...(Array.isArray(data.destructibles) ? { destructibles: readDestructibles(data.destructibles) } : {}),
     ...(data.survivalRules === 'hero-rts' ? { survivalRules: 'hero-rts' as const } : {}),
     // Multiplicateur de surface (2026-11-18, KI-79) garde s'il est valide (>= 1), absent a la reference.
     // Paliers de richesse (2026-11-18, G56) : gardes s'ils sont valides (1 a 5) et differents du
     // palier moyen ; absents (cartes d'avant) ou invalides = palier moyen, non ecrit.
-    ...(isGenerator(data.generator) ? { generator: { kind: 'survival-procedural' as const, seed: data.generator.seed, ...(typeof data.generator.area === 'number' && Number.isFinite(data.generator.area) && data.generator.area > 1 ? { area: data.generator.area } : {}), ...readRichness(data.generator) } } : {}),
+    ...(isGenerator(data.generator) ? { generator: { kind: 'survival-procedural' as const, seed: data.generator.seed, ...(typeof data.generator.area === 'number' && Number.isFinite(data.generator.area) && data.generator.area > 1 ? { area: data.generator.area } : {}), ...readRichness(data.generator), ...readBiome(data.generator) } } : {}),
     ...(isStartingBase(data.startingBase) ? { startingBase: { preset: data.startingBase.preset, rotation: data.startingBase.rotation ?? 0 } } : {}),
+    // Cours d'eau (MapDef.rivers, G83) : entrees invalides ecartees.
+    ...(Array.isArray(data.rivers) ? { rivers: readRivers(data.rivers) } : {}),
   };
   return readLegacyCampCleanup(map, campsRead?.legacy ?? []);
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-function readResourcePiles(entries: unknown[]): ResourcePileDef[] {
-  const out: ResourcePileDef[] = [];
-  for (const entry of entries) {
-    const { x, z, resource, amount } = (entry ?? {}) as Record<string, unknown>;
-    if (!finite(x) || !finite(z) || (resource !== 'wood' && resource !== 'stone') || !Number.isInteger(amount) || (amount as number) <= 0) continue;
-    out.push({ x, z, resource, amount: amount as number });
-  }
-  if (out.length < entries.length) console.warn(`Petits tas : ${entries.length - out.length} entree(s) invalide(s) ignoree(s).`);
-  return out;
-}
 
 /** Camps semantiques (2026-11-03) : type, centre, niveau, orientation,
  *  overrides de gardes. Un camp d'un fichier plus ancien (coffre, postes,
@@ -253,7 +246,25 @@ function readRichness(g: { wood?: unknown; stone?: unknown; gold?: unknown }): {
   return out;
 }
 
-function isGenerator(v: unknown): v is { kind: 'survival-procedural'; seed: number; area?: unknown; wood?: unknown; stone?: unknown; gold?: unknown } {
+/** Biome du monde genere (G83) : garde s'il est connu (data/biomes.ts) ; inconnu ou absent = reference. */
+function readBiome(g: { biome?: unknown; biomeAuto?: unknown }): { biome?: string; biomeAuto?: true } {
+  if (typeof g.biome !== 'string' || !isBiomeId(g.biome)) return {};
+  return { biome: g.biome, ...(g.biomeAuto === true ? { biomeAuto: true as const } : {}) };
+}
+
+/** Cours d'eau (G83) : points (paires x, z finies) et demi-largeurs (une par point, positives). */
+function readRivers(entries: unknown[]): { pts: number[]; w: number[] }[] {
+  const out: { pts: number[]; w: number[] }[] = [];
+  for (const e of entries) {
+    const r = (e ?? {}) as { pts?: unknown; w?: unknown };
+    if (!Array.isArray(r.pts) || !Array.isArray(r.w) || r.pts.length !== r.w.length * 2 || r.w.length < 2) continue;
+    if (!r.pts.every(finite) || !r.w.every((v) => finite(v) && v > 0)) continue;
+    out.push({ pts: [...(r.pts as number[])], w: [...(r.w as number[])] });
+  }
+  return out;
+}
+
+function isGenerator(v: unknown): v is { kind: 'survival-procedural'; seed: number; area?: unknown; wood?: unknown; stone?: unknown; gold?: unknown; biome?: unknown; biomeAuto?: unknown } {
   const g = (v ?? {}) as Record<string, unknown>;
   return g.kind === 'survival-procedural' && Number.isInteger(g.seed);
 }

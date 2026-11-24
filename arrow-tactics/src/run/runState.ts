@@ -61,8 +61,8 @@ export function formatGold(amount: number): string {
  * PASSE DE MODERNISATION 1 (2026-11-04) : l'inventaire de parchemins, la
  * prime de kill directe (KILL_REWARD), le bilan de manche (applyBattleOutcome)
  * et l'agrandissement de carte entre manches (mapExpansion) ont ete retires
- * avec le jeu en manches. L'or des kills est physique (tas au sol,
- * data/loot.ts), le bonus de vague repoussee reste (applyWaveVictory).
+ * avec le jeu en manches. L'or des kills (tas au sol, 2026-11-02) est retire
+ * a son tour le 2026-11-23 (G69), sans compensation.
  */
 
 export interface OwnedUnit {
@@ -149,9 +149,6 @@ export interface RunState {
   /** Nourriture, bois et pierre en stock (DEPOSES a un point de collecte ; couts des
    *  batiments, des murs, des recrutements et de certaines ameliorations). */
   resources: Record<ResourceKind, number>;
-  /** Quantites restantes des petits tas deja entames de la carte
-   *  (MapDef.resourcePiles, id -> quantite) : un tas vide ne revient pas. */
-  resourcePileAmounts: Record<number, number>;
   /** Graine de la carte procedurale de la run (0 sur une carte dessinee). */
   mapSeed: number;
   /** Exemplaires poses pendant la run, par type de batiment (2026-11-03) :
@@ -165,7 +162,8 @@ export interface RunState {
  *  AUCUN GAIN (2026-11-20, decision d'Antoine : plus de recompense
  *  d'equipement de fin de vague, G46 retiree sur ce point ; le bonus fixe de
  *  +5 or avait deja disparu le 2026-11-05). Or, butin et experience ne
- *  viennent que des combats, des gisements, des tas, de la Mine et des camps. */
+ *  viennent que des combats (experience, equipement), des gisements, de la
+ *  Mine, des camps et des barils. */
 export function applyWaveVictory(run: RunState): void {
   run.waveNumber += 1;
 }
@@ -197,7 +195,6 @@ export function createNewRun(startingGoldBonus = 0, upgrades: RunUpgradeLevels =
     ballistaPosition: null,
     upgrades: { ...upgrades },
     resources: { ...STARTING_RESOURCES },
-    resourcePileAmounts: {},
     mapSeed: 0,
     placedBuildingCounts: {},
   };
@@ -253,17 +250,4 @@ export function computeEnemyWaveComposition(waveNumber: number): EnemyWaveCompos
 
   const growth = 1.1 ** (waveNumber - 6);
   return { fantassin: Math.round(20 * growth), archer: Math.round(8 * growth), mage, sentinel };
-}
-
-/**
- * Point d'ancrage economique generique pour les talents (voir
- * run/talentEffects.ts pour le calcul reel a partir de MetaProgress). Ce
- * module ne sait toujours pas ce qu'est un talent — il recoit juste une
- * fonction deja calculee par l'appelant (main.ts). Absent = no-op (talent
- * non debloque = bonus nul).
- */
-export interface TalentEconomyHooks {
-  /** Or supplementaire dans le tas lache par chaque ennemi tue (Butin de
-   *  guerre) — pose sur World.goldDropBonus au lancement de la run. */
-  bonusGoldPerKill?(): number;
 }

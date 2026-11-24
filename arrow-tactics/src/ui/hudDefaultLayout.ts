@@ -20,16 +20,14 @@
 
 /** Ecran large : sorts centres, Inventaire a leur gauche, Construire a leur
  *  droite. */
-export const HUD_DEFAULT_LAYOUT = {
+// HUD V1 (2026-11-22) : la disposition officielle est celle de ui/hud.css (bandeau superieur, bloc Heros en bas a
+// gauche, fiche a droite, barre Construire en bas au centre, minimap en bas a droite). Aucun bloc n'a plus de
+// position imposee ici ; un export colle dans `blocks` redevient la disposition par defaut, comme avant.
+export const HUD_DEFAULT_LAYOUT: { version: number; viewport: { w: number; h: number }; blocks: Record<string, unknown> } = {
   version: 1,
   viewport: { w: 1600, h: 900 },
-  blocks: {
-    spells: { anchor: 'bottom-center', ox: 0, oy: 54, x: 0.5, y: 0.9356, scale: 1 },
-    inventory: { anchor: 'bottom-center', ox: -251, oy: 66, x: 0.3274, y: 0.9235, scale: 1 },
-    build: { anchor: 'bottom-center', ox: 238, oy: 66, x: 0.6608, y: 0.9235, scale: 1 },
-    action: { anchor: 'bottom-center', ox: 0, oy: 124, x: 0.5, y: 0.86, scale: 1, width: 332, height: 14 },
-  },
-} as const;
+  blocks: {},
+};
 
 /** En dessous de cette largeur, le groupe centre toucherait l'encart du
  *  Heros (il lui faut ~1160 px) : variante compacte. PROVISOIRE. */
@@ -37,16 +35,17 @@ export const HUD_COMPACT_BELOW = 1200;
 
 /** Ecran etroit : meme ordre et memes ecarts, aligne a 12 px apres l'encart
  *  du Heros au lieu d'etre centre. */
-export const HUD_COMPACT_LAYOUT = {
+export const HUD_COMPACT_LAYOUT: typeof HUD_DEFAULT_LAYOUT = {
   version: 1,
   viewport: { w: 1024, h: 640 },
-  blocks: {
-    inventory: { anchor: 'bottom-left', ox: 256, oy: 66, x: 0.2916, y: 0.8905, scale: 1 },
-    spells: { anchor: 'bottom-left', ox: 414, oy: 54, x: 0.5983, y: 0.9066, scale: 1 },
-    build: { anchor: 'bottom-left', ox: 758, oy: 66, x: 0.8385, y: 0.8905, scale: 1 },
-    action: { anchor: 'bottom-left', ox: 414, oy: 124, x: 0.5983, y: 0.8019, scale: 1, width: 332, height: 14 },
-  },
-} as const;
+  blocks: {},
+};
+
+/** Blocs de l'ancienne disposition (avant le HUD V1) dont un reglage local enregistre n'a plus de sens : cartes
+ *  et sorts (un seul bloc Heros), barre d'action (dans le bloc Heros), Inventaire (idem), Construire (barre
+ *  centree), Vague (bandeau superieur), barre d'XP (progression de la ville, en haut a gauche). Les reglages des
+ *  blocs inchanges (minimap, economie) sont gardes. */
+export const HUD_OBSOLETE_BLOCKS: readonly string[] = ['hero', 'spells', 'action', 'inventory', 'build', 'wave', 'xp'];
 
 /** Layout officiel pour une largeur d'ecran (px). */
 export function officialHudLayout(viewportWidth: number): typeof HUD_DEFAULT_LAYOUT | typeof HUD_COMPACT_LAYOUT {

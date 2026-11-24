@@ -161,9 +161,9 @@ export interface MapDef {
    *  (herbe ou terre d'origine selon `terrain`, ou la palette `?sol=`) ;
    *  absent sur toute map anterieure, rendue a l'identique. */
   surfaceCells?: SurfaceCellDef[];
-  /** Petits tas de bois et de pierre au sol (2026-11-01, Hero RTS) : finis,
-   *  ramasses par le Heros et deposes a la Baliste. Indice = identifiant.
-   *  OPTIONNEL : absent sur les cartes dessinees. */
+  /** OBSOLETE (2026-11-23, G69) : petits tas de bois et de pierre au sol (2026-11-01). Les tas ramassables de la
+   *  carte sont retires du jeu : ce champ n'est plus ecrit (generateur, editeur) ni lu (World.setMap, plateau,
+   *  editeur). Il reste declare pour qu'une ancienne carte qui en contient se charge telle quelle, ses tas ignores. */
   resourcePiles?: ResourcePileDef[];
   /** Camps neutres (2026-11-02, carte generee) : voir MapCampDef.
    *  OPTIONNEL : absent sur les cartes dessinees. */
@@ -187,7 +187,14 @@ export interface MapDef {
   /** `wood`, `stone`, `gold` : paliers de richesse du monde (2026-11-18, G56 ; 1 a 5,
    *  config/maps/proceduralSurvival.ts RICHNESS_LABELS), absents au palier moyen (3) : une carte
    *  d'avant ces reglages se lit donc comme « Moyenne » partout. */
-  generator?: { kind: 'survival-procedural'; seed: number; area?: number; wood?: number; stone?: number; gold?: number };
+  /** `biome` (2026-11-24, G83, data/biomes.ts) : biome du monde genere (identifiant resolu), absent pour
+   *  l'environnement de reference G79 ; `biomeAuto` : choisi par la graine (mode Automatique). Lu par le rendu
+   *  (sol naturel, touffes) et la minimap ; la simulation ne le lit jamais. */
+  generator?: { kind: 'survival-procedural'; seed: number; area?: number; wood?: number; stone?: number; gold?: number; biome?: string; biomeAuto?: true };
+  /** COURS D'EAU generes (2026-11-24, G83, config/maps/proceduralWater.ts) : trace de chaque riviere (points x, z
+   *  monde de l'amont vers l'aval, demi-largeurs en cases), pour le RENDU du courant seulement (render/waterField.ts) ;
+   *  les cases d'eau restent celles de `surfaceCells`. OPTIONNEL : absent = eau calme partout. */
+  rivers?: { pts: number[]; w: number[] }[];
   /** Regles de la Survie Hero RTS (2026-11-02) : formation autour de la
    *  Baliste, vagues sur l'anneau marchant vers elle, brouillard de guerre,
    *  pas d'agrandissement E4. Independant de l'origine de la carte : posees

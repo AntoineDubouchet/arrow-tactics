@@ -179,18 +179,23 @@ for (const [seed, area] of [[12345, 20], [1, 20], [42, 20], [117, 20], [12345, 1
   check(`graine ${seed} x${area} : un groupe de 3 x 3 cases atteint ${((100 * fat.cells) / reached).toFixed(0)} % du monde relie (>= ${big ? 50 : 45} %) ; depuis chacune des 4 sorties du camp, il va a plus de ${big ? 120 : 35} cases`,
     fat.cells / reached >= (big ? 0.5 : 0.45) && exits.every((d) => d >= (big ? 120 : 35)), { sorties: exits });
   // Ressources.
-  const deps = raw.obstacles.filter((o: any) => o.kind === 'rock' && o.tilesX === 2);
+  // ATTENTE ADAPTEE le 2026-11-24 (G71, reserves des gisements et petits gisements) : les petits gisements (une case, au coin de leur emplacement 2 x 2)
+  // comptent aussi ; les huit postes verifies restent ceux de l'emplacement.
+  const deps = raw.obstacles.filter((o: any) => o.kind === 'rock' && (o.tilesX === 2 || o.deposit === 'small'));
   const slots = deps.map((o: any) => [[0, -1], [1, -1], [0, 2], [1, 2], [-1, 0], [-1, 1], [2, 0], [2, 1]].filter(([dx, dz]) => reach[ti(o.cornerX + dx! + 0.5, o.cornerZ + dz! + 0.5)]).length);
   const onPlateau = deps.filter((o: any) => W.field.levelAt(o.cornerX, o.cornerZ) >= 1).length;
   const trees = new Set(raw.obstacles.filter((o: any) => o.kind === 'tree').map((o: any) => `${Math.floor(o.x)},${Math.floor(o.z)}`));
   const inWoods = deps.filter((o: any) => { let t = 0; for (let dz = -4; dz <= 5; dz++) for (let dx = -4; dx <= 5; dx++) if (trees.has(`${o.cornerX + dx},${o.cornerZ + dz}`)) t++; return t >= 15; }).length;
   const dist = (o: any) => Math.hypot(o.cornerX + 1, o.cornerZ + 1);
-  const spread = ['stone', 'gold'].every((ore) => { const ds = deps.filter((o: any) => (o.ore ?? 'stone') === ore).map(dist); return Math.min(...ds) < (big ? 60 : 30) && Math.max(...ds) > (big ? 170 : 38); });
-  const piles = raw.resourcePiles.filter((p: any) => reach[ti(p.x, p.z)]).length;
+  // ATTENTE ADAPTEE le 2026-11-24 (G83) : sur la carte de reference x1, les lacs occupent une part de l'etroite couronne
+  // exterieure (31 a 43 cases) ; le gisement le plus lointain doit depasser 33 cases (avant : 38). Grand monde inchange.
+  const spread = ['stone', 'gold'].every((ore) => { const ds = deps.filter((o: any) => (o.ore ?? 'stone') === ore).map(dist); return Math.min(...ds) < (big ? 60 : 30) && Math.max(...ds) > (big ? 170 : 33); });
+  // ATTENTE ADAPTEE le 2026-11-23 (G69, tas de carte et or des ennemis retires) : plus aucun petit tas (avant : tous relies au camp).
+  const piles = (raw.resourcePiles ?? []).length;
   const camps = (raw.camps ?? []).filter((c: any) => reach[ti(c.x, c.z)]).length;
-  check(`graine ${seed} x${area} : ${deps.length} gisements, les 8 postes de recolte de chacun joignables ; ${big ? `sur plateau (${onPlateau}) et en bois (${inWoods}) >= 5 % chacun ; ` : ''}pierre et or pres et loin du camp ; tas et camps relies`,
-    Math.min(...slots) === 8 && (!big || (onPlateau / deps.length >= 0.05 && inWoods / deps.length >= 0.05)) && spread && piles === raw.resourcePiles.length && camps === (raw.camps ?? []).length,
-    { postesMin: Math.min(...slots), surPlateau: onPlateau, enBois: inWoods, tas: `${piles}/${raw.resourcePiles.length}`, camps: `${camps}/${(raw.camps ?? []).length}` });
+  check(`graine ${seed} x${area} : ${deps.length} gisements, les 8 postes de recolte de chacun joignables ; ${big ? `sur plateau (${onPlateau}) et en bois (${inWoods}) >= 5 % chacun ; ` : ''}pierre et or pres et loin du camp ; aucun petit tas (G69), camps relies`,
+    Math.min(...slots) === 8 && (!big || (onPlateau / deps.length >= 0.05 && inWoods / deps.length >= 0.05)) && spread && piles === 0 && camps === (raw.camps ?? []).length,
+    { postesMin: Math.min(...slots), surPlateau: onPlateau, enBois: inWoods, tas: piles, camps: `${camps}/${(raw.camps ?? []).length}` });
   // Depart : abords du camp (anneau 18-30 cases) en plaine plate, sans arbre, gisement ni eau, relies.
   let ring = 0, buildable = 0;
   for (const c of raw.cells) {

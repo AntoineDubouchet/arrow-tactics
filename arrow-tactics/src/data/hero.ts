@@ -179,16 +179,16 @@ export const AUTO_CONSTRUCT_RANGE = 12;
 
 /** Transport (2026-11-03) : capacite du cargo dans data/resources.ts
  *  (CARGO_CAPACITY) ; le stock de la run n'augmente qu'au depot
- *  (BuildingDef.dropOff : la Baliste). Ramasser un petit tas prend
+ *  (BuildingDef.dropOff : la Baliste). Ramasser un item au sol prend
  *  PICKUP_SECONDS au contact (rayon + PICKUP_REACH) ; le depot se fait au
  *  contact de l'emprise (BUILD_REACH). PROVISOIRE. */
 /** Depot (2026-11-04, demande d'Antoine) : INSTANTANE au contact du point de
  *  collecte (l'ancienne temporisation d'une unite toutes les 0,5 s est
  *  supprimee). */
 export const PICKUP_SECONDS = 0.6;
-/** Portee de contact d'un tas : ramassage d'un tas de bois / pierre (ordre,
- *  PICKUP_SECONDS) et, pour l'or de butin, ramassage AUTOMATIQUE du Heros au
- *  contact (2026-11-05, sans ordre ni geste). */
+/** Portee de contact du ramassage d'un item au sol (ordre pickupItem,
+ *  PICKUP_SECONDS). (Tas de bois, de pierre et d'or : retires le 2026-11-23,
+ *  G69 et G70.) */
 export const PICKUP_REACH = 0.5;
 
 /** Villageois autonome (2026-11-05, decision d'Antoine, sim/systems/workers.ts) :
