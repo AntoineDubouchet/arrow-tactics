@@ -1,4 +1,4 @@
-import { BOARD_H, BOARD_W, isBlockingMapObstacle, obstacleBounds, obstacleCenter, OBSTACLES, TILE, type ObstacleDef } from '../config/constants';
+import { BOARD_H, BOARD_W, blockingPartsOf, isBlockingMapObstacle, obstacleBounds, obstacleCenter, OBSTACLES, TILE, type ObstacleDef } from '../config/constants';
 import { ExplorationGrid, WAVE_SPAWN_UNEXPLORED_MARGIN } from './exploration';
 import { visionRadiusOf } from './vision';
 import { buildCellIndex, cellKey, computeMapCellBounds, resolveMapCells, type MapBounds, type MapDef } from '../config/mapDef';
@@ -755,8 +755,9 @@ export class World {
     if (footprint) {
       // Nouveau tableau (jamais une mutation en place) : les bornes des
       // obstacles sont mises en cache par identite de tableau (sim/geometry.ts,
-      // KI-01).
-      this.obstacles = [...this.obstacles, footprint];
+      // KI-01). Batiment a cour (ObstacleDef.court, G85) : ses pieces seules,
+      // la cour reste praticable.
+      this.obstacles = [...this.obstacles, ...blockingPartsOf(footprint)];
       this.buildingFootprints.set(entity.id, footprint);
     }
     return entity;
@@ -873,7 +874,7 @@ export class World {
     for (const [id, obstacle] of this.buildingFootprints) {
       const entity = this.entityById.get(id);
       if (!entity || entity.alive) continue;
-      released.add(obstacle);
+      for (const part of blockingPartsOf(obstacle)) released.add(part);
       this.buildingFootprints.delete(id);
     }
     // Nouveau tableau plutot qu'un splice : un tableau modifie en place

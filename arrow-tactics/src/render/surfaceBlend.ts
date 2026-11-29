@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { GROUND_TEXTURES, isWaterSurface, WATER_SURFACE_IDS } from '../config/groundSurfaces';
 import { cellKey, type TerrainCellDef } from '../config/mapDef';
-import { cellTriangles, TERRAIN_ELEVATION_STEP, type SlopeDirection } from '../config/terrainElevation';
+import { cellTriangles, type SlopeDirection } from '../config/terrainElevation';
 import type { GroundSurfaceId } from './groundSurfaces';
 import { hillHeightInCell } from './hillShape';
 import { applyGroundLayer, groundLookTint, groundMacro, groundRenderSurface, groundStates, groundSurfaceDef } from './groundLook';
 import type { ReliefShading } from './reliefLook';
-import { newBuffers, RELIEF_TINT_PER_LEVEL, SLOPE_NORMAL_Y, SLOPE_SHADE, type LayerBuffers, type TerrainContext } from './terrainCells';
+import { newBuffers, reliefTint, SLOPE_NORMAL_Y, SLOPE_SHADE, type LayerBuffers, type TerrainContext } from './terrainCells';
 import type { TerrainLips } from './terrainStylized';
 import { applyContactShading } from './contactMap';
 import { applyWetBank } from './waterField';
 import { ambiance } from './ambiance';
+import { ESSAI_ETAT, ESSAI_G84, surEssai } from './essaiG84';
 
 /**
  * TRANSITIONS entre surfaces du dessus (`?surfaceBlend=`), purement visuelles :
@@ -376,6 +377,31 @@ function organicEdge(a: EdgeFamily, b: EdgeFamily): EdgeBlend | undefined {
   return SURFACE_ORGANIC_EDGES[a][b] ?? SURFACE_ORGANIC_EDGES[a]['*'];
 }
 
+/** ESSAI (raccords corriges des chemins, render/essaiSols.ts ESSAI_BORD_FRAGMENT) : transitions de la terre. Quand la
+ *  terre avance elle-meme (bords vivants, usure), son bord se fond par la couverture d'echantillons de l'anticrenelage
+ *  (alphaToCoverage) : le materiau reste opaque, le melange est celui de la vraie terre et de la vraie herbe. Raccords
+ *  coupes : alphaToCoverage coupe, programme et rendu du temoin. */
+const essaiTerres = new Set<THREE.Material>();
+const essaiFondu = (): boolean => ESSAI_ETAT.cheminRaccord && (ESSAI_ETAT.cheminBords || ESSAI_ETAT.cheminUsure);
+if (ESSAI_G84) {
+  surEssai(() => {
+    const want = essaiFondu();
+    for (const m of essaiTerres) {
+      if (m.alphaToCoverage === want) continue;
+      m.alphaToCoverage = want;
+      m.needsUpdate = true;
+    }
+  });
+}
+
+/** Tampons d'une surface qui deborde. ESSAI (`?essai`, raccords des chemins, render/essaiSols.ts) : la terre porte en
+ *  plus, par sommet, la distance a son contour officiel et sa teinte de lisiere (attribut `essaiBord`). */
+function blendBuffers(surface: GroundSurfaceId): LayerBuffers {
+  const b = newBuffers();
+  if (ESSAI_G84 && edgeFamily(surface) === 'terre') b.bords = [];
+  return b;
+}
+
 function edgeFamily(id: GroundSurfaceId): EdgeFamily {
   if (id === 'paves-gris') return 'paves';
   if (id === 'sable') return 'sable';
@@ -440,8 +466,10 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
   // Cycle de texture et variation `?groundLook=` (point monde) : ceux de la surface qui deborde. `mul` (`lisiere`,
   // `melange`) : teinte de lisiere par sommet (3 valeurs par indice) ; `cache` : valeurs par point de la zone,
   // calculees une fois pour tous les triangles qui le partagent (memes valeurs, au bit pres).
-  const tri = (b: LayerBuffers, surface: GroundSurfaceId, p: readonly number[], as: readonly number[], i0: number, i1: number, i2: number, mul?: readonly number[], cache?: PointCache) => {
-    if (as[i0]! < 0.5 && as[i1]! < 0.5 && as[i2]! < 0.5) return;
+  // ESSAI : `bord` (distance de chaque point au contour officiel de la terre, positive dehors) ; `force` : triangle
+  // emis meme sous le seuil (le shader de la terre y decide du bord ; sans reglage d'essai, l'alpha le coupe comme avant).
+  const tri = (b: LayerBuffers, surface: GroundSurfaceId, p: readonly number[], as: readonly number[], i0: number, i1: number, i2: number, mul?: readonly number[], cache?: PointCache, bord?: readonly number[], force = false) => {
+    if (!force && as[i0]! < 0.5 && as[i1]! < 0.5 && as[i2]! < 0.5) return;
     const pc = cache ? pointCacheOf(cache, surface) : null;
     const tiles = groundSurfaceDef(surface).tiles;
     const a = 3 * i0, bb = 3 * i1, cc = 3 * i2;
@@ -455,8 +483,9 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
     const tilt = Math.min(1, Math.max(0, (1 - nrm.y) / (1 - SLOPE_NORMAL_Y)));
     for (const k of flip ? [i0, i2, i1] : [i0, i1, i2]) {
       const x = p[3 * k]!, y = p[3 * k + 1]!, z = p[3 * k + 2]!;
-      let shade = (1 + RELIEF_TINT_PER_LEVEL * (Math.max(0, y) / TERRAIN_ELEVATION_STEP)) * (1 - SLOPE_SHADE * tilt);
+      let shade = reliefTint(y) * (1 - SLOPE_SHADE * tilt);
       b.positions.push(x, y, z);
+      if (b.bords) b.bords.push(bord ? bord[k]! : 3, mul ? mul[3 * k]! : 1, mul ? mul[3 * k + 1]! : 1, mul ? mul[3 * k + 2]! : 1);
       if (shading) {
         // Meme ombrage que le dessus au meme point (render/terrainStylized.ts, reliefLit).
         let factor: number, veil: number;
@@ -474,7 +503,7 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
         }
         if (shading.smooth > 0) vn.copy(nrm).lerp(sm, shading.smooth).normalize();
         else vn.copy(nrm);
-        shade = (1 + RELIEF_TINT_PER_LEVEL * (Math.max(0, y) / TERRAIN_ELEVATION_STEP)) * (shading.smooth > 0 ? veil : 1 - SLOPE_SHADE * tilt) * factor;
+        shade = reliefTint(y) * (shading.smooth > 0 ? veil : 1 - SLOPE_SHADE * tilt) * factor;
         b.normals.push(vn.x, vn.y, vn.z);
       } else b.normals.push(nrm.x, nrm.y, nrm.z);
       b.uvs.push(x / tiles, -z / tiles);
@@ -546,7 +575,7 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
         return Math.min(1, Math.max(0, 0.5 + (w - d) / P.softness));
       };
       let b = buffers.get(surface);
-      if (!b) buffers.set(surface, (b = newBuffers()));
+      if (!b) buffers.set(surface, (b = blendBuffers(surface)));
       // Dessus de la case : meme diagonale que la case, aucun sous-triangle ne la traverse (sol exact).
       const alpha: number[] = [];
       for (let k = 0; k < grid.length; k += 3) alpha.push(alphaAt(grid[k]!, grid[k + 2]!));
@@ -584,6 +613,7 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(b.uvs, 2));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(b.colors, 4));
     if (b.states.length > 0) geometry.setAttribute('groundState', new THREE.Float32BufferAttribute(b.states, 3));
+    if (b.bords && b.bords.length > 0) geometry.setAttribute('essaiBord', new THREE.Float32BufferAttribute(b.bords, 4));
     const rank = rankOf(id);
     const material = ctx.materials.get(`blend:${id}`, () => {
       // Meme matiere et meme teinte (`?groundLook=`, render/groundLook.ts ;
@@ -601,9 +631,14 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
       m.color.setRGB(def.color[0] * tint[0], def.color[1] * tint[1], def.color[2] * tint[2], THREE.LinearSRGBColorSpace);
       applyGroundLayer(m, id);
       // Berge humide (G83, render/waterField.ts) : une transition qui deborde sur l'eau est de la berge mouillee.
-      if (!m.userData['water'] && id !== 'lave') applyWetBank(m);
+      if (!m.userData['water'] && id !== 'lave') applyWetBank(m, id === 'grass' || id.startsWith('herbe'), true, edgeFamily(id) === 'terre');
       // Ombre de contact et voile de brume (render/contactMap.ts, rendu officiel 2026-11-07).
       applyContactShading(m);
+      if (ESSAI_G84 && edgeFamily(id) === 'terre') {
+        m.alphaToCoverage = essaiFondu();
+        essaiTerres.add(m);
+        m.addEventListener('dispose', () => essaiTerres.delete(m));
+      }
       return m;
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -614,7 +649,7 @@ export function appendSurfaceBlend(group: THREE.Group, cells: readonly TerrainCe
   }
 }
 
-type BlendTri = (b: LayerBuffers, surface: GroundSurfaceId, p: readonly number[], as: readonly number[], i0: number, i1: number, i2: number, mul?: readonly number[], cache?: PointCache) => void;
+type BlendTri = (b: LayerBuffers, surface: GroundSurfaceId, p: readonly number[], as: readonly number[], i0: number, i1: number, i2: number, mul?: readonly number[], cache?: PointCache, bord?: readonly number[], force?: boolean) => void;
 
 /** Valeurs par point d'une zone (sous-grille ou levre) : ombrage du relief (facteur, voile, normale lissee), puis,
  *  par surface, variation macro et etats. Un point est partage par jusqu'a six triangles. */
@@ -811,6 +846,9 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
     const grassBorder = ambiance()?.grassBorder;
     const borderTint = (f: EdgeFamily): Rgb | undefined => (grassBorder && f === 'herbe' ? grassBorder : SURFACE_BORDER_TINTS[f]);
     const bordered = BP ? families.map((f) => !!borderTint(f)) : [];
+    // ESSAI (raccords des chemins) : le contour de la terre face a l'herbe est lu aussi (les langues de terre en partent).
+    const essaiTerre = ESSAI_G84 && organic && families.includes('terre') && families.includes('herbe');
+    const contoured = bordered.map((bd, i) => bd || (essaiTerre && families[i] === 'terre'));
     const ring = BP && bordered.some(Boolean) ? Math.ceil(BP.width * N - 1e-9) : -1;
     const W = N + 1 + 2 * ring;
     const latM = kinds.map(() => [] as number[]), latR = kinds.map(() => [] as number[]);
@@ -832,7 +870,7 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
         xs[2 * e + 1] = z0 + (z1 - z0) * t;
       };
       for (let s = 0; s < K; s++) {
-        if (!bordered[s]) continue;
+        if (!contoured[s]) continue;
         const m = latM[s]!, out = contours[s]!;
         const seg = (e0: number, e1: number) => out.push(xs[2 * e0]!, xs[2 * e0 + 1]!, xs[2 * e1]!, xs[2 * e1 + 1]!);
         for (let j = 0; j < W - 1; j++) for (let i = 0; i < W - 1; i++) {
@@ -860,7 +898,7 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
       for (let k = 0; k < pts.length / 3; k++) {
         const qx = Math.min(c.x + 1, Math.max(c.x, pts[3 * k]!)), qz = Math.min(c.z + 1, Math.max(c.z, pts[3 * k + 2]!));
         for (let s = 0; s < K; s++) {
-          if (!bordered[s]) continue;
+          if (!contoured[s]) continue;
           const seg = contours[s]!;
           let d2 = Infinity;
           for (let q = 0; q < seg.length; q += 4) {
@@ -949,11 +987,21 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
         // La surface de la case n'est redessinee que pour sa lisiere.
         if (own && !tinted) return;
         const alpha = m.map((x) => 0.5 + x);
+        // ESSAI (raccords des chemins) : distance de chaque point au contour officiel de la terre (positive dehors, du
+        // cote de l'herbe ; 3 : pas d'herbe en face). Les triangles a portee d'une langue de terre sont tous emis.
+        let bord: number[] | undefined;
+        if (essaiTerre && ring >= 0 && families[si] === 'terre') {
+          bord = [];
+          for (let k = 0; k < m.length; k++) {
+            const d = -bdist[k * K + si]!;
+            bord.push(Number.isNaN(d) || families[rivals[si]![k]!] !== 'herbe' ? 3 : Math.max(-1, Math.min(3, d)));
+          }
+        }
         let b = buffers.get(surface);
-        if (!b) buffers.set(surface, (b = newBuffers()));
+        if (!b) buffers.set(surface, (b = blendBuffers(surface)));
         for (const [i0, i1, i2] of area.tris) {
           if (own && (organic ? plain[i0] && plain[i1] && plain[i2] : m[i0]! >= st.rimWidth && m[i1]! >= st.rimWidth && m[i2]! >= st.rimWidth)) continue;
-          tri(b, surface, area.pts, alpha, i0, i1, i2, mul, cache);
+          tri(b, surface, area.pts, alpha, i0, i1, i2, mul, cache, bord, bord !== undefined && Math.min(bord[i0]!, bord[i1]!, bord[i2]!) < 0.95);
         }
       });
     }
@@ -981,18 +1029,19 @@ function appendLisiere(cells: readonly TerrainCellDef[], ctx: TerrainContext, li
     if (known && known.sig === sig) {
       for (const seg of known.segs) {
         let b = buffers.get(seg.surface);
-        if (!b) buffers.set(seg.surface, (b = newBuffers()));
+        if (!b) buffers.set(seg.surface, (b = blendBuffers(seg.surface)));
         // Copie groupee (quelques milliers de valeurs au plus par case : sous la limite des arguments).
         for (const k of ['positions', 'normals', 'uvs', 'colors', 'states'] as const) b[k].push(...seg[k]);
+        if (b.bords && seg.bords) b.bords.push(...seg.bords);
       }
       continue;
     }
-    const before = new Map([...buffers].map(([surface, b]) => [surface, [b.positions.length, b.normals.length, b.uvs.length, b.colors.length, b.states.length] as const]));
+    const before = new Map([...buffers].map(([surface, b]) => [surface, [b.positions.length, b.normals.length, b.uvs.length, b.colors.length, b.states.length, b.bords?.length ?? 0] as const]));
     emit(c);
     const segs: CellSegment[] = [];
     for (const [surface, b] of buffers) {
-      const [p0, n0, u0, c0, s0] = before.get(surface) ?? [0, 0, 0, 0, 0];
-      if (b.positions.length > p0) segs.push({ surface, positions: b.positions.slice(p0), normals: b.normals.slice(n0), uvs: b.uvs.slice(u0), colors: b.colors.slice(c0), states: b.states.slice(s0) });
+      const [p0, n0, u0, c0, s0, e0] = before.get(surface) ?? [0, 0, 0, 0, 0, 0];
+      if (b.positions.length > p0) segs.push({ surface, positions: b.positions.slice(p0), normals: b.normals.slice(n0), uvs: b.uvs.slice(u0), colors: b.colors.slice(c0), states: b.states.slice(s0), ...(b.bords ? { bords: b.bords.slice(e0) } : {}) });
     }
     memo.set(key, { sig, segs });
   }
@@ -1006,6 +1055,7 @@ interface CellSegment {
   uvs: number[];
   colors: number[];
   states: number[];
+  bords?: number[];
 }
 
 /** Memo par contexte (une carte, un relief) : cle de case -> surfaces lues (signature) et triangles. Mode de

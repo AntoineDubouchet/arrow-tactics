@@ -1,5 +1,6 @@
 import { TILE, type ObstacleDef } from './constants';
 import { cellKey } from './mapDef';
+import { bumpLevelsAt, bumpMaxLevels, type TerrainBumpsDef } from './terrainBumps';
 
 /**
  * Relief 2.5D du terrain (2026-10-28) : une ALTITUDE par case, jamais
@@ -17,10 +18,34 @@ import { cellKey } from './mapDef';
  * computeCliffObstacles).
  */
 
+/**
+ * HAUTEUR DU RELIEF (integration du chantier G84, 2026-11-27, decision d'Antoine) : un niveau vaut 2,2 fois sa hauteur
+ * d'avant (TERRAIN_ELEVATION_STEP). Purement geometrique : les niveaux, les pentes, les falaises et les trajets ne
+ * changent pas, seules les hauteurs monde sont multipliees ; meme valeur dans la page, le Worker de generation et les
+ * tests Node. `?hauteur=1` ou `?hauteur=1.5` : anciennes amplitudes, pour comparer (panneau d'essai), lues UNE fois
+ * dans l'adresse de la page.
+ */
+const DEFAULT_RELIEF_HEIGHT = 2.2;
+const ESSAI_ADRESSE = ((): URLSearchParams | null => {
+  try {
+    return typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+  } catch {
+    return null;
+  }
+})();
+export const ESSAI_HAUTEUR_RELIEF = ((): number => {
+  const v = Number(ESSAI_ADRESSE?.get('hauteur') ?? DEFAULT_RELIEF_HEIGHT);
+  return Number.isFinite(v) && v >= 0.5 && v <= 4 ? v : DEFAULT_RELIEF_HEIGHT;
+})();
+
 /** Hauteur monde d'un niveau de relief. */
-export const TERRAIN_ELEVATION_STEP = TILE * 0.5;
+export const TERRAIN_ELEVATION_STEP = TILE * 0.5 * ESSAI_HAUTEUR_RELIEF;
 export const TERRAIN_LEVEL_MIN = 0;
-export const TERRAIN_LEVEL_MAX = 3;
+/** Niveau maximal : 6 depuis l'integration du chantier G84 (3 avant ; 6 sous `?essai` pendant la recherche). Le monde
+ *  genere reste entre 0 et 3 ; la valeur regle la teinte des hauts plateaux (render/terrainCells.ts, reliefTint : au-dela
+ *  de deux niveaux la teinte ne monte presque plus, comme dans la reference validee), la limite des pinceaux de
+ *  l'editeur et les niveaux acceptes au chargement d'une carte. Constante : aucune lecture d'adresse. */
+export const TERRAIN_LEVEL_MAX = 6;
 
 /** Direction de MONTEE d'une pente. N = -Z (haut de l'ecran en vue de jeu),
  *  S = +Z, E = +X, W = -X. */
@@ -94,10 +119,9 @@ export type CellCornerHeights = readonly [number, number, number, number];
 const FLAT_ZERO: CellCornerHeights = [0, 0, 0, 0];
 
 /** Hauteurs des coins (NW, NE, SW, SE) d'une case de niveau `level`,
- *  plate, en pente cardinale ou en pente de coin. */
-export function cornerHeightsOf(level: number, slope: SlopeShape | null | undefined): CellCornerHeights {
-  const low = level * TERRAIN_ELEVATION_STEP;
-  const high = (level + 1) * TERRAIN_ELEVATION_STEP;
+ *  plate, en pente cardinale ou en pente de coin. ESSAI (passe « rivieres, relief et pieux ») : `low` et `high`,
+ *  hauteurs des niveaux `level` et `level + 1` d'une carte dont les niveaux sont rehausses (TerrainHeightField). */
+export function cornerHeightsOf(level: number, slope: SlopeShape | null | undefined, low = level * TERRAIN_ELEVATION_STEP, high = (level + 1) * TERRAIN_ELEVATION_STEP): CellCornerHeights {
   switch (slope) {
     case 'E':
       return [low, high, low, high];
@@ -204,17 +228,81 @@ export const EDGE_CORNERS: Readonly<Record<SlopeDirection, readonly [number, num
  */
 export class TerrainHeightField {
   private readonly cells = new Map<string, TerrainElevationCellDef>();
+  /** ESSAI (recherche, config/terrainBumps.ts) : collines lisses, hauteur continue ajoutee aux SOMMETS de la grille
+   *  (le meme decalage pour les cases qui partagent un sommet : aretes et falaises inchangees). null : aucune. */
+  private readonly bumps: TerrainBumpsDef | null;
+  private readonly bumpMemo = new Map<number, number>();
+  private readonly cornerMemo = new Map<number, CellCornerHeights>();
+  /** ESSAI (passe « rivieres, relief et pieux », TerrainBumpsDef.rehausse) : hauteur supplementaire de chaque niveau, en
+   *  pas de relief (grandes parois rehaussees). null : un pas par niveau, comme le jeu. Strictement croissante avec le
+   *  niveau : deux aretes ont la meme hauteur si et seulement si leurs niveaux sont egaux (passages et falaises de la
+   *  simulation inchanges, edgeMatches). */
+  private readonly rehausse: readonly number[] | null;
 
-  constructor(entries: readonly TerrainElevationCellDef[] | undefined) {
+  constructor(entries: readonly TerrainElevationCellDef[] | undefined, bumps: TerrainBumpsDef | null = null) {
     for (const e of entries ?? []) {
       if (e.level === 0 && !e.slope) continue;
       this.cells.set(cellKey(e.x, e.z), e);
     }
+    this.bumps = bumps && bumps.hills.length > 0 ? bumps : null;
+    this.rehausse = bumps?.rehausse && bumps.rehausse.some((v) => v !== 0) ? bumps.rehausse : null;
+  }
+
+  /** ESSAI : les niveaux de la carte sont rehausses (TerrainBumpsDef.rehausse). */
+  get hasRehausse(): boolean {
+    return this.rehausse !== null;
+  }
+
+  /** Hauteur (monde) du niveau `level` : `level` pas, plus la rehausse de la carte (ESSAI). */
+  levelHeight(level: number): number {
+    return (level + (this.rehausse?.[level] ?? 0)) * TERRAIN_ELEVATION_STEP;
+  }
+
+  /** Coins d'une case (sans les collines lisses), niveaux rehausses compris. */
+  private coins(level: number, slope: SlopeShape | null | undefined): CellCornerHeights {
+    return this.rehausse ? cornerHeightsOf(level, slope, this.levelHeight(level), this.levelHeight(level + 1)) : cornerHeightsOf(level, slope);
   }
 
   /** Aucun relief : toutes les hauteurs valent 0. */
   get isFlat(): boolean {
-    return this.cells.size === 0;
+    return this.cells.size === 0 && !this.bumps;
+  }
+
+  /** ESSAI : la carte porte des collines lisses. */
+  get hasBumps(): boolean {
+    return this.bumps !== null;
+  }
+
+  /** Majorant de l'altitude de la surface (depart de la marche du pointage, render/terrainSurface.ts). */
+  get maxHeight(): number {
+    return (TERRAIN_LEVEL_MAX + (this.rehausse ? Math.max(0, ...this.rehausse) : 0) + (this.bumps ? bumpMaxLevels(this.bumps) : 0)) * TERRAIN_ELEVATION_STEP;
+  }
+
+  /** ESSAI : hauteur (monde) de la bosse au sommet de grille (vx, vz) ; 0 sans collines lisses. */
+  bumpAt(vx: number, vz: number): number {
+    if (!this.bumps) return 0;
+    const key = (vx + 4096) * 8192 + (vz + 4096);
+    let b = this.bumpMemo.get(key);
+    if (b === undefined) {
+      b = bumpLevelsAt(this.bumps, vx, vz) * TERRAIN_ELEVATION_STEP;
+      this.bumpMemo.set(key, b);
+    }
+    return b;
+  }
+
+  /** ESSAI : ecart (monde) entre la plus haute et la plus basse bosse aux sommets du rectangle (emprise d'un
+   *  batiment) ; 0 sans collines lisses. */
+  bumpSpanOver(minX: number, maxX: number, minZ: number, maxZ: number): number {
+    if (!this.bumps) return 0;
+    let lo = Infinity, hi = -Infinity;
+    for (let vz = Math.floor(minZ); vz <= Math.ceil(maxZ); vz++) {
+      for (let vx = Math.floor(minX); vx <= Math.ceil(maxX); vx++) {
+        const b = this.bumpAt(vx, vz);
+        if (b < lo) lo = b;
+        if (b > hi) hi = b;
+      }
+    }
+    return hi - lo;
   }
 
   entryAt(cx: number, cz: number): TerrainElevationCellDef | undefined {
@@ -230,9 +318,23 @@ export class TerrainHeightField {
     return this.entryAt(cx, cz)?.slope ?? null;
   }
 
-  cornerHeights(cx: number, cz: number): CellCornerHeights {
+  /** Hauteurs des coins selon la seule grille de niveaux (sans les collines lisses) : sculpture de l'editeur. */
+  latticeCornerHeights(cx: number, cz: number): CellCornerHeights {
     const e = this.entryAt(cx, cz);
     return e ? cornerHeightsOf(e.level, e.slope) : FLAT_ZERO;
+  }
+
+  cornerHeights(cx: number, cz: number): CellCornerHeights {
+    const e = this.entryAt(cx, cz);
+    const base = e ? this.coins(e.level, e.slope) : FLAT_ZERO;
+    if (!this.bumps) return base;
+    const key = (cx + 4096) * 8192 + (cz + 4096);
+    const known = this.cornerMemo.get(key);
+    if (known) return known;
+    const b0 = this.bumpAt(cx, cz), b1 = this.bumpAt(cx + 1, cz), b2 = this.bumpAt(cx, cz + 1), b3 = this.bumpAt(cx + 1, cz + 1);
+    const out: CellCornerHeights = b0 === 0 && b1 === 0 && b2 === 0 && b3 === 0 ? base : [base[0] + b0, base[1] + b1, base[2] + b2, base[3] + b3];
+    this.cornerMemo.set(key, out);
+    return out;
   }
 
   /** Hauteur de la surface au point (x, z), exactement celle du mesh :
@@ -240,13 +342,18 @@ export class TerrainHeightField {
    *  plate, lineaire sur une pente cardinale, sur deux plans pour une pente
    *  de coin. Case absente (trou) : 0. */
   heightAt(x: number, z: number): number {
-    if (this.cells.size === 0) return 0;
+    if (this.cells.size === 0 && !this.bumps) return 0;
     const cx = Math.floor(x);
     const cz = Math.floor(z);
     const e = this.entryAt(cx, cz);
+    if (this.bumps) {
+      // Collines lisses : la case n'est plus forcement plane, meme « plate » ; toujours sa triangulation.
+      const h = this.cornerHeights(cx, cz);
+      return h[0] === h[1] && h[0] === h[2] && h[0] === h[3] ? h[0] : surfaceHeightInCell(h, e?.slope, x - cx, z - cz);
+    }
     if (!e) return 0;
-    if (!e.slope) return e.level * TERRAIN_ELEVATION_STEP;
-    return surfaceHeightInCell(cornerHeightsOf(e.level, e.slope), e.slope, x - cx, z - cz);
+    if (!e.slope) return this.rehausse ? this.levelHeight(e.level) : e.level * TERRAIN_ELEVATION_STEP;
+    return surfaceHeightInCell(this.coins(e.level, e.slope), e.slope, x - cx, z - cz);
   }
 
   /** Profil de l'arete commune entre la case (cx, cz) et sa voisine du cote
@@ -292,17 +399,20 @@ export class TerrainHeightField {
 
 export const FLAT_TERRAIN = new TerrainHeightField(undefined);
 
-const fieldCache = new WeakMap<readonly TerrainElevationCellDef[], TerrainHeightField>();
+const fieldCache = new WeakMap<object, TerrainHeightField>();
 
 /** Champ de hauteur d'une carte, mis en cache par reference du tableau
- *  `elevationCells` (une carte sans relief rend FLAT_TERRAIN). */
-export function resolveMapHeightField(map: { elevationCells?: readonly TerrainElevationCellDef[] }): TerrainHeightField {
+ *  `elevationCells` (une carte sans relief rend FLAT_TERRAIN). ESSAI : avec ses collines lisses
+ *  (`elevationBumps`, config/terrainBumps.ts), qui accompagnent toujours le meme tableau. */
+export function resolveMapHeightField(map: { elevationCells?: readonly TerrainElevationCellDef[]; elevationBumps?: TerrainBumpsDef }): TerrainHeightField {
   const entries = map.elevationCells;
-  if (!entries || entries.length === 0) return FLAT_TERRAIN;
-  let field = fieldCache.get(entries);
+  const bumps = map.elevationBumps && map.elevationBumps.hills.length > 0 ? map.elevationBumps : null;
+  if ((!entries || entries.length === 0) && !bumps) return FLAT_TERRAIN;
+  const owner: object = entries && entries.length > 0 ? entries : bumps!;
+  let field = fieldCache.get(owner);
   if (!field) {
-    field = new TerrainHeightField(entries);
-    fieldCache.set(entries, field);
+    field = new TerrainHeightField(entries, bumps);
+    fieldCache.set(owner, field);
   }
   return field;
 }
@@ -353,7 +463,7 @@ const NEIGHBOR_OFFSETS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 const parseKey = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
 const byZThenX = (a: string, b: string): number => { const [ax, az] = parseKey(a); const [bx, bz] = parseKey(b); return az - bz || ax - bx; };
-const cornerLevelsOf = (field: TerrainHeightField, cx: number, cz: number): number[] => field.cornerHeights(cx, cz).map((h) => Math.round(h / TERRAIN_ELEVATION_STEP));
+const cornerLevelsOf = (field: TerrainHeightField, cx: number, cz: number): number[] => field.latticeCornerHeights(cx, cz).map((h) => Math.round(h / TERRAIN_ELEVATION_STEP));
 
 /** Hauteur logique deduite d'un relief existant (carte sans donnee
  *  logique, ou case sans entree enregistree) : le niveau d'une case plate,

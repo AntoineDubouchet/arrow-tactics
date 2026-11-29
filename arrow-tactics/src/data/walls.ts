@@ -93,6 +93,10 @@ export const WALL_SPIKES = {
   reach: 0.78,
 } as const;
 
+/** ESSAI (`?essai`, passe « rivieres, relief et pieux », etat `pieuxInclines`, PROVISOIRE) : profondeur de la zone des
+ *  pieux INCLINES (render/palisade.ts) : leurs pointes vont jusque-la. Hors essai, jamais lue. */
+export const ESSAI_PIEUX_INCLINES_REACH = 1.1;
+
 export function getWallType(id: string): WallTypeDef {
   const def = WALL_TYPES[id];
   if (!def) throw new Error(`Mur inconnu : ${id}`);

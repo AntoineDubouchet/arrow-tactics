@@ -42,6 +42,19 @@ function withReferenceArea(query) {
  *  `opts.standard` : adresse telle quelle, sans `worldArea=1` (format standard, tests/game/standard-jeu.cjs). */
 async function openPage(ctx, query = '', errors = [], opts = {}) {
   const p = await ctx.newPage();
+  // Integration G84 (2026-11-27) : le jeu charge une quinzaine de modules de plus. Les scripts retrouvent les modules
+  // du jeu par la liste des ressources du navigateur, dont le tampon est limite a 250 entrees : les derniers modules en
+  // sortaient et un script echouait avant d'avoir rien teste (« Failed to resolve module specifier 'undefined' »).
+  // Pose ici, par page : vaut aussi pour les scripts qui creent leur propre contexte.
+  await p.addInitScript(() => { try { performance.setResourceTimingBufferSize(4000); } catch { /* sans effet */ } });
+  // Page ouverte avec `essai` (rendu temoin G83 ou comparaison) : le panneau d'essai, a droite de l'ecran, est cache.
+  // Dans la fenetre de 1 600 x 900 des tests, il recouvre des boutons du HUD (clic attendu jamais abouti).
+  if (/(^|[?&])essai(=|&|$)/.test(withExtra(query))) {
+    await p.addInitScript(() => {
+      const cacher = () => { const st = document.createElement('style'); st.textContent = '.trial-g83 { display: none !important; }'; document.head.appendChild(st); };
+      if (document.head) cacher(); else document.addEventListener('DOMContentLoaded', cacher, { once: true });
+    });
+  }
   p.on('pageerror', (e) => errors.push(String(e.stack || e)));
   p.on('dialog', (d) => d.accept());
   await p.goto(BASE + withExtra(opts.standard ? query : withReferenceArea(query)));
@@ -75,8 +88,10 @@ async function openSurvival(ctx, query, errors) {
   await p.getByRole('button', { name: 'Mode survie', exact: true }).click(); await wait(p, 400);
   await wait(p, 2100);
   // Lancement derriere l'ecran de chargement (2026-11-19) : partie en place quand l'ecran est retire (le monde
-  // du menu avance pendant le chargement) ; delai porte a 60 s (premiere image sans cache des shaders ~10 s).
-  await p.waitForFunction(() => window.__world && window.__world.tick > 0 && window.arrowLoading && !window.arrowLoading.state().active, null, { timeout: 60000 }); await wait(p, 700);
+  // du menu avance pendant le chargement) ; delai porte a 60 s (premiere image sans cache des shaders ~10 s), puis
+  // a 180 s le 2026-11-27 (integration G84 : un monde x20 du jeu integre, herbe x 10 et relief compris, depassait 60 s
+  // dans Edge sans fenetre : minimap-zoom-alertes-jeu echouait ici avant d'avoir rien teste).
+  await p.waitForFunction(() => window.__world && window.__world.tick > 0 && window.arrowLoading && !window.arrowLoading.state().active, null, { timeout: 180000 }); await wait(p, 700);
   await overlays(p, false);
   return p;
 }

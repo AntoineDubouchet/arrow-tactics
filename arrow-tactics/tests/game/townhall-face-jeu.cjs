@@ -3,6 +3,10 @@
 // Cadrage de la Survie : hauteur 28 au lancement, Espace et R y reviennent apres un zoom manuel, l'editeur n'en herite pas.
 // Captures : out/survie-zoom-28.png et out/townhall-angle-27.png (graine 12345), out/townhall-face-camera*.png, une par rotation.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/townhall-face-jeu.cjs)
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const OUT = L.OUT;
 const J = (v) => JSON.stringify(v);

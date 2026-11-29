@@ -393,6 +393,15 @@ export interface ObstacleDef {
    *  par la couleur d'equipe (`blue_`/`red_`) pour les batiments d'equipe,
    *  `neutral_` pour les batiments sans camp (pont, ruine, échafaudage...). */
   buildingModel?: string;
+  /** TYPE du batiment du jeu (data/buildings.ts : townhall, house...) d'un obstacle de batiment gameplay (2026-11-28,
+   *  G85 : pose par l'orchestration, main.ts gameplayBuildingObstacle). Choisit son modele : un modele d'atelier
+   *  valide remplace le modele achete de ce type (render/buildings.ts). Absent : decor de carte, modele achete. */
+  buildingId?: string;
+  /** ENTREE d'un batiment gameplay habille par un modele d'atelier (2026-11-29, G85 : ancre `entree` du modele, posee
+   *  par l'orchestration, main.ts gameplayBuildingObstacle), en monde : milieu du seuil et direction de sortie, de la
+   *  facade vers l'exterieur. Les unites produites sortent devant elle (sim/systems/buildingProduction.ts). Absente :
+   *  devant la face +Z du modele tournee par rotationY, au milieu (regle d'avant). */
+  entrance?: { x: number; z: number; dirX: number; dirZ: number };
   /** Multiplicateur de taille optionnel (1 = taille normale) pour varier
    *  deliberement la stature d'un arbre ou d'un prop precis, en plus de la
    *  petite variation aleatoire deja tiree a chaque instance. Ignore pour les
@@ -465,6 +474,26 @@ export interface ObstacleDef {
    *  obstacleAppearanceSeed. Écrite par l'agrandissement de la carte quand
    *  il déplace un décor, pour qu'il garde le même aspect. */
   appearanceSeed?: number;
+  /** BATIMENT A COUR (2026-11-28, G85 : forum de l'Hotel de ville des batiments d'atelier) : sur l'emprise d'un
+   *  batiment (Entity.footprintObstacle), qui reste celle de la pose, de la selection, de la portee et du depot au
+   *  clic, mais N'ENTRE PAS dans World.obstacles. Seules ses pieces `parts` (rectangles orientes, `footprint`) y
+   *  entrent : elles arretent les corps, les trajets et les tirs, et la cour ouverte sur la facade reste praticable.
+   *  Un tir ou une poursuite VERS ce batiment ignore ses pieces comme son emprise (sim/geometry.ts). `depot` : point
+   *  de depot de la recolte, dans la cour ; `spawn` : apparition des unites produites, dans la cour ; `exit` : point
+   *  devant la facade ou une recrue sort. Coordonnees monde, resolues par l'orchestration (main.ts,
+   *  config/buildingPlans.ts) : la simulation ne sait pas d'ou elles viennent. */
+  court?: { parts: ObstacleDef[]; depot: { x: number; z: number }; spawn: { x: number; z: number }; exit: { x: number; z: number } };
+}
+
+/** Obstacles qui bloquent REELLEMENT pour l'emprise `footprint` d'un batiment : ses pieces s'il a une cour, sinon
+ *  l'emprise elle-meme (ObstacleDef.court). */
+export function blockingPartsOf(footprint: ObstacleDef): readonly ObstacleDef[] {
+  return footprint.court ? footprint.court.parts : [footprint];
+}
+
+/** Vrai si `o` est l'emprise `own` ou l'une des pieces de sa cour (un batiment ne se bloque jamais lui-meme). */
+export function isOwnObstacle(o: ObstacleDef, own: ObstacleDef | null | undefined): boolean {
+  return !!own && (o === own || (own.court !== undefined && own.court.parts.includes(o)));
 }
 
 /** Etat d'une porte de mur V2 (ObstacleDef.door, Entity.wall.door). `owner` :

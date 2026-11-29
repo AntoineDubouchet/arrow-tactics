@@ -332,9 +332,43 @@ caméra bouge ; recalcul des distances seulement quand un ensemble de cases chan
 mouvement du brouillard, à pas de temps imposés sur une grille autonome : état de jeu exact à l'image
 près, délai figé puis retour à la durée prévue, demi-tour pendant le délai sans fermeture, retour
 pendant la reformation sans saut, ouverture continue jamais en avance sur la grille, inconnu intact ;
-ennemi hors de vision masqué avec sa barre à l'instant, terrain encore clair ; captures).
+ennemi hors de vision masqué avec sa barre à l'instant, terrain encore clair ; captures),
+`brume-enceinte-jeu.cjs` (2026-11-28, ~1 min 30, monde de référence, graine 5, prairie : air clair dans l'enceinte du
+camp ; brume admise lue dans la texture des nappes, 0 dans l'enceinte et la bande claire, 1 au-delà de la portée,
+retour monotone, sur 64 rayons comparés à la distance signée exacte au tracé ; seuil des quatre portes ; couverture
+des nappes à bruit plein nulle au centre, sur le toit de l'Hôtel de ville et sur la face du rempart sud, dont la
+ligne de vue traverse la couche haute au-dehors, et inchangée loin du camp ; brume au sol et brume de distance
+forcées à plein : image inchangée au centre de l'enceinte, nettement voilée au-delà ; captures).
+`atelier-batiments.cjs` (2026-11-28, G85, ~3 min, vraie interface, serveur de développement ou build servi ; il ne
+suppose rien du contenu des modèles, faits pour être retouchés : il lit `batiments/maison.json` tel qu'il est servi et
+en déduit ses attentes, avec sa propre lecture de la règle des niveaux) : lien direct
+`?atelier=batiments&modele=maison` ; modèle du dépôt ouvert tel quel (un export sans retouche rend son contenu, et
+son texte au caractère près à version égale) ; panneau (pièces de départ par familles, dont les sept formes de la
+reprise, dix niveaux, deux vues, aimant) ; pièce choisie d'un clic dans la vue ;
+poignée de déplacement (aimant de 0,05 case, un seul axe), Annuler puis Rétablir (boutons, sélection gardée), poignée
+de taille, matière, rotation saisie (Tab passe au champ suivant), Dupliquer, Supprimer ; **aller-retour d'une
+nouvelle pièce** (reprise du même jour) : un demi-rondin ajouté par « Pièces de départ » (sélectionné, visible, au
+niveau affiché, matière et taille de départ), réglé par les champs (place devant l'entrée du modèle, lacet, taille,
+matière), « Autre tirage » (graine + 1, autre empreinte, place et taille intactes), liste « Type » (quinze formes ;
+changement de forme puis retour, place, taille et matière gardées), boîte exacte de la pièce
+(`arrowBuildingWorkshop.boxOf`) ; export par vrai téléchargement (version ≥ 2), modèle vide, réimport par
+le vrai sélecteur de fichier : pièces retrouvées exactement (la nouvelle à la même place, même boîte), modèle entier
+identique (texte et empreinte de construction) ; fichier qui n'est pas un modèle refusé avec un message ; niveaux 1 à
+10 (pièces visibles selon
+`niveau`, `jusqu`, `remplace` ; un niveau sans évolution prolonge le précédent, même empreinte ; points sur les niveaux
+définis) ; « Essayer dans le camp » : aperçu ouvert et partie lancée, variante chargée pour la Maison seule, **les
+maisons du camp ont l'empreinte de géométrie du modèle de l'atelier** (`window.arrowBatiments.etat()`), témoin sans
+essai différent pour la Maison et identique pour les autres ; **la nouvelle pièce est au bon endroit dans le camp** :
+dans la boîte où l'atelier l'a posée, les maisons de l'essai ont exactement ses sommets en plus de celles du témoin
+(`window.arrowBatiments.sommetsDans`) ; niveau visuel du panneau du camp appliqué en place puis
+rendu ; aucune erreur de console ; captures et fichiers dans `tests/game/out/`.
 Depuis le 2026-11-09 (retour différé), `mist-clouds-fog-jeu` et `mist-clearance-jeu` attendent la fin
 du délai visuel avant de lire la brume revenue ; valeurs stabilisées attendues inchangées.
+Depuis le 2026-11-28 (air clair dans l'enceinte), `mist-clouds-fog-jeu`, `mist-clearance-jeu` et
+`nappes-hors-vision-jeu` mesurent leur contrat l'air clair coupé (crochet de rendu `uCloudKeepOn = 0`) : leurs points
+« visible sans bâtiment », Hôtel de ville et pied du segment nord sont dans l'enceinte, et une partie du relevé hors
+vision touche la bande de retour ; les deux premiers vérifient ensuite, l'air clair remis, la couverture nulle dans
+l'enceinte et inchangée au loin.
 G53 (2026-11-08) : `depart-jeu`, `noyau-jeu`, `cargo-jeu`, `villageois-jeu`, `porte-jeu` et
 `ergonomie-jeu` recalés sur l'Hôtel de ville (dépôt, production du Villageois, touche A), les
 portes posées fermées (ouvertes par la simulation quand le test examine les vantaux ouverts) et
@@ -744,3 +778,133 @@ Serveur de développement réutilisé (`VITE_BASE`) : un module modifié pendant
 tourne est servi avec un suffixe `?t=…` ; les crochets d'un test qui importent l'URL sans suffixe
 patchent une autre instance (vu le 2026-11-18 : `lisiere-brouillard-jeu` (6), `vue: null`).
 Relancer le serveur avant les tests en jeu.
+
+Intégration du chantier G84 (2026-11-27, `docs/DESIGN_DECISIONS.md` G84) : une partie ordinaire joue le **monde de
+référence** (grand camp de 60 pièces, relief, biomes, cascade) ; `monde=` (vide) redonne le monde d'avant (camp
+standard de 36 pièces).
+
+- **`lib.cjs`** : tampon des ressources du navigateur agrandi dans chaque page (`openPage` ; le jeu charge une
+  quinzaine de modules de plus : les scripts qui retrouvent un module par `performance.getEntriesByType('resource')`
+  échouaient sur « Failed to resolve module specifier 'undefined' ») ; attente du lancement portée de 60 à 180 s (un
+  monde × 20 du jeu intégré dépasse 60 s dans Edge sans fenêtre) ; panneau d'essai caché quand une page est ouverte
+  avec `essai` (il recouvre des boutons du HUD à 1 600 × 900). `editeur-procedural`, `sols-editeur-jeu` et
+  `standard-jeu`, qui ouvrent leur propre page, agrandissent le tampon eux-mêmes.
+- **Un seul flux de tests en jeu à la fois** : deux flux lancés ensemble dépassent l'attente du lancement
+  (`TimeoutError` dans `openSurvival`, sans ligne ECHEC), ce qui ressemble à une régression.
+- **Attentes adaptées au monde réellement chargé** (« ATTENTE ADAPTEE le 2026-11-27 » dans le fichier) :
+  - `depart-jeu` : « dans l'enceinte » se lit sur l'anneau des pièces de palissade de la partie (36 pièces pour le camp
+    standard, 60 pour la place du village) ;
+  - `depart-sans-heros-jeu` : la caméra est recentrée sur le Villageois avant le clic (il a pu partir récolter hors
+    de la vue) ;
+  - `placement-jeu` : cadrage sur le camp avant la pose refusée ;
+  - `apercu-survie-jeu` : paliers et métadonnées de génération comparés sur leurs champs propres, options de monde de
+    l'aperçu égales à celles de la carte, lien de partie sans `monde` pour le monde de référence ;
+  - `standard-jeu` : la génération de comparaison (fil principal) reçoit les options de monde, comme le Worker ;
+  - `editeur-procedural` : `TEST_QUERY_EXTRA` appliqué à sa page, actions à 120 s (KI-119).
+- **Tests épinglés au monde d'avant** (`monde=` ajouté à `TEST_QUERY_EXTRA` en tête du fichier : préparation ou contrat
+  liés au camp standard, KI-117) : `anneaux-jeu`, `baliste-portee-jeu` (KI-113), `editeur-procedural`,
+  `lisiere-brouillard-jeu`, `minimap-carte-jeu`, `minimap-espace-jeu`, `mist-clearance-jeu`, `mist-clouds-fog-jeu`,
+  `nappes-hors-vision-jeu`, `nourriture-jeu`, `noyau-jeu`, `recolte-jeu`, `tourbillon-jeu`, `townhall-face-jeu`.
+  Les autres scripts tournent dans le monde de référence.
+- **Bilan exact de la passe** (sources finales ; serveur Vite dédié lancé avec `--no-open`, sur une copie figée des
+  sources ; base de comparaison : copie figée de `55ae9ac` sur son propre Vite) :
+  - `npm run build` : OK ; `npm run test:sim` : **54 scripts sur 56 OK**, mêmes deux échecs qu'au point de départ
+    (`baies.mts`, KI-107 ; `depart-camp.mts`, KI-106) ;
+  - `tests/run-game.mjs` (suite complète, 52 scripts, monde de référence, premier passage) : 32 OK, 20 en échec
+    (corrigé le 2026-11-27 à midi d'après le journal : ce bilan annonçait 53 scripts et 33 OK) ;
+  - après adaptation, relancés un à un ou par petits lots : `apercu-survie-jeu`, `navigation-jeu`, `standard-jeu`,
+    `minimap-zoom-alertes-jeu` OK dans le monde de référence ; les 14 scripts épinglés : 13 OK, `nourriture-jeu` sur son
+    seul contrôle connu (KI-103, « 100 nourriture » attendu pour 350) ;
+  - `construction-jeu`, `depart-jeu`, `depart-sans-heros-jeu`, `placement-jeu` : OK dans le monde de référence **et**
+    dans le monde d'avant (`TEST_QUERY_EXTRA=monde=`) ;
+  - **en échec** : `pieux-defensifs-jeu` et `porte-jeu` (KI-120 : contrats sur l'ancien modèle des palissades, à
+    réécrire) ; `nourriture-jeu` (KI-103, antérieur) ;
+  - non refait : un second passage complet de la suite sur les sources finales (environ 1 h 30).
+- **Reprise des chemins (2026-11-27 au matin : terre lisse, mottes, cailloux groupés, touffes de bord ;
+  `docs/DESIGN_DECISIONS.md` G84)**, serveur Vite dédié lancé avec `--no-open`, un seul flux à la fois :
+  - `npm run build` : OK ; `npm run test:sim` : **54 scripts sur 56 OK**, mêmes deux échecs (`baies.mts`, KI-107 ;
+    `depart-camp.mts`, KI-106) ; `chemins-village.mts` OK ;
+  - tests de jeu ciblés, lancés un à un par `node tests/run-game.mjs <nom>` : `couts-rendu-jeu`, `prechauffage-jeu`,
+    `construction-jeu`, `depart-jeu`, `depart-sans-heros-jeu`, `placement-jeu`, `apercu-survie-jeu`, `standard-jeu`,
+    `sols-editeur-jeu`, `editeur-procedural`, `ombres-vue-jeu`, `reprise-chantier-jeu` : **12 sur 12 OK** ; les trois
+    premiers relancés sur les sources finales (après le dernier réglage du grain) : OK ;
+  - **non lancés** : les 40 autres scripts de `tests/game` (la suite complète, 52 scripts, n'a pas été refaite) ;
+  - aucun script ne fixe encore le contrat des touffes de bord (KI-121) : contrôlé par un script ponctuel hors dépôt.
+- **Chemins rapprochés de la maquette d'Antoine (2026-11-27, après-midi : une seule teinte de terre, cœur clair,
+  liseré, contour lisse, petites touffes de bord ; `docs/DESIGN_DECISIONS.md` G84)**, serveur Vite dédié lancé avec
+  `--no-open` sur un port neuf, un seul flux à la fois :
+  - `npm run build` : OK ; `npm run test:sim` : **54 scripts sur 56 OK**, mêmes deux échecs (`baies.mts`, KI-107 ;
+    `depart-camp.mts`, KI-106) ; `chemins-village.mts` OK ;
+  - tests de jeu ciblés, lancés un à un par `node tests/run-game.mjs <nom>` (les douze de la passe du matin :
+    `couts-rendu-jeu`, `prechauffage-jeu`, `construction-jeu`, `depart-jeu`, `depart-sans-heros-jeu`,
+    `placement-jeu`, `apercu-survie-jeu`, `standard-jeu`, `sols-editeur-jeu`, `editeur-procedural`,
+    `ombres-vue-jeu`, `reprise-chantier-jeu`) : **12 sur 12 OK** ; les trois premiers relancés sur les sources
+    finales (après le dernier changement : touffes de bord en brins ordinaires) : OK ;
+  - **non lancés** : les 40 autres scripts de `tests/game` ;
+  - touffes de bord : toujours contrôlées par un script ponctuel hors dépôt (KI-121).
+- **Chemins, reprise du soir (2026-11-27 : teinte brun beige retenue par Antoine posée partout, lignes de passage
+  réglées au panneau d'essai, plaine minérale retirée de la terre des chemins ; `docs/DESIGN_DECISIONS.md` G84)**,
+  serveur Vite dédié lancé avec `--no-open` sur un port neuf, un seul flux à la fois :
+  - `npm run build` : OK ; `npm run test:sim` : **54 scripts sur 56 OK**, mêmes deux échecs (`baies.mts`, KI-107 ;
+    `depart-camp.mts`, KI-106) ; `chemins-village.mts` OK ; lancé avant les deux dernières retouches du shader de la
+    terre (`render/groundLook.ts`, qu'aucun script de `tests/sim` n'importe) ;
+  - tests de jeu ciblés, lancés un à un par `node tests/run-game.mjs <nom>` sur les sources finales :
+    `couts-rendu-jeu`, `prechauffage-jeu`, `construction-jeu`, `depart-jeu`, `standard-jeu` : **5 sur 5 OK** ;
+  - **non lancés** : les autres scripts de `tests/game` ;
+  - aucun script ne fixe le rendu de la terre des chemins ni le nouveau réglage du panneau (`cheminLignes`) :
+    contrôlés par des scripts ponctuels hors dépôt (états du panneau, teinte mesurée à l'image).
+- **Air clair dans l'enceinte du camp (2026-11-28, demande d'Antoine ; `docs/DESIGN_DECISIONS.md` A6 et G84)**,
+  serveur Vite dédié lancé avec `--no-open` sur un port neuf (relancé avant la série : un module retouché pendant
+  qu'un serveur tourne est servi avec `?t=…`, et `lisiere-brouillard-jeu` (6) échouait alors sur `vue: null`, comme
+  le 2026-11-18), un seul flux à la fois :
+  - `npm run build` : OK ; `npm run test:sim` : **54 scripts sur 56 OK**, mêmes deux échecs (`baies.mts`, KI-107 ;
+    `depart-camp.mts`, KI-106) ;
+  - nouveau script `brume-enceinte-jeu` : 9 sur 9 OK ;
+  - adaptés (contrat mesuré l'air clair coupé, voir plus haut), puis OK : `mist-clearance-jeu` (10 sur 10),
+    `mist-clouds-fog-jeu` (8 sur 8), `nappes-hors-vision-jeu` (6 sur 6 ; avant adaptation, couverture minimale hors
+    vision 0,247 au lieu de 0,25 : une partie du relevé touche la bande de retour) ;
+  - inchangés et OK : `lisiere-brouillard-jeu` (14 sur 14), `couts-rendu-jeu`, `prechauffage-jeu`, `depart-jeu`,
+    `standard-jeu`, `construction-jeu` ;
+  - **non lancés** : les autres scripts de `tests/game`.
+- **Couronne devinée au lancement (2026-11-28, ajustement local demandé par Antoine, sans nouveau test ni relance de
+  la suite)** : `npm run build` OK ; contrôle ponctuel hors dépôt, partie lancée sur la graine 5 en prairie : ennemis
+  posés dans la bande ajoutée (38,5 et 40 cases du centre) ni visibles pour le jeu ni affichés (0 pixel changé),
+  témoin dans la vision affiché. **Aucun script de `tests/` lancé.**
+- **Bâtiments d'atelier et Atelier de bâtiments (2026-11-28, demande d'Antoine ; `docs/DESIGN_DECISIONS.md` G85,
+  aperçu derrière `batiments=atelier`)**, serveur Vite dédié lancé avec `--no-open` sur un port neuf (relancé après la
+  dernière retouche des sources), un seul flux à la fois :
+  - vérification de types (`tsc --noEmit`) et `vite build` : OK, **vers un dossier de livraison**
+    (`--outDir ../../arrow-tactics-sauvegardes/G85-batiments/build`, servi sur 4204) : `npm run build` lui-même
+    n'a **pas** été lancé, pour ne pas réécrire le `dist` du dépôt que sert la partie de comparaison (4173) ;
+  - `npm run test:sim` : **54 scripts sur 56 OK**, mêmes deux échecs (`baies.mts`, KI-107 ; `depart-camp.mts`,
+    KI-106) ;
+  - nouveau script `atelier-batiments` : **25 sur 25 OK** sur le serveur de développement, puis, dans sa version
+    finale, sur le build final servi (`VITE_BASE=http://localhost:4204/`, 2 min) ;
+  - inchangés et OK sur le jeu ordinaire (sans `batiments=atelier`) : `depart-jeu` (7), `townhall-face-jeu` (14),
+    `item-editeur` (11), `baliste-portee-jeu` (2), `depart-sans-heros-jeu` (11), `prechauffage-jeu` (10) ;
+  - `test:sim` et ces six scripts ont été lancés **avant** les deux dernières retouches des sources, qui ne touchent
+    que l'écran de l'atelier (`buildingWorkshopUI.ts` : focus au clavier, touche Suppr) et le suivi des instances du
+    mode d'aperçu (`render/buildingAtelier.ts`) ; ils n'ont **pas** été relancés ensuite. Après ces retouches :
+    types et build OK, `atelier-batiments` sur le build final, contrôles ponctuels ci-dessous ;
+  - contrôles ponctuels hors dépôt, dans l'aperçu (graine 5, prairie, sources finales) : **19 sur 19** — feu et sa
+    lumière sur le foyer de l'Hôtel de ville, flamme visible à la caméra de départ, sélection au clic de chaque
+    bâtiment d'atelier (foyer compris), deux Villageois du camp déposent à l'Hôtel de ville (1,2 case du bord de
+    l'emprise, jamais dedans), un Villageois produit sort devant la façade ; autre tirage regardé à l'image (graine
+    12345, forêt, camp tourné) : halle au centre autour du feu, aucune erreur ;
+  - **non lancés** : les autres scripts de `tests/game` ; **non observés** : chantier et destruction d'un bâtiment
+    d'atelier, menu Construire dans l'aperçu, les deux autres rotations du camp `village`.
+- **Reprise des bâtiments d'atelier (2026-11-28, après-midi, demande d'Antoine : niveau 1 « rudimentaire, solide,
+  déjà habitable », kit étendu ; vérifications concentrées, à sa demande, sur le build et sur l'aller-retour d'une
+  nouvelle pièce)** :
+  - vérification de types (`tsc --noEmit`) et `vite build` : OK, vers
+    `../../arrow-tactics-sauvegardes/G85-batiments-reprise/build`, servi sur 4205 (`npm run build` non lancé : le
+    `dist` du dépôt reste celui de la partie de comparaison, 4173) ;
+  - `atelier-batiments`, étendu à l'aller-retour d'une nouvelle pièce : **33 sur 33 OK** sur le build servi
+    (`VITE_BASE=http://localhost:4205/`), relancé sur l'état définitif des modèles ;
+  - contrôles ponctuels hors dépôt : sur le build, images du parcours et mêmes contrôles (6 sur 6 : Maison aux niveaux
+    1 et 2 dans l'atelier et dans le camp, banc ajouté, exporté, rechargé, retrouvé au bon endroit dans le camp) ; dans
+    l'aperçu sur un serveur de développement neuf (graine 5, prairie), **21 sur 21** : flamme visible à la caméra de
+    départ dans la nouvelle halle, lumière du feu, sélection au clic de chaque bâtiment (dont auvents, muret, foyer),
+    dépôts de deux Villageois, sortie d'un Villageois devant la façade ;
+  - **non lancés** : `test:sim` et tous les autres scripts de `tests/game` (la reprise ne touche que le kit, l'atelier,
+    le mode d'aperçu et les fichiers de modèles) ; **non observés** : comme ci-dessus.

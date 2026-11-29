@@ -23,6 +23,7 @@ décisions futures (voir les autres documents de `docs/`).
 12. UI HTML
 13. Éditeur de maps
 13 bis. Atelier de personnage
+13 bis A. Bâtiments d'atelier et Atelier de bâtiments (aperçu)
 14. Audio
 15. Points chauds techniques
 16. Pièges techniques confirmés
@@ -78,6 +79,7 @@ Le dépôt a deux niveaux :
 | `ui/` | Overlays HTML/CSS par-dessus le canvas |
 | `editor/` | Éditeur de maps (état, scène, UI, historique, sérialisation) |
 | `workshop/` | Atelier de personnage : outil interne de composition des unités Toon RTS (§13 bis) |
+| `buildingWorkshop/` | Atelier de bâtiments : outil interne de création des bâtiments en pièces générées (§13 bis A, aperçu du 2026-11-28) |
 | `audio/` | Moteur audio procédural (actuellement déconnecté, voir §14) |
 | `main.ts` | Orchestration : assemble toutes les couches |
 
@@ -93,6 +95,7 @@ Dépendances observées dans le code :
 | `ui/` | `config`, `core`, `data`, `run` (calculs d'affichage), `render`, types de `sim` |
 | `editor/` | `config`, `data` (catalogue des unités), `render` (fabriques de meshes), types de `sim` |
 | `workshop/` | `three` (et ses addons), `data/units` (noms des unités), `render/toonUnitRig` (matériau teinté, textures, presets fixes) |
+| `buildingWorkshop/` | `three` (et ses addons : `OrbitControls`, `TransformControls`), `data/buildingModels` (format), `render/buildingKit` (constructeur), `render/buildingAtelier` (modèles du dépôt, essai), `editor/history` (annuler / rétablir) |
 | `audio/` | `run/userSettings` |
 | `main.ts` | tout, dont `core/gridGroupMove.ts` pour le déplacement d'unités de l'éditeur, et `core/wallLine.ts` pour la pose des murs (jeu et éditeur) |
 
@@ -423,7 +426,12 @@ voir §9.
   abords du camp, marge `WAVE_SPAWN_UNEXPLORED_MARGIN`), appliqué case par
   case au pas de l'apparition ; groupe sans case admissible : rien, nouvel
   essai `BLOCKED_GROUP_RETRY_TICKS` plus tard. La simulation ne lit jamais
-  le brouillard du rendu. Diagnostics du pas : `World.pathFailures`,
+  le brouillard du rendu. Couronne devinée du lancement (2026-11-28) :
+  `FogOfWar.showDisc` (`render/fogOfWar.ts`, rayon exploré +
+  `FOG_GUESSED_EXTRA`) ne marque que l'ensemble AFFICHÉ (`known`, texture),
+  jamais `state` : `isExplored` / `isVisible`, la minimap et la mémoire de
+  la simulation l'ignorent ; `isShown` (affiché comme connu) ne sert qu'à la
+  révélation du décor instancié (`main.ts`). Diagnostics du pas : `World.pathFailures`,
   `World.blockedReinforcementGroup`, écrits en console par `main.ts`.
 - Générateur (`config/maps/proceduralSurvival.ts`, `shapeForests`) :
   goulets, poches et couloirs sur une grille typée ; règles de pas lues sur
@@ -1150,7 +1158,9 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     empreintes dynamiques que `main.ts` calcule depuis les bâtiments et les
     tas du `World` ; `applyContactShading` : morceau de shader injecté par
     `onBeforeCompile` dans les matériaux éclairés, ombre de contact puis
-    voile de brume ; `setActiveContactMap` : uniforms partagés) ;
+    voile de brume ; `setActiveContactMap` : uniforms partagés ; canaux R
+    ombre de contact, G hauteur du sol, B couverture de la carte, A brume
+    admise depuis le 2026-11-28, voir les Mist Clouds ci-dessous) ;
     `render/groundMist.ts` (mode `?groundMist=` lu à l'import du module car
     des matériaux partagés sont créés avant `main.ts` ; `mistShared` et
     `MIST_GLSL` : uniforms et fonctions des nappes de bruit, partagés par tous
@@ -1198,6 +1208,28 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     (`mistClearance`, même rectangle) et la recalcule dans `updateFogOfWar`
     par `syncMistClearance` seulement quand la signature des ids éligibles
     change ; la grille du brouillard et la vision ne la lisent jamais.
+    Air clair de l'enceinte du camp (2026-11-28, `DESIGN_DECISIONS.md` A6 et
+    G84), troisième facteur : `render/mistClearance.ts` porte la règle
+    (`enclosureSignedDistance` : distance signée au tracé fermé des lignes de
+    mur, parité des croisements ; `enclosureMistKeep` : brume admise 0..1,
+    `ENCLOSURE_CLEAR_BAND`, `ENCLOSURE_CLEAR_RAMP`, `ENCLOSURE_*_WOBBLE`,
+    `ENCLOSURE_CLEAR_REACH`) ; `createBoard` appelle
+    `ContactMap.setEnclosure(startingBaseLayoutOf(map)?.walls ?? [])`, qui
+    écrit la brume admise dans le canal **A** de la carte de contact (libre
+    jusque-là, 255 partout ; `mistKeepAt` pour les contrôles). Dans
+    `applyContactShading`, `contactKeep` (canal A) multiplie la couverture du
+    voile de brume et le facteur de la brume de distance : le morceau
+    `fog_fragment` de three.js est remplacé par `CONTACT_FOG_FRAGMENT`, la même
+    ligne avec `fogFactor * contactKeep` (avertissement en console si le
+    morceau de three.js change de forme). `setActiveContactMap` transmet aussi
+    la texture aux nappes (`setMistCloudsKeepMap` : uniforms `tCloudKeep`,
+    `uCloudKeepRect`, `uCloudKeepOn`) ; GLSL `cloudKeep(xz)`, appliqué en fin
+    de `cloudFogLevel` (`level × mix(1, keep, explored)`), lu à la position de
+    la surface reconstruite par la passe, puis sortie anticipée exacte de
+    `mistCloudsLayers` quand le niveau est nul. Aucune texture de plus dans
+    les matériaux (la carte de contact y est déjà lue) ; une de plus dans la
+    passe des nappes. Ni la grille du brouillard, ni la vision, ni les
+    lumières ne lisent cette valeur.
     Lisière (2026-11-09) : `render/fogEdge.ts` (`FOG_EDGE` : amplitude,
     biais vers l'intérieur, demi-largeur du fondu, largeur de la densité
     visible, PROVISOIRES ; `fogEdgeUniforms` ; `FOG_EDGE_GLSL` : bruit de
@@ -1563,6 +1595,96 @@ Outil interne (CURRENT_STATE.md §16 bis), indépendant d'une run.
 - Le renderer de l'Atelier tourne seulement quand l'écran est ouvert ; la
   boucle du jeu n'est pas modifiée.
 
+## 13 bis A. Bâtiments d'atelier et Atelier de bâtiments (2026-11-28)
+
+Bâtiments faits de nos propres pièces (CURRENT_STATE.md §16 quater,
+DESIGN_DECISIONS.md G85). **Jeu ordinaire** (depuis le soir du 2026-11-28) :
+les modèles **validés** (`public/batiments/index.json`, liste `jeu` :
+l'Hôtel de ville, la Maison, et depuis le 2026-11-29 l'Auberge, la palissade,
+sa porte et la Caserne) remplacent les modèles achetés ou le rendu procédural de leur
+type de bâtiment, sans paramètre. **Aperçu**
+`batiments=atelier` : le brouillon de la Baliste aussi, les variantes
+d'essai et le panneau du niveau visuel. Le modèle d'un bâtiment se choisit par son **type** : l'obstacle
+d'un bâtiment gameplay porte `ObstacleDef.buildingId` (posé par
+`main.ts`, `gameplayBuildingObstacle`), et `render/buildings.ts` prend
+`atelierModelOf(buildingId)` (essai, puis modèle validé, puis brouillon) ;
+un décor de carte (sans type) garde son modèle acheté.
+
+| Fichier | Rôle |
+|---|---|
+| `data/buildingModels.ts` | Format pur, sans rendu : `BuildingModel` (JSON versionné, `format: 'arrow-tactics-batiment'`, `version: 3` à l'écriture, versions 1 à 3 à la lecture), `PIECE_KINDS` (quinze formes : libellé, famille, matière et taille de départ, aide d'orientation ; **l'identifiant d'un type est celui du fichier, ne jamais le renommer**), `PIECE_FAMILIES`, `PIECE_MATTERS` (douze matières, dont `toile-faction`), pièces (`type`, `matiere`, `position`, `rotation` en degrés XYZ, `taille`, `niveau`, `jusqu`, `remplace`, `partie: 'tourelle'`, `graine`), ancres (`entree`, `foyer`, `visee`, `tir`, et pour un bâtiment à cour `depot`, `recrues`), `collisions` facultatives (rectangles au sol), `moduleRempart` facultatif (2026-11-29 : pièce de mur — longueur de référence, face extérieure, battants `articulations` avec préfixe des pièces, gond et ouverture), `parseBuildingModel` (validation, erreurs lisibles), `serializeBuildingModel` (une pièce par ligne, valeurs au millième), `piecesAtLevel` (règle des niveaux), `definedLevels`, `buildingPlanOf` (plan au sol d'un modèle à collisions) |
+| `config/buildingPlans.ts` | **Plan au sol** d'un bâtiment à cour (2026-11-28, forum), pur, sans `data/` : `BuildingPlan` (emprise, ancre d'entrée, murs, dépôt, recrues, repère du bâtiment), `BuildingPlans` (par bâtiment du jeu) ; passage en monde, rotation comprise : `planToWorld`, `planRectBox`, `planFootprintBox`, `planEntrance`, `planExitDirection`, `planExitPoint` (sortie d'une recrue), `planParvis` (raccord des chemins) |
+| `render/buildingKit.ts` | Constructeur **unique** : géométrie générée de chaque pièce (`pieceGeometry`, déterministe : tirages de la graine et du nom de la pièce), un générateur par forme (rondin et pieu, poutre et planche, demi-rondin, contrefiche, pans en rangs, à clin et en bardeaux, quatre pierres, tonneau, toile), palettes par matière ; **toile de faction** : palette tirée de `config/factions.ts` à la construction (`factionClothPalette`, option `faction`, Bleu par défaut, gardée dans `BuiltBuilding.faction` pour les reconstructions) ; `buildBuildingModel(model, niveau, { separe, faction })` : pièces fusionnées (jeu : un maillage `atelier_corps`, plus `atelier_tourelle` posée sur l'ancre `visee`) ou un maillage par pièce (atelier) ; `rebuildBuildingModel` (autre niveau sans toucher aux maillages) ; `buildingFingerprint(model, niveau, faction)` / `geometryFingerprint` (contrôle) |
+| `render/buildingAtelier.ts` | Chargement des modèles (`loadAtelierModels`) : `public/batiments/index.json` (`fetchRepositoryIndex` : `modeles`, `jeu`), puis les modèles validés (jeu ordinaire) ou tous (aperçu `batiments=atelier`, lu dans l'adresse), variante d'essai du stockage local (`essaiModele=1`, clé `arrowTactics.batiments.essai`), `atelierModelOf(type)`, `atelierFactionOfKey` (faction du propriétaire d'après la clé d'équipe du modèle acheté remplacé : `blue_` = le joueur), `atelierBuildingPlans` (plans au sol des modèles à collisions, lus par `main.ts` avant la génération du monde), instances suivies (`createAtelierInstance(model, faction)`), niveau visuel commun (`setAtelierVisualLevel`, niveau choisi qui passe avant les rangs), rang visuel par type (`setAtelierRankLevel`, depuis le 2026-11-29 : Camp d'archerie, donné par `main.ts` `syncAtelierRankLevels` pour les types `BuildingDef.modelLevelFollowsRank`), contrôles en lecture seule `window.arrowBatiments` : `etat()` (modèles, niveau, niveau choisi, rangs, niveaux montrés en scène, empreintes des géométries en scène), `sommetsDans(id, min, max)` (sommets du corps en scène d'un modèle dans une boîte de son repère : une pièce essayée est-elle au bon endroit ?), `couleursDans(id, min, max)` (couleurs de ces sommets : pierre grise, toile bleue…) et `plans()` |
+| `buildingWorkshop/buildingWorkshopUI.ts` | `BuildingWorkshop` : écran DOM (styles `.workshop` de l'Atelier de personnage, compléments `.bw-*`), renderer propre, caméra orbitale ou « vue du jeu » orthographique, poignées `TransformControls`, historique `EditorHistory`, pièces de départ par familles, type et variante d'une pièce, couleur d'aperçu des toiles de faction (jamais enregistrée), ancres de dépôt et de recrues, collisions (rectangles rouges au sol, champs réglables), import / export, essai dans le camp ; contrôles en lecture seule `window.arrowBuildingWorkshop` (`state()` avec `faction`, `screenOf(id)`, `boxOf(id)` : boîte exacte et sommets d'une pièce, `colorsOf(id)` : couleurs d'une pièce, `scene()`, `camera()`) |
+| `ui/atelierPreviewPanel.ts` | Petit panneau de l'aperçu du camp (niveau visuel 1 à 10, lien vers l'atelier), absent sans `batiments=atelier` |
+| `render/wallModels.ts` | **Remparts d'atelier** (2026-11-29, palissade et porte validées) : une pièce de mur (segment ou porte, ligne A → B) habillée par le modèle à `moduleRempart` de son type (`wallModelFor`, par `atelierModelOf`), appelé par `render/palisade.ts` (`buildWallPieceView`, options `outward`, `live`, `joints`). Morceaux du modèle par niveau (cadre fixe et battants, calculés une fois, `mergedPiecesGeometry` de `render/buildingKit.ts`), adaptés à chaque pièce : face extérieure hors du camp (demi-tour sinon), nombre de modules et étirement le long de X, onglets aux jonctions entre pièces vivantes (cisaillement, mis à jour quand une voisine apparaît), pied qui suit le sol ; battants dans des groupes posés sur le **pivot du fichier**, comme dans l'atelier (noms des nœuds du fichier, `userData.doorOpenAngle` lu par `BuildingView` ; `userData.leafDepth` : milieu de l'épaisseur du battant depuis son gond, où se posent ses pieux défensifs ; l'assemblage battant / poteau — montant d'appui, rive, gond — est dans le modèle de la porte), torches sur la face intérieure du cadre ; géométries refaites en place à un changement de niveau visuel (`onAtelierLevelChange`). Contrôles en lecture seule `window.arrowRemparts` : `etat()` (pièces en scène et leur adaptation, gond de chaque battant), `empreinte(porte, niveau)` |
+
+- **Mêmes données, même constructeur.** L'atelier et le jeu lisent le même
+  `BuildingModel` et appellent le même `buildBuildingModel`. La seule
+  différence est l'assemblage : un maillage par pièce dans l'atelier (pour la
+  sélection et les poignées), pièces fusionnées en jeu (un appel de dessin par
+  bâtiment). Les géométries de pièces sont identiques.
+- **Branchements dans le jeu** (actifs pour un type qui a un modèle validé,
+  ou pour un brouillon dans l'aperçu ; sinon, modèle acheté) :
+  `render/buildings.ts` (`createBuildingObstacle` : modèle d'atelier du type
+  du bâtiment à la place du modèle KayKit, sans mise à l'échelle de l'emprise),
+  `render/ballista.ts` (`buildBallistaTowerPlatform` : socle et tourelle
+  d'atelier, mêmes pivots — `ballista.rotation.y`, hauteur de départ du tir —,
+  recul bref au tir ; la Baliste n'est qu'un brouillon), `render/palisade.ts`
+  (`buildWallPieceView` : rempart d'atelier du type de la pièce de mur,
+  `render/wallModels.ts` ; pieux défensifs posés sur ses battants d'après leur
+  sens et leur largeur), `render/buildingView.ts` (angle d'ouverture d'un
+  battant lu dans `userData.doorOpenAngle`), `render/warmLights.ts`
+  (feu de camp et sa lumière posés sur l'ancre `foyer` de l'Hôtel de ville),
+  `config/essaiMonde.ts` (`MONDE_REFERENCE` : le camp `village` depuis le soir
+  du 2026-11-28 ; `MONDE_ATELIER` en est un alias), `config/startingBase.ts`
+  (préréglage `village` : l'Hôtel de ville au centre du camp, sur le feu),
+  `main.ts` (`loadAtelierModels` avant la première construction,
+  `withBuildingPlans` pour la partie et l'éditeur, bouton du menu,
+  `?atelier=batiments`, `?lancer=1` ; depuis le 2026-11-29,
+  `gameplayBuildingObstacle` pose aussi `ObstacleDef.entrance`, l'ancre
+  `entree` du modèle du type en monde, rotation comprise),
+  `sim/systems/buildingProduction.ts` (`findFreeAdjacentCells` : sortie des
+  unités produites devant cette entrée, la case la plus proche du seuil
+  d'abord ; la simulation ne connaît que le point et la direction),
+  `run/entityInfo.ts` (emprise réelle d'un bâtiment à cour dans sa fiche).
+- **Repère d'un modèle** : origine au centre de l'emprise, au sol ; entrée vers
+  `+Z` (la façade des bâtiments du jeu) ; unité : la case. Une pièce de la
+  partie `tourelle` est exprimée dans le repère du pivot `visee`, avant vers
+  `−Z` (sens de tir de la Baliste du jeu).
+- **Niveaux** : purement visuels dans cette passe. `piecesAtLevel` ne connaît
+  que le modèle ; aucun lien avec `buildingLevelOf` ni avec la simulation.
+- **Bâtiment à cour** (2026-11-28, forum de l'Hôtel de ville). Chemin des
+  données, une seule source, le modèle :
+  1. `main.ts` (`survivalMapFor`) lit `atelierBuildingPlans()` après
+     `loadAtelierModels` et joint les plans aux réglages du monde
+     (`SurvivalRichness.plans`) ;
+  2. la génération (Worker compris, où l'adresse est vide : KI-118) les note
+     tels quels dans `MapDef.startingBase.plans` ;
+     `startingBaseLayoutAt` les rattache aux bâtiments du camp
+     (`StartingBaseLayout.buildings[].plan`) ;
+  3. `data/villagePaths.ts` en tire la terre du forum (emprise entière et
+     parvis devant l'ancre d'entrée ; les chemins des portes partent du parvis
+     et contournent l'emprise, rectangle orienté) ;
+  4. `main.ts` (`courtBuildingObstacle`, `applyCourtRadius`) résout l'obstacle
+     du bâtiment : emprise du modèle (pose, sélection, portée : rayon = demi
+     grand côté) et `ObstacleDef.court` en coordonnées monde (pièces de
+     collision, point de dépôt, apparition et sortie des recrues).
+
+  La **simulation** ne sait pas d'où vient la cour : `World.spawnBuilding` met
+  dans `World.obstacles` les pièces de la cour à la place de l'emprise
+  (`blockingPartsOf`), et les retire à la destruction. Un tir ou une poursuite
+  vers le bâtiment ignore ses pièces comme son emprise (`isOwnObstacle`,
+  `sim/geometry.ts`). `terrainObstacles` les retire aussi. Le dépôt vise le
+  point de dépôt (`workGoal`, `point`, portée `COURT_DEPOT_REACH`). Les unités
+  produites apparaissent dans la cour (`courtSpawnPoints`). Sans ralliement,
+  l'orchestration leur donne l'ordre d'aller au point de sortie
+  (`ProductionSpawnEvent.exit`). Sans cour, rien ne change.
+- Le renderer de l'atelier ne tourne que lorsque l'écran est ouvert. Tant
+  qu'il l'est, ses touches sont interceptées en phase de capture et ne
+  parviennent pas aux raccourcis du jeu.
+
 ## 13 ter. Équipement, items, butin, Éditeur d'items
 
 - Données : `data/equipment.ts` (raretés, emplacements, format d'item,
@@ -1649,7 +1771,9 @@ Outil interne (CURRENT_STATE.md §16 bis), indépendant d'une run.
   de l'équipe adverse, `Entity.destructible`), butin `DESTRUCTIBLE_LOOT`
   (`World.dropResource`), ciblage automatique exclu (`targeting.ts`),
   rendu `render/destructibleViews.ts`. Carte : `MapDef.destructibles`.
-- Production : `buildingProduction.ts` (cases devant le bâtiment),
+- Production : `buildingProduction.ts` (cases devant le bâtiment ; devant
+  son entrée, `ObstacleDef.entrance`, pour un bâtiment habillé par un modèle
+  d'atelier, depuis le 2026-11-29),
   `Entity.rally`, `World.queueRallyPoint`, `ProductionSpawnEvent.rally`
   (ordre de déplacement donné par `main.ts` à l'apparition) ;
   `render/rallyMarkers.ts`.
@@ -2809,6 +2933,51 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
   2026-11-04.
 - **`ui/screens.ts`** est le deuxième plus gros fichier : il regroupe tous
   les écrans et leurs calculs d'affichage (prix, effets).
+- **Chantier G84, intégré le 2026-11-27** (`DESIGN_DECISIONS.md` G84) :
+  - `render/essaiG84.ts` porte l'état des réglages (`ESSAI_ETAT`, préréglages,
+    uniformes partagés). `ESSAI_G84` est vrai dans toute page : le code des
+    modules `render/essai*.ts` (sols, gué, cascade, arbres, parois, traces,
+    touffes, neige des objets) est toujours compilé ; une partie ordinaire
+    part de `ESSAI_REFERENCE`. Le nom « essai » est resté : ces modules
+    servent aussi le panneau de comparaison (`ui/trialPanel.ts`, `?essai`).
+  - `config/essaiMonde.ts` décrit les options de monde (relief, camp,
+    biomes, cascade) ; elles voyagent avec les paliers de richesse
+    (`SurvivalRichness.essai`) jusqu'au générateur, sur le fil principal
+    comme dans le Worker, et sont notées dans `MapDef.generator.essai`.
+    La simulation ne les lit pas : elle reçoit la carte générée.
+  - `render/pathMask.ts` : un champ des chemins **par plateau** (`Board.pathMask`,
+    libéré avec lui), activé par `setActivePathMask` comme le champ de l'eau
+    (`setActiveWaterField`). Les touffes d'herbe le lisent sur l'unité
+    centrale (`coversDirt`), le shader du sol dans une texture.
+    **Touffes de bord** (2026-11-27) : le champ propose des emplacements
+    (`PathMask.clumps`, tirage par mailles ancrées au monde, hors des lieux
+    de passage donnés par `villageMask().bare` et par
+    `setSettlementShapes`) ; `GrassTufts.planterBord` y plante les touffes
+    (maillage et matériau à part : jamais réduites au dézoom, non repliées
+    par la règle des bords vivants de `render/essaiTouffes.ts`) et rend au
+    champ celles qui sont en place (`PathMask.setPlanted` : canal G, ombre
+    de contact). Tout retrait de touffes (`clearFootprint`, `clearWall`,
+    `clearCells`) passe aussi par elles ; `clearPaths` les refait.
+    **Bord dessiné** (2026-11-27) : le shader dessine le bord de la terre
+    `PATH_AVANCE` case au-delà du contour des formes (`PATH_ELARGI`, exporté
+    par `render/pathMask.ts` et repris tel quel par le shader, plus la moitié
+    du fondu des raccords) ; le semis des touffes (`coversDirt`) et les
+    emplacements des touffes de bord se règlent sur ce bord-là : changer
+    l'avancée dans le shader sans changer la constante laisserait des
+    touffes sur la terre. Canal A du champ : 1 sur un chemin, 0 sur une
+    place ou un abord (les lignes de passage ne suivent que les chemins).
+    **Teinte et lignes** (2026-11-27 au soir) : la teinte de la terre est
+    une constante du shader (`PATH_TEINTE`), celle de la texture de terre
+    n'est plus lue (seule sa clarté l'est) ; la force des lignes de passage
+    vient de l'état d'essai `cheminLignes` (`render/essaiG84.ts`, uniforme
+    `uEssaiPose2.z`, réglé au panneau). Le morceau de shader des sols
+    d'essai (`render/essaiSols.ts`) s'applique après la terre des chemins,
+    dans le même fragment : tout procédé qui reconnaît un sol à sa couleur
+    doit en exclure la terre du champ (`essaiPathCouv`), comme la plaine
+    minérale depuis cette date (`KNOWN_ISSUES.md` KI-123).
+  - `render/waterField.ts` dessine aussi l'écume du pied de la cascade
+    (`WaterField.setCascade`, uniformes `uEssaiCasc`).
+  - Lectures de l'adresse hors de `main.ts` : `KNOWN_ISSUES.md` KI-118.
 - Autres fichiers volumineux : `sim/systems/movement.ts` (déplacement,
   évitement, anti-blocage, collisions) et `ui/style.css`.
 

@@ -39,6 +39,13 @@ export { VISION_RADIUS } from '../data/vision';
  *  le jeu ni par une unite. */
 export const FOG_GRID_MARGIN = 24;
 
+/** Couronne devinee du lancement (2026-11-28, demande d'Antoine ; FogOfWar.showDisc) : rayon AFFICHE comme connu
+ *  autour du centre du camp = disque explore du lancement (data/vision.ts INITIAL_EXPLORED_RADIUS, + croissance de
+ *  l'enceinte) + cette marge (cases). 12 : avec le grand camp, le noir passe de 31 a 43 cases, et la couronne sombre
+ *  se lit tout autour du camp, y compris au nord ou la vision du camp porte deja a 36 cases. Purement visuel.
+ *  PROVISOIRE. */
+export const FOG_GUESSED_EXTRA = 12;
+
 /** Cote (cases) d'une tuile de travail du brouillard, et portee (cases) d'un changement de case sur
  *  les distances bornees aux lisieres (FOG_EDGE_RANGE + 1). */
 const FOG_TILE = 16;
@@ -167,7 +174,7 @@ export class FogOfWar {
   /** Case revenue en vision depuis moins de FOG_EDGE_TIMING.hold secondes (temps restant) : elle ne
    *  se referme pas devant la source qui revient, alors que sa cible est encore en train de monter. */
   private readonly graceLeft: Float32Array;
-  /** Case deja connue (etat non inexplore). */
+  /** Case deja connue A L'AFFICHAGE (etat non inexplore, ou couronne devinee : showDisc). */
   private readonly known: Uint8Array;
   /** Par canal : cible, valeur affichee, vitesse de la rampe en cours (0 : a calculer). */
   private readonly targetVis: Float32Array;
@@ -578,6 +585,31 @@ export class FogOfWar {
         if (state[i] === FOG_UNSEEN && dx * dx + dz * dz <= r2) { state[i] = FOG_EXPLORED; this.tilePending[Math.floor(cz / FOG_TILE) * this.tilesX + Math.floor(cx / FOG_TILE)] = 1; }
       }
     }
+  }
+
+  /** COURONNE DEVINEE (2026-11-28, demande d'Antoine) : les cases dont le centre est a `radius` de (x, z) sont
+   *  AFFICHEES comme connues (assombries, brume de zone exploree, decor visible : isShown), sans etre explorees pour
+   *  le jeu : `state`, isExplored, isVisible et la minimap ne changent pas (camps non decouverts, ressources et
+   *  coffres non reveles, vagues inchangees). Seul l'affichage (`known`, texture) les compte. A appeler au lancement,
+   *  avant la premiere mise a jour ; plus tard, la mise a jour suivante recalcule toute la grille affichee. */
+  showDisc(x: number, z: number, radius: number): void {
+    const { known, width, height } = this;
+    const r2 = radius * radius;
+    for (let cz = 0; cz < height; cz++) {
+      const dz = cz + this.minZ + 0.5 - z;
+      for (let cx = 0; cx < width; cx++) {
+        const dx = cx + this.minX + 0.5 - x;
+        if (dx * dx + dz * dz <= r2) known[cz * width + cx] = 1;
+      }
+    }
+    this.initialized = false;
+  }
+
+  /** Case AFFICHEE comme connue : exploree, ou dans la couronne devinee (showDisc). Rendu seulement (revelation du
+   *  decor) ; le gameplay lit isExplored. Exact apres la mise a jour de l'image. */
+  isShown(x: number, z: number): boolean {
+    const i = this.index(x, z);
+    return i >= 0 && this.known[i] === 1;
   }
 
   /** Vision du moment : le visible precedent redevient explore, puis chaque

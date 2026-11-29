@@ -17,7 +17,10 @@ contient ni intentions de design ni décisions futures.
 joueur.** Le travail de G67 à G83 est sauvegardé (commit « feat: expand
 terrain editor, biomes and water (G83) ») ; Antoine joue pour évaluer le
 plaisir de jeu, l'équilibrage, l'ergonomie, les performances et les bugs.
-Inventaire à la clôture : §6 trevicies.
+Inventaire à la clôture : §6 trevicies. **Depuis le 2026-11-27**, le code
+local porte en plus l'intégration du chantier graphique G84 (monde de
+référence, relief × 2,2, chemins, cascade : §6 quatervicies), non commitée à
+la rédaction.
 
 ## Sommaire
 
@@ -49,6 +52,7 @@ Inventaire à la clôture : §6 trevicies.
 6 unvicies. Réserves des gisements, petits gisements, caméra lissée, minimap redessinée (G71)
 6 duovicies. Réserves des arbres et des baies, gisements agrandis, Pieux défensifs, propositions d'ambiance (G72), puis ville, ambiance Sous-bois, fenêtres, chemins, sols, biomes et eau (G73 à G83)
 6 trevicies. Inventaire à la clôture de G83 : phase de test par le joueur
+6 quatervicies. Chantier graphique G84 intégré : monde de référence, relief × 2,2, chemins, cascade
 7. Économie d'or
 8. Boutique de run (retirée le 2026-11-04)
 9. Inventaire et parchemins de bataille (retirés le 2026-11-04)
@@ -61,6 +65,7 @@ Inventaire à la clôture : §6 trevicies.
 16. Éditeur de maps
 16 bis. Atelier de personnage
 16 ter. Éditeur d'items
+16 quater. Bâtiments d'atelier et Atelier de bâtiments (aperçu)
 17. Audio
 18. Outils de debug présents
 19. Absent ou retiré
@@ -808,10 +813,15 @@ recrutement (Sanctuaire, Église, Écurie, Hôtel de ville depuis le
   n'existe plus, ni dans le code ni dans les fiches (`DESIGN_DECISIONS.md`
   G40). Plus aucune unité n'apparaît gratuitement au début d'une vague.
 - **Population et cases** : une unité dont la durée est écoulée attend
-  une place de population libre et une case libre autour de l'emprise
-  (les plus avancées vers le champ de bataille d'abord) ; elle sort dès
-  que les deux sont réunies. Les bâtiments se servent dans l'ordre stable
-  des entités.
+  une place de population libre et une case libre autour de l'emprise ;
+  elle sort dès que les deux sont réunies. Les bâtiments se servent dans
+  l'ordre stable des entités. Ordre des cases (`findFreeAdjacentCells`) :
+  devant la façade d'abord (face +Z du modèle tournée avec le bâtiment),
+  puis les côtés, l'arrière en dernier. Depuis le 2026-11-29, un bâtiment
+  habillé par un modèle d'atelier (Caserne, Auberge) sort ses unités devant
+  son **entrée** (ancre `entree` du modèle, avec sa rotation : la case
+  libre la plus proche du seuil d'abord) ; sinon, l'anneau proche d'abord,
+  puis le milieu de la façade.
 - **Bonus** : les unités produites reçoivent les stats effectives de la
   run (talents, niveau de leur producteur, technologies, §14) ; les unités
   déjà présentes les reçoivent aussi quand la run progresse (rétroactif).
@@ -819,9 +829,12 @@ recrutement (Sanctuaire, Église, Écurie, Hôtel de ville depuis le
   le point de ralliement s'il existe (§6 sexies).
 - **Persistance** : ils **ne rejoignent pas** l'armée qui persiste entre les
   vagues.
-- **Modèles** : `blue_barracks` et `blue_archeryrange` (KayKit), ajustés à
-  l'emprise 3×3. Aucun des deux n'est posé automatiquement sur la carte du
-  Mode survie.
+- **Modèles** : la **Caserne** et le **Camp d'archerie** sont en **4 × 4**
+  depuis le 2026-11-29, habillés en survie normale par leurs modèles
+  d'atelier validés (`caserne.json` et `camp-archerie-guet-du-chene.json`,
+  §16 quater ; `blue_barracks` et `blue_archeryrange`, ajustés à leur
+  emprise, restent les modèles de repli). Aucun des deux n'est posé
+  automatiquement sur la carte du Mode survie.
 
 Tir de la Tour (modèle `blue_tower_A`, affiché à 0,8 de son emprise
 pour rester à la hauteur de la Caserne et de la tour de la Baliste) :
@@ -1108,8 +1121,8 @@ finale) :
 | Camp de mineur (3 × 3, 360 PV ; point de collecte : pierre, or extrait) | 5 | 10 | 10 | 8 s |
 | Mine | 20 | 10 | 5 | 6 s |
 | Auberge (recrute le Paladin depuis le 2026-11-21, G63 ; sans production du 2026-11-08 au 2026-11-21) | 10 | 20 | — | 8 s |
-| Caserne | 15 | 20 | 10 | 8 s |
-| Camp d'archerie | 15 | 25 | 5 | 8 s |
+| Caserne (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 20 | 10 | 8 s |
+| Camp d'archerie (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 25 | 5 | 8 s |
 | Forge | 10 | 15 | 20 | 8 s |
 | Tour | 15 | 10 | 25 | 10 s |
 | Sanctuaire (2 × 2, 480 PV) | 25 | 15 | 20 | 10 s |
@@ -2067,7 +2080,8 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
   file (Église et Sanctuaire compris), plus seulement aux producteurs
   legacy.
 - **Auberge** (`blue_tavern`, 3 × 3 depuis le 2026-11-24 — modèle agrandi ×1,5, 2 × 2 avant —, rayon 1,5, 10 or +
-  20 bois depuis G45, 480 PV, 8 s) :
+  20 bois depuis G45, 480 PV, 8 s ; en survie normale, l'Auberge d'atelier validée remplace ce modèle depuis le
+  2026-11-29, mêmes règles, §16 quater) :
   producteur standard du **Villageois** (5 or, 8 s) jusqu'au 2026-11-08 ;
   recrute le **Paladin** depuis le 2026-11-21 (§6 tredecies).
 - **Villageois** (première unité économique) : humain fragile (60 PV),
@@ -2365,6 +2379,13 @@ sur grille) est supprimé ; ses anciens murs ne sont jamais convertis.
   réels corrects de l'intérieur, de l'extérieur et de côté), même famille
   visuelle que les segments voisins ; pivot sur les gonds, animation
   d'ouverture conservée. Un mesh par segment (trois par porte).
+- **Depuis le 2026-11-29** (G85, §16 quater) : en survie normale, segments et
+  portes prennent les **modèles d'atelier validés par Antoine** (palissade et
+  porte de palissade, dix niveaux visuels, `render/wallModels.ts`) au lieu de
+  ce rendu procédural, qui reste le repli quand aucun modèle n'est chargé.
+  Règles inchangées (collision, passage, portes automatiques, commande de
+  porte, pieux défensifs). Raccord battant / poteau corrigé dans le modèle de
+  la porte (montant d'appui, rive, gond ; même jour, §16 quater).
 - **Carte** : `MapDef.walls` enregistre chaque ligne de façon géométrique
   (famille, A, B, camp, rangs des portes) ; la segmentation est
   reconstruite au chargement. Posées bâties (portes fermées) en Survie et
@@ -3217,6 +3238,79 @@ joueur. Le détail est dans les sections citées ; décisions validées et régl
   les bugs ; les améliorations reprennent après ses retours. Build d'essai G83 servi sur le port 4190 ; copie
   permanente hors dépôt, avec son lanceur, à côté du dossier du dépôt (`../arrow-tactics-sauvegardes/G83/`).
 
+## 6 quatervicies. Chantier graphique G84 intégré : monde de référence, relief × 2,2, chemins, cascade (2026-11-27)
+
+État du code local après l'intégration du 2026-11-27 (**non commitée** à la rédaction ; décisions et points à juger :
+`DESIGN_DECISIONS.md` G84 ; problèmes connus : KI-113 à KI-118).
+
+**Une partie de Survie ordinaire** (accueil, « Mode survie », adresse sans `essai`, `monde` ni `hauteur`) :
+
+- **Monde généré** (`config/essaiMonde.ts`, `MONDE_REFERENCE`, noté dans `MapDef.generator.essai`) :
+  - relief d'essai (`config/maps/proceduralReliefCollines.ts`) : caractère tiré de la graine (collines lisses aux
+    pentes progressives, ou montagne à grands escarpements et terrasses) ; niveaux 0 à 3, collines lisses par-dessus
+    (`MapDef.elevationBumps`), grandes parois rehaussées à l'affichage (niveau 2 à 2,25 pas, niveau 3 à 3,55 pas) ;
+    la grille de la simulation garde ses arêtes ;
+  - **grand camp** (`config/startingBase.ts`, preset `grand-camp`) : enceinte de rayon 21 cases à seize côtés,
+    60 pièces de palissade dont 4 portes ; **place du village** (terre battue ronde autour du feu, au centre),
+    Hôtel de ville reculé au nord-ouest et tourné vers le foyer, chemins jusqu'aux bâtiments et aux portes ;
+    Maison agrandie de 20 % (rendu) ; vision de la Baliste et de l'Hôtel de ville + 6 cases, disque exploré au
+    départ agrandi d'autant. **Depuis le soir du 2026-11-28** (G85, §16 quater) : camp `village`, la même
+    enceinte et les mêmes places, mais l'Hôtel de ville (le forum validé) **au centre, autour du feu**, et la
+    place ronde remplacée par la cour du forum et un parvis ; `monde=collines,camp,biomes,cascade` rend le grand
+    camp d'avant ;
+  - **transitions de biomes** (`config/essaiBiomes.ts`) : forêt à l'ouest, clairière au centre (le camp), plaine
+    sèche à l'est, fondues ; le biome demandé par `?biome=` est alors ignoré par la génération (KI-115) ;
+  - **cascade** (`config/maps/essaiCascade.ts`, `MapDef.waterfalls`) : un site par carte (15 graines contrôlées),
+    ruisseau sur un plateau, chute, bassin, raccord au cours d'eau.
+- **Hauteur du relief** : un niveau vaut 1,1 case de haut (× 2,2 ; `TERRAIN_ELEVATION_STEP`), dans tout le jeu
+  (cartes fixes et éditeur compris). Niveau maximal accepté : 6 (`TERRAIN_LEVEL_MAX` ; le générateur reste entre 0
+  et 3).
+- **Rendu** (`render/essaiG84.ts`, préréglage `ESSAI_REFERENCE`, compilé dans toute page) : eau « calme » avec berge en
+  creux, courant des rivières dans un sens commun de l'amont vers l'aval, clapotis des lacs, jonction rivière–lac
+  progressive, gués, remous, sillages ; sols d'essai en situation, roche placée, ancrage au pied des objets ;
+  herbe × 10 (605 830 touffes dessinées à la vue de départ, graine 5, dont 61 touffes de bord des chemins) ; arbres
+  du jeu ; feu à flammes et braises ; palissades en rondins bruts ;
+  Pieux défensifs inclinés et croisés (après la recherche ; portée de dégâts inchangée, 0,78 case) ; traces de pas
+  dans le sable.
+- **Chemins** (`render/pathMask.ts`, `render/groundLook.ts`, `render/grassTufts.ts`) : les cases de terre battue du
+  village restent dans la carte (minimap, règles) mais sont dessinées en herbe ; le sol y peint la terre d'après le
+  tracé continu des chemins : terre d'une seule teinte fixe, brun beige, la même sur tous les chemins, la place et
+  les abords des bâtiments ; cœur clair et flancs plus sombres jusqu'à un liseré brun au ras de l'herbe ; contour
+  presque lisse ; de fines lignes de passage le long des chemins (irrégulières, interrompues ; pas sur la place ni
+  sur les abords ; réglage « Chemins : lignes de passage » du panneau `?essai=tout` : Sans, Légères par défaut,
+  Marquées) ; marbrure douce et grain fin de près ; quelques mottes à contour net, petits cailloux à demi enfouis
+  (seuls, par deux ou par trois ; décor). La « plaine minérale » des sols sableux ne recouvre plus la terre des
+  chemins (elle le faisait par plaques depuis l'intégration : `DESIGN_DECISIONS.md` G84). **Touffes de bord**
+  (passes du 2026-11-27) : de loin en loin, une petite touffe basse (un tiers de case, teinte de l'herbe) au ras du
+  bord de la terre ; entre deux touffes le bord reste net ; aucune sur les seuils, aux bouts des chemins, aux portes
+  ni près du feu ; retirées
+  sous un bâtiment, un mur ou une porte ; refaites quand la terre d'une construction s'ajoute (les autres ne bougent
+  pas) ; absentes là où le biome n'a pas d'herbe. Toujours dessinées, à tout zoom (37 emplacements, 34 touffes en
+  place à la graine 5). Aucune touffe ordinaire sur la terre. La terre autour des constructions du joueur suit les
+  mêmes règles.
+- **Cascade** (`render/essaiCascade.ts`, `render/waterField.ts`) : nappe qui tombe, brume au pied ; écume du pied
+  dessinée par l'eau, bornée à l'eau visible.
+- **Air clair dans l'enceinte** (2026-11-28, `render/mistClearance.ts`, `render/contactMap.ts`,
+  `render/mistClouds.ts`) : dans l'enceinte du camp de départ, aucune brume visuelle (brume au sol, nappes aériennes,
+  brume de distance), toits et pieds des palissades compris, même quand une nappe extérieure passe devant le camp à
+  l'écran ; au-dehors, une bande d'air clair de 1,6 case depuis la ligne du mur, puis la brume revient jusqu'à sa
+  densité habituelle entre 7 et 9 cases du mur, en suivant le tracé de l'enceinte (portes comprises). Calculé une
+  fois par plateau d'après le tracé du camp de départ (une pièce de mur détruite ou un mur construit ailleurs n'y
+  change rien) ; vaut aussi de nuit et dans le monde d'avant (`?monde=`, enceinte de rayon 15). Purement visuel :
+  brouillard de guerre (grille, vision, exploration, assombrissement) et lumières inchangés.
+- **Couronne devinée au lancement** (2026-11-28, `render/fogOfWar.ts` `showDisc`) : le brouillard du rendu affiche
+  comme connu un disque de 43 cases autour du centre du camp (31 explorées pour le jeu, plus 12) : couronne sombre
+  (assombrie, brume forte, arbres et rochers visibles) tout autour du camp, au moins 6,5 cases au nord, puis le noir.
+  Affichage seulement : la bande ajoutée reste inexplorée pour le jeu (ennemis invisibles, camps non découverts,
+  ressources non cliquables, coffres et barils cachés, minimap et vagues inchangées).
+- **Adresses** : `?monde=` (vide) joue le monde d'avant (camp standard de 36 pièces, relief du jeu, un biome) avec le
+  même rendu ; `?essai…` ouvre le panneau de comparaison et l'historique des variantes ; `?hauteur=1|1.5` : anciennes
+  amplitudes. Le lien de partie affiché par l'aperçu de l'éditeur n'écrit `monde` que pour un monde autre que celui de
+  référence.
+- **Éditeur** : « Générer » et « Aperçu survie » produisent le monde de l'adresse (monde de référence par défaut) ;
+  pinceaux de relief jusqu'au niveau 6.
+- **Inchangé** : règles de combat, économie, vagues, coûts, sauvegarde (aucune clé de sauvegarde modifiée).
+
 ## 7. Économie d'or
 
 Sources : `run/runState.ts`, `run/talentEffects.ts`, `run/runUpgrades.ts`,
@@ -3787,6 +3881,15 @@ Sources : `config/terrainElevation.ts`, `sim/world.ts` (`setMap`),
     camp de départ, 2 ms pour 65 bâtiments), une lecture de texture et un
     bruit de plus par fragment demi-résolution, aucune boucle par bâtiment
     dans le shader ;
+  - **air clair de l'enceinte du camp** (2026-11-28, troisième facteur,
+    demande d'Antoine ; `DESIGN_DECISIONS.md` A6 et G84) : la densité est
+    multipliée par la « brume admise » lue à la position de la surface vue
+    (canal A de la carte de contact) : nulle dans l'enceinte du camp de
+    départ et sa bande claire, retour progressif au-dehors (détail : §6
+    quatervicies) ; sur le terrain connu seulement. La même valeur supprime
+    la Ground Mist et la brume de distance dans l'enceinte. Depuis, la
+    palissade du camp n'est plus voilée (le pied d'un segment mesuré à 0,895
+    ci-dessus vaut 0) ;
   - **sources chaudes** : les deux sources officielles colorent légèrement
     les nappes (mêmes 4 sources que la Ground Mist, lecture seule ; au cœur
     d'une source : alpha +0,15, teinte chaude 0,85, luminance +0,45, portée
@@ -4521,6 +4624,323 @@ du menu principal, écran distinct de l'Atelier et de l'éditeur de maps :
   ancien `effects.onHit.fireDamage` importé devient
   `{ every: 1, repeat: 1, effect: 'fireDamage', amount }` ; l'export n'écrit
   que le nouveau format.
+
+## 16 quater. Bâtiments d'atelier et Atelier de bâtiments (2026-11-28, G85)
+
+**Dans le jeu ordinaire depuis le soir du 2026-11-28** : l'**Hôtel de ville**
+(le forum) et la **Maison**, validés par Antoine, remplacent leurs anciens
+modèles en survie normale, sans paramètre d'adresse (règle d'Antoine : un
+modèle validé remplace l'ancien de son type dans la même livraison ;
+`CLAUDE.md` §9). L'**Auberge**, validée la nuit suivante (29/11), les a
+rejoints, puis la **palissade** et sa **porte** (même nuit) : l'enceinte du
+camp, les lignes et les portes posées par le joueur ; puis la **Caserne**
+(même nuit), passée de 3 × 3 à 4 × 4 ; puis le **Camp d'archerie** (le
+Guet du Chêne, 29/11), passé lui aussi de 3 × 3 à 4 × 4. La Baliste reste un
+**brouillon** : on ne la voit qu'avec
+`batiments=atelier` (aperçu), le jeu ordinaire garde pour elle son modèle
+acheté.
+
+- **Modèles** : `arrow-tactics/public/batiments/` — `hotel-de-ville.json`,
+  `maison.json`, `auberge.json`, `baliste.json`, `palissade.json`,
+  `porte-de-palissade.json`, `caserne.json`,
+  `camp-archerie-guet-du-chene.json`, et `index.json` qui les
+  liste : `modeles` (tous) et `jeu` (les modèles validés, ceux du jeu
+  ordinaire : `hotel-de-ville`, `maison`, `auberge`, `palissade`,
+  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`). Un modèle habille le
+  **type** de bâtiment nommé par son champ `batiment` (`townhall`, `house`,
+  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`) : toute Maison, Auberge, Caserne ou Camp d'archerie, celle du camp de départ
+  comme celle bâtie depuis le menu Construire (fantôme de pose, chantier,
+  vignette du menu compris), prend le même fichier et le même constructeur
+  que l'atelier.
+  Pour en ajouter un : poser le fichier, ajouter son identifiant à
+  `modeles`, et à `jeu` une fois validé.
+  Format en **version 3** depuis le soir du 2026-11-28 (matière « Toile de
+  faction », collisions et ancres de dépôt et de recrues ; version 2 à la
+  reprise de l'après-midi : sept formes de pièces et une matière de plus) ;
+  un fichier de version 1 ou 2 s'ouvre toujours et se réécrit en version 3 à
+  l'export. La Baliste est le brouillon de la reprise (sur cage de rondins) ;
+  l'**Hôtel de ville** est le **forum en U validé par Antoine** (255 pièces,
+  emprise 7 × 7, dix niveaux : deux ailes et une halle autour de la cour, feu
+  au centre, comptoir de recrutement au fond, pierre dans les soubassements
+  au niveau 4, forum fortifié à halle à fronton au niveau 10) ; la **Maison**
+  est celle **validée par Antoine** le même soir (307 pièces, emprise 2 × 2,
+  dix niveaux : cabane de pieux un peu de travers à toit d'un seul pan et
+  entrée ouverte au niveau 1, premier battant au niveau 2, volet et banc au
+  niveau 3, toit à pignon et soubassement de pierre au niveau 4, cheminée au
+  niveau 5, murs de petites pierres grises à joints décalés au niveau 6,
+  fenêtres à croisillons au niveau 7, débord de toit et tonneau à droite du
+  banc au niveau 8, entrée abritée au niveau 9, lucarne au niveau 10 ; bois
+  des toits de la matière des galeries du forum) ; l'**Auberge** est celle
+  **validée par Antoine** la nuit du 28 au 29 (344 pièces, emprise 3 × 3,
+  façade vers +Z, dix niveaux : relais de pieux au niveau 1, avec comptoir
+  ouvert sur le chemin, toit de planches sur pieux de travers et tonnelet
+  suspendu à sa potence pour enseigne ; banc et battant au niveau 2, auvent
+  et grand fût au niveau 3, soubassement de pierre au niveau 4, cheminée au
+  niveau 5, salle en pierre au niveau 6, étage des chambres au niveau 7,
+  galerie sur rue au niveau 8, couverte au niveau 9, chambre à pignon au
+  niveau 10 ; toitures dans le même bois que la Maison et le forum) ; la
+  **Palissade** (136 pièces, module de 2 cases) et la **Porte de palissade**
+  (215 pièces validées, 231 depuis la correction du raccord de ses battants,
+  module de 2,4 cases), **validées par Antoine** la même nuit,
+  dix niveaux chacune : rondins épointés au niveau 1, traverses et écharpes
+  au 2, bois rehaussé au 3, premières assises de pierre au 4, mur à
+  mi-hauteur au 5, courtine de pierre au 6, contreforts et porte voûtée au
+  7 (le haut des battants suit la voûte), chemin de ronde et mâchicoulis au
+  8, parapet crénelé au 9, haute muraille au 10 ; deux battants articulés.
+  Ces deux fichiers portent un **module de rempart** (`moduleRempart` :
+  longueur de référence, face extérieure, battants avec le préfixe de leurs
+  pièces, leur gond et leur ouverture), lu par le jeu et gardé à l'export de
+  l'atelier : `DESIGN_DECISIONS.md` G85. La **Caserne** est celle
+  **validée par Antoine** la même nuit (454 pièces, version 3, emprise
+  4 × 4, entrée au milieu du seuil sur rue, x = 0, z = 1,892, façade vers
+  +Z ; dix niveaux : cour des recrues au niveau 1, avec deux mannequins,
+  une cible sur chevalet, un râtelier et un abri maçonné à toit de planches
+  et fanion ; gradins de la lice au 2, armurerie au 3, quintaine à bouclier
+  au 4, établi et meule au 5, galerie des instructeurs au 6, lice et seuil
+  dallés au 7, halle des exercices au 8, pavillon d'appel au 9, école
+  d'armes à portique au 10, trois mannequins dans la cour ; toits dans le
+  même bois que la Maison et le forum ; neuf toiles de faction). Le **Camp
+  d'archerie** est le **Guet du Chêne validé par Antoine** le 29/11 (512
+  pièces, version 3, emprise 4 × 4, entrée au seuil du pas de tir, x = 0,062,
+  z = 1,918, façade vers +Z ; dix niveaux : premier guet au niveau 1, avec un
+  vieux chêne au fond à gauche, une cible suspendue à sa branche par deux
+  liens, une cible ronde sur chevalet, une petite tour de guet à escalier au
+  fond à droite, la ligne de tir, un carquois, une botte de rechange et un
+  banc ; ligne de tir planchéiée au 2, cible en losange au 3, assises de
+  pierre au 4, coursive au 5, toit en pavillon sur le guet au 6, table de
+  marque au 7, atelier des cibles au 8, parvis aux fanions au 9, galerie du
+  guet au 10 ; cibles géométriques, aucun animal ; dix toiles de faction).
+  L'arbre, les cibles et la tour font partie du modèle : l'arbre ne se
+  récolte pas, la tour ne tire pas et ne donne pas de vision.
+- **Partie ordinaire** (accueil, « Mode survie ») : le monde de référence a
+  le camp `village` : l'Hôtel de ville est au centre de l'enceinte, **autour
+  du feu** (le feu animé et sa lumière sont posés sur l'ancre `foyer` du
+  modèle). Maisons et Auberge (au niveau visuel 1) et Baliste sont aux places
+  du camp ordinaire. L'Hôtel de ville reste le point de collecte et produit
+  toujours le Villageois ; il se sélectionne par sa silhouette ou par son
+  emprise (un clic dans la cour le sélectionne) ; sa fiche indique l'emprise
+  réelle (7 × 7). L'Auberge garde ses règles (emprise 3 × 3, sélection,
+  coûts, file de production, recrutement du Paladin) ; sa façade donne sur
+  la cour du camp, où passe son chemin, et tourne avec le camp : graine 5 en
+  prairie, elle regarde vers la gauche de l'écran à la caméra de départ,
+  qui voit son flanc droit (enseigne de profil, comptoir caché ; il se voit
+  en tournant la caméra d'un quart de tour, KI-129). Un Paladin recruté
+  apparaît devant la façade, côté chemin (devant son entrée depuis le
+  2026-11-29), et rejoint son ralliement.
+- **Caserne en partie** (depuis le 2026-11-29) : pas de Caserne au camp de
+  départ ; celle posée depuis le menu Construire (fantôme de pose, chantier,
+  bâtiment terminé, vignette) est le modèle validé, au niveau visuel 1, à la
+  couleur du propriétaire pour ses toiles. Emprise **4 × 4** (3 × 3 avant) :
+  pose (plaque verte ou rouge de 4 × 4 cases, rotation R par 15°), chantier,
+  sélection, portée des attaques (rayon 2,0, comme les autres 4 × 4) et
+  navigation ; la fiche indique « Emprise 4 × 4 cases ». Coûts, PV, durées,
+  unités recrutées et amélioration inchangés. La cour est ouverte à l'œil
+  mais pas à la marche : toute l'emprise arrête les unités, comme avant.
+  Un Piquier produit apparaît devant l'entrée du modèle, hors de l'emprise,
+  puis rejoint son ralliement.
+- **Camp d'archerie en partie** (depuis le 2026-11-29, le Guet du Chêne) :
+  même intégration que la Caserne. Pas de camp au départ ; celui posé depuis
+  le menu Construire (fantôme, chantier, bâtiment terminé, vignette) est le
+  modèle validé, toiles de faction à la couleur du propriétaire (bleu pour
+  le joueur). Emprise **4 × 4** (3 × 3 avant) pour la pose, la plaque, la
+  sélection, la navigation et la fiche (« Emprise 4 × 4 cases ») ; rayon
+  d'atteinte **2,0** (1,6 avant), sans quoi un Colosse ennemi (corps 0,6,
+  portée 0,95) ne pouvait toucher le camp par aucun côté. Coûts, PV, durées,
+  Archer et amélioration inchangés. Un Archer produit apparaît devant l'entrée
+  du modèle (tournée avec le camp), hors de l'emprise, puis rejoint son
+  ralliement.
+  - **Visuel au rang** : le camp montre le **rang du type** — N1 dans une
+    partie neuve ; quand l'amélioration Niv. 2 se termine (une fois pour
+    tous les camps), tous les camps bâtis passent au visuel N2, et un camp
+    construit ensuite naît au N2 (fantôme, chantier et vignette compris).
+    Les niveaux 3 à 10 ne s'atteignent pas en jeu : on les voit dans le
+    panneau de l'aperçu (qui passe avant le rang dès qu'on y choisit un
+    niveau) et dans l'atelier. Les autres bâtiments d'atelier, Caserne
+    comprise, restent au niveau visuel commun (N1 en jeu).
+- **Remparts d'atelier en partie** (depuis le 2026-11-29, `render/wallModels.ts`) :
+  chaque pièce de mur (segment ou porte, ligne A → B) prend le modèle de son
+  type, au niveau visuel 1 en survie normale : enceinte du camp, lignes et
+  portes posées depuis le menu Construire, avec le même rendu pour l'aperçu
+  de pose (translucide vert ou rouge), le chantier et la pièce bâtie.
+  - Face extérieure du modèle tournée hors du camp (centre du camp, comme les
+    pieux défensifs) ; une ligne tracée dans l'autre sens est retournée.
+  - Longueur : la porte prend un module (2,4 cases au camp), étiré ou
+    resserré le long de son axe ; un segment prend le nombre de modules qui
+    le déforme le moins (enceinte : un module étiré de 2 % sur les segments
+    de 2,05 cases, deux modules resserrés à 0,72 de part et d'autre des
+    portes). Jamais en hauteur : pieux et assises gardent leur hauteur d'un
+    segment à l'autre.
+  - Raccords en onglet aux angles entre deux pièces vivantes (pans de
+    l'enceinte, ligne tracée à la main) ; les portes ne sont jamais
+    cisaillées, leurs piliers recouvrent le raccord. Le pied suit le sol le
+    long de l'axe, et descend jusqu'au sol le plus bas sous lui (pente en
+    travers).
+  - Deux battants sur leurs gonds (pivots et angles du fichier, quart de
+    tour vers l'extérieur), animés par l'ouverture du jeu, exactement comme
+    dans l'atelier ; pentures et ferrures suivent leur battant ; piliers,
+    voûte et parapet restent fixes. Torches sur la face intérieure du cadre,
+    à la hauteur des torches.
+  - **Raccord battant / poteau** (corrections d'Antoine du 2026-11-29 : « la
+    porte n'est pas dans ses gonds », puis « corriger le raccord des
+    battants ») : l'assemblage est dans le modèle de la porte. Un montant
+    d'appui fixe contre la face avant de chaque poteau (à la hauteur du
+    battant de chaque niveau ; noyé dans les piliers de pierre ensuite), une
+    planche de rive sur chaque battant qui recouvre ce montant avec un jeu de
+    0,01 à 0,02 case, et le gond sur cette ligne d'appui (x = ±1,12 ;
+    z = 0,304). Porte fermée, plus aucune bande de sol entre le battant et
+    son poteau, quel que soit l'angle de la caméra ; ouverte, le battant
+    reste contre son poteau ou son pilier, sans bois qui le traverse. La
+    barre de gond du niveau 2 est coupée en un gond fixe sur le montant et
+    une penture qui suit le battant.
+  - Pieux défensifs inchangés : posés sur les segments (côté extérieur) et
+    sur les battants, comme avant (ceux des battants restent cachés par
+    l'état de référence).
+- **Aperçu des brouillons** : `?seed=5&biome=prairie&batiments=atelier`,
+  puis « Mode survie » (`&lancer=1` lance la partie sans passer par le menu) :
+  la même partie, avec le brouillon de la Baliste, les variantes d'essai de
+  l'atelier et le panneau du niveau visuel (commun aux bâtiments, aux murs et
+  aux portes : un seul réglage montre mur et porte au même niveau).
+- **Forum de l'Hôtel de ville en partie** (depuis le soir du 2026-11-28) :
+  son **emprise réelle est le 7 × 7 du modèle** (pose des
+  autres bâtiments, sélection, portée des attaques) ; seuls ses **trois murs**
+  (les deux ailes et la halle du fond) arrêtent les unités : la **cour** est
+  praticable, ouverte sur toute la façade. Un Villageois qui dépose entre par
+  la façade jusqu'au point de dépôt, à côté du feu (côté droit) ; un
+  Villageois produit apparaît au fond près du comptoir (côté gauche) et sort
+  par la façade. Les chemins des portes arrivent à un parvis devant
+  l'entrée. Ses bannières sont **bleues** (faction du joueur). La partie
+  démarre au niveau visuel 1.
+- **Panneau « Bâtiments d'atelier »** (aperçu `batiments=atelier` seulement ;
+  en haut à gauche, sous la barre de la
+  ville, repliable) : niveau visuel de 1 à 10, commun à tous les bâtiments
+  d'atelier, appliqué à chaud ; un point marque les niveaux où une évolution
+  est définie ; rappel d'une variante d'essai chargée ; bouton vers
+  l'atelier. `&niveauBatiments=N` fixe le niveau au chargement. **Aucune
+  règle de jeu** : ni statistique, ni coût. Un niveau choisi ici (ou par
+  `niveauBatiments`) passe avant le rang du Camp d'archerie, seul bâtiment
+  dont le visuel suit son rang de jeu (depuis le 2026-11-29).
+- **Atelier de bâtiments** : bouton « Atelier de bâtiments » du menu
+  principal, ou `?atelier=batiments[&modele=<id>][&niveau=N]`. Écran dédié,
+  panneau à gauche, vue 3D à droite ; « Fermer » revient au menu.
+  - **Modèle** : ouvrir un modèle du dépôt (marqué « dans le jeu » ou
+    « brouillon »), **Nouveau modèle vide**,
+    **Importer (.json)**, **Exporter (.json)** (téléchargement de
+    `<identifiant>.json`) ; identifiant, nom, bâtiment du jeu habillé,
+    emprise au sol (cadre clair dessiné au sol) ; **couleur de faction
+    (aperçu)** : couleur des pièces en « Toile de faction » dans l'atelier
+    (Bleu présélectionné, Rouge, Vert, Jaune, Neutre), jamais enregistrée
+    (en jeu, la toile prend la couleur du propriétaire).
+  - **Pièces de départ**, quinze formes rangées par familles ; la pièce est
+    posée au centre, au niveau affiché, et le survol d'un bouton dit comment
+    elle est orientée :
+    - *Bois rond* : Rondin, Pieu taillé, **Demi-rondin** (rondin fendu, face
+      plate vers le haut : seuil, banc, marche, plancher) ;
+    - *Bois taillé* : Poutre, Planche, **Contrefiche** (jambe de force en
+      biais dans sa boîte : pied coupé d'aplomb contre un poteau, tête coupée
+      à plat sous une poutre ; portée X, montée Y, section Z) ;
+    - *Couverture* : Pan de toiture en rangs réguliers, **Pan de planches**
+      (planches couchées posées à clin, bouts inégaux qui débordent sur les
+      côtés), **Pan de bardeaux** (bardeaux irréguliers, rangs décalés, bas
+      de rang déchiqueté) ;
+    - *Pierre* : Pierre en bloc, **Pierre de calage** (un coin), **Pierre
+      plate** (dalle au contour irrégulier), **Pierre ronde** ;
+    - *Divers* : Tonneau, Toile.
+
+    Les sept formes en gras datent de la reprise du 2026-11-28 ; elles se
+    redimensionnent, changent de matière et s'exportent comme les autres.
+  - **Sélection** : clic sur une pièce dans la vue, ou dans la liste (en
+    gris : les pièces absentes du niveau affiché). Cadre jaune autour de la
+    sélection.
+  - **Poignées** (celles de l'éditeur de carte) : Déplacer (T), Tourner (R),
+    Taille (S). Aimant réglable : pas de 0,05 / 0,1 / 0,25 / 0,5 case ou
+    libre ; angle de 5 / 15 / 45 / 90 degrés ou libre. La taille tirée à la
+    poignée est écrite dans la pièce (sa géométrie est regénérée à la
+    nouvelle taille).
+  - **Fiche de la pièce** : nom, **type** (liste des quinze formes : la
+    pièce change de forme en gardant place, rotation, taille et matière),
+    matière (douze matières, dont le bois vieilli aux planches de tons
+    inégaux et la **Toile de faction**), position, rotation et taille saisissables (Tab passe au champ
+    suivant, Entrée valide), **variante** (graine des irrégularités de la
+    pièce : écorce, bouts de planches, éclats d'une pierre ; « Autre tirage »
+    en donne une autre, à taille égale), « Apparaît au niveau », « Présente
+    jusqu'au », « Remplace » (une autre pièce), « Tourne avec la visée »
+    (Baliste) ; Dupliquer (Ctrl+D), Supprimer (Suppr).
+  - **Annuler / Rétablir** (Ctrl+Z, Ctrl+Y) : une étape par geste ou par
+    saisie ; l'historique repart de zéro à l'ouverture d'un autre modèle.
+  - **Niveau visuel** : dix boutons ; un point marque un niveau où
+    l'apparence change.
+  - **Ancres** : entrée (flèche jaune : seuil et angle de sortie), repère de
+    foyer (anneau orange, Hôtel de ville), pivot de visée (anneau bleu) et
+    départ du tir (pointe rouge) pour la Baliste, **dépôt de la récolte**
+    (disque vert) et **apparition des recrues** (disque bleu) pour un
+    bâtiment à cour. Elles se sélectionnent et se déplacent comme des
+    pièces, ou se saisissent.
+  - **Collisions (jeu)** : rectangles au sol, dessinés en rouge, réglables
+    (X, Z, largeur, profondeur ; ajouter, retirer ; dessin masquable). Sans
+    rectangle, toute l'emprise du bâtiment du jeu bloque, comme avant ; avec,
+    l'emprise du modèle devient l'emprise réelle de pose et seuls les
+    rectangles arrêtent les unités (`config/buildingPlans.ts`).
+  - **Vues** : « Vue libre » (tourner, zoomer, glisser) ; « Vue du jeu »
+    (inclinaison du jeu, taille à l'écran du zoom habituel sur un écran de
+    1080 pixels de haut, façade tournée comme l'Hôtel de ville du camp ; la
+    molette grossit) ; grille affichable.
+  - **Essayer dans le camp** : range le modèle en cours dans le stockage
+    local du navigateur et ouvre l'aperçu du camp dans un nouvel onglet
+    (graine 5, prairie, partie lancée, niveau affiché dans l'atelier), où il
+    remplace le modèle du dépôt du même bâtiment. « Retirer les essais »
+    revient aux fichiers du dépôt. Le dépôt n'est jamais écrit : un modèle
+    ne devient durable qu'en remplaçant son fichier dans
+    `public/batiments/`.
+- **Non fait** : les autres bâtiments du jeu ; chantier et ruine propres à
+  ces modèles ; copier / coller entre modèles ; sélection multiple ; miroir ;
+  groupes de pièces ; aperçu de nuit dans l'atelier.
+- **Non observé** : l'effet de chantier et la destruction d'un bâtiment
+  d'atelier posé en partie ; le menu Construire dans l'aperçu ; le camp
+  `village` n'a été regardé que sur deux tirages (graine 5 en prairie, et
+  graine 12345 en forêt, où le camp est tourné : halle au centre autour du
+  feu, aucune erreur) ; les deux autres rotations du camp ne l'ont pas été.
+  Forum (soir du 2026-11-28) : contrôlé sur la seule graine 5 en prairie
+  (une partie : dépôt de deux Villageois, sortie d'une recrue, drapeaux,
+  niveaux 1, 4 et 10) ; une attaque ennemie du forum, une vague, et un
+  ralliement depuis la cour n'ont pas été observés. Partie ordinaire (même
+  soir, build habituel) : forum et Maisons N1 au départ, une Maison bâtie
+  depuis le menu Construire ; la destruction d'une Maison n'a pas été
+  observée. Auberge (nuit du 28 au 29, build habituel, graine 5 en prairie,
+  une partie) : présente au départ avec le forum et les Maisons, sélection,
+  ralliement posé derrière elle, un Paladin recruté qui sort par la façade
+  et le rejoint ; une Auberge bâtie depuis le menu Construire, sa
+  destruction, une vague et les autres graines n'ont pas été observées
+  (même chemin de code que la Maison : choix du modèle par le type).
+  Palissade et porte (même nuit, build habituel, graine 5 en prairie) :
+  enceinte N1, un angle et une porte, une unité qui passe la porte puis sa
+  fermeture par « Fermer et verrouiller », une ligne oblique et une porte
+  posées depuis le menu Construire jusqu'à la fin du chantier ; aperçu N4,
+  N7, N10 et porte N10 ouverte au passage. Vérifiés seulement sur le serveur
+  de développement : les pieux défensifs (activés par le crochet d'essai, pas
+  par la recherche), une ligne sur une pente et un angle droit tracé à la
+  main (vues construites par la fonction du jeu, pas par le menu). Non
+  observés : la destruction d'une pièce, une vague contre l'enceinte, les
+  autres graines, l'éditeur de cartes.
+  Caserne et gonds corrigés (même nuit, build habituel, graine 5 en
+  prairie ; gonds repris ensuite par la correction du raccord, ci-dessous) :
+  une Caserne posée depuis le menu Construire (fantôme et
+  plaque 4 × 4, rotation R), bâtie par les Villageois, sélectionnée (fiche
+  4 × 4), un ralliement posé derrière elle et un Piquier commandé qui sort
+  devant la façade et contourne la Caserne jusqu'au drapeau ; aperçu N1, N4
+  et N10 ; atelier N1, N4 et N10. Mesurés sur le serveur de développement :
+  fantôme, chantier et Caserne terminée à la même position et la même
+  rotation (30°), au millionième de case. Non observés : une Caserne
+  attaquée ou détruite, une vague, les autres graines, l'éditeur de cartes,
+  une file de plusieurs recrues.
+  Raccord battant / poteau (même nuit, build habituel, graine 5 en prairie) :
+  porte sud au N1, au cadrage de la capture d'Antoine (caméra de départ,
+  hauteur de vue 14,5), fermée avant et après, puis ouverte au passage des
+  Villageois et refermée par « Fermer et verrouiller » ; aperçu N2, N4 et
+  N10 fermés et N10 ouverte ; atelier N1, N2 et N10 (même fichier). Vus
+  seulement sur le serveur de développement (ouverture forcée) : les angles
+  intermédiaires (19°, 45°, 76°), une vue de côté, N2, N4 et N10 à
+  mi-course. Non observés : une porte posée par le joueur (étirée), une
+  porte détruite, les autres graines.
 
 ## 17. Audio
 

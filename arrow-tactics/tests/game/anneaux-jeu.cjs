@@ -7,6 +7,10 @@
 // inexploree ; aucun programme de shader compile en partie par la premiere apparition d'un anneau.
 // Les anneaux sont lus dans la scene : maillages visibles portant userData.groundRing ('selected', 'hover', 'order', 'rally').
 // Usage : node tests/run-game.mjs anneaux
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;

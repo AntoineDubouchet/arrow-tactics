@@ -33,6 +33,22 @@ import { ambiance } from './ambiance';
  * calcule depuis la carte entiere : un morceau de l'editeur a les memes
  * sommets que le plateau d'un seul tenant.
  */
+/** ESSAI (recherche, collines lisses) : ombrage propre aux bosses, lu une fois dans l'adresse (les couleurs et les
+ *  normales du sol sont cuites a la construction du plateau). `?bossePente=` : facteur d'accentuation de la pente
+ *  pour la lumiere (1 = aucune) ; `?bosseCrete=` : eclaircissement de la crete et assombrissement du pied (0 = aucun). */
+export const ESSAI_BOSSES = ((): { pente: number; crete: number } => {
+  const read = (name: string, fallback: number, min: number, max: number): number => {
+    try {
+      const raw = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(name);
+      const v = raw === null ? NaN : Number(raw);
+      return Number.isFinite(v) && v >= min && v <= max ? v : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  return { pente: read('bossePente', 3, 1, 4), crete: read('bosseCrete', 0.8, 0, 1.5) };
+})();
+
 export type ReliefLook = 'baseline' | 'roche' | 'massif' | 'hybrid';
 export const RELIEF_LOOKS: readonly ReliefLook[] = ['baseline', 'roche', 'massif', 'hybrid'];
 let reliefLook: ReliefLook = 'baseline';
@@ -256,6 +272,14 @@ export function reliefShading(field: TerrainHeightField, has: (x: number, z: num
     }
     if (normal.lengthSq() < 1e-12) normal.set(0, 1, 0);
     normal.normalize();
+    // ESSAI (recherche, collines lisses : config/terrainBumps.ts) : sur une bosse, la pente est ACCENTUEE pour la
+    // lumiere (normale seulement, jamais la geometrie) : un versant de 15 a 30 degres ne se lisait presque pas.
+    const bump = field.hasBumps ? field.bumpAt(vx, vz) : 0;
+    if (bump > 0 && ESSAI_BOSSES.pente !== 1) {
+      normal.x *= ESSAI_BOSSES.pente;
+      normal.z *= ESSAI_BOSSES.pente;
+      normal.normalize();
+    }
     // Contact : falaise a ce sommet ou a un sommet voisin, plus haute que ce point.
     let contact = 0;
     for (const [ox, oz, w] of [[0, 0, 1], [1, 0, 0.45], [-1, 0, 0.45], [0, 1, 0.45], [0, -1, 0.45]] as const) {
@@ -273,7 +297,18 @@ export function reliefShading(field: TerrainHeightField, has: (x: number, z: num
     }
     const rel = wsum > 0 ? Math.max(-1.5, Math.min(1.5, (y - sum / wsum) / step)) : 0;
     const tilt = Math.min(1, Math.max(0, (1 - normal.y) / (1 - slopeNormalY)));
-    c = { factor: (1 - P.contact * contact) * (1 + P.relief * rel), veil: 1 - slopeShade * tilt, normal };
+    // ESSAI (collines lisses) : crete plus claire, pied plus sombre. Meme principe que les creux et bosses ci-dessus,
+    // sur un rayon plus large (4 cases) : a deux cases, la courbure d'une colline large est insensible.
+    let crest = 0;
+    if (bump > 0 && ESSAI_BOSSES.crete > 0) {
+      let bs = 0, bw = 0;
+      for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+        const w = Math.exp(-(a * a + b * b) / 7);
+        bs += w * field.bumpAt(vx + a, vz + b); bw += w;
+      }
+      crest = ESSAI_BOSSES.crete * Math.max(-1, Math.min(1, (bump - bs / bw) / step));
+    }
+    c = { factor: (1 - P.contact * contact) * (1 + P.relief * rel) * (1 + crest), veil: 1 - slopeShade * tilt, normal };
     atVertex.set(y, c);
     return c;
   };

@@ -44,8 +44,12 @@ export class BuildingView {
   ) {
     this.damageFx = new BuildingDamageFx(mesh, vfxGroup);
     mesh.traverse((obj) => {
+      // Battant d'un rempart d'atelier (render/wallModels.ts, 2026-11-29) : ouverture complete lue dans son modele
+      // (radians, sens de Three.js ; quart de tour par defaut).
+      const open = obj.userData['doorOpenAngle'];
+      if (typeof open === 'number') this.doorLeaves.push({ node: obj, baseY: obj.rotation.y, sign: open / (Math.PI / 2) });
       // Battants tournes en sens opposes (ouverture vers -Z local).
-      if (/_door_left$/.test(obj.name)) this.doorLeaves.push({ node: obj, baseY: obj.rotation.y, sign: -1 });
+      else if (/_door_left$/.test(obj.name)) this.doorLeaves.push({ node: obj, baseY: obj.rotation.y, sign: -1 });
       else if (/_door_right$/.test(obj.name)) this.doorLeaves.push({ node: obj, baseY: obj.rotation.y, sign: 1 });
     });
     mesh.traverse((obj) => {

@@ -555,11 +555,18 @@ function productionRows(buildingId: string): EntityInfoRow[] {
   return [{ label: 'Produit', value: names.join(', ') }];
 }
 
-/** Emprise au sol d'un batiment posable (Mine, Caserne, Forge), en cases. */
-function footprintRows(buildingId: string): EntityInfoRow[] {
+/** Emprise au sol d'un batiment posable (Mine, Caserne, Forge), en cases. `tiles` : emprise reelle d'un batiment a
+ *  cour (G85 : le forum de l'Hotel de ville, celle de son modele), prioritaire sur celle des donnees. */
+function footprintRows(buildingId: string, tiles?: { tilesX: number; tilesZ: number }): EntityInfoRow[] {
   const def = getBuilding(buildingId);
-  if (def.footprintTilesX === undefined || def.footprintTilesZ === undefined) return [];
-  return [{ label: 'Emprise', value: `${def.footprintTilesX} × ${def.footprintTilesZ} cases` }];
+  const x = tiles?.tilesX ?? def.footprintTilesX, z = tiles?.tilesZ ?? def.footprintTilesZ;
+  if (x === undefined || z === undefined) return [];
+  return [{ label: 'Emprise', value: `${x} × ${z} cases` }];
+}
+
+/** Emprise reelle (cases) d'un batiment a cour (ObstacleDef.court), sinon undefined (emprise des donnees). */
+export function courtFootprintTiles(footprint: { court?: unknown; footprint?: { halfW: number; halfD: number } } | null | undefined): { tilesX: number; tilesZ: number } | undefined {
+  return footprint?.court && footprint.footprint ? { tilesX: +(footprint.footprint.halfW * 2).toFixed(2), tilesZ: +(footprint.footprint.halfD * 2).toFixed(2) } : undefined;
 }
 
 /** Attaque d'un batiment defensif (Tour) : degats (points), portee, cadence. */
@@ -650,11 +657,13 @@ export function ownedBuildingInfo(
   level: number,
   run: Pick<RunState, 'gold' | 'resources' | 'upgrades'>,
   queue: BuildingQueueState,
+  /** Emprise reelle d'un batiment a cour (courtFootprintTiles), sinon celle des donnees. */
+  footprint?: { tilesX: number; tilesZ: number },
 ): BuildingInfo {
   const def = getBuilding(owned.buildingId);
   if (owned.constructionProgress !== undefined) return chantierInfo(def.id, owned.hp, effectiveBuildingMaxHp(def.id, level), owned.constructionProgress);
   const upgradable = isUpgradableBuilding(def.id);
-  const rows = [...ownedBuildingRows(def.id, level), ...footprintRows(def.id)];
+  const rows = [...ownedBuildingRows(def.id, level), ...footprintRows(def.id, footprint)];
   const actions: EntityInfoAction[] = [];
   if (upgradable && isBuildingAtMaxLevel(def.id, level)) rows.push({ label: 'Amélioration', value: 'Niveau maximum' });
   else if (upgradable) {
@@ -729,7 +738,7 @@ export function battleBuildingInfo(entity: Entity, ownedLevel: number | null = n
     const reason = entity.productionWaitingForPopulation ? 'population pleine' : 'aucune case libre';
     rows.push({ label: 'En attente', value: `${entity.productionQueue.length} (${reason})` });
   }
-  rows.push(...footprintRows(def.id));
+  rows.push(...footprintRows(def.id, courtFootprintTiles(entity.footprintObstacle)));
   const title = titleWithLevel(def.displayName, isUpgradableBuilding(def.id) ? ownedLevel : null);
   return { kind: 'building', buildingId: def.id, title, team: entity.team, hp: hpOf(entity.hp, entity.stats.maxHp), rows, sections: [], status: null };
 }

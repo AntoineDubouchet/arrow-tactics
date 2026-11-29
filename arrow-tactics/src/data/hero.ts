@@ -155,6 +155,10 @@ export const HARVEST_REDIRECT_MAX_WALK = 16;
  *  chantier, et PV d'un chantier a sa pose (fraction des PV max ; le reste
  *  vient avec l'avancement). PROVISOIRE. */
 export const BUILD_REACH = 0.8;
+/** Batiment a cour (2026-11-28, G85, forum de l'Hotel de ville) : portee du depot autour du point de depot de la
+ *  cour (en plus du rayon du corps). Tres courte : le porteur va jusqu'au point, dans la cour, avant de deposer.
+ *  PROVISOIRE. */
+export const COURT_DEPOT_REACH = 0.1;
 export const CONSTRUCTION_START_HP_FRACTION = 0.25;
 /** Approche du point de contact d'un chantier ou d'une reparation (2026-11-21, demande d'Antoine : les coups
  *  de marteau frappaient le vide, l'unite s'arretant des BUILD_REACH, ~0,8 case du bord) : l'unite rejoint

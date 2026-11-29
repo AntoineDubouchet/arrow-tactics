@@ -15,6 +15,10 @@
 // ADAPTE le 2026-11-21 (G63) : la Survie commence sans Heros ; PREPARATION : un Paladin est cree pour ce test juste apres
 // le lancement (L.addTestHero, a l'ancienne place du Heros de depart, au niveau de la ville), puis selectionne par son
 // portrait (camera qui le suit), comme l'etait le Heros de depart au lancement.
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;

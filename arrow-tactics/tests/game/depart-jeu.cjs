@@ -27,24 +27,29 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     w.issueCommand({ kind: 'stop', entityIds: vils.map((e) => e.id) });
     for (const e of vils) { e.worker.autoRetryIn = 1e9; e.cargo.wood = e.cargo.stone = e.cargo.minedGold = 0; }
   });
-  const NB_TREES = await p.evaluate(() => window.__SB.getStartingBasePreset('basic-camp').trees.length);
+  const NB_TREES = await p.evaluate(() => window.__layout.trees.length);
   const GOLD_AMOUNT = await p.evaluate(() => window.__RES.HARVEST_NODE_KINDS.gold.amount);
   const camp = await p.evaluate(() => {
     const w = window.__world; const L = window.__layout; const heroes = w.entities.filter((e) => e.hero).length;
     const b = (id) => w.entities.filter((e) => e.alive && e.team === 'player' && e.unitId === id);
     const walls = w.entities.filter((e) => e.alive && e.wall);
     const v = window.__R.getViewState();
+    // ATTENTE ADAPTEE le 2026-11-27 (integration G84) : « dans l'enceinte » se lit sur le camp REELLEMENT charge (anneau
+    // des pieces de palissade de la partie, range par angle autour du camp), quel que soit le camp de depart : le camp
+    // standard comme la place du village. Avant : un rayon fixe de 15 cases autour du camp standard.
+    const ring = walls.map((e) => ({ x: e.x, z: e.z })).sort((a, c) => Math.atan2(a.z - L.origin.z, a.x - L.origin.x) - Math.atan2(c.z - L.origin.z, c.x - L.origin.x));
+    const inside = (n) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], c = ring[j]; if ((a.z > n.z) !== (c.z > n.z) && n.x < ((c.x - a.x) * (n.z - a.z)) / (c.z - a.z) + a.x) hit = !hit; } return hit; };
     return {
-      layout: L ? { rotation: L.rotation, origin: L.origin } : null,
+      layout: L ? { preset: L.preset, rotation: L.rotation, origin: L.origin } : null,
       ballista: b('ballista').length, tavern: b('tavern').length,
       houses: b('house').map((e) => e.footprintObstacle?.buildingModel), houseBuilt: b('house').every((e) => e.construction === null),
       villagers: w.entities.filter((e) => e.alive && e.unitId === 'villageois').length,
       walls: walls.length, gates: walls.filter((e) => e.wall.door).map((e) => e.wall.door.open),
       // Gisements et bosquet garantis du camp (2026-11-05) : sources dans l'enceinte (1 or, 1 pierre, >= 6 arbres).
-      deposits: [...w.resourceNodes.values()].filter((n) => Math.hypot(n.x - L.origin.x, n.z - L.origin.z) < 15).map((n) => n.resource).sort(),
+      deposits: [...w.resourceNodes.values()].filter(inside).map((n) => n.resource).sort(),
       // Quantites initiales (75 / 250 / 250, data/resources.ts) : les Villageois autonomes ont pu entamer une source
       // d'une ou deux unites avant d'etre arretes.
-      amounts: Object.fromEntries([...w.resourceNodes.values()].filter((n) => Math.hypot(n.x - L.origin.x, n.z - L.origin.z) < 15).map((n) => [n.resource, w.resourceNodeAmounts.get(n.id)])),
+      amounts: Object.fromEntries([...w.resourceNodes.values()].filter(inside).map((n) => [n.resource, w.resourceNodeAmounts.get(n.id)])),
       heroes,
       pop: document.querySelector('.economy-hud-item--pop')?.textContent ?? '', stock: window.arrowEconomy.stock(),
       cam: { dx: +(v.targetX - L.origin.x).toFixed(2), dz: +(v.targetZ - L.origin.z).toFixed(2) },
@@ -52,8 +57,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   });
   // ATTENTE ADAPTEE le 2026-11-22 (G64) : le camp a aussi ses 6 buissons de baies garantis (100 nourriture chacun) et le
   // stock de depart 200 nourriture.
-  check(`run reelle : 1 Baliste, 1 Auberge, 2 Maisons terminees (A puis B), 2 Villageois, enceinte arrondie de 36 pieces dont 4 portes posees FERMEES en mode automatique (2026-11-08 ; ouvertes de G48 a G50) ; 1 or (250) + 1 pierre (250) + ${NB_TREES} arbres (75, >= 6) + 6 buissons de baies (100) dans l enceinte ; aucun Heros (2026-11-21) ; Pop. 2 / 15 ; stock de depart (200 nourriture, 0 bois, 0 pierre, 20 or) ; camera centree sur le camp`,
-    camp.layout && NB_TREES >= 6 && J(camp.deposits) === J([...Array(6).fill('food'), 'gold', 'stone', ...Array(NB_TREES).fill('wood')]) && 5000 - camp.amounts.gold <= 3 && 3500 - camp.amounts.stone <= 3 && 250 - camp.amounts.wood <= 3 && 350 - camp.amounts.food <= 3 && camp.stock.food >= 200 && camp.ballista === 1 && camp.tavern === 1 && J(camp.houses) === J(['blue_home_A', 'blue_home_B']) && camp.houseBuilt && camp.villagers === 2 && camp.walls === 36 && J(camp.gates) === '[false,false,false,false]' && camp.heroes === 0 && /2\s*\/\s*15/.test(camp.pop) && camp.stock.wood === 0 && camp.stock.stone === 0 && camp.stock.gold === 20 && Math.hypot(camp.cam.dx, camp.cam.dz) < 1.5, camp);
+  const expectedWalls = camp.layout?.preset === 'basic-camp' ? 36 : 60;
+  check(`run reelle : 1 Baliste, 1 Auberge, 2 Maisons terminees (A puis B), 2 Villageois, enceinte arrondie de ${expectedWalls} pieces dont 4 portes posees FERMEES en mode automatique (2026-11-08 ; ouvertes de G48 a G50) ; 1 or (250) + 1 pierre (250) + ${NB_TREES} arbres (75, >= 6) + 6 buissons de baies (100) dans l enceinte ; aucun Heros (2026-11-21) ; Pop. 2 / 15 ; stock de depart (200 nourriture, 0 bois, 0 pierre, 20 or) ; camera centree sur le camp`,
+    camp.layout && NB_TREES >= 6 && J(camp.deposits) === J([...Array(6).fill('food'), 'gold', 'stone', ...Array(NB_TREES).fill('wood')]) && 5000 - camp.amounts.gold <= 3 && 3500 - camp.amounts.stone <= 3 && 250 - camp.amounts.wood <= 3 && 350 - camp.amounts.food <= 3 && camp.stock.food >= 200 && camp.ballista === 1 && camp.tavern === 1 && J(camp.houses) === J(['blue_home_A', 'blue_home_B']) && camp.houseBuilt && camp.villagers === 2 && camp.walls === expectedWalls && J(camp.gates) === '[false,false,false,false]' && camp.heroes === 0 && /2\s*\/\s*15/.test(camp.pop) && camp.stock.wood === 0 && camp.stock.stone === 0 && camp.stock.gold === 20 && Math.hypot(camp.cam.dx, camp.cam.dz) < 1.5, camp);
   const o = camp.layout.origin;
   await L.wait(p, 800);
   await L.setView(p, { targetX: o.x, targetZ: o.z, viewHeight: 32, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 900);

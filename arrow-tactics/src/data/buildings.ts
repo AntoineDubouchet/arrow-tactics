@@ -1,4 +1,5 @@
 import { HP_PER_PIP } from '../config/constants';
+import { mondeDeLAdresse } from '../config/essaiMonde';
 import { makeOrientedBox, type ContinuousFootprint } from '../core/orientedBox';
 import type { ResourceKind } from '../config/resourceNodes';
 import type { CargoResource } from './resources';
@@ -129,6 +130,11 @@ export interface BuildingDef {
    *     d'archerie, Sanctuaire, Ecurie) ; tous les exemplaires en profitent,
    *     une seule amelioration en file a la fois pour ce type. */
   upgradeScope?: 'instance' | 'run';
+  /** Le modele d'atelier de ce type (render/buildingAtelier.ts) montre le RANG du batiment : niveau visuel = niveau
+   *  affiche (N1 au depart, N2 apres l'amelioration), sur tous les exemplaires et ceux construits ensuite ; portee
+   *  'run' seulement (rang du type). Le panneau de l'apercu `batiments=atelier` et l'atelier gardent leur propre
+   *  choix de N1 a N10. Absent : niveau visuel commun (N1 en jeu). G85, 2026-11-29 : Camp d'archerie. */
+  modelLevelFollowsRank?: boolean;
   /** Niveau INTERNE maximal de cette amelioration (1 = Niv. 2 au plus).
    *  Absent = sans limite. */
   maxUpgradeLevel?: number;
@@ -177,6 +183,21 @@ export interface BuildingDef {
    *  Absent : toujours `buildingModel`. */
   modelVariants?: readonly string[];
 }
+
+/** ESSAI (recherche, passe « camp » du 2026-11-26, option de monde `camp` : `?monde=…,camp`) : Maison agrandie de
+ *  20 %, uniformement, dans le camp de depart comme construite en jeu. Lu UNE fois dans l'adresse de la page ; hors d'une
+ *  page (tests Node, Worker) : taille du jeu. Si la taille est retenue, ce sera une constante : aucune lecture ici. */
+const ESSAI_MAISON = ((): boolean => {
+  try {
+    if (typeof location === 'undefined') return false;
+    // Passe « finition 4194 » : `camp4194` (grand camp du build 4194) compte aussi.
+    // Passe « rivieres, relief et pieux » : monde de reference avec essai=tout (config/essaiMonde.ts).
+    const mots = (mondeDeLAdresse(new URLSearchParams(location.search)) ?? '').toLowerCase().split(/[^a-z0-9]+/);
+    return mots.includes('camp') || mots.includes('camp4194');
+  } catch {
+    return false;
+  }
+})();
 
 export const BUILDINGS: Record<string, BuildingDef> = {
   /** Baril (2026-11-02) : objet NEUTRE destructible, pas une unite ni un
@@ -264,10 +285,11 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     displayName: 'Caserne',
     requiredTownLevel: 1,
     maxHp: 600 * HP_PER_PIP,
-    // Empreinte 3x3 (demande d'Antoine) : rayon d'atteinte et hauteur de
-    // barre agrandis dans la meme proportion que le modele (x1,5, ajuste a
-    // l'empreinte par cloneScaledToFootprint). Ancien 2x2 : 1.1 / 1.8.
-    radius: 1.6,
+    // Empreinte 4 x 4 depuis le 2026-11-29 (G85, demande d'Antoine : sa Caserne validee, cour d'entrainement composee
+    // en 4 x 4, public/batiments/caserne.json) : rayon d'atteinte 2,0 comme les autres batiments 4 x 4 (Hotel de
+    // ville, Ecurie) : les attaquants l'atteignent depuis son bord comme avant, a 0,1 case pres (3 x 3 : 1.6, soit
+    // 0,1 au-dela du bord ; 2 x 2 : 1.1 / 1.8). Barre de PV inchangee (au-dessus du toit du N10 du modele, 1,8).
+    radius: 2.0,
     targetable: true,
     countsForDefeat: true,
     hpBarHeight: 2.7,
@@ -276,8 +298,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     resourceCost: { wood: 20, stone: 10 },
     buildTime: 8,
     buildingModel: 'blue_barracks',
-    footprintTilesX: 3,
-    footprintTilesZ: 3,
+    footprintTilesX: 4,
+    footprintTilesZ: 4,
     // Une seule amelioration : Niv. 1 -> Niv. 2 pour 20 or, globale a la run
     // (toutes les Casernes). L'ancien bonus de Forge de l'Homme d'armes est
     // une technologie de la Caserne (data/technologies.ts, barracks_training).
@@ -290,19 +312,20 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // d'Antoine, 2026-11-01).
     recruitmentUnlock: { unitIds: ['piquier', 'fantassin'], minLevels: { fantassin: 1 } },
   },
-  // Camp d'archerie : meme role que la Caserne pour les Archers (memes PV,
-  // emprise et prix). Modele KayKit `blue_archeryrange`
-  // (« Champ de tir à l'arc » de l'editeur), ajuste a l'emprise 3 × 3
-  // (3,22 de haut, comme la Caserne).
-  // Niv. 2 (2026-11-05, Pass 2, decision d'Antoine) : Archers +2 PV, +1
-  // degats (les valeurs de l'ancien niveau de Forge de l'Archer), pour tous
-  // les Archers presents et futurs ; global a la run. PROVISOIRE.
+  // Camp d'archerie : meme role que la Caserne pour les Archers (memes PV
+  // et prix). Emprise 4 x 4 depuis le 2026-11-29 (G85, demande d'Antoine : son Guet du Chene valide,
+  // public/batiments/camp-archerie-guet-du-chene.json, compose en 4 x 4 ; 3 x 3 avant, modele KayKit
+  // `blue_archeryrange`, qui reste la cle d'equipe et le repli sans modele d'atelier) : rayon d'atteinte 2,0 comme la
+  // Caserne et les autres batiments 4 x 4.
+  // Niv. 2 (2026-11-05, Pass 2, decision d'Antoine) : Archers +50 PV, +8
+  // degats (G65 ; +2 PV, +1 degats avant), pour tous les Archers presents et
+  // futurs ; global a la run. PROVISOIRE.
   archery: {
     id: 'archery',
     displayName: 'Camp d’archerie',
     requiredTownLevel: 1,
     maxHp: 600 * HP_PER_PIP,
-    radius: 1.6,
+    radius: 2.0,
     targetable: true,
     countsForDefeat: true,
     hpBarHeight: 2.7,
@@ -311,12 +334,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     resourceCost: { wood: 25, stone: 5 },
     buildTime: 8,
     buildingModel: 'blue_archeryrange',
-    footprintTilesX: 3,
-    footprintTilesZ: 3,
+    footprintTilesX: 4,
+    footprintTilesZ: 4,
     upgradeGoldCostBase: 20,
     upgradeFoodCostBase: 50,
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
+    // G85 (2026-11-29, demande d'Antoine) : le modele d'atelier montre le rang du camp (N1, puis N2 apres l'achat).
+    modelLevelFollowsRank: true,
     rosterBonusPerLevel: { archer: { hp: 50, attack: 8 } },
     recruitmentUnlock: { unitIds: ['archer'] },
   },
@@ -391,7 +416,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     radius: 1.0,
     targetable: true,
     countsForDefeat: true,
-    hpBarHeight: 2.1,
+    hpBarHeight: ESSAI_MAISON ? 2.5 : 2.1,
     // Maison : accessible vite, bois seul, sans or (G45 ; 5 or, 6 bois avant).
     cost: 0,
     resourceCost: { wood: 10 },
@@ -401,7 +426,9 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     modelVariants: ['blue_home_A', 'blue_home_B'],
     footprintTilesX: 2,
     footprintTilesZ: 2,
-    modelScale: 0.8,
+    // ESSAI (camp agrandi) : 0,96 = 0,8 x 1,2. Le modele tient toujours dans son emprise 2 x 2 (il n'en occupait que
+    // 80 %) : ni l'emprise, ni la navigation, ni la pose ne changent.
+    modelScale: ESSAI_MAISON ? 0.96 : 0.8,
     populationBonus: 5,
   },
   // Tour defensive : tire automatiquement des fleches sur l'unite ennemie la

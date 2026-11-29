@@ -67,9 +67,10 @@ de l'éditeur de maps, voir `EDITOR.md`. Pour les problèmes connus, voir
 | `textures/` (racine) | 1 | ~1,5 Mo | .png | `sky_background.png` |
 | `textures/vfx/` | 18 | ~1 Mo | .png | Textures d'effets |
 | `textures/ui/battle-spells/` | 2 | ~0,04 Mo | .png | Icônes des parchemins |
+| `batiments/` | 9 | ~0,45 Mo | .json | Modèles des bâtiments d'atelier (G85, 2026-11-28) : `index.json` (tous les modèles, et `jeu` : ceux validés, qui remplacent les modèles achetés de leur type en survie normale) et un fichier par bâtiment (validés : l'Hôtel de ville, forum de 255 pièces, la Maison, 307 pièces, et depuis le 2026-11-29 l'Auberge, 344 pièces, la Palissade, 136 pièces, et la Porte de palissade, 215 pièces (231 depuis la correction du raccord de ses battants), ces deux dernières en modules de rempart habillant toutes les pièces de mur, puis la Caserne, 454 pièces, emprise 4 × 4, et le Camp d'archerie, le Guet du Chêne, 512 pièces, emprise 4 × 4 ; brouillon : Baliste). **Données**, aucun asset tiers : les formes sont générées par le code (§3.8) |
 
 Les chemins sont servis depuis la racine du site (`/models/...`,
-`/textures/...`).
+`/textures/...`, `/batiments/...`).
 
 ## 3. Assets du jeu, famille par famille
 
@@ -303,7 +304,20 @@ Ces éléments n'ont aucun fichier d'asset :
 - anneaux de sélection, télégraphes, aperçus de cases, fantômes de placement ;
 - la plupart des formes des effets (sphères, anneaux), en complément des
   textures VFX ;
-- les animations de marche et d'attaque citées en §3.1.
+- les animations de marche et d'attaque citées en §3.1 ;
+- la palissade en rondins bruts (`render/palisade.ts`) ;
+- les **bâtiments d'atelier** (G85 : modèles validés dans le jeu ordinaire,
+  brouillons avec `batiments=atelier`) : chaque
+  pièce (quinze formes : rondin, pieu, demi-rondin, poutre, planche,
+  contrefiche, trois pans de toiture, quatre pierres, tonneau, toile) est
+  une forme générée par `render/buildingKit.ts`, colorée par
+  sommet, sans texture ni modèle importé. Les fichiers de
+  `public/batiments/` ne contiennent que la liste des pièces d'un bâtiment
+  (format : `data/buildingModels.ts`). Ils sont à nous : ni licence ni
+  attribution. Ils s'écrivent avec l'Atelier de bâtiments (CURRENT_STATE.md
+  §16 quater) ; aucune des conventions d'import des §6 et §9 ne s'y
+  applique (ni clonage de rig, ni correction d'orientation, ni matériau
+  importé).
 
 ## 4. Assets inutilisés / legacy
 
@@ -618,6 +632,22 @@ Pratique actuelle, telle qu'elle se dégage du code :
   (`assetLibrary.ts`, déjà importés) ; roseaux `kaykit_waterplant_A/B/C` et nénuphars `kaykit_waterlily_A/B` (KayKit,
   déjà importés) ; petits rochers Kenney `rock_small*` et `rock_smallFlat*` (déjà chargés pour les gisements) désormais
   aussi posables comme décors traversables (`propsByName`, pierres des gués et décors des biomes).
+
+## 9 sexies. Sols du chantier G84 (`textures/ground/essai/`, 2026-11-27)
+
+- 6 PNG de 512 pixels (4 cases par image), environ 2 Mo en tout : `essai-litiere-aiguilles.png`,
+  `essai-terre-pietinee.png`, `essai-berge.png`, `essai-plaine-minerale.png`, `essai-galets.png`,
+  `essai-galets-gravier.png`.
+- **Provenance** : création du projet, `tools/ground-textures/generate-essai.mjs` (procédural, graine fixe par
+  texture, raccordables ; deux exécutions donnent les mêmes fichiers). Aucune source extérieure, aucune licence
+  tierce.
+- **Usage** : sols en situation du rendu intégré le 2026-11-27 (`render/essaiSols.ts` : litière sous les sapins,
+  berge humide, plaine minérale, galets des gués et des hauts-fonds, grain de l'usure aux portes), chargés dans toute
+  partie depuis l'intégration (ils ne l'étaient qu'avec `?essai` pendant la recherche). Identifiants séparés des
+  22 matières : rien n'entre dans la palette de l'éditeur.
+- **Aucun autre fichier nouveau** pour le chantier G84 : cascade, pierres des chemins, pieux inclinés, flammes et
+  braises sont dessinés par le code (maillages et shaders) ; la terre des chemins réutilise `matieres/terre-mate.png`
+  (lue à un niveau de détail fixe : sa teinte sans ses galets plats).
 
 ## 10. Pièges connus
 

@@ -7,8 +7,8 @@ import { FLAT_TERRAIN, resolveMapHeightField, type TerrainHeightField } from '..
 import { resolveMapTerritory, type TerritoryCell, type TerritoryTeam } from '../config/territory';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys } from './assetLibrary';
 import { box, freezeStaticTransforms, sealStaticSubtree } from './meshHelpers';
-import { currentGroundLook, setGroundCanopy } from './groundLook';
-import { pathMaskActive, setVillagePathMask } from './pathMask';
+import { currentGroundLook, groundLookIsLiving, pathDirtColor, setGroundCanopy } from './groundLook';
+import { PathMask, pathMaskExperiment, setActivePathMask } from './pathMask';
 import { groundDemoActive, groundDemoMode, setGroundDemoSector, setGroundDemoVillage, setGroundNatural } from './groundDemo';
 import { startingBaseLayoutOf } from '../config/startingBase';
 import { buildingFootprintTiles } from '../data/buildings';
@@ -17,12 +17,23 @@ import { GrassTufts } from './grassTufts';
 import { GroundMist, groundMistMode, setActiveGroundMist } from './groundMist';
 import { applyContactShadingTo, ContactMap, setActiveContactMap } from './contactMap';
 import { setActiveWaterField, WaterField } from './waterField';
+import { CHEMINS_DU_JEU, ESSAI_G84, essaiUniforms } from './essaiG84';
+import { essaiEauActive, essaiPlateau } from './essaiGue';
+import { cascadePied, essaiCascades } from './essaiCascade';
+import { essaiTraces } from './essaiTraces';
+import { essaiNeigeObjets } from './essaiNeigeObjets';
+import { essaiParoisActives } from './essaiParois';
+import { EssaiCause, essaiCauseActive, essaiCauseDe, essaiSolsTexture } from './essaiSols';
+import { ambianceId } from './ambiance';
 import { hillHeightAt } from './hillShape';
 import { buildObstacleMesh, placeObstacleMesh } from './obstacleFactory';
 import { buildCellGridLines } from './terrainCells';
 import { ChunkedTerrainView } from './terrainChunks';
 import { appendCellSurfaceTriangles } from './terrainSurface';
 import { teamColor } from './unitSelectionRing';
+
+/** ESSAI (suite de G84) : correction de la terre des chemins par rendu (voir createBoard). */
+const ESSAI_TERRE_CORRECTION: Record<string, readonly [number, number, number]> = { 'sousbois': [0.78, 0.755, 0.78], 'sousbois-nuit': [0.78, 0.755, 0.78], 'officiel': [0.92, 0.84, 0.79], 'cendres': [0.9, 0.84, 0.8] };
 
 export interface Board {
   group: THREE.Group;
@@ -56,6 +67,7 @@ export interface Board {
   contact: ContactMap;
   /** Champ de l'eau (G83, render/waterField.ts : rives, profondeur, courant ; berges humides). */
   water: WaterField;
+  pathMask: PathMask | null;
 }
 
 /**
@@ -151,16 +163,20 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   const terrain = new ChunkedTerrainView(options.terrainChunk);
   const progress = options.onProgress;
   const surfaces = buildSurfaceIndex(map.surfaceCells);
-  // Habillage continu des chemins (2026-11-29, G77 ; Sous-bois de nuit, render/pathMask.ts) : les cases de terre
-  // battue du village sont dessinees en herbe et le shader de l'herbe y peint le chemin d'apres sa forme continue.
-  if (pathMaskActive()) {
-    const mask = villageMask(map);
-    setVillagePathMask(mask.shapes, mask.hidden);
+  // INTEGRATION G84 : chemins du jeu (render/pathMask.ts). Les chemins generes gardent leurs cases dans la carte (minimap,
+  // regles de jeu) ; a l'affichage, ces cases sont dessinees en herbe et le sol y peint la terre d'apres leur trace continu.
+  let pathMask: PathMask | null = null;
+  if (groundLookIsLiving() && ((map.generator && CHEMINS_DU_JEU) || pathMaskExperiment)) {
+    const mask = villageMask(map, !CHEMINS_DU_JEU);
+    pathMask = new PathMask(mask.shapes, mask.hidden, mask.plaza, mask.bare);
     for (const key of mask.hidden) surfaces.delete(key);
   }
+  setActivePathMask(pathMask);
   // Sol G79 officiel autour du camp et sol naturel d'un biome (G83, render/groundDemo.ts), avant la construction du sol.
   setGroundNatural(map);
   if (groundDemoActive()) placeGroundDemo(map);
+  // ESSAI (passe « finition 4194 », render/essaiParois.ts) : trace continu des parois du relief d'essai, sauf `parois4194`.
+  if (ESSAI_G84) essaiParoisActives(map.generator?.essai?.relief === 'collines' && map.generator.essai.parois !== 'grille' ? cells : null, field);
   if (progress) await terrain.rebuildWithProgress(cells, field, surfaces, (done, total) => progress('terrain', done, total));
   else terrain.rebuild(cells, field, surfaces);
   group.add(terrain.group);
@@ -204,6 +220,9 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   const environmentAssets = await loadEnvironmentAssets();
   // Modeles a la demande utilises par cette carte (pack KayKit complet).
   await ensureModels(obstacleModelKeys(map.obstacles));
+  // ESSAI (passe « finition 4194 », render/essaiNeigeObjets.ts) : neige des objets sur les materiaux partages des
+  // arbres et du rocher des gisements, a chaud par un uniforme ; rien sans l'essai.
+  if (ESSAI_G84) essaiNeigeObjets(environmentAssets);
   const obstacles = new THREE.Group();
   for (let i = 0; i < map.obstacles.length; i++) {
     const obstacle = map.obstacles[i]!;
@@ -223,6 +242,8 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   // obstacles, hauteur du sol ; morceau de shader sur les materiaux des obstacles (les decors
   // instancies partagent ces materiaux).
   const contact = new ContactMap(cells, field, map.obstacles);
+  // Air clair de l'enceinte du camp de depart (2026-11-28, render/mistClearance.ts) : brume admise, canal A.
+  contact.setEnclosure(startingBaseLayoutOf(map)?.walls ?? []);
   applyContactShadingTo(obstacles);
   setActiveContactMap(contact);
   // Champ de l'eau (G83) : eau generee et eau peinte, lu par le shader de l'eau et les berges humides.
@@ -238,8 +259,31 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   if (!map.generator) scatterDecoration(group, cells, field);
 
   await progress?.('finish', 0, 1);
-  const tufts = currentGroundLook() === 'meadow' ? new GrassTufts(map, cells, field) : null;
+  const tufts = currentGroundLook() === 'meadow' ? new GrassTufts(map, cells, field, pathMask) : null;
   if (tufts) group.add(tufts.group);
+  // ESSAI G84 (`?essai`, render/essaiGue.ts) : pierres du gue d'essai, objets dans l'eau ; rien sans l'essai.
+  if (ESSAI_G84) {
+    // Passe « eau » : cascade du site d'essai (render/essaiCascade.ts), si la carte en porte une.
+    const cascades = essaiCascades(map, field);
+    if (cascades) group.add(cascades);
+    // Ecume du pied dessinee par l'eau (bornee a l'eau visible) : render/waterField.ts.
+    water.setCascade(cascadePied(map, field));
+    // Passe « climat » : traces de pas dans la neige et le sable (render/essaiTraces.ts).
+    group.add(essaiTraces(map));
+    group.add(essaiPlateau(map, water, decor));
+    essaiEauActive(water);
+    essaiUniforms.uEssaiSols.value = essaiSolsTexture();
+    // Albedo de la terre des chemins : facteur du materiau (ambiance comprise) x moyenne lineaire de terre-battue.png.
+    { const d = pathDirtColor(); essaiUniforms.uEssaiDirt.value.set(d[0] * 0.197, d[1] * 0.096, d[2] * 0.036); }
+    // SUITE : terre des chemins telle qu'elle est rendue. Mesure (graine 5, pres de l'Auberge : terre du lieu posee sur
+    // l'herbe voisine contre terre du chemin, pixels a moins de 10 pixels de la frontiere, zone sans batiment) : la
+    // valeur de G84 est un peu trop claire (rapport chemin / terre posee : 0,95 0,87 0,82 en rendu officiel ; 0,89
+    // 0,86 0,87 en Sous-bois). Correction par rendu (PROVISOIRE). De nuit, le masque continu des chemins donne la
+    // terre exacte au shader : ce repli n'y sert qu'aux materiaux sans masque.
+    { const c = ESSAI_TERRE_CORRECTION[ambianceId() ?? 'officiel'] ?? [1, 1, 1]; const u = essaiUniforms.uEssaiDirt.value; essaiUniforms.uEssaiTerre.value.set(u.x * c[0], u.y * c[1], u.z * c[2]); }
+    essaiCauseDe(water, new EssaiCause(water, map, cells));
+    essaiCauseActive(water, cells);
+  }
   // Voile de brume (render/groundMist.ts) : configuration du plateau, lue par tous les materiaux
   // patches ; aucun voile sans touffes (`rich`, editeur) ni en `?groundMist=off`.
   const mistMode = groundMistMode();
@@ -256,7 +300,7 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   if (decor) sealStaticSubtree(decor.group);
   await progress?.('finish', 1, 1);
 
-  return { group, gridLines, zones, obstacles, decor, terrain, tufts, mist, contact, water };
+  return { group, gridLines, zones, obstacles, decor, terrain, tufts, mist, contact, water, pathMask };
 }
 
 /** Hauteur des zones au-dessus du sol (sous la grille, a 0.012). */

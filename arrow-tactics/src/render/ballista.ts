@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { BALLISTA_TOWER_FOOTPRINT, RIGGED_ANIM_FADE_SECONDS } from '../config/constants';
 import { cloneScaledToFootprint, type EnvironmentAssets } from './assetLibrary';
+import type { BuildingModel } from '../data/buildingModels';
+import { atelierModelOf, createAtelierInstance } from './buildingAtelier';
 
 const FBX_DIR = '/models/ballista/fbx';
 const BODY_PATH = `${FBX_DIR}/Ballista.fbx`;
@@ -275,6 +277,13 @@ export async function buildBallista(): Promise<THREE.Group> {
 export function tickBallista(group: THREE.Group, realDt: number): void {
   const anim = group.userData['ballistaAnim'] as BallistaAnimState | undefined;
   anim?.mixer.update(realDt);
+  // Baliste d'atelier : recul bref du mecanisme le long de son axe (vers +Z local, l'arriere), puis retour.
+  const recoil = group.userData['atelierRecoil'] as { left: number; mesh: THREE.Mesh | null } | undefined;
+  if (recoil?.mesh && (recoil.left > 0 || recoil.mesh.position.z !== 0)) {
+    recoil.left = Math.max(0, recoil.left - realDt);
+    const u = recoil.left / ATELIER_RECOIL.seconds;
+    recoil.mesh.position.z = ATELIER_RECOIL.distance * u * u;
+  }
 }
 
 /** Declenche le clip de tir — a appeler au moment ou la fleche du joueur part
@@ -284,6 +293,8 @@ export function tickBallista(group: THREE.Group, realDt: number): void {
  *  (`stop()` puis `reset().play()`) : un nouveau tir ne doit jamais se
  *  superposer a la fin d'un tir precedent ou a sa recuperation. */
 export function playBallistaShot(group: THREE.Group): void {
+  const recoil = group.userData['atelierRecoil'] as { left: number } | undefined;
+  if (recoil) recoil.left = ATELIER_RECOIL.seconds;
   const anim = group.userData['ballistaAnim'] as BallistaAnimState | undefined;
   if (!anim) return;
   anim.afterShotAction.stop();
@@ -349,7 +360,29 @@ export interface BallistaTowerPlatform {
  *  Purement visuel : `mountHeight` (depart visuel des tirs) ne change pas. */
 const BALLISTA_FLOOR_DROP = 0.2;
 
+/** Hauteur de depart du trait au-dessus de `mountHeight` (render/playerArrowView.ts, DEFAULT_LAUNCH_HEIGHT). */
+const LAUNCH_ABOVE_MOUNT = 0.7;
+/** Recul de la tourelle d'atelier a chaque tir : distance (cases) et duree (s). Rendu seulement. */
+const ATELIER_RECOIL = { distance: 0.09, seconds: 0.28 };
+
+/** BALISTE D'ATELIER (`batiments=atelier`, render/buildingAtelier.ts, 2026-11-28) : socle et tourelle construits par
+ *  nos propres pieces. La tourelle (pieces `partie: 'tourelle'`) est posee sur l'ancre `visee` et tourne en lacet
+ *  comme l'ancienne Baliste (avant = -Z, main.ts ecrit `ballista.rotation.y`) ; le trait part de l'ancre `tir`. */
+function buildAtelierBallista(model: BuildingModel): BallistaTowerPlatform {
+  const built = createAtelierInstance(model);
+  const platform = new THREE.Group();
+  platform.add(built.group);
+  const ballista = built.tourelle ?? new THREE.Group();
+  if (!built.tourelle) built.group.add(ballista);
+  const visee = model.ancres.visee ?? { x: 0, y: 0, z: 0 };
+  const tir = model.ancres.tir ?? { x: 0, y: 0.3, z: -0.8 };
+  ballista.userData['atelierRecoil'] = { left: 0, mesh: built.tourelleMesh };
+  return { platform, ballista, mountHeight: visee.y + tir.y - LAUNCH_ABOVE_MOUNT };
+}
+
 export async function buildBallistaTowerPlatform(assets: EnvironmentAssets): Promise<BallistaTowerPlatform> {
+  const atelier = atelierModelOf('ballista');
+  if (atelier) return buildAtelierBallista(atelier);
   const ballista = await buildBallista();
 
   const towerPrototype = assets.buildingsByName['blue_tower_base'];

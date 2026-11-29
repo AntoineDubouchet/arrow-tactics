@@ -2,14 +2,19 @@ import { Rng } from '../../core/rng';
 import type { ObstacleDef } from '../constants';
 import type { SurfaceCellDef } from '../groundSurfaces';
 import { CAMP_CLEAR_RADIUS, type MapCampDef, type MapDef, type TerrainCellDef } from '../mapDef';
-import { DEFAULT_STARTING_BASE_PRESET, getStartingBasePreset, inGateApproach, reservedContainsCell, startingBaseReservedAt, startingBaseRotationFor } from '../startingBase';
+import { DEFAULT_STARTING_BASE_PRESET, getStartingBasePreset, inGateApproach, reservedContainsCell, startingBaseGrow, startingBaseReservedAt, startingBaseRotationFor } from '../startingBase';
 import { BERRY_BUSH_PROP_MODEL } from '../resourceNodes';
 import type { TerritoryCell } from '../territory';
 import { fbm, hash2, quantiles, smoothstep, valueNoise } from './proceduralNoise';
 import { carvePath, corridorLinks, createRouter } from './proceduralPaths';
-import { generateRelief } from './proceduralRelief';
+import { generateRelief, RELIEF_START } from './proceduralRelief';
+import { generateReliefCollines } from './proceduralReliefCollines';
+import { caractereRelief, essaiMonde, essaiMondeQuery, type EssaiMonde } from '../essaiMonde';
+import type { BuildingPlans } from '../buildingPlans';
+import { placeCascade } from './essaiCascade';
 import { chamfer, generateWater } from './proceduralWater';
-import { BIOME_IDS, BIOMES, biomeChoice, biomeDef, type BiomeChoice } from '../../data/biomes';
+import { BIOME_IDS, BIOME_TRANSITION, BIOMES, biomeChoice, biomeDef, type BiomeChoice, type BiomeDef } from '../../data/biomes';
+import { transitionWeights } from '../essaiBiomes';
 
 /**
  * Carte de Survie PROCEDURALE (2026-11-01, direction Hero RTS) : disque de
@@ -52,6 +57,8 @@ const MAP_RADIUS = 46.5;
  */
 export interface SurvivalWorldOptions {
   area?: number;
+  /** ESSAI (recherche) : options de monde de l'essai (config/essaiMonde.ts). Absent : le monde du jeu. */
+  essai?: EssaiMonde;
   /** Richesse du monde (2026-11-18, G56) : paliers 1 a 5 (RICHNESS_LABELS), absent = 3. */
   wood?: number;
   stone?: number;
@@ -62,6 +69,9 @@ export interface SurvivalWorldOptions {
   /** Chargement visible (2026-11-18) : appele au debut de chaque etape de la generation, dans l'ordre
    *  de SURVIVAL_GEN_STEPS. Sans effet sur la carte produite. */
   onStep?: (step: SurvivalGenStep) => void;
+  /** BATIMENTS D'ATELIER (2026-11-28, G85) : plans au sol des batiments a cour (config/buildingPlans.ts), notes tels
+   *  quels dans la carte (MapDef.startingBase.plans). Rien d'autre de la generation ne les lit. */
+  plans?: BuildingPlans;
 }
 
 /** Etapes de la generation, dans l'ordre (chargement visible : l'ecran de chargement les nomme et
@@ -108,17 +118,21 @@ export function richnessLevel(v: unknown): number {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= RICHNESS_LABELS.length ? n : RICHNESS_DEFAULT;
 }
-/** Reglages du monde genere : paliers de richesse (G56) et, depuis le 2026-11-24 (G83), biome (absent : reference). */
-export interface SurvivalRichness { wood: number; stone: number; gold: number; biome?: BiomeChoice }
-export function survivalRichness(o: { wood?: unknown; stone?: unknown; gold?: unknown; biome?: unknown; biomeAuto?: unknown } = {}): SurvivalRichness {
+/** Reglages du monde genere : paliers de richesse (G56) et, depuis le 2026-11-24 (G83), biome (absent : reference).
+ *  `plans` (G85) : plans au sol des batiments a cour, joints par l'orchestration (main.ts), jamais lus de l'adresse. */
+export interface SurvivalRichness { wood: number; stone: number; gold: number; biome?: BiomeChoice; essai?: EssaiMonde; plans?: BuildingPlans }
+export function survivalRichness(o: { wood?: unknown; stone?: unknown; gold?: unknown; biome?: unknown; biomeAuto?: unknown; monde?: unknown; essai?: unknown } = {}): SurvivalRichness {
   // Carte enregistree avec un biome tire de la graine (`biomeAuto`) : meme reglage, `auto`.
   const biome = o.biomeAuto === true ? 'auto' : biomeChoice(o.biome);
-  return { wood: richnessLevel(o.wood), stone: richnessLevel(o.stone), gold: richnessLevel(o.gold), ...(biome ? { biome } : {}) };
+  // ESSAI (recherche) : options de monde de l'essai, lues de l'adresse ou d'une carte generee (config/essaiMonde.ts).
+  const essai = essaiMonde(o);
+  return { wood: richnessLevel(o.wood), stone: richnessLevel(o.stone), gold: richnessLevel(o.gold), ...(biome ? { biome } : {}), ...(essai ? { essai } : {}) };
 }
 /** Parametres de lien de jeu (`wood=4&stone=2&biome=foret`), paliers moyens et biome de reference omis ; '' sinon. */
 export function richnessQuery(r: SurvivalRichness): string {
   const parts = (['wood', 'stone', 'gold'] as const).filter((k) => r[k] !== RICHNESS_DEFAULT).map((k) => `${k}=${r[k]}`);
   if (r.biome) parts.push(`biome=${r.biome}`);
+  if (r.essai) parts.push(essaiMondeQuery(r.essai));
   return parts.join('&');
 }
 export const SURVIVAL_WORLD_AREA_MAX = 32;
@@ -127,16 +141,22 @@ export function survivalWorldDims(area = 1): { area: number; radius: number; siz
   const radius = Math.round(MAP_RADIUS * Math.sqrt(a) * 2) / 2;
   return { area: a, radius, size: 2 * Math.ceil(radius + 1.5) };
 }
+/** ESSAI (recherche, camp agrandi : option de monde `camp`) : preset du camp de depart de la generation EN COURS et
+ *  croissance du rayon de son enceinte (config/startingBase.ts, startingBaseGrow). Les rayons du monde lies au camp
+ *  (ci-dessous, declares `let`) sont reposes au debut de chaque generation : valeur de reference + croissance.
+ *  Sans l'option : preset par defaut, croissance 0, donc exactement les valeurs d'origine. */
+let startPresetId: string = DEFAULT_STARTING_BASE_PRESET;
+let campGrow = 0;
 /** Plaine centrale garantie : sans relief, eau, arbre ni rocher. */
-const CLEAR_RADIUS = 11;
+let CLEAR_RADIUS = 11;
 /** Eau (2026-11-24, G83, proceduralWater.ts) : aucune case d'eau a moins de ce rayon (cases) du camp : plaine,
  *  anneau des vagues (18-26) et abords constructibles (18-30) restent secs. PROVISOIRE. */
-const WATER_CLEAR_RADIUS = 31;
+let WATER_CLEAR_RADIUS = 31;
 /** Grands mondes (rayon >= 90) : l'eau commence plus loin, l'anneau des buissons de baies proches (27 a 40 cases, G64)
  *  reste sec et libre. PROVISOIRE. */
-const WATER_CLEAR_RADIUS_LARGE = 38;
+let WATER_CLEAR_RADIUS_LARGE = 38;
 /** Bosquets garantis d'un biome pauvre en arbres (data/biomes.ts `groves`) : anneau (cases) autour du camp. */
-const GROVE_RING = [26, 45] as const;
+let GROVE_RING: readonly [number, number] = [26, 45];
 /** Territoire du joueur (pose des batiments et de l'armee). */
 const TERRITORY_RADIUS = 8;
 /** Anneau des apparitions ennemies (main.ts, computeEnemyWavePlan) : sans
@@ -184,12 +204,12 @@ const CAMP_LINK_HALF = 1.6;
  *  la vague d'abord, puis 11 secteurs de repli de plus en plus eloignes
  *  (2026-11-02 : la simulation garde le premier qui a assez de cases reliees
  *  au camp, sim/systems/enemyReinforcements.ts). Zones de 9 x 9 cases. */
-export function ringSpawnSectors(waveNumber: number, center: { x: number; z: number }): { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] {
+export function ringSpawnSectors(waveNumber: number, center: { x: number; z: number }, grow = 0): { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] {
   const base = (waveNumber - 1) * 2.399963 - Math.PI / 2;
   return [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((k) => {
     const angle = base + (k * Math.PI * 2) / 12;
-    const x = Math.floor(center.x + Math.cos(angle) * ENEMY_SPAWN_RING_RADIUS) + 0.5;
-    const z = Math.floor(center.z + Math.sin(angle) * ENEMY_SPAWN_RING_RADIUS) + 0.5;
+    const x = Math.floor(center.x + Math.cos(angle) * (ENEMY_SPAWN_RING_RADIUS + grow)) + 0.5;
+    const z = Math.floor(center.z + Math.sin(angle) * (ENEMY_SPAWN_RING_RADIUS + grow)) + 0.5;
     return { x, z, zone: { minX: x - 4.5, maxX: x + 4.5, minZ: z - 4.5, maxZ: z + 4.5 } };
   });
 }
@@ -209,11 +229,12 @@ export const WAVE_SPAWN_RADIUS_STEP = 3;
  * la zone noire accessible la plus proche du camp, de preference dans la direction de la vague.
  * Liste bornee (centres hors de la carte ecartes), deterministe.
  */
-export function waveSpawnZones(waveNumber: number, center: { x: number; z: number }, halfW: number, halfH: number): { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] {
+export function waveSpawnZones(waveNumber: number, center: { x: number; z: number }, halfW: number, halfH: number, grow = 0): { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] {
   const base = (waveNumber - 1) * 2.399963 - Math.PI / 2;
   const maxRadius = Math.hypot(halfW + Math.abs(center.x), halfH + Math.abs(center.z));
   const out: { x: number; z: number; zone: { minX: number; maxX: number; minZ: number; maxZ: number } }[] = [];
-  for (let radius = ENEMY_SPAWN_RING_RADIUS; radius <= maxRadius; radius += WAVE_SPAWN_RADIUS_STEP) {
+  // `grow` (essai, camp agrandi) : croissance du rayon de l'enceinte (config/startingBase.ts, startingBaseGrow).
+  for (let radius = ENEMY_SPAWN_RING_RADIUS + grow; radius <= maxRadius; radius += WAVE_SPAWN_RADIUS_STEP) {
     for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) {
       const angle = base + (k * Math.PI * 2) / 12;
       const x = Math.floor(center.x + Math.cos(angle) * radius) + 0.5;
@@ -520,6 +541,15 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // tentatives en sont multiplies : meme densite qu'a la reference.
   const world = survivalWorldDims(options.area);
   const richness = survivalRichness(options);
+  // ESSAI (camp agrandi) : preset et rayons du monde de CETTE generation (voir startPresetId).
+  // Passe « finition 4194 » : `camp` = la place du village (preset `grand-camp`), `camp4194` = le grand camp du build 4194.
+  // `village` (2026-11-28, batiments d'atelier) : l'Hotel de ville bati autour du feu, au centre (preset `village`).
+  startPresetId = richness.essai?.camp === 'grand' ? (richness.essai.campVersion === '4194' ? 'grand-camp-4194' : richness.essai.campVersion === 'village' ? 'village' : 'grand-camp') : DEFAULT_STARTING_BASE_PRESET;
+  campGrow = startingBaseGrow(startPresetId);
+  CLEAR_RADIUS = 11 + campGrow;
+  WATER_CLEAR_RADIUS = 31 + campGrow;
+  WATER_CLEAR_RADIUS_LARGE = 38 + campGrow;
+  GROVE_RING = [26 + campGrow, 45 + campGrow];
   const woodFactor = WOOD_FACTORS[richness.wood - 1]!;
   /** Suite aleatoire propre a un usage (gisements d'or, de pierre, remplacements, chaque tas) :
    *  un palier de richesse ne decale aucun autre tirage. */
@@ -537,7 +567,20 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // Biome (2026-11-24, G83, data/biomes.ts) : choisi, ou tire de la graine par une suite dediee (`auto`, aucun autre
   // tirage decale) ; absent : reference G79 (generation d'avant les biomes, eau comprise).
   const biomeId = options.biome === 'auto' ? BIOME_IDS[Math.floor(stream(950).next() * BIOME_IDS.length)]! : options.biome;
-  const biome = biomeDef(biomeId);
+  // ESSAI (recherche, `monde=biomes`) : transition foret -> clairiere -> plaine seche (config/essaiBiomes.ts). Le
+  // biome choisi est alors ignore. `regionBiome` : biome d'une case, tire selon les poids de sa region (essences et
+  // decors) ; `regionWoods` : multiplicateur de la probabilite d'arbre (bois serres a l'ouest, rares a l'est).
+  const transition = richness.essai?.biomes === 'transition';
+  const biome = transition ? BIOME_TRANSITION : biomeDef(biomeId);
+  const regionBiome = (x: number, z: number): BiomeDef => {
+    const w = transitionWeights(seed, x, z);
+    const u = hash2(seed + 57, x, z);
+    return u < w.foret ? BIOMES.foret : u < w.foret + w.clairiere ? BIOMES.clairiere : BIOMES.aride;
+  };
+  const regionWoods = (x: number, z: number): { factor: number; floor: number } => {
+    const w = transitionWeights(seed, x, z);
+    return { factor: w.foret * 1.9 + w.clairiere * 1 + w.aride * 0.3, floor: w.foret * 0.2 };
+  };
 
   // ---- Forme : disque de cases.
   const cells: TerrainCellDef[] = [];
@@ -554,12 +597,12 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
       inMapGrid[idx(x, z)] = 1;
     }
   }
-  const inSpawnRing = (d: number) => Math.abs(d - ENEMY_SPAWN_RING_RADIUS) < SPAWN_RING_CLEARANCE;
+  const inSpawnRing = (d: number) => Math.abs(d - ENEMY_SPAWN_RING_RADIUS - campGrow) < SPAWN_RING_CLEARANCE;
   // Camp de depart (2026-11-04, config/startingBase.ts) : son emprise
   // complete (disque : enceinte + marge, meme pour toute rotation) reste
   // degagee : ni relief, ni mare, ni arbre, ni gisement, ni tas, ni decor.
   const startOrigin = { x: 0.5, z: 0.5 };
-  const startZone = startingBaseReservedAt(startOrigin, DEFAULT_STARTING_BASE_PRESET);
+  const startZone = startingBaseReservedAt(startOrigin, startPresetId);
   const inStartZone = (x: number, z: number) => reservedContainsCell(startZone, x, z);
   /** Arbres, decors et petits tas : une case et demie de marge en plus,
    *  pour que l'editeur puisse deplacer le Depart d'une ou deux cases sans
@@ -568,16 +611,24 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   const nearStartZone = (x: number, z: number) => reservedContainsCell(startZoneWide, x, z);
   // Couloirs des 4 portes du camp (2026-11-06, G48) : sans arbre ni gisement sur
   // quelques cases, chaque sortie reste lisible. Memes cases pour toute rotation.
-  const startRadius = getStartingBasePreset(DEFAULT_STARTING_BASE_PRESET).enclosure.radius;
+  const startRadius = getStartingBasePreset(startPresetId).enclosure.radius;
   const onGateApproach = (x: number, z: number) => inGateApproach(x - Math.floor(startOrigin.x), z - Math.floor(startOrigin.z), startRadius, GATE_APPROACH_HALF_WIDTH, startRadius + GATE_APPROACH_LENGTH);
 
   step('relief');
   // ---- Relief (2026-11-18, proceduralRelief.ts) : massifs a deux niveaux, versants doux ou
   // falaises, acces larges garantis ; rien a moins de RELIEF_START (27) cases du centre.
-  const relief = generateRelief(seed, SIZE, inMapGrid, R);
+  // ESSAI (recherche, `relief=collines`) : collines et escarpements, jusqu'a cinq niveaux (proceduralReliefCollines.ts).
+  const essai = options.essai;
+  // Passe « finition 4194 » : caractere du relief selon la graine (collines ou montagne rocheuse), ou impose.
+  const collines = essai?.relief === 'collines' ? generateReliefCollines(seed, SIZE, inMapGrid, R, { cascade: essai.cascade === true, start: RELIEF_START + campGrow, caractere: caractereRelief(seed, essai), ...(essai.reliefVersion ? { version: essai.reliefVersion } : {}) }) : null;
+  const relief = collines ?? generateRelief(seed, SIZE, inMapGrid, R, RELIEF_START + campGrow);
   const elevationCells = relief.entries;
+  // ESSAI : collines lisses (config/terrainBumps.ts). Leurs cases restent plates pour la grille de niveaux ; la
+  // generation les traite comme une pente : ni eau, ni camp neutre, ni gisement a flanc de colline, moins d'arbres.
+  const bumpCells = collines && collines.bumps.hills.length > 0 ? collines.bumpCells : null;
+  const reliefFlat = bumpCells ? relief.flat.map((f, i) => (bumpCells[i] && f === 0 ? -1 : f)) : relief.flat;
   /** Niveau d'une case plate, -1 pour une pente, -2 hors carte. */
-  const flatAt = (x: number, z: number): number => (inGrid(x, z) && inMapGrid[idx(x, z)] ? relief.flat[idx(x, z)]! : -2);
+  const flatAt = (x: number, z: number): number => (inGrid(x, z) && inMapGrid[idx(x, z)] ? reliefFlat[idx(x, z)]! : -2);
   const isSlope = (x: number, z: number) => flatAt(x, z) === -1;
   /** Pas praticable entre deux cases voisines (aretes raccordees). */
   const passBetween = (a: number, b: number): boolean => (b === a + 1 ? relief.passE[a] === 1 : b === a - 1 ? relief.passE[b] === 1 : b === a + SIZE ? relief.passS[a] === 1 : relief.passS[b] === 1);
@@ -608,7 +659,10 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   //  - `water` : eau PROFONDE (infranchissable, surface `eau`) : lue par la navigation de la generation ;
   //  - `fords` : GUES (surface `eau-gue`) : praticables, mais jamais d'arbre, de gisement, de baies, de decor ni de
   //    camp ; `wet` (les deux) sert a toutes ces regles de pose.
-  const waterGen = generateWater({ seed, size: SIZE, radius: R, inMap: inMapGrid, flat: relief.flat, passE: relief.passE, passS: relief.passS, clearRadius: R >= 90 ? WATER_CLEAR_RADIUS_LARGE : WATER_CLEAR_RADIUS, ...(biome ? { params: biome.water } : {}) });
+  const waterGen = generateWater({ seed, size: SIZE, radius: R, inMap: inMapGrid, flat: reliefFlat, passE: relief.passE, passS: relief.passS, clearRadius: R >= 90 ? WATER_CLEAR_RADIUS_LARGE : WATER_CLEAR_RADIUS, ...(biome ? { params: biome.water } : {}) });
+  // ESSAI (recherche, `monde=cascade`) : site d'essai d'une cascade, pose avant tout ce qui lit l'eau (forets, camps,
+  // gisements et decors evitent alors le ruisseau, le bassin et l'emissaire).
+  const cascade = essai?.cascade ? placeCascade({ seed, size: SIZE, inMap: inMapGrid, flat: reliefFlat, passE: relief.passE, passS: relief.passS, water: waterGen.water, ford: waterGen.ford, rivers: waterGen.rivers, site: collines?.cascade ?? null }) : null;
   const water = new Set<string>();
   const fords = new Set<string>();
   const surfaceCells: SurfaceCellDef[] = [];
@@ -660,9 +714,11 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     if (w >= tSparse && fbm(seed + 611, c.x / 9, c.z / 9) > CLEARING_THRESHOLD) p *= 0.08;
     // Oasis (biome `waterTrees`, G83) : arbres pres de l'eau, quelle que soit la classe de foret.
     if (biome?.waterTrees && waterDist[i]! >= 1) p = Math.max(p, biome.waterTrees.chance * (1 - smoothstep(1.5, biome.waterTrees.range, waterDist[i]!)));
+    // ESSAI (transition entre biomes) : densite des bois selon la region ; cote foret, un fond boise partout.
+    if (transition) { const rw = regionWoods(c.x, c.z); p = Math.min(0.7, Math.max(p * rw.factor, rw.floor * (0.5 + fbm(seed + 919, c.x / 7, c.z / 7)))); }
     p *= 0.3 + 0.7 * smoothstep(CLEAR_RADIUS + 2, CLEAR_RADIUS + 22, d);
     if (inSpawnRing(d)) p *= 0.35;
-    if (relief.flat[i] === -1) p *= 0.5;
+    if (reliefFlat[i] === -1) p *= 0.5;
     treeChance[i] = p;
   }
 
@@ -846,7 +902,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   // jouable, hors reglage de richesse) ; ses deux cases d'abords restent sans arbre.
   let nearGold: ObstacleDef | null = null;
   {
-    const preset = getStartingBasePreset(DEFAULT_STARTING_BASE_PRESET);
+    const preset = getStartingBasePreset(startPresetId);
     const D = preset.nearbyGold.distance;
     const baseAngle = hash2(seed + 131, 0, 0) * Math.PI * 2;
     const corner = (a: number) => ({ x: Math.round(Math.cos(a) * D + startOrigin.x) - 1, z: Math.round(Math.sin(a) * D + startOrigin.z) - 1 });
@@ -1075,8 +1131,10 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     // Clairiere d'un camp neutre : sans petit decor.
     if (camps.some((camp) => Math.hypot(c.x + 0.5 - camp.x, c.z + 0.5 - camp.z) <= CAMP_RADIUS + 1)) continue;
     // Biome (G83) : ses decors et leur densite ; reference : les decors d'avant, memes tirages.
-    if (hash2(seed + 71, c.x, c.z) >= (biome ? biome.decorDensity : 0.035)) continue;
-    const prop = biome ? pickDecor(biome.decor, hash2(seed + 73, c.x, c.z)) : PROPS[Math.floor(hash2(seed + 73, c.x, c.z) * PROPS.length)]!;
+    // ESSAI (transition entre biomes) : decors du biome de la case.
+    const decorBiome = transition ? regionBiome(c.x, c.z) : biome;
+    if (hash2(seed + 71, c.x, c.z) >= (decorBiome ? decorBiome.decorDensity : 0.035)) continue;
+    const prop = decorBiome ? pickDecor(decorBiome.decor, hash2(seed + 73, c.x, c.z)) : PROPS[Math.floor(hash2(seed + 73, c.x, c.z) * PROPS.length)]!;
     obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: prop.model, scale: prop.scale, x: c.x + 0.3 + hash2(seed + 79, c.x, c.z) * 0.4, z: c.z + 0.3 + hash2(seed + 83, c.x, c.z) * 0.4 });
     propCells.add(key(c.x, c.z));
   }
@@ -1239,7 +1297,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
   step('finish');
   // ---- Camp de depart : cour tournee vers le cote le plus degage (cases dans la carte, sans eau,
   // relief ni gisement, sans arbre du tirage de reference : independant du palier de bois).
-  const startRotation = startingBaseRotationFor(startOrigin, DEFAULT_STARTING_BASE_PRESET, (x, z) => {
+  const startRotation = startingBaseRotationFor(startOrigin, startPresetId, (x, z) => {
     const k = key(x, z);
     return inMap.has(k) && !wet.has(k) && !reliefCells.has(k) && !depositCells.has(k) && !refTree(x, z);
   });
@@ -1254,7 +1312,7 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
       tilesX: 1,
       tilesZ: 1,
       // Biome (G83) : ses essences et leurs poids ; reference : le melange d'avant, memes tirages.
-      treeModel: biome ? pickDecor(biome.trees, hash2(seed + 53, c.x, c.z)).model : TREE_MODELS[Math.floor(hash2(seed + 53, c.x, c.z) * TREE_MODELS.length)]!,
+      treeModel: biome ? pickDecor((transition ? regionBiome(c.x, c.z) : biome).trees, hash2(seed + 53, c.x, c.z)).model : TREE_MODELS[Math.floor(hash2(seed + 53, c.x, c.z) * TREE_MODELS.length)]!,
       x: c.x + 0.5 + Math.cos(a) * r,
       z: c.z + 0.5 + Math.sin(a) * r,
       rotationY: hash2(seed + 59, c.x, c.z) * Math.PI * 2,
@@ -1291,14 +1349,16 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     playerUnits: [],
     enemyUnits: [],
     ballista: { ...startOrigin },
-    startingBase: { preset: DEFAULT_STARTING_BASE_PRESET, rotation: startRotation },
+    startingBase: { preset: startPresetId, rotation: startRotation, ...(options.plans ? { plans: options.plans } : {}) },
     territory,
     elevationCells,
+    ...(collines && (collines.bumps.hills.length > 0 || collines.bumps.rehausse) ? { elevationBumps: collines.bumps } : {}),
     surfaceCells,
     camps,
-    generator: { kind: 'survival-procedural', seed, ...(world.area === 1 ? {} : { area: world.area }), ...(richness.wood === RICHNESS_DEFAULT ? {} : { wood: richness.wood }), ...(richness.stone === RICHNESS_DEFAULT ? {} : { stone: richness.stone }), ...(richness.gold === RICHNESS_DEFAULT ? {} : { gold: richness.gold }), ...(biome ? { biome: biome.id, ...(options.biome === 'auto' ? { biomeAuto: true as const } : {}) } : {}) },
+    generator: { kind: 'survival-procedural', seed, ...(world.area === 1 ? {} : { area: world.area }), ...(richness.wood === RICHNESS_DEFAULT ? {} : { wood: richness.wood }), ...(richness.stone === RICHNESS_DEFAULT ? {} : { stone: richness.stone }), ...(richness.gold === RICHNESS_DEFAULT ? {} : { gold: richness.gold }), ...(biome ? { biome: biome.id, ...(options.biome === 'auto' ? { biomeAuto: true as const } : {}) } : {}), ...(essai ? { essai } : {}) },
     // Cours d'eau (G83) : trace des rivieres pour le rendu du courant.
     ...(waterGen.rivers.length > 0 ? { rivers: waterGen.rivers } : {}),
+    ...(cascade ? { waterfalls: [cascade] } : {}),
     survivalRules: 'hero-rts',
   };
 }
@@ -1473,7 +1533,8 @@ function placeCampSites(seed: number, g: CampGrid, mapRadius: number): MapCampDe
   };
   // Site strict, puis anneau elargi vers l'exterieur seulement (jamais dans la zone exploree au
   // depart, jamais a moins de 4 cases du bord), puis replis (meme nombre de camps).
-  for (const site of CAMP_SITES) {
+  // ESSAI (camp agrandi) : l'anneau des deux premiers camps recule avec l'enceinte.
+  for (const site of CAMP_SITES.map((s) => ({ ...s, dMin: s.dMin + campGrow, dMax: s.dMax + campGrow }))) {
     const best = search(site, site.dMin, site.dMax, true) ?? search(site, site.dMin, Math.min(site.dMax + 3, mapRadius - CAMP_RADIUS - 5), true, 96, 0.75) ?? search(site, site.dMin, site.dMax, false, 48, 1.5, true) ?? search(site, site.dMin, site.dMax, false);
     if (best) commit(site.kind, generatedCampLevel(site), best);
   }

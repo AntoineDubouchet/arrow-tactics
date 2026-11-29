@@ -8,9 +8,11 @@ import { applyContactShading } from './contactMap';
 import { ambiance } from './ambiance';
 import { obstacleBounds, type ObstacleDef } from '../config/constants';
 import { resourceOfObstacle } from '../config/resourceNodes';
-import { PATH_MASK_RANGE, pathMaskActive, pathMaskUniforms } from './pathMask';
+import { PATH_ELARGI, PATH_MASK_RANGE, pathMaskExperiment, pathMaskUniforms } from './pathMask';
 import { groundDemoActive, groundDemoUniforms } from './groundDemo';
 import { applyWater } from './waterField';
+import { CHEMINS_DU_JEU, ESSAI_G84 } from './essaiG84';
+import { ESSAI_MASQUE_APRES, ESSAI_MASQUE_AVANT } from './essaiSols';
 
 /**
  * MATIERE DU SOL (`?groundLook=`, 2026-10-30) : le dessus du
@@ -220,7 +222,7 @@ const DIRT_ACCENTS = AMBIANCE ? AMBIANCE.dirt.accents : GROUND_LOOK_PARAMS.livin
 
 /** Couleur (lineaire) du chemin dessine par le masque continu (render/pathMask.ts) : celle de la terre battue rendue,
  *  teinte de chemin de l'ambiance comprise. */
-function pathDirtColor(): Rgb {
+export function pathDirtColor(): Rgb {
   const def = groundSurfaceDef(MAIN_DIRT);
   const tint = groundLookTint(MAIN_DIRT);
   const packed = AMBIANCE?.packedPath.tint ?? ONE;
@@ -547,7 +549,211 @@ uniform float pathMaskOn;
 uniform sampler2D pathDirtMap;
 uniform vec3 pathDirtColor;
 uniform float pathDirtTiles;
-uniform vec3 pathRimTint;
+
+// ---- TERRE DES CHEMINS (integration du chantier G84 ; trois reprises le 2026-11-27 : « chemins du 4199 », « maquette »,
+// « aller plus loin vers la maquette »).
+// Direction du soleil (render/renderer.ts : position ( -12, 20, 10 )).
+const vec3 PATH_SUN = vec3( -0.4729, 0.7882, 0.3941 );
+// Valeurs PROVISOIRES, reglees a l'image sur les maquettes et les captures d'Antoine.
+// TEINTE fixe de la terre (clarte 1) : le brun beige qu'Antoine a retenu sur une portion du chemin sud (« moins
+// orange », capture du 27/11 a 17:10 : 158, 126, 89 a l'ecran au coeur du chemin). La teinte de la texture de terre
+// du lieu n'est plus lue : elle variait d'un lieu a l'autre.
+const vec3 PATH_TEINTE = vec3( 1.47, 0.915, 0.46 );
+// CLARTE : facteur d'ensemble ; clarte de reference de la texture de terre mate (celle de la portion retenue) ; part
+// de la clarte du lieu gardee (0 : partout la reference ; 1 : celle du lieu, qui varie d'environ 30 % d'un chemin a
+// l'autre du camp de la graine 5).
+const float PATH_CLARTE = 1.27;
+const float PATH_CLARTE_REF = 0.165;
+const float PATH_CLARTE_LIEU = 0.25;
+// PROFIL : clarte de la terre au ras du bord (part de celle du coeur, en lumiere lineaire) ; distance du bord au coeur
+// (cases) ; trait du lisere ; grain fin ; marbrure douce de la terre, de pres (clair et sombre, par taches d'un quart
+// de case : la terre battue n'est pas une matiere lisse).
+const float PATH_FLANC = 0.36;
+const float PATH_RAMPE = 0.7;
+const float PATH_LISERE = 0.3;
+const float PATH_GRAIN = 0.12;
+const float PATH_MARBRURE = 0.07;
+// LIGNES DE PASSAGE (leur force d'ensemble vient de l'etat d'essai cheminLignes, render/essaiG84.ts : aucune,
+// legeres, marquees). Deux lignes de chaque cote du chemin : force de la premiere, sa profondeur (cases
+// depuis le bord dessine), force de la seconde, sa profondeur ; demi-largeur du creux (cases ; au dezoom, un demi-pixel
+// au moins : la ligne reste lisible depuis la vue d'ensemble) ; force du bourrelet
+// clair ; derive lente de la profondeur (cases) ; ondulation courte (part de la derive) ; stries fines de pres.
+const vec4 PATH_LIGNE = vec4( 0.42, 0.32, 0.26, 0.56 );
+const float PATH_LIGNE_LARGEUR = 0.03;
+const float PATH_LIGNE_CLAIR = 0.6;
+const float PATH_LIGNE_DERIVE = 0.08;
+const float PATH_LIGNE_ONDULE = 0.8;
+const float PATH_STRIES = 0.07;
+// Contour (render/essaiSols.ts, ESSAI_MASQUE_AVANT) : part gardee des lobes des « bords vivants » ; avancee constante
+// de la terre qui les remplace (cases, render/pathMask.ts PATH_ELARGI : largeur moyenne du chemin inchangee) ; part
+// gardee du debord de l'usure et de sa marque sombre aux lieux de passage (aucune : une seule teinte de terre).
+const float PATH_LOBES = 0.3;
+const float PATH_ELARGI = ${PATH_ELARGI.toFixed(3)};
+const float PATH_DEBORD = 0.0;
+const float PATH_USURE = 0.0;
+// Grain : seuls les sommets (points clairs) et les creux (points sombres) d'un bruit marquent ; w : douceur du seuil.
+float pathSpeck( float g, float w ) {
+	return smoothstep( 0.42 - w, 0.42 + w, g ) - smoothstep( 0.42 - w, 0.42 + w, - g );
+}
+// Trait fin : part d'un pixel de largeur aa (cases) couverte par un trait de demi-largeur w, a la distance x de son
+// axe. Un trait plus fin que le pixel ne disparait pas et ne saute pas : il palit a proportion.
+float pathLigne( float x, float w, float aa ) {
+	return clamp( ( w + 0.5 * aa - x ) / aa, 0.0, min( 1.0, 2.0 * w / aa ) );
+}
+// Sillon leger : un creux sombre et, du cote du coeur du chemin, son bourrelet clair (la lumiere accroche le bord du
+// creux). x : distance signee a l'axe du creux (positive vers le coeur) ; clair : force du bourrelet ; renvoie de
+// -clair (bourrelet) a 1 (creux).
+float pathSillon( float x, float w, float aa, float clair ) {
+	return pathLigne( abs( x ), w, aa ) - clair * pathLigne( abs( x - 2.1 * w ), w * 1.1, aa );
+}
+// TERRE BATTUE : UNE SEULE TEINTE, fixe. Le passage a tasse le milieu du chemin : COEUR CLAIR, FLANCS de plus en plus
+// sombres vers le bord, jusqu'a un LISERE brun au ras de l'herbe. LIGNES DE PASSAGE (maquettes d'Antoine du 27/11) :
+// de fins sillons suivent le chemin a distance a peu pres constante de ses bords ; chacun a sa force propre le long du
+// chemin (l'un s'efface pendant que l'autre se marque), sa profondeur derive lentement et ondule : des lignes tracees
+// a la main, pas des rails. Sur les chemins seulement (sur une place ou un abord, elles feraient des anneaux).
+// ATTENTION : ce sont des traces de passage en long ; Antoine avait ecarte « ornieres et double sillon » avant de
+// donner ces maquettes pour cible : A CONFIRMER PAR LUI (etat d'essai cheminLignes a 0 : aucune ligne).
+// clarte : clarte de la terre du lieu ; sdf : distance signee au bord dessine (negative dans la terre) ; lisse : la
+// meme sans l'ondulation du bord (les lignes ne tremblent pas) ; pixel : taille d'un pixel (cases) ; sente : 1 sur un
+// chemin, 0 sur une place ou un abord de batiment (canal A du champ) ; lignes : force d'ensemble des lignes.
+vec3 pathEarth( vec2 p, float sdf, float lisse, float pixel, float clarte, float sente, float lignes ) {
+	float d = max( - sdf, 0.0 );
+	// Du bord (clarte PATH_FLANC) au coeur (1), sur PATH_RAMPE case ; arrivee douce au coeur (aucune arete).
+	float t = 1.0 - clamp( d / PATH_RAMPE, 0.0, 1.0 );
+	float coeur = 1.0 - t * sqrt( t );
+	float v = clarte * PATH_CLARTE * mix( PATH_FLANC, 1.0, coeur );
+	// Lisere : un trait plus sombre au ras de l'herbe, sur un huitieme de case.
+	v *= 1.0 - PATH_LISERE * ( 1.0 - smoothstep( 0.0, 0.14, d ) );
+	// Nuances lentes de clarte, faibles : la terre lisse n'est pas un aplat.
+	v *= 1.0 + 0.02 * groundNoise( p * 0.11, 126u ) + 0.0135 * groundNoise( p * 0.43, 127u );
+	// Lignes de passage.
+	float dl = max( - lisse, 0.0 );
+	// Etalement des lignes : un pixel et demi (un creux et son bourrelet d'un pixel chacun, cote a cote, sautaient quand
+	// la vue glisse ; mesure du 27/11 au dezoom maximal). Le bourrelet s'efface au dezoom pour la meme raison.
+	float aa = max( 1.5 * pixel, 0.012 );
+	float clair = PATH_LIGNE_CLAIR * ( 1.0 - smoothstep( 0.04, 0.075, pixel ) );
+	// Derive lente (six cases) et ondulation plus courte (une case).
+	float derive = groundNoise( p * 0.17, 128u ) * PATH_LIGNE_DERIVE + groundNoise( p * 0.9, 144u ) * PATH_LIGNE_DERIVE * PATH_LIGNE_ONDULE;
+	// Force de chaque ligne : elle change en deux ou trois cases (interruptions), et les deux cotes d'un chemin ne
+	// portent pas les memes (jamais deux rails symetriques) ; la seconde ligne manque plus d'une fois sur deux.
+	float force1 = 0.05 + 0.95 * smoothstep( -0.25, 0.3, groundNoise( p * 0.5, 141u ) );
+	float force2 = smoothstep( 0.0, 0.45, groundNoise( p * 0.43, 145u ) );
+	float large = max( PATH_LIGNE_LARGEUR, 0.5 * pixel ) * ( 0.75 + 0.5 * groundNoise( p * 0.31, 142u ) );
+	float l1 = pathSillon( dl - PATH_LIGNE.y - derive, large, aa, clair );
+	float l2 = pathSillon( dl - PATH_LIGNE.w - 1.3 * groundNoise( p * 0.21, 129u ) * PATH_LIGNE_DERIVE - groundNoise( p * 1.1, 146u ) * PATH_LIGNE_DERIVE * PATH_LIGNE_ONDULE, large * 0.8, aa, clair );
+	// Stries fines, de pres : elles s'effacent avant de passer sous deux pixels.
+	float stries = groundNoise( vec2( ( dl + derive ) * 8.0, 3.5 ), 143u ) * ( 1.0 - smoothstep( 0.2, 0.42, 8.0 * pixel ) );
+	float corps = smoothstep( 0.05, 0.16, dl ) * sente * lignes;
+	v *= 1.0 - corps * ( PATH_LIGNE.x * force1 * l1 + PATH_LIGNE.z * force2 * l2 - PATH_STRIES * stries );
+	// Grain fin, de pres seulement : deux tailles de points ; le seuil de chaque taille s'elargit a proportion du pixel,
+	// puis la taille s'efface (un point plus fin que le pixel sauterait quand la vue glisse).
+	float k1 = 1.0 - smoothstep( 0.05, 0.085, pixel );
+	float k2 = 1.0 - smoothstep( 0.03, 0.055, pixel );
+	float grain = pathSpeck( groundNoise( p * 5.3, 124u ), max( 0.05, 5.3 * pixel ) ) * k1 * 0.6
+		+ pathSpeck( groundNoise( mat2( 0.8, 0.6, -0.6, 0.8 ) * p * 11.7, 125u ), max( 0.05, 11.7 * pixel ) ) * k2 * 0.55;
+	v *= 1.0 + PATH_GRAIN * grain;
+	// Marbrure : de pres seulement (a la vue d'ensemble, elle ferait des taches).
+	float marbre = 0.6 * groundNoise( p * 3.1, 147u ) + 0.4 * groundNoise( mat2( 0.8, 0.6, -0.6, 0.8 ) * p * 7.3, 148u );
+	v *= 1.0 + PATH_MARBRURE * marbre * ( 1.0 - smoothstep( 0.04, 0.085, pixel ) );
+	return v * PATH_TEINTE;
+}
+// MOTTES ET PETITS CAILLOUX : objets poses sur la terre par petits AMAS tires au hasard (une maille de 0,7 case en
+// porte au plus un ; richesse lente du lieu : de longues portions calmes, d'autres plus fournies).
+//  - CAILLOUX a demi enfouis : petits (un a deux dixiemes de case de large), gris chaud ou beige, seuls, par deux ou
+//    par trois.
+//  - MOTTES de terre : deux ou trois bosses basses qui se recouvrent (contour irregulier et net), de la couleur de la
+//    terre du lieu, un pan eclaire et un pan a l'ombre.
+// Decor seulement. Chaque element est un demi-ellipsoide. La camera est orthographique : le rayon de vue de chaque
+// fragment du sol est connu, et son intersection avec le demi-ellipsoide donne la silhouette et la normale exactes de
+// l'element, qui depasse du sol du cote oppose a la camera, sans aucun maillage. Facettes : normale arrondie a
+// quelques directions. Ombre de contact : rayon vers le soleil, et occlusion au ras de l'element.
+// dx, dz : deplacement du point du sol d'un pixel a son voisin (les deux directions de l'ecran) ; view : direction
+// monde vers la camera ; terre : terre du lieu ; light : ombrage du sol en ce point. Renvoie la couverture ; col :
+// couleur de l'element ; shade : facteur d'ombre de la terre voisine.
+float pathDebris( vec2 p, vec2 dx, vec2 dz, float pixel, vec3 view, vec3 terre, float light, out vec3 col, out float shade ) {
+	col = vec3( 0.0 );
+	shade = 1.0;
+	float cover = 0.0;
+	if ( pixel > 0.16 ) return 0.0;
+	float best = 0.0;
+	// Les quatre mailles les plus proches suffisent : un amas tient a moins de 0,57 case de son centre.
+	ivec2 cell0 = ivec2( floor( p / 0.7 - 0.5 ) );
+	for ( int j = 0; j <= 1; j ++ ) for ( int i = 0; i <= 1; i ++ ) {
+		ivec2 c = cell0 + ivec2( i, j );
+		uint s = groundSeed( c, 131u );
+		float rx = groundRand( s ), ry = groundRand( s );
+		vec2 ctr = ( vec2( c ) + 0.32 + 0.36 * vec2( rx, ry ) ) * 0.7;
+		float riche = smoothstep( -0.3, 0.4, groundNoise( ctr * 0.23, 132u ) );
+		if ( groundRand( s ) > mix( 0.035, 0.2, riche ) ) continue;
+		// L'amas repose sur la terre (champ lu en son centre) : ni au ras du bord, ni pres du feu de la place (canal B),
+		// ni au pied d'une touffe de bord (canal G).
+		vec4 fc = textureLod( pathMaskTex, ( ctr - pathMaskRect.xy ) * pathMaskRect.zw, 0.0 );
+		if ( ( fc.r - 0.5 ) * 3.0 > -0.1 || fc.b < 0.5 || fc.g > 0.12 ) continue;
+		// Un amas sur trois est une motte ; cailloux : seul (45 %), par deux (35 %) ou par trois (20 %).
+		float motte = step( groundRand( s ), 0.36 );
+		float nb = groundRand( s );
+		int count = motte > 0.5 ? ( nb < 0.5 ? 2 : 3 ) : ( nb < 0.45 ? 1 : ( nb < 0.8 ? 2 : 3 ) );
+		float dir = groundRand( s ) * 6.2832;
+		float tone = groundRand( s );
+		for ( int k = 0; k < 3; k ++ ) {
+			float ua = groundRand( s ), ud = groundRand( s ), us = groundRand( s ), uf = groundRand( s ), uh = groundRand( s ), ut = groundRand( s );
+			if ( k >= count ) continue;
+			float first = k == 0 ? 1.0 : 0.0;
+			// Elements suivants : autour du premier, a distance pour des cailloux, serres pour une motte.
+			float ang = dir + float( k ) * 2.5 + ( ua - 0.5 ) * 0.9;
+			float dist = ( 1.0 - first ) * mix( mix( 0.15, 0.23, ud ), mix( 0.08, 0.13, ud ), motte );
+			vec2 d2 = p - ctr - dist * vec2( cos( ang ), sin( ang ) );
+			// Cailloux : beaucoup de tout petits, quelques-uns un peu plus gros (3 a 9 pixels de large au zoom de jeu).
+			float ra = mix( mix( 0.055, 0.12, pow( us, 1.6 ) ), mix( 0.1, 0.16, us ), motte ) * mix( 0.74, 1.0, first );
+			if ( dot( d2, d2 ) > ra * ra * 12.0 ) continue;
+			float rb = ra * mix( 0.62, 0.95, uf );
+			float rh = min( ra, rb ) * mix( mix( 0.7, 1.1, uh ), mix( 0.55, 0.8, uh ), motte );
+			float th = ut * 3.14159;
+			float cs = cos( th ), sn = sin( th );
+			// Repere de l'element, a l'echelle de la sphere unite : o, point du sol ; dv, rayon de vue ; dl, rayon du soleil.
+			vec3 o = vec3( ( cs * d2.x + sn * d2.y ) / ra, 0.0, ( - sn * d2.x + cs * d2.y ) / rb );
+			vec3 dv = vec3( ( cs * view.x + sn * view.z ) / ra, view.y / rh, ( - sn * view.x + cs * view.z ) / rb );
+			float oo = dot( o, o ), av = dot( dv, dv ), od = dot( o, dv );
+			// CONTOUR NET : le bord de l'empreinte au sol (oo = 1) et celui de la silhouette vue de la camera (ow . ow = 1)
+			// s'etalent sur un pixel et demi, d'apres la variation exacte de chaque fonction d'un pixel a l'autre.
+			vec3 ow = o - ( od / av ) * dv;
+			vec2 g1 = o.x / ra * vec2( cs, sn ) + o.z / rb * vec2( - sn, cs );
+			vec2 g2 = ow.x / ra * vec2( cs, sn ) + ow.z / rb * vec2( - sn, cs );
+			float e1 = clamp( 1.5 * ( abs( dot( g1, dx ) ) + abs( dot( g1, dz ) ) ), 0.03, 0.8 );
+			float e2 = clamp( 1.5 * ( abs( dot( g2, dx ) ) + abs( dot( g2, dz ) ) ), 0.03, 0.8 );
+			float cv = max( 1.0 - smoothstep( 1.0 - e1, 1.0 + e1, oo ), ( 1.0 - smoothstep( 1.0 - e2, 1.0 + e2, dot( ow, ow ) ) ) * step( od, 0.0 ) );
+			if ( cv > 0.0 ) {
+				// Entre deux elements qui se recouvrent, le plus proche de la camera le long du rayon de vue l'emporte.
+				float t1 = max( ( - od + sqrt( max( od * od - av * ( oo - 1.0 ), 0.0 ) ) ) / av, 0.0 );
+				float key = cv > 0.5 ? 1.0 + t1 : cv;
+				if ( key > best ) {
+					best = key;
+					float tk = fract( tone + float( k ) * 0.37 );
+					vec3 n = o + t1 * dv;
+					// Hauteur du point vu (0 au ras du sol, 1 au sommet) : pied sombre, dessus clair. C'est ce degrade qui
+					// donne son volume a l'element (un dessus de la teinte du sol, cerne d'ombre, se lisait comme un anneau).
+					float haut = smoothstep( 0.08, 0.75, n.y );
+					// Normale de la demi-sphere (sans l'aplatissement de l'element), arrondie a quelques directions : des pans
+					// francs, l'un eclaire, l'autre a l'ombre (moins de pans, plus grands, sur une motte).
+					n = normalize( floor( n * mix( 1.9, 1.45, motte ) + 0.5 + vec3( tk, 0.3, 1.0 - tk ) * 0.35 ) + vec3( 0.0, 0.25, 0.0 ) );
+					vec3 nw = vec3( cs * n.x - sn * n.z, n.y, sn * n.x + cs * n.z );
+					float amb = mix( 0.34, 0.3, motte );
+					float lit = ( amb + max( dot( nw, PATH_SUN ), 0.0 ) ) / ( amb + PATH_SUN.y );
+					// Caillou : gris chaud ou beige, plus clair que la terre. Motte : la terre du lieu, a peine plus rouge (son
+					// relief vient de ses pans : face au soleil plus claire que le sol, a l'ombre nettement plus sombre).
+					col = mix( mix( vec3( 0.45, 0.415, 0.36 ), vec3( 0.56, 0.48, 0.37 ), tk ) * light, terre * mix( 0.95, 1.06, tk ) * vec3( 1.0, 0.95, 0.9 ), motte ) * lit
+						* mix( mix( 0.8, 0.58, motte ), mix( 1.05, 1.16, motte ), haut );
+				}
+				cover = max( cover, cv );
+			}
+			vec3 dl = vec3( ( cs * PATH_SUN.x + sn * PATH_SUN.z ) / ra, PATH_SUN.y / rh, ( - sn * PATH_SUN.x + cs * PATH_SUN.z ) / rb );
+			float ol = dot( o, dl );
+			float sh = ( 1.0 - smoothstep( 0.6, 1.3, oo - ol * ol / dot( dl, dl ) ) ) * step( ol, 0.0 );
+			shade = min( shade, 1.0 - max( sh * 0.62, ( 1.0 - smoothstep( 1.0, 1.7, oo ) ) * mix( 0.3, 0.16, motte ) ) );
+		}
+	}
+	return cover;
+}
 #endif`;
 
 /** Secteur de demonstration des matieres (render/groundDemo.ts) : declarations et fonctions GLSL. Bord du secteur
@@ -806,7 +1012,6 @@ function pathMaskShaderUniforms(): Record<string, { value: unknown }> {
     pathDirtMap: { value: groundSurfaceDef(MAIN_DIRT).texture() },
     pathDirtColor: { value: new THREE.Vector3(...pathDirtColor()) },
     pathDirtTiles: { value: groundSurfaceDef(MAIN_DIRT).tiles },
-    pathRimTint: { value: new THREE.Vector3(0.84, 0.8, 0.74) },
   };
 }
 
@@ -816,19 +1021,63 @@ const PATH_MASK_COLOR_FRAGMENT = `#include <color_fragment>
 #ifdef GROUND_PATHMASK
 	{
 		vec2 groundMaskUv = ( vGroundXZ - pathMaskRect.xy ) * pathMaskRect.zw;
-		float groundMaskIn = step( 0.0, groundMaskUv.x ) * step( groundMaskUv.x, 1.0 ) * step( 0.0, groundMaskUv.y ) * step( groundMaskUv.y, 1.0 ) * pathMaskOn;
-		float groundSdf = ( texture2D( pathMaskTex, groundMaskUv ).r - 0.5 ) * ${(2 * PATH_MASK_RANGE).toFixed(3)};
-		groundSdf += groundNoise( vGroundXZ * 1.1, 111u ) * 0.07 + groundNoise( vGroundXZ * 3.3, 112u ) * 0.035;
-		float groundEdge = max( fwidth( groundSdf ) * 0.8, 0.04 );
-		float groundPath = ( 1.0 - smoothstep( -groundEdge, groundEdge, groundSdf ) ) * groundMaskIn;
-		float groundRim = ( 1.0 - smoothstep( 0.0, 0.3, abs( groundSdf - 0.06 ) ) ) * groundMaskIn * ( 1.0 - groundPath );
-		vec3 groundDirt = texture2D( pathDirtMap, vec2( vGroundXZ.x, -vGroundXZ.y ) / pathDirtTiles ).rgb * pathDirtColor;
-		groundDirt *= ( 1.0 + groundNoise( vGroundXZ * 0.4, 113u ) * 0.12 ) * dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+		vec2 groundDx = dFdx( vGroundXZ ), groundDz = dFdy( vGroundXZ );
+		float groundPixel = max( length( groundDx ), length( groundDz ) );
+		if ( pathMaskOn > 0.5 && all( greaterThanEqual( groundMaskUv, vec2( 0.0 ) ) ) && all( lessThanEqual( groundMaskUv, vec2( 1.0 ) ) ) ) {
+			vec4 groundField = textureLod( pathMaskTex, groundMaskUv, 0.0 );
+			float groundSdf = ( groundField.r - 0.5 ) * ${(2 * PATH_MASK_RANGE).toFixed(3)};
+			if ( groundSdf < 1.35 ) {
+				// Bord dessine sans son ondulation ni ses lobes (render/pathMask.ts PATH_AVANCE) : repere des lignes de passage.
+				float groundSdfLisse = groundSdf - ( PATH_ELARGI + 0.07 );
+				// Ondulation du bord : faible (maquette du 27/11 : contour presque lisse ; 0,115 et 0,055 avant).
+				groundSdf += groundNoise( vGroundXZ * 1.9, 111u ) * 0.052 + groundNoise( vGroundXZ * 5.4, 112u ) * 0.025;
+${ESSAI_G84 ? ESSAI_MASQUE_AVANT : ''}
+				float groundEdge = max( groundPixel * 0.8, 0.08 );
+				float groundPath = 1.0 - smoothstep( -groundEdge, groundEdge, groundSdf );${ESSAI_G84 ? ESSAI_MASQUE_APRES : ''}
+				if ( groundPath > 0.0 || groundSdf < 0.30 ) {
+					float groundRim = ( 1.0 - smoothstep( 0.03, 0.25, abs( groundSdf - 0.05 ) ) ) * ( 1.0 - groundPath );
 #ifdef GROUND_DEMO
-		groundDirt = mix( groundDirt, groundDemoSample( demoEarth, vGroundXZ ) * demoEarthTint * dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), groundDemoWeight( vGroundXZ ) );
+					float earthSample = smoothstep( -0.12, 0.12, groundNoise( vGroundXZ * 0.09, 121u ) );
+					// Terre mate lue a un niveau de detail fixe : sa teinte et ses nuages, sans ses petits galets plats (les cailloux
+					// et les mottes du chemin sont dessines en relief par pathDebris, le grain par pathEarth).
+					vec2 earthUv = vec2( vGroundXZ.x, - vGroundXZ.y ) / demoTiles;
+					vec3 earthTex = mix( textureLod( demoEarth, earthUv, 3.3 ).rgb, textureLod( demoEarth, mat2( 0.8, 0.6, -0.6, 0.8 ) * earthUv / 1.37 + vec2( 0.31, 0.57 ), 3.3 ).rgb, earthSample );
+					vec3 groundDirt = earthTex * demoEarthTint * natExposure;
+					// Clarte : celle de la terre mate du lieu, ramenee vers une clarte de reference (la texture varie d'un lieu a
+					// l'autre : un chemin etait clair ici, sombre la).
+					float groundClarte = dot( mix( vec3( PATH_CLARTE_REF ), earthTex, PATH_CLARTE_LIEU ) * demoEarthTint * natExposure * vec3( 2.0, 1.33, 0.78 ), vec3( 0.2126, 0.7152, 0.0722 ) );
+					// Ocre : la terre mate du lieu, plus chaude (rouge et vert releves, bleu abaisse).
+					groundDirt *= vec3( 2.0, 1.33, 0.78 );
+#else
+					vec2 dirtSign = vec2( 1.0, -1.0 );
+					vec3 groundDirt = textureGrad( pathDirtMap, vGroundXZ * dirtSign / pathDirtTiles, groundDx * dirtSign / pathDirtTiles, groundDz * dirtSign / pathDirtTiles ).rgb * pathDirtColor;
+					float groundClarte = dot( groundDirt, vec3( 0.2126, 0.7152, 0.0722 ) );
 #endif
-		diffuseColor.rgb *= mix( vec3( 1.0 ), pathRimTint, groundRim );
-		diffuseColor.rgb = mix( diffuseColor.rgb, groundDirt, groundPath );
+					float groundShade = dot( vColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+					// Terre battue (teinte fixe, coeur clair, flancs sombres, lisere, lignes de passage), puis mottes et petits
+					// cailloux en relief. De la terre mate du lieu, seule la clarte est gardee : sa teinte variait d'un lieu a
+					// l'autre (brun beige ici, orangee la).
+					groundDirt = pathEarth( vGroundXZ, groundSdf, groundSdfLisse, groundPixel, groundClarte * groundShade, groundField.a, ${ESSAI_G84 ? 'uEssaiPose2.z' : '1.0'} );
+					vec3 groundTerre = groundDirt;
+					vec3 stoneColor;
+					float stoneShade;
+					float groundStone = pathDebris( vGroundXZ, groundDx, groundDz, groundPixel, normalize( vec3( viewMatrix[ 0 ][ 2 ], viewMatrix[ 1 ][ 2 ], viewMatrix[ 2 ][ 2 ] ) ), groundTerre, groundShade, stoneColor, stoneShade );
+					// TOUFFES DE BORD (canal G du champ : 1 au pied d'une touffe basse posee sur la terre, render/pathMask.ts et
+					// render/grassTufts.ts) : ombre de contact sur la terre, la touffe est posee et non collee.
+					groundDirt = mix( groundDirt * stoneShade * ( 1.0 - 0.36 * smoothstep( 0.08, 0.95, groundField.g ) ), stoneColor, groundStone );
+					// Un caillou du bord depasse sur l'herbe : il garde sa silhouette entiere.
+					groundPath = max( groundPath, groundStone );
+					// Lisiere : l'herbe s'assombrit au ras de la terre (maquette du 27/11 : trait plus marque).
+					diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.83, 0.84, 0.77 ), groundRim );
+					${ESSAI_G84 ? `essaiPathSet = 1.0;
+					essaiPathCouv = groundPath;
+					essaiPathSdf = groundSdf;
+					essaiTerre = groundTerre;
+					essaiHerbe = diffuseColor.rgb;` : ''}
+					diffuseColor.rgb = mix( diffuseColor.rgb, groundDirt, groundPath );
+				}
+			}
+		}
 	}
 #endif`;
 
@@ -847,7 +1096,7 @@ const MATIERE_MAP_FRAGMENT = `#ifdef USE_MAP
 #endif`;
 
 function applyMatiere(material: THREE.MeshLambertMaterial, id: GroundSurfaceId): void {
-  const pathMask = pathMaskActive();
+  const pathMask = pathMaskExperiment;
   const demo = pathMask && groundDemoActive() && groundDemoUniforms ? groundDemoUniforms : null;
   const uniforms = {
     matiereTiles: { value: GROUND_SURFACES[id].tiles },
@@ -927,8 +1176,8 @@ export function applyGroundLayer(material: THREE.MeshLambertMaterial, id: Ground
   // chemin (teinte tassee) ; litiere sur l'herbe, calme des chemins sur la terre.
   const dirt = DIRT_FAMILY.includes(groundRenderSurface(id));
   const amb = AMBIANCE && (grass || dirt) ? AMBIANCE : null;
-  // Habillage continu des chemins (G77) : herbe seulement (les cases de chemin y sont dessinees en herbe).
-  const pathMask = grass && pathMaskActive();
+  // Le sol des chemins continus est dessine par-dessus l'herbe du plateau (chemins du jeu, ou essais anterieurs).
+  const pathMask = grass && (CHEMINS_DU_JEU || pathMaskExperiment);
   // Secteur de demonstration des matieres (G77, render/groundDemo.ts) : herbe seulement. G83 : aussi sans masque des
   // chemins (sol G79 officiel autour du camp, sol naturel des biomes), dans tous les rendus.
   const demo = grass && groundDemoActive() && groundDemoUniforms ? groundDemoUniforms : null;

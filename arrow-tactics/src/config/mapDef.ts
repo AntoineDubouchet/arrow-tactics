@@ -3,7 +3,11 @@ import { startingBaseLayoutOf } from './startingBase';
 import type { SurfaceCellDef } from './groundSurfaces';
 import type { ResourcePileDef } from './resourceNodes';
 import type { TerrainElevationCellDef } from './terrainElevation';
+import type { TerrainBumpsDef } from './terrainBumps';
+import type { CascadeSite } from './maps/essaiCascade';
 import type { TerritoryCell } from './territory';
+import type { EssaiMonde } from './essaiMonde';
+import type { BuildingPlans } from './buildingPlans';
 
 /**
  * Representation data-driven d'une map : ce qu'un futur editeur produira, ce
@@ -146,6 +150,9 @@ export interface MapDef {
    *  coordonnees que `cells`. OPTIONNEL et SPARSE : absent sur toute map
    *  anterieure, qui reste entierement plate au niveau 0. */
   elevationCells?: TerrainElevationCellDef[];
+  /** ESSAI (recherche, config/terrainBumps.ts) : collines lisses, hauteur continue ajoutee au relief de la grille.
+   *  OPTIONNEL : absent = aucune. Non repris par l'editeur de maps. */
+  elevationBumps?: TerrainBumpsDef;
   /** Hauteurs LOGIQUES de cases (pinceaux Surelever /
    *  Abaisser de l'editeur, voir config/terrainElevation.ts ReliefLogic) :
    *  seulement les cases dont la hauteur logique differe de celle que
@@ -177,8 +184,12 @@ export interface MapDef {
    *  du petit camp joueur preconstruit autour du Depart Survie (`ballista`).
    *  Seule cette donnee est ecrite : batiments, enceinte, porte et unites de
    *  depart en sont DERIVES. OPTIONNEL : absent sur une carte de Survie =
-   *  preset par defaut, rotation 0. */
-  startingBase?: { preset: string; rotation?: number };
+   *  preset par defaut, rotation 0. `plans` (2026-11-28, G85, batiments
+   *  d'atelier) : plans au sol des batiments a cour (config/buildingPlans.ts,
+   *  forum de l'Hotel de ville), par batiment du jeu, tires des modeles au
+   *  lancement : chemins du village, emprise reelle, murs, depot et sortie des
+   *  recrues. Absent : batiments ordinaires. */
+  startingBase?: { preset: string; rotation?: number; plans?: BuildingPlans };
   /** Carte produite par un generateur (config/maps/proceduralSurvival.ts) :
    *  sa graine. Origine seulement : les regles de jeu se lisent dans
    *  `survivalRules`, jamais ici. */
@@ -190,11 +201,14 @@ export interface MapDef {
   /** `biome` (2026-11-24, G83, data/biomes.ts) : biome du monde genere (identifiant resolu), absent pour
    *  l'environnement de reference G79 ; `biomeAuto` : choisi par la graine (mode Automatique). Lu par le rendu
    *  (sol naturel, touffes) et la minimap ; la simulation ne le lit jamais. */
-  generator?: { kind: 'survival-procedural'; seed: number; area?: number; wood?: number; stone?: number; gold?: number; biome?: string; biomeAuto?: true };
+  generator?: { kind: 'survival-procedural'; seed: number; area?: number; wood?: number; stone?: number; gold?: number; biome?: string; biomeAuto?: true; essai?: EssaiMonde };
   /** COURS D'EAU generes (2026-11-24, G83, config/maps/proceduralWater.ts) : trace de chaque riviere (points x, z
    *  monde de l'amont vers l'aval, demi-largeurs en cases), pour le RENDU du courant seulement (render/waterField.ts) ;
    *  les cases d'eau restent celles de `surfaceCells`. OPTIONNEL : absent = eau calme partout. */
   rivers?: { pts: number[]; w: number[] }[];
+  /** ESSAI (recherche, config/maps/essaiCascade.ts) : cascades, pour le rendu seulement (render/essaiCascade.ts).
+   *  OPTIONNEL : absent = aucune. */
+  waterfalls?: CascadeSite[];
   /** Regles de la Survie Hero RTS (2026-11-02) : formation autour de la
    *  Baliste, vagues sur l'anneau marchant vers elle, brouillard de guerre,
    *  pas d'agrandissement E4. Independant de l'origine de la carte : posees

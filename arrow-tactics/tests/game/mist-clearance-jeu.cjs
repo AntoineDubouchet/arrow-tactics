@@ -17,6 +17,10 @@
 //     a droite des marches), au sol.
 // Captures : out/mist-clearance-{maison,palissade}.png (graine 12345).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/mist-clearance-jeu.cjs)
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -118,9 +122,18 @@ const spawnHouse = (p, x, z, site) => p.evaluate(async ({ x, z, site }) => {
   }, HOUSE);
   const PTS = [HOUSE, WALL_N, FAR];
   const st = await states(p, PTS);
+  // ADAPTE le 2026-11-28 (air clair de l'enceinte du camp, demande d'Antoine, render/mistClearance.ts) : le pied du segment
+  // nord est DANS l'enceinte et sa bande claire, ou les nappes valent desormais 0. Le contrat de la clairiere des
+  // batiments (palissades exclues) est mesure l'air clair coupe (crochet de rendu uCloudKeepOn = 0), puis l'air clair est
+  // remis et verifie : 0 au pied du segment, rien de change a la Maison ni au point lointain (loin du camp).
+  const keep = (on) => p.evaluate(async (v) => { const mc = await import('/src/render/mistClouds.ts'); mc.mistCloudUniforms.uCloudKeepOn.value = v; }, on ? 1 : 0);
+  await keep(false); await L.wait(p, 300);
   const cov = await coverage(p, PTS);
+  await keep(true); await L.wait(p, 300);
+  const covK = await coverage(p, PTS);
   check('etats de la grille : Maison, segment nord et point lointain EXPLORES hors vision (aucune vision ajoutee par la clairiere)', J(st) === J([1, 1, 1]), st);
-  check('couverture a bruit plein (explore hors vision) : au pied de la Maison < tiers de celle du point lointain ; au pied du segment de palissade > 0,8 (aucune clairiere)', !!cov && cov[2] > 0.8 && cov[0] < cov[2] / 3 && cov[1] > 0.8, cov);
+  check('couverture a bruit plein (explore hors vision, air clair de l\'enceinte coupe) : au pied de la Maison < tiers de celle du point lointain ; au pied du segment de palissade > 0,8 (aucune clairiere)', !!cov && cov[2] > 0.8 && cov[0] < cov[2] / 3 && cov[1] > 0.8, cov);
+  check('air clair de l\'enceinte remis : pied du segment de palissade a 0 ; Maison et point lointain inchanges (a 0,02 pres)', !!cov && !!covK && covK[1] <= 0.005 && Math.abs(covK[0] - cov[0]) <= 0.02 && Math.abs(covK[2] - cov[2]) <= 0.02, covK);
   await p.screenshot({ path: L.OUT + 'mist-clearance-maison.png' });
   // Maison au bord de l'inexplore : au-dela de la frontiere, rien ne change.
   const EDGE_HOUSE = [0.5, -42.5];

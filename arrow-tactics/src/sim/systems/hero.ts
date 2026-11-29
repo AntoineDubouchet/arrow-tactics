@@ -18,6 +18,7 @@ import {
   REPAIR_FULL_SECONDS,
   CHEST_REACH,
   CONSTRUCTION_START_HP_FRACTION,
+  COURT_DEPOT_REACH,
   HARVEST_REACH,
   HARVEST_STAND_REACH,
   WORKER_HARVEST_REACH,
@@ -126,7 +127,7 @@ export interface HeroWorkContext {
  *  disparue). `box` : cases bloquantes de la source (arbre, gisement), pour
  *  que movementSystem vise un point d'approche sur un de ses cotes
  *  (2026-11-05) plutot que son centre impraticable. Lu par movementSystem. */
-export function workGoal(e: Entity, work: HeroWorkContext, byId: ReadonlyMap<number, Entity>): { x: number; z: number; reached: boolean; target: Entity | null; box?: ObstacleBounds } | null {
+export function workGoal(e: Entity, work: HeroWorkContext, byId: ReadonlyMap<number, Entity>): { x: number; z: number; reached: boolean; target: Entity | null; box?: ObstacleBounds; point?: true } | null {
   const order = e.order;
   if (!isWorkOrder(order)) return null;
   if (order.type === 'cast') {
@@ -172,6 +173,10 @@ export function workGoal(e: Entity, work: HeroWorkContext, byId: ReadonlyMap<num
   if (!target || !target.alive || (order.type === 'build' && !target.construction)) return null;
   // Reparation : jamais un batiment a 0 PV (detruit au pas en cours, avant deathSystem).
   if (order.type === 'repair' && (target.construction || target.hp <= 0 || target.hp >= target.stats.maxHp)) return null;
+  // Batiment a cour (ObstacleDef.court, 2026-11-28, G85) : le depot se fait AU point de depot, dans la cour ; l'unite y
+  // va comme vers un point (`point` : movementSystem vise ce point, pas le centre du batiment), par l'ouverture.
+  const depot = order.type === 'deposit' ? target.footprintObstacle?.court?.depot : undefined;
+  if (depot) return { x: depot.x, z: depot.z, reached: Math.hypot(depot.x - e.x, depot.z - e.z) <= e.stats.radius + COURT_DEPOT_REACH, target, point: true };
   // Chantier, reparation (2026-11-21) : au travail seulement une fois au point de contact, ou si l'approche y a
   // renonce (Entity.workApproach, pose et retire par movementSystem).
   const inReach = distanceToSite(e, target) <= e.stats.radius + BUILD_REACH;

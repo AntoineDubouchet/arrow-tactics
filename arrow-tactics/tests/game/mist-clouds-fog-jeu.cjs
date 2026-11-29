@@ -13,6 +13,10 @@
 // FogOfWar.exploreDisc (rendu seul, aucune regle de jeu).
 // Captures : out/mist-clouds-fog-{trois-niveaux,villageois-present,villageois-parti}.png (graine 26 ; 12345 avant le 2026-11-18).
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/mist-clouds-fog-jeu.cjs)
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -91,10 +95,20 @@ const teleport = (p, id, x, z) => p.evaluate(({ id, x, z }) => { const e = windo
   check('etats de la grille aux quatre points (visible 2, explore 1, inexplore 0, Hotel de ville 2)', J(st) === J([2, 1, 0, 2]), st);
 
   // (2) Seuils de bruit forces a plein : la couverture ne depend plus que du niveau de visibilite.
+  // ADAPTE le 2026-11-28 (air clair de l'enceinte du camp, demande d'Antoine, render/mistClearance.ts) : les points
+  // `visible` et `built` sont DANS l'enceinte, ou les nappes valent desormais 0. Le contrat des niveaux de la grille et de
+  // la clairiere des batiments est mesure l'air clair coupe (crochet de rendu uCloudKeepOn = 0), puis l'air clair est
+  // remis et verifie : 0 dans l'enceinte, rien de change aux points explore et inexplore (loin du camp).
+  const keep = (on) => p.evaluate(async (v) => { const mc = await import('/src/render/mistClouds.ts'); mc.mistCloudUniforms.uCloudKeepOn.value = v; }, on ? 1 : 0);
   const flat = await p.evaluate(async () => { const mc = await import('/src/render/mistClouds.ts'); const u = mc.mistCloudUniforms; const saved = [u.uCloudLow.value, u.uCloudHigh.value]; u.uCloudLow.value = -1; u.uCloudHigh.value = -0.5; return saved; });
+  await keep(false);
   await L.wait(p, 300);
   const cov = await coverage(p, pts);
-  check('couverture a bruit plein : visible sans batiment ~0,29 (0,15..0,45), exploree ~0,90 (> 0,8), inexploree ~0,90 (> 0,8), visible bien en dessous ; Hotel de ville (visible + clairiere) plus bas encore', !!cov && cov[0] >= 0.15 && cov[0] <= 0.45 && cov[1] > 0.8 && cov[2] > 0.8 && cov[0] < cov[1] / 2 && cov[3] < cov[0] * 0.6, cov);
+  check('couverture a bruit plein (air clair de l\'enceinte coupe) : visible sans batiment ~0,29 (0,15..0,45), exploree ~0,90 (> 0,8), inexploree ~0,90 (> 0,8), visible bien en dessous ; Hotel de ville (visible + clairiere) plus bas encore', !!cov && cov[0] >= 0.15 && cov[0] <= 0.45 && cov[1] > 0.8 && cov[2] > 0.8 && cov[0] < cov[1] / 2 && cov[3] < cov[0] * 0.6, cov);
+  await keep(true);
+  await L.wait(p, 300);
+  const covK = await coverage(p, pts);
+  check('air clair de l\'enceinte remis : visible sans batiment et Hotel de ville (dans l\'enceinte) a 0, explore et inexplore inchanges (a 0,02 pres)', !!cov && !!covK && covK[0] <= 0.005 && covK[3] <= 0.005 && Math.abs(covK[1] - cov[1]) <= 0.02 && Math.abs(covK[2] - cov[2]) <= 0.02, covK);
   await p.evaluate(async (saved) => { const mc = await import('/src/render/mistClouds.ts'); mc.mistCloudUniforms.uCloudLow.value = saved[0]; mc.mistCloudUniforms.uCloudHigh.value = saved[1]; }, flat);
   await L.wait(p, 300);
   await p.screenshot({ path: L.OUT + 'mist-clouds-fog-trois-niveaux.png' });

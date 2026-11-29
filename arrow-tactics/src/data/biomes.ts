@@ -34,7 +34,11 @@ export type BiomeLayerField =
   /** Sous les bois : pleine des `full` arbres dans un rayon de 3 cases, nulle sous `from`. */
   | { kind: 'woods'; from: number; full: number }
   /** Zones degagees : pleine sous `full` arbres dans un rayon de 3 cases, nulle des `to`. */
-  | { kind: 'open'; full: number; to: number };
+  | { kind: 'open'; full: number; to: number }
+  /** ESSAI (transition entre biomes, config/essaiBiomes.ts) : region d'un cote de la carte. `side` : -1 foret
+   *  (ouest), +1 plaine seche (est) ; pleine quand la coordonnee de region, de ce cote, depasse `to`, nulle sous
+   *  `from` ; limite morcelee par plaques d'une quinzaine de cases. */
+  | { kind: 'region'; side: -1 | 1; from: number; to: number };
 
 export interface BiomeGroundLayer {
   matiere: GroundTextureId;
@@ -52,7 +56,7 @@ export interface BiomeDecor {
 }
 
 export interface BiomeDef {
-  id: BiomeId;
+  id: BiomeId | 'transition';
   label: string;
   /** Une phrase (editeur, panneau d'essai). */
   summary: string;
@@ -209,7 +213,30 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
   },
 };
 
+/**
+ * ESSAI (recherche, option de monde `biomes`, config/essaiBiomes.ts) : TRANSITION foret -> clairiere -> plaine seche
+ * dans une meme carte. Hors de BIOME_IDS : ni tire par `auto`, ni propose a l'editeur, ni accepte par `?biome=`.
+ * Quatre matieres seulement (le sol naturel en lit quatre au plus) : l'herbe moussue de la clairiere pour base, le
+ * vert profond de la foret a l'ouest, l'herbe et le sable dore de la plaine seche a l'est, la terre brune sous les
+ * bois. Essences, densite des bois, decors et touffes : ceux des trois biomes, melanges par region dans le
+ * generateur (config/maps/proceduralSurvival.ts). Les autres valeurs sont celles de la clairiere.
+ */
+export const BIOME_TRANSITION: BiomeDef = {
+  ...BIOMES.clairiere,
+  id: 'transition',
+  label: 'Transition (forêt, clairière, plaine sèche)',
+  summary: 'Essai : forêt à l’ouest, clairière au centre, plaine sèche à l’est, mêlées par larges bandes.',
+  base: 'sol-g79-herbe-mousse',
+  layers: [
+    { matiere: 'sol-h3-vert-profond', field: { kind: 'region', side: -1, from: 0.55, to: 1.3 }, rough: 0.12 },
+    { matiere: 'sol-s2-herbe-sable-dore', field: { kind: 'region', side: 1, from: 0.55, to: 1.3 }, rough: 0.12 },
+    { matiere: 'sol-t1-herbe-terre-brune', field: { kind: 'woods', from: 4, full: 9 }, strength: 0.9, rough: 0.2 },
+  ],
+  forest: { shareMin: 0.3, shareMax: 0.44, chance: [0.7, 1, 1, 0.95, 0.9] },
+};
+
 /** Definition d'un biome (identifiant de carte), ou null (reference G79, ou identifiant inconnu). */
 export function biomeDef(id: string | undefined): BiomeDef | null {
+  if (id === 'transition') return BIOME_TRANSITION;
   return isBiomeId(id) ? BIOMES[id] : null;
 }

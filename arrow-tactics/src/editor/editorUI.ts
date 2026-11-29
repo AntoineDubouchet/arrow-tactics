@@ -1,3 +1,4 @@
+import { essaiMonde, mondeDeLAdresse, type EssaiMonde } from '../config/essaiMonde';
 import { isBlockingMapObstacle, obstacleCenter, type ObstacleDef } from '../config/constants';
 import { isSmallDeposit, resourceOfObstacle } from '../config/resourceNodes';
 import { HARVEST_NODE_KINDS, harvestNodeCapacity } from '../data/resources';
@@ -1003,6 +1004,7 @@ export class EditorUI {
   private readonly richnessValues = new Map<keyof SurvivalRichness, HTMLElement>();
   private readonly richnessNote = document.createElement('div');
   private readonly previewLink = document.createElement('input');
+  private worldOptions: EssaiMonde | undefined = essaiMonde({ monde: mondeDeLAdresse(new URLSearchParams(location.search)) });
   private previewShown: { seed: number; area: number; richness: SurvivalRichness; link: string } | null = null;
   /** Bandeau de l'apercu (titre et actions) et ecran de chargement. */
   private readonly previewBar = document.createElement('div');
@@ -1931,11 +1933,12 @@ export class EditorUI {
   richness(): SurvivalRichness {
     const of = (k: 'wood' | 'stone' | 'gold') => richnessLevel(Number(this.richnessInputs.get(k)?.value ?? RICHNESS_DEFAULT));
     const biome = biomeChoice(this.biomeSelect.value);
-    return { wood: of('wood'), stone: of('stone'), gold: of('gold'), ...(biome ? { biome } : {}) };
+    return { wood: of('wood'), stone: of('stone'), gold: of('gold'), ...(biome ? { biome } : {}), ...(this.worldOptions ? { essai: this.worldOptions } : {}) };
   }
 
   /** Paliers affiches par les curseurs (monde apercu, carte generee ou chargee avec ses paliers). */
   setRichness(r: SurvivalRichness): void {
+    this.worldOptions = r.essai;
     for (const k of ['wood', 'stone', 'gold'] as const) {
       const input = this.richnessInputs.get(k);
       if (input) input.value = String(richnessLevel(r[k]));
@@ -1996,7 +1999,7 @@ export class EditorUI {
     reset.type = 'button';
     reset.className = 'editor-button editor-richness-reset';
     reset.textContent = 'Tout à Moyenne';
-    reset.addEventListener('click', () => this.setRichness({ wood: RICHNESS_DEFAULT, stone: RICHNESS_DEFAULT, gold: RICHNESS_DEFAULT, ...(this.richness().biome ? { biome: this.richness().biome } : {}) }));
+    reset.addEventListener('click', () => this.setRichness({ ...this.richness(), wood: RICHNESS_DEFAULT, stone: RICHNESS_DEFAULT, gold: RICHNESS_DEFAULT }));
     this.richnessPanel.append(this.richnessNote, reset);
     this.refreshRichness();
   }

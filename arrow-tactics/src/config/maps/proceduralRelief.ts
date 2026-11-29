@@ -98,7 +98,8 @@ function discOffsets(r: number): [number, number][] {
   return out;
 }
 
-export function generateRelief(seed: number, size: number, inMap: Uint8Array, radius: number): ReliefResult {
+/** `start` (essai, camp agrandi) : distance au centre ou le relief commence ; RELIEF_START par defaut. */
+export function generateRelief(seed: number, size: number, inMap: Uint8Array, radius: number, start: number = RELIEF_START): ReliefResult {
   const half = size / 2;
   const N = size * size;
   const V = size + 1;
@@ -173,16 +174,16 @@ export function generateRelief(seed: number, size: number, inMap: Uint8Array, ra
     if (!inMap[i]) continue;
     const x = xOf(i), z = zOf(i);
     const d = Math.hypot(x, z);
-    if (d < RELIEF_START || d > radius - RELIEF_EDGE_MARGIN) continue;
+    if (d < start || d > radius - RELIEF_EDGE_MARGIN) continue;
     allowed[i] = 1;
     const wx = (fbm(seed + 501, x / 40, z / 40) - 0.5) * 2 * RELIEF_WARP;
     const wz = (fbm(seed + 503, x / 40, z / 40) - 0.5) * 2 * RELIEF_WARP;
     const px = (x + wx) / RELIEF_SCALE, pz = (z + wz) / RELIEF_SCALE;
     let v = 0.55 * valueNoise(seed + 511, px, pz) + 0.3 * valueNoise(seed + 513, px * 2.03, pz * 2.03) + 0.15 * valueNoise(seed + 517, px * 4.1, pz * 4.1);
     v += 0.3 * (valueNoise(seed + 519, x / 110, z / 110) - 0.5);
-    v -= 0.6 * (1 - smoothstep(RELIEF_START, RELIEF_START + RELIEF_FADE, d));
+    v -= 0.6 * (1 - smoothstep(start, start + RELIEF_FADE, d));
     m[i] = v;
-    (d >= RELIEF_START + RELIEF_FADE ? sample : near).push(v);
+    (d >= start + RELIEF_FADE ? sample : near).push(v);
   }
   const share = RELIEF_SHARE_MIN + (RELIEF_SHARE_MAX - RELIEF_SHARE_MIN) * hash2(seed + 523, 0, 0);
   const pool = sample.length >= 400 ? sample : [...sample, ...near];

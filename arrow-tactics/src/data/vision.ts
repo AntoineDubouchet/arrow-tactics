@@ -27,3 +27,14 @@ export const VISION_RADIUS = { unit: 8.4, ballista: 21, townhall: 21, hero: 12.6
  *  plus large que la vision de la Baliste, le joueur voit d'emblee ses
  *  abords. 25 depuis le 2026-11-05 (22 avant). PROVISOIRE. */
 export const INITIAL_EXPLORED_RADIUS = 25;
+
+/** ESSAI (recherche, camp agrandi) : supplement de vision des deux sources du camp (Baliste, Hotel de ville), pose
+ *  par l'orchestration quand la carte porte le grand camp : la croissance du rayon de son enceinte, pour que le camp
+ *  voie toujours a six cases au-dela de ses murs. 0 : valeurs du jeu. PROVISOIRE (reglage de jeu, a juger). */
+let campVisionBonus = 0;
+export function setCampVisionBonus(bonus: number): void {
+  campVisionBonus = bonus;
+}
+export function campVisionRadius(base: number): number {
+  return base + campVisionBonus;
+}

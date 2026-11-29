@@ -40,6 +40,12 @@ const SUMMARY = (m) => {
 };
 
 const LABELS = ['Très faible', 'Faible', 'Moyenne', 'Forte', 'Très forte'];
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : l'apercu montre le monde d'une partie ordinaire, qui porte desormais
+// des options de monde (relief, place du village, biomes, cascade : config/essaiMonde.ts). Les paliers et les
+// metadonnees de generation se comparent donc sur leurs champs propres ; les options de monde de l'apercu doivent etre
+// celles de la carte generee, et le lien de partie reste « ?seed=…&worldArea=… » (monde de reference : aucun parametre monde).
+const paliers = (r) => (r ? { wood: r.wood, stone: r.stone, gold: r.gold } : null);
+const genSansMonde = (g) => { if (!g) return null; const { biome, essai, ...reste } = g; return reste; };
 async function runCase(ctx, seed, area, rich = { wood: 3, stone: 3, gold: 3 }, defaultArea = false) {
   const errors = [];
   const richQuery = ['wood', 'stone', 'gold'].filter((k) => rich[k] !== 3).map((k) => `&${k}=${rich[k]}`).join('');
@@ -114,7 +120,7 @@ async function runCase(ctx, seed, area, rich = { wood: 3, stone: 3, gold: 3 }, d
     const gen = await p.evaluate(() => window.arrowPreview.map().generator);
     const wantGen = { kind: 'survival-procedural', seed, ...(area !== 1 ? { area } : {}), ...(rich.wood !== 3 ? { wood: rich.wood } : {}), ...(rich.stone !== 3 ? { stone: rich.stone } : {}), ...(rich.gold !== 3 ? { gold: rich.gold } : {}) };
     check(`[${seed} ×${area}] parametres du monde presente : paliers (${text}) sur l'ecran de chargement, le bandeau et le panneau d'informations ; lien de partie « ${query} » ; metadonnees de generation (paliers moyens omis)`,
-      load.text.includes(text) && st.bar.includes(text) && st.info.includes(text) && J(st.richness) === J(rich) && st.link.endsWith(query) && st.linkShown === st.link && J(gen) === J(wantGen), { load: load.text, bar: st.bar, link: st.link, linkShown: st.linkShown, gen });
+      load.text.includes(text) && st.bar.includes(text) && st.info.includes(text) && J(paliers(st.richness)) === J(rich) && J(st.richness.essai ?? null) === J(gen.essai ?? null) && st.link.endsWith(query) && st.linkShown === st.link && J(genSansMonde(gen)) === J(wantGen), { load: load.text, bar: st.bar, link: st.link, linkShown: st.linkShown, gen });
   }
   if (custom) {
     // Curseur deplace apres l'apercu : rien ne se regenere, le panneau le signale ; remis : « ces reglages ».
@@ -126,7 +132,7 @@ async function runCase(ctx, seed, area, rich = { wood: 3, stone: 3, gold: 3 }, d
     const back = await p.evaluate(() => document.querySelector('.editor-richness-note').textContent);
     await L.blur(p);
     check(`[${seed} ×${area}] curseur deplace pendant l'apercu : aucune regeneration (monde affiche inchange), « Réglages modifiés » signale ; curseur remis : « Monde affiché : ces réglages »`,
-      st.note.includes('ces réglages') && stale.note.includes('Réglages modifiés') && stale.cls.includes('stale') && J(stale.shown) === J(rich) && stale.build === build && !stale.busy && back.includes('ces réglages'), { apres: st.note, stale, back });
+      st.note.includes('ces réglages') && stale.note.includes('Réglages modifiés') && stale.cls.includes('stale') && J(paliers(stale.shown)) === J(rich) && stale.build === build && !stale.busy && back.includes('ces réglages'), { apres: st.note, stale, back });
   }
 
   // Camera : vue entiere (le bord tient dans l'ecran), plans de coupe, camp, molette, Espace.

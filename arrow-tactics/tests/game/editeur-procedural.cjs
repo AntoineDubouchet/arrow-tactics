@@ -5,6 +5,11 @@
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/editeur-procedural.cjs)
 const { chromium } = require('playwright');
 const fs = require('fs');
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : camp de depart de l'editeur compare au camp standard (portes a
+// l'apotheme, gisements et bosquet derives) et au generateur sans option de monde.
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const { OUT, BASE } = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -13,13 +18,20 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const browser = await chromium.launch({ channel: 'msedge' });
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
+  // Integration G84 (2026-11-27) : tampon des ressources agrandi (voir lib.cjs, openPage) : ce script ouvre sa propre page.
+  await page.addInitScript(() => { try { performance.setResourceTimingBufferSize(4000); } catch { /* sans effet */ } });
+  // ATTENTE ADAPTEE le 2026-11-27 (integration G84) : delai des actions porte a 120 s. Dans le monde d'avant, le premier
+  // affichage d'une carte generee puis celui du plateau de « Tester le scenario » compilent chacun une variante du
+  // shader du sol, cache froid : la page reste bloquee 25 a 30 s, parfois plus (KNOWN_ISSUES.md KI-119).
+  page.setDefaultTimeout(120000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('dialog', (d) => d.accept());
   const wait = (ms) => page.waitForTimeout(ms);
   const ev = (fn, a) => page.evaluate(fn, a);
   // Carte de reference demandee explicitement (2026-11-18 : la page s'ouvre a ×20 sans parametre).
-  await page.goto(BASE + '?worldArea=1');
+  // TEST_QUERY_EXTRA (voir lib.cjs) vaut aussi pour cette page, que le script ouvre lui-meme.
+  await page.goto(BASE + '?worldArea=1' + (process.env.TEST_QUERY_EXTRA ? '&' + process.env.TEST_QUERY_EXTRA : ''));
   await page.getByRole('button', { name: 'Mode survie', exact: true }).waitFor({ timeout: 120000 });
   await ev(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);
@@ -37,7 +49,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     window.__toScreen = (x, z, y = 0) => { const v = new THREE.Vector3(x, y, z).project(window.__cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; };
   });
   const save = async (name) => { const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Enregistrer' }).click()]); const f = OUT + name; await d.saveAs(f); return JSON.parse(fs.readFileSync(f, 'utf8')); };
-  const generate = async (seed) => { await page.locator('.editor-seed-input').fill(String(seed)); await page.getByRole('button', { name: 'Générer', exact: true }).click(); await wait(2500); await ev(() => window.__ed?.hasCellAt(0, 0)); };
+  // ATTENTE ADAPTEE le 2026-11-27 (integration G84) : delai du clic porte a 120 s. Le premier « Generer » d'un monde
+  // d'avant (monde=) compile une variante du shader du sol, cache froid : la page reste bloquee 25 a 30 s (KI-119).
+  const generate = async (seed) => { await page.locator('.editor-seed-input').fill(String(seed)); await page.getByRole('button', { name: 'Générer', exact: true }).click({ timeout: 120000 }); await wait(2500); await ev(() => window.__ed?.hasCellAt(0, 0)); };
   const info = () => ev(() => { const el = document.querySelector('.editor-generation-info'); return el && !el.hidden ? el.innerText : null; });
   const state = () => ev(() => { const e = window.__ed; return { cells: e.cells.length, obstacles: e.obstacles.length, features: e.features.length, camps: e.features.filter((f) => f.kind === 'camp').length, piles: e.features.filter((f) => f.kind === 'pile').length, barrels: e.features.filter((f) => f.kind === 'destructible').length, markers: window.__scene.getObjectByName('editor-features')?.children.filter((c) => c.userData.featureId !== undefined).length ?? -1 }; });
   // Contenu concret d'une MapDef (comparaison de cartes).

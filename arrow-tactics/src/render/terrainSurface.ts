@@ -41,7 +41,9 @@ export function cellSurfaceMatrix(field: TerrainHeightField, cx: number, cz: num
   const shape = field.slopeAt(cx, cz);
   const slope = shape === 'N' || shape === 'E' || shape === 'S' || shape === 'W' ? shape : null;
   const mid = field.heightAt(cx + 0.5, cz + 0.5) + lift;
-  const k = slope === 'E' || slope === 'S' ? TERRAIN_ELEVATION_STEP : slope ? -TERRAIN_ELEVATION_STEP : 0;
+  // ESSAI (niveaux rehausses) : la rampe monte de la difference de hauteur de ses deux niveaux.
+  const rise = field.hasRehausse ? field.levelHeight(field.levelAt(cx, cz) + 1) - field.levelHeight(field.levelAt(cx, cz)) : TERRAIN_ELEVATION_STEP;
+  const k = slope === 'E' || slope === 'S' ? rise : slope ? -rise : 0;
   const kx = slope === 'E' || slope === 'W' ? k : 0;
   const kz = slope === 'S' || slope === 'N' ? k : 0;
   return target.set(1, 0, 0, cx + 0.5, kx, 1, kz, mid, 0, 0, 1, cz + 0.5, 0, 0, 0, 1);
@@ -94,7 +96,7 @@ const MARCH_STEP = 0.05;
 export function intersectTerrain(ray: THREE.Ray, target: THREE.Vector3, field: TerrainHeightField = active): boolean {
   if (field.isFlat) return ray.intersectPlane(flatGround, target) !== null;
   if (ray.direction.y >= 0) return false;
-  if (marchToSurface(ray, target, (x, z) => hillHeightAt(field, x, z), -topPlane.constant)) return true;
+  if (marchToSurface(ray, target, (x, z) => hillHeightAt(field, x, z), Math.max(-topPlane.constant, field.maxHeight))) return true;
   return ray.intersectPlane(flatGround, target) !== null;
 }
 
@@ -130,7 +132,7 @@ export function intersectSculptSurface(ray: THREE.Ray, target: THREE.Vector3, fi
   // Terrain reel : le vide est transparent (le rayon y passe), une case
   // existante l'arrete par son dessus ou la face visible d'un flanc.
   const heightAt = (x: number, z: number) => (hasCell(Math.floor(x), Math.floor(z)) ? hillHeightAt(field, x, z) : -Infinity);
-  const hit = marchToSurface(ray, target, heightAt, -topPlane.constant, -CELL_THICKNESS);
+  const hit = marchToSurface(ray, target, heightAt, Math.max(-topPlane.constant, field.maxHeight), -CELL_THICKNESS);
   // Plan de travail : a la hauteur du dernier point vise, puis a celle de la
   // case existante la plus proche de ce point.
   workPlane.constant = -planeY;

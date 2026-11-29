@@ -115,7 +115,8 @@ async function launchFromMenu(p) {
   // ---- 4. Niveau de ville requis superieur a 1 (pose pour ce test seulement).
   await p.keyboard.press('Escape'); await L.wait(p, 150);
   if (await p.evaluate(() => !!document.querySelector('.screen-pause.screen-overlay--visible'))) { await p.keyboard.press('Escape'); await L.wait(p, 150); }
-  await p.mouse.click(pos.x, pos.y); await L.wait(p, 300);
+  const currentVil = await p.evaluate((id) => { const v = window.__world.getById(id); return { x: v.x, z: v.z }; }, vil.id);
+  await L.setView(p, { targetX: currentVil.x, targetZ: currentVil.z, viewHeight: 12 });
   const v2 = await p.evaluate((id) => { const v = window.__world.getById(id); return window.__toScreen(v.x, v.z, window.__S.surfaceY(v.x, v.z) + 0.6); }, vil.id);
   await p.mouse.click(v2.x, v2.y); await L.wait(p, 300);
   await p.evaluate(async () => {

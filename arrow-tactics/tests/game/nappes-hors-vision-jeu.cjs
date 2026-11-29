@@ -7,6 +7,10 @@
 // Scene : graine 12345, carte de reference, anneau explore elargi autour du camp (FogOfWar.exploreDisc, rendu seul) ;
 // vue de dessus (inclinaison 85°) : une cime ne masque presque que son propre sol.
 // Usage : node tests/run-game.mjs nappes-hors-vision (ou VITE_BASE=http://localhost:5173/ node tests/game/nappes-hors-vision-jeu.cjs)
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -25,6 +29,11 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     window.__formula = (f) => { u.uCloudHiddenKeep.value = f === 'avant' ? 1 : 0; u.uCloudHiddenFloor.value = f === 'avant' ? 0 : 0.2; };
     window.__noise = (forced) => { u.uCloudLow.value = forced ? -2 : 0.4; u.uCloudHigh.value = forced ? -1 : 0.78; };
     window.__decor = (on) => window.__R.scene.traverse((o) => { if (o.isInstancedMesh) o.visible = on; });
+    // ADAPTE le 2026-11-28 (air clair de l'enceinte du camp, demande d'Antoine, render/mistClearance.ts) : autour du camp,
+    // la bande claire et le retour progressif (jusqu'a environ 9 cases du mur) reduisent volontairement la couverture des
+    // nappes, y compris en zone exploree hors vision ; les points du releve en touchent une partie. Le contrat de ce test
+    // (formule hors vision) est donc mesure l'air clair coupe (crochet de rendu uCloudKeepOn = 0), comme avant lui.
+    u.uCloudKeepOn.value = 0;
     // Anneau explore elargi (rendu seul) autour du camp.
     window.__R.fog.exploreDisc(0.5, 0.5, 70);
     // Releve : points du sol a l'ecran, etat de la grille, distances aux lisieres, couverture des nappes.

@@ -31,10 +31,12 @@ Depuis `arrow-tactics/` :
 
 ```bash
 npm run build                                               # build de production (dist/)
-node node_modules/vite/bin/vite.js preview --port 4173 --strictPort --open false   # sert dist/ sur 4173
+node node_modules/vite/bin/vite.js preview --port 4173 --strictPort --no-open   # sert dist/ sur 4173
 ```
 
-`--open false` : la configuration ouvre sinon un onglet. Edge attendu dans
+`--no-open` : la configuration ouvre sinon un onglet (`--open false`, écrit ici
+jusqu'au 2026-11-27, ouvrait en réalité la page `/false` : Vite lit `false`
+comme un chemin). Edge attendu dans
 `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe` (variable
 `EDGE` sinon). Résumés JSON, captures et profil Edge : dossier temporaire du
 système, `arrow-tactics-perf` (variable `PERF_OUT`), jamais dans le dépôt.
@@ -62,7 +64,7 @@ récent (vision des unités +40 % depuis la passe suivante, autres règles).
 **Comparer deux états du code** : construire chacun dans son dossier
 (`node node_modules/vite/bin/vite.js build --outDir <dossier> --emptyOutDir`),
 les servir chacun sur un port
-(`node node_modules/vite/bin/vite.js preview --outDir <dossier> --port <port> --strictPort --open false`),
+(`node node_modules/vite/bin/vite.js preview --outDir <dossier> --port <port> --strictPort --no-open`),
 puis lancer `comparer.cjs`. Gain de **chaque** correction des coûts fixes du
 rendu (G61, étape 1) : variante du build corrigé avec une correction retirée,
 `apres-sans-lumieres=http://localhost:4177/|sans-lumieres` ou

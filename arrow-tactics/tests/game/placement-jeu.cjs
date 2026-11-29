@@ -65,6 +65,7 @@ const DEG15 = Math.PI / 12;
   const r2 = await ghost();
   await p.screenshot({ path: OUT + 'placement-fantome.png' });
   check('touche R : 15°, puis 30° (cumulatif), le fantome reste sous le curseur', Math.abs(r1.rot - DEG15) < 1e-6 && Math.abs(r2.rot - 2 * DEG15) < 1e-6 && Math.abs(r2.x - r1.x) < 1e-6, { r1: r1.rot, r2: r2.rot });
+  await setView(base.x, base.z);
   await moveTo(base.x + 0.3, base.z + 0.3);
   const red = await ghost();
   await p.screenshot({ path: OUT + 'placement-refus.png' });

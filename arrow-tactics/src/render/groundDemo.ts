@@ -50,8 +50,6 @@ const MODE: GroundDemoMode | null = (() => {
   return 'village';
 })();
 const ACTIVE = MODE !== null;
-/** Chemins dessines par le masque continu (meme condition que render/pathMask.ts, sans l'importer : cycle). */
-const PATH_MASK = ambiance()?.pathMask === true || MODE === 'gamme';
 
 export function groundDemoActive(): boolean {
   return ACTIVE;
@@ -86,9 +84,8 @@ PLACEHOLDER.needsUpdate = true;
  *  plus lumineuse que l'herbe G79 (vert 1,55, rouge 1,09, bleu 1,07). Gain retenu ~1,25 en luminance (plus fort sur le
  *  vert) : la bande rejoint la prairie sans trou sombre et reste un peu plus sombre et moussue qu'elle. */
 const OFFICIAL_EXPOSURE = [1.3, 1.5, 1.22] as const;
-// Terre mate G78 : chemins du village dans les essais `terre` et `gamme`, et dans le sol officiel la ou le masque des
-// chemins est actif (Sous-bois de nuit).
-const earthMatte = MODE === 'terre' || MODE === 'gamme' || (MODE === 'village' && PATH_MASK) ? load('terre-mate') : null;
+// Terre mate G78 : matiere des chemins du village (chemins du jeu depuis l'integration G84) ; le temoin G77 reste en mode `demo`.
+const earthMatte = MODE && MODE !== 'demo' ? load('terre-mate') : null;
 
 /** Uniformes partages par les materiaux d'herbe (render/groundLook.ts). Teintes : calibrage sur l'eclairage de nuit. */
 export const groundDemoUniforms = ACTIVE
@@ -100,7 +97,7 @@ export const groundDemoUniforms = ACTIVE
       demoEdge: { value: new THREE.Vector2(3, 0) },
       demoGrass: { value: load('herbe-mousse') },
       demoLitter: { value: load('litiere') },
-      // Terre G77 : seulement pour les essais (sol officiel : terre mate, ou rien sans masque des chemins).
+      // Terre G77 : temoin dans les essais. Le sol officiel prend la terre mate.
       demoEarth: { value: MODE === 'village' ? (earthMatte ?? PLACEHOLDER) : load('terre-tassee') },
       /** Cases couvertes par une image (4 : 128 pixels par case). */
       demoTiles: { value: 4 },

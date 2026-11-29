@@ -1,6 +1,7 @@
 import { CAMERA, type ObstacleDef } from './constants';
 import { BERRY_BUSH_PROP_MODEL } from './resourceNodes';
 import type { MapDef, WallLineDef } from './mapDef';
+import type { BuildingPlan, BuildingPlans } from './buildingPlans';
 
 /**
  * Camp de depart du joueur (2026-11-04, demande d'Antoine) : la partie
@@ -62,16 +63,20 @@ export interface StartingBasePreset {
    *  la facade (vers la cour) et variante visuelle (Maison A / B). `faceCamera` :
    *  facade vers la camera initiale, quelle que soit la rotation du camp
    *  (startingBaseFaceCameraRotationY) ; `faceX` / `faceZ` sont alors ignores. */
-  buildings: readonly { buildingId: string; dx: number; dz: number; faceX: number; faceZ: number; modelVariant?: number; faceCamera?: boolean }[];
+  buildings: readonly { buildingId: string; dx: number; dz: number; faceX: number; faceZ: number; modelVariant?: number; faceCamera?: boolean; worldFixed?: boolean }[];
   /** Baliste principale, relative au centre (decalage entier : elle reste centree
-   *  sur une case, comme le Depart). */
-  ballista: { dx: number; dz: number };
+   *  sur une case, comme le Depart). `worldFixed` (essai, place du village) : position fixe dans le monde. */
+  ballista: { dx: number; dz: number; worldFixed?: boolean };
+  /** ESSAI (place du village, passe « finition 4194 ») : feu de camp, position FIXE dans le monde relative au centre,
+   *  et agrandissement du foyer. Absent : le feu se place devant l'Hotel de ville (render/warmLights.ts). */
+  campfire?: { dx: number; dz: number; scale: number };
   /** Enceinte polygonale (voir en-tete) : type de mur V2 (data/walls.ts). */
   enclosure: { type: string; sides: number; radius: number; gateLength: number };
-  /** Unites de depart en plus du Heros (data/units.ts), relatives. */
-  units: readonly { unitId: string; dx: number; dz: number }[];
+  /** Unites de depart en plus du Heros (data/units.ts), relatives. `worldFixed` (essai `grand-camp`) : position
+   *  FIXE dans le monde, que la rotation du camp ne tourne pas (comme l'orientation `faceCamera`). */
+  units: readonly { unitId: string; dx: number; dz: number; worldFixed?: boolean }[];
   /** Apparition du Heros, relative. */
-  hero: { dx: number; dz: number };
+  hero: { dx: number; dz: number; worldFixed?: boolean };
   /** Gisements garantis dans l'enceinte : centre relatif de l'emprise 2 x 2
    *  (demi-cases impaires : l'emprise tombe sur des cases entieres). */
   deposits: readonly { resource: 'stone' | 'gold'; dx: number; dz: number }[];
@@ -161,7 +166,163 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
     // sans or visible dehors recoit un avertissement de l'editeur.
     nearbyGold: { distance: 18.5 },
   },
+  /**
+   * ESSAI (recherche, passe « camp » du 2026-11-26, demande d'Antoine ; option de monde `camp`, config/essaiMonde.ts) :
+   * CAMP AGRANDI ET RECOMPOSE. Rayon 15 -> 21 (+40 %), enceinte a seize cotes (meme allure ronde a ce rayon : douze
+   * cotes y feraient des pans de onze cases), quatre portes de 2,4 cases sur les axes. Environ 1 330 cases dedans
+   * (650 avant).
+   *  - Le FEU DE CAMP est au centre exact de l'enceinte. Il reste devant l'Hotel de ville, a la meme distance
+   *    (render/warmLights.ts, CAMPFIRE_LOCAL) : c'est donc l'Hotel de ville qui se decentre, de 3,1 cases. Son
+   *    orientation est fixe dans le monde (faceCamera) : sa POSITION l'est aussi (`worldFixed`), ainsi que les places
+   *    d'apparition du Heros et des Villageois, devant le feu, cote camera. Le feu est ainsi visible du cadrage de
+   *    depart pour toute rotation du camp ; aucun autre batiment a moins de 9 cases du centre.
+   *  - QUARTIER DES MAISONS a l'ouest-sud-ouest : deux Maisons de part et d'autre d'une ruelle, entrees en vis-a-vis
+   *    decale ; trois emplacements libres dans le meme quartier ((-10 ; 9,5), (-14,5 ; 4,5), (-10 ; 14)).
+   *  - ZONES LIBRES : tout le quart nord-est (entre les chemins des portes nord et est) pour une Caserne et un Camp
+   *    d'archerie, et la couronne entre le noyau et l'enceinte.
+   *  - Ressources garanties repoussees vers la peripherie interieure, hors des axes des portes.
+   * Positions PROVISOIRES. Passe « finition 4194 » : garde tel quel sous `grand-camp-4194` (mot de monde `camp4194`).
+   */
+  'grand-camp-4194': {
+    id: 'grand-camp-4194',
+    name: 'Grand camp du build 4194 (essai)',
+    buildings: [
+      { buildingId: 'townhall', dx: -2.687, dz: -1.556, faceX: 0, faceZ: 1, faceCamera: true, worldFixed: true },
+      { buildingId: 'house', dx: -10, dz: 5, faceX: -1, faceZ: 0, modelVariant: 0 },
+      { buildingId: 'house', dx: -14.5, dz: 9, faceX: 1, faceZ: 0, modelVariant: 1 },
+      { buildingId: 'tavern', dx: 9, dz: 8, faceX: 0, faceZ: 1 },
+    ],
+    ballista: { dx: -6, dz: -8 },
+    enclosure: { type: 'palisade', sides: 16, radius: 21, gateLength: 2.4 },
+    units: [
+      { unitId: 'villageois', dx: -1.2, dz: 5.2, worldFixed: true },
+      { unitId: 'villageois', dx: 2.6, dz: 4.6, worldFixed: true },
+    ],
+    hero: { dx: 0.7, dz: 3.8, worldFixed: true },
+    deposits: [
+      { resource: 'stone', dx: 13.5, dz: -9.5 },
+      { resource: 'gold', dx: 5.5, dz: 15.5 },
+    ],
+    trees: [
+      { dx: 4, dz: -16 }, { dx: 5, dz: -16 }, { dx: 6, dz: -16 }, { dx: 7, dz: -16 },
+      { dx: 4, dz: -15 }, { dx: 5, dz: -15 }, { dx: 6, dz: -15 },
+    ],
+    berries: [
+      { dx: -13, dz: -6 }, { dx: -14, dz: -6 },
+      { dx: -12, dz: -7 }, { dx: -13, dz: -7 },
+      { dx: -12, dz: -8 }, { dx: -13, dz: -8 },
+    ],
+    nearbyGold: { distance: 24.5 },
+  },
+  /**
+   * ESSAI (recherche, passe « finition 4194 » du 2026-11-26, demande d'Antoine : « garde le feu au centre et degage une
+   * petite place autour de lui ; agrandis legerement le foyer ; recule un peu l'Hotel de ville vers le nord-ouest,
+   * facade et entree tournees vers le feu, avec un vrai espace de circulation entre le perron et le foyer ; raccorde les
+   * chemins a la place ») : PLACE DU VILLAGE. Meme enceinte que le grand camp de 4194 (rayon 21, seize cotes).
+   *  - Le FEU est au centre exact, FIXE dans le monde (`campfire`), foyer agrandi de 45 % (30 % ne se lisait pas
+   *    assez au zoom habituel).
+   *  - L'HOTEL DE VILLE est au nord-ouest du feu (cote haut gauche de l'ecran a la camera de depart), fixe dans le monde,
+   *    son orientation reste celle de la camera (biais de 27 degres, decision d'Antoine) : elle fait aussi face au feu,
+   *    qui est sur l'axe de sa porte (x local -0,47, milieu des marches) a 6,8 cases de son centre. Entre le perron
+   *    (bord a 2,5 cases) et le foyer (rayon 0,65 environ) : 3,6 cases de place libre.
+   *  - La BALISTE est fixe dans le monde au nord-nord-est de la place (hors du couloir de la porte nord).
+   *  - Le reste tourne avec le camp (cour vers le cote le plus degage) et s'eloigne du noyau fixe : Maisons en
+   *    (-11 ; 8) et (-15 ; 9,5) (meme ruelle de deux cases, vis-a-vis decale ; en rotation 1, la premiere ne se cache
+   *    plus derriere l'Hotel de ville a la camera de depart), Auberge en (11 ; 9). Verifie pour les quatre rotations
+   *    (aucun recouvrement, deux cases au moins entre le noyau fixe et un element tournant).
+   *  - La place (terre battue ronde autour du feu, rayon 3,6) et le parvis de l'Hotel de ville se rejoignent ; les
+   *    chemins des portes y aboutissent (data/villagePaths.ts).
+   * Le feu reste un decor sans collision (comme au build 4194). Positions PROVISOIRES.
+   */
+  'grand-camp': {
+    id: 'grand-camp',
+    name: 'Place du village (essai)',
+    buildings: [
+      { buildingId: 'townhall', dx: -4.476, dz: -5.141, faceX: 0, faceZ: 1, faceCamera: true, worldFixed: true },
+      { buildingId: 'house', dx: -11, dz: 8, faceX: -1, faceZ: 0, modelVariant: 0 },
+      { buildingId: 'house', dx: -15, dz: 9.5, faceX: 1, faceZ: 0, modelVariant: 1 },
+      { buildingId: 'tavern', dx: 11, dz: 9, faceX: 0, faceZ: 1 },
+    ],
+    ballista: { dx: 3, dz: -9, worldFixed: true },
+    campfire: { dx: 0, dz: 0, scale: 1.45 },
+    enclosure: { type: 'palisade', sides: 16, radius: 21, gateLength: 2.4 },
+    units: [
+      { unitId: 'villageois', dx: -1.2, dz: 5.2, worldFixed: true },
+      { unitId: 'villageois', dx: 2.6, dz: 4.6, worldFixed: true },
+    ],
+    hero: { dx: 0.7, dz: 3.8, worldFixed: true },
+    deposits: [
+      { resource: 'stone', dx: 13.5, dz: -9.5 },
+      { resource: 'gold', dx: 5.5, dz: 15.5 },
+    ],
+    trees: [
+      { dx: 4, dz: -16 }, { dx: 5, dz: -16 }, { dx: 6, dz: -16 }, { dx: 7, dz: -16 },
+      { dx: 4, dz: -15 }, { dx: 5, dz: -15 }, { dx: 6, dz: -15 },
+    ],
+    berries: [
+      { dx: -13, dz: -6 }, { dx: -14, dz: -6 },
+      { dx: -12, dz: -7 }, { dx: -13, dz: -7 },
+      { dx: -12, dz: -8 }, { dx: -13, dz: -8 },
+    ],
+    nearbyGold: { distance: 24.5 },
+  },
+  /**
+   * APERCU (2026-11-28, demande d'Antoine : batiments d'atelier, « l'Hotel de ville doit naitre autour du feu » ; mot de
+   * monde `village`, pris avec `batiments=atelier`) : VILLAGE AUTOUR DU FOYER. Meme enceinte, memes portes et memes
+   * ressources que la place du village (`grand-camp`). Seul change le centre :
+   *  - l'HOTEL DE VILLE est pose SUR le foyer, au centre exact de l'enceinte (emprise 4 x 4, meme orientation vers la
+   *    camera, biais de 27 degres compris) : la place ronde de terre battue l'entoure, les chemins des quatre portes y
+   *    aboutissent toujours (data/villagePaths.ts) ; son modele d'atelier est une structure ouverte qui encadre le feu ;
+   *  - le FEU reste au centre, fixe dans le monde ; en jeu il se place sur l'ancre `foyer` du modele de l'Hotel de
+   *    ville (render/warmLights.ts) ;
+   *  - Heros et Villageois apparaissent devant l'entree, cote camera, hors de l'emprise (au moins 1,2 case).
+   * Baliste, Maisons, Auberge, gisements, bosquet et baies : ceux de `grand-camp`, aux memes places. Positions
+   * PROVISOIRES.
+   */
+  village: {
+    id: 'village',
+    name: 'Village autour du foyer (aperçu)',
+    buildings: [
+      { buildingId: 'townhall', dx: 0, dz: 0, faceX: 0, faceZ: 1, faceCamera: true, worldFixed: true },
+      { buildingId: 'house', dx: -11, dz: 8, faceX: -1, faceZ: 0, modelVariant: 0 },
+      { buildingId: 'house', dx: -15, dz: 9.5, faceX: 1, faceZ: 0, modelVariant: 1 },
+      { buildingId: 'tavern', dx: 11, dz: 9, faceX: 0, faceZ: 1 },
+    ],
+    ballista: { dx: 3, dz: -9, worldFixed: true },
+    campfire: { dx: 0, dz: 0, scale: 1.45 },
+    enclosure: { type: 'palisade', sides: 16, radius: 21, gateLength: 2.4 },
+    units: [
+      { unitId: 'villageois', dx: -1.6, dz: 5.4, worldFixed: true },
+      { unitId: 'villageois', dx: 3.2, dz: 4.8, worldFixed: true },
+    ],
+    hero: { dx: 1.2, dz: 4.6, worldFixed: true },
+    deposits: [
+      { resource: 'stone', dx: 13.5, dz: -9.5 },
+      { resource: 'gold', dx: 5.5, dz: 15.5 },
+    ],
+    trees: [
+      { dx: 4, dz: -16 }, { dx: 5, dz: -16 }, { dx: 6, dz: -16 }, { dx: 7, dz: -16 },
+      { dx: 4, dz: -15 }, { dx: 5, dz: -15 }, { dx: 6, dz: -15 },
+    ],
+    berries: [
+      { dx: -13, dz: -6 }, { dx: -14, dz: -6 },
+      { dx: -12, dz: -7 }, { dx: -13, dz: -7 },
+      { dx: -12, dz: -8 }, { dx: -13, dz: -8 },
+    ],
+    nearbyGold: { distance: 24.5 },
+  },
 };
+
+/** Rayon de l'enceinte du camp de reference (`basic-camp`) : les rayons du monde lies au camp (zone degagee, anneau
+ *  des vagues, eau, relief, camps neutres, vision initiale) sont definis pour lui. */
+export const STARTING_BASE_REFERENCE_RADIUS = 15;
+
+/** Croissance (cases) du rayon de l'enceinte du preset par rapport au camp de reference : tout ce qui entoure le camp
+ *  recule d'autant. 0 pour `basic-camp`. */
+export function startingBaseGrow(presetId: string | undefined): number {
+  const preset = presetId ? STARTING_BASE_PRESETS[presetId] : undefined;
+  return preset ? Math.max(0, preset.enclosure.radius - STARTING_BASE_REFERENCE_RADIUS) : 0;
+}
 
 /** Preset d'une carte de Survie sans `startingBase` explicite. */
 export const DEFAULT_STARTING_BASE_PRESET = 'basic-camp';
@@ -192,9 +353,12 @@ export interface StartingBaseLayout {
   preset: string;
   rotation: number;
   origin: { x: number; z: number };
-  buildings: { buildingId: string; x: number; z: number; rotationY: number; modelVariant?: number; faceCamera?: boolean }[];
+  /** `plan` (2026-11-28, G85) : plan au sol d'un batiment a cour (MapDef.startingBase.plans, repere du batiment). */
+  buildings: { buildingId: string; x: number; z: number; rotationY: number; modelVariant?: number; faceCamera?: boolean; plan?: BuildingPlan }[];
   /** Baliste principale (mapDef.ts, resolveBallistaOrigin). */
   ballista: { x: number; z: number };
+  /** ESSAI (place du village) : feu de camp (monde) et agrandissement du foyer ; absent : devant l'Hotel de ville. */
+  campfire?: { x: number; z: number; scale: number };
   walls: WallLineDef[];
   units: { unitId: string; x: number; z: number }[];
   hero: { x: number; z: number };
@@ -297,16 +461,18 @@ export function startingBaseFaceCameraRotationY(): number {
 /** Baliste du camp `presetId` autour du Depart `origin`. */
 export function startingBaseBallistaAt(origin: { x: number; z: number }, presetId: string, rotation = 0): { x: number; z: number } {
   const b = getStartingBasePreset(presetId).ballista;
-  const v = rotate(b.dx, b.dz, rotation);
+  const v = b.worldFixed ? { x: b.dx, z: b.dz } : rotate(b.dx, b.dz, rotation);
   return { x: origin.x + v.x, z: origin.z + v.z };
 }
 
 /** Camp de depart `presetId` autour du Depart `origin` (centre du camp, Hotel de
- *  ville), tourne de `rotation` quarts de tour. Pur et deterministe. */
-export function startingBaseLayoutAt(origin: { x: number; z: number }, presetId: string, rotation = 0): StartingBaseLayout {
+ *  ville), tourne de `rotation` quarts de tour. Pur et deterministe. `plans` (G85) :
+ *  plans au sol des batiments a cour, joints a leurs batiments. */
+export function startingBaseLayoutAt(origin: { x: number; z: number }, presetId: string, rotation = 0, plans?: BuildingPlans): StartingBaseLayout {
   const p = getStartingBasePreset(presetId);
-  const at = (dx: number, dz: number) => {
-    const v = rotate(dx, dz, rotation);
+  // `fixed` : position fixe dans le monde (aucune rotation), voir StartingBasePreset.
+  const at = (dx: number, dz: number, fixed = false) => {
+    const v = fixed ? { x: dx, z: dz } : rotate(dx, dz, rotation);
     return { x: origin.x + v.x, z: origin.z + v.z };
   };
   const r = p.enclosure.radius;
@@ -316,16 +482,18 @@ export function startingBaseLayoutAt(origin: { x: number; z: number }, presetId:
     origin: { x: origin.x, z: origin.z },
     buildings: p.buildings.map((b) => {
       const face = rotate(b.faceX, b.faceZ, rotation);
-      return { buildingId: b.buildingId, ...at(b.dx, b.dz), rotationY: b.faceCamera ? startingBaseFaceCameraRotationY() : Math.atan2(face.x, face.z), ...(b.modelVariant !== undefined ? { modelVariant: b.modelVariant } : {}), ...(b.faceCamera ? { faceCamera: true } : {}) };
+      const plan = plans?.[b.buildingId];
+      return { buildingId: b.buildingId, ...at(b.dx, b.dz, b.worldFixed === true), rotationY: b.faceCamera ? startingBaseFaceCameraRotationY() : Math.atan2(face.x, face.z), ...(b.modelVariant !== undefined ? { modelVariant: b.modelVariant } : {}), ...(b.faceCamera ? { faceCamera: true } : {}), ...(plan ? { plan } : {}) };
     }),
     ballista: startingBaseBallistaAt(origin, presetId, rotation),
+    ...(p.campfire ? { campfire: { x: origin.x + p.campfire.dx, z: origin.z + p.campfire.dz, scale: p.campfire.scale } } : {}),
     walls: enclosureLines(p.enclosure).map((w) => {
       const a = at(w.ax, w.az);
       const b = at(w.bx, w.bz);
       return { type: p.enclosure.type, ax: a.x, az: a.z, bx: b.x, bz: b.z, ...(w.gates ? { gates: [...w.gates] } : {}), ...(w.openGates ? { openGates: true } : {}) };
     }),
-    units: p.units.map((u) => ({ unitId: u.unitId, ...at(u.dx, u.dz) })),
-    hero: at(p.hero.dx, p.hero.dz),
+    units: p.units.map((u) => ({ unitId: u.unitId, ...at(u.dx, u.dz, u.worldFixed === true) })),
+    hero: at(p.hero.dx, p.hero.dz, p.hero.worldFixed === true),
     deposits: p.deposits.map((d) => ({ resource: d.resource, ...at(d.dx, d.dz) })),
     trees: p.trees.map((t) => at(t.dx, t.dz)),
     berries: p.berries.map((t) => at(t.dx, t.dz)),
@@ -388,7 +556,7 @@ export function startingBaseLayoutOf(map: Pick<MapDef, 'ballista' | 'survivalRul
   if (!map.ballista || map.survivalRules !== 'hero-rts') return null;
   const preset = map.startingBase?.preset ?? DEFAULT_STARTING_BASE_PRESET;
   if (preset === 'none' || !STARTING_BASE_PRESETS[preset]) return null;
-  return startingBaseLayoutAt(map.ballista, preset, map.startingBase?.rotation ?? 0);
+  return startingBaseLayoutAt(map.ballista, preset, map.startingBase?.rotation ?? 0, map.startingBase?.plans);
 }
 
 /** Gisements, bosquet et baies garantis d'un camp derive, sous forme d'obstacles

@@ -59,6 +59,8 @@ async function checkGameStart(p, label, loadS) {
 /** Ouverture d'une page jusqu'au menu utilisable (ecran de chargement retire, bouton « Mode survie » visible). */
 async function openToMenu(ctx, query, errors) {
   const p = await ctx.newPage();
+  // Integration G84 (2026-11-27) : tampon des ressources agrandi (voir lib.cjs, openPage) : ce script ouvre sa propre page.
+  await p.addInitScript(() => { try { performance.setResourceTimingBufferSize(4000); } catch { /* sans effet */ } });
   p.on('pageerror', (e) => errors.push(String(e.stack || e)));
   const t0 = Date.now();
   await p.goto(L.BASE + query, { waitUntil: 'domcontentloaded' });
@@ -162,7 +164,10 @@ async function openToMenu(ctx, query, errors) {
       const urls = performance.getEntriesByType('resource').map((e) => e.name);
       const SW = await import(urls.find((n) => n.includes('/src/run/survivalWorld.ts')) ?? '/src/run/survivalWorld.ts');
       const g = m.generator;
-      const local = SW.survivalWorldMap(g.seed, g.area ?? 1, { wood: g.wood ?? 3, stone: g.stone ?? 3, gold: g.gold ?? 3 });
+      // ATTENTE ADAPTEE le 2026-11-27 (integration G84) : le monde d'une partie ordinaire porte des options de monde
+      // (relief, place du village, biomes, cascade ; MapDef.generator.essai) : la generation de comparaison, sur le fil
+      // principal, les recoit comme le Worker les a recues.
+      const local = SW.survivalWorldMap(g.seed, g.area ?? 1, { wood: g.wood ?? 3, stone: g.stone ?? 3, gold: g.gold ?? 3, ...(g.essai ? { essai: g.essai } : {}) });
       const a = JSON.stringify(m), b = JSON.stringify(local);
       return { same: a === b, len: [a.length, b.length] };
     });

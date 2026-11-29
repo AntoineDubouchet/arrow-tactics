@@ -696,7 +696,9 @@ export function movementSystem(
           e.path = null;
         }
         const stand = standKey !== null ? nav.stand : null;
-        const target = stand ? ({ x: stand.x, z: stand.z, footprintObstacle: null } as unknown as Entity) : goal.target ?? ({ x: goal.x, z: goal.z, footprintObstacle: null } as unknown as Entity);
+        // `goal.point` (depot dans la cour d'un batiment, ObstacleDef.court) : un point a rejoindre, pas le centre de la
+        // cible ; ses murs restent des obstacles sur la route (elle passe par l'ouverture).
+        const target = stand ? ({ x: stand.x, z: stand.z, footprintObstacle: null } as unknown as Entity) : goal.point ? ({ x: goal.x, z: goal.z, footprintObstacle: null } as unknown as Entity) : goal.target ?? ({ x: goal.x, z: goal.z, footprintObstacle: null } as unknown as Entity);
         const routed = pursueTargetWithPathfinding(e, target, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e), stand ? { x: stand.routeX, z: stand.routeZ } : undefined);
         // Route perdue apres le choix (chantier pose, source tombee entre
         // temps) : arret propre d'une source, nouveau choix differe d'un chantier,

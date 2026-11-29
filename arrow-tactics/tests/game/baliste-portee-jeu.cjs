@@ -1,6 +1,10 @@
 // Test EN JEU de la portee de la Baliste (2026-11-06, 22,6 cases) : en mode AUTO, depuis sa place reelle dans le noyau, elle engage et touche
 // un ennemi devant la porte proche, les portes laterales et la porte opposee, dans deux rotations du camp. Distances reelles affichees.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/baliste-portee-jeu.cjs)
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : contrat de portee de la Baliste sur le camp standard : dans le grand camp, deux portes sur quatre sont hors de portee (KNOWN_ISSUES.md KI-113, a arbitrer).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;

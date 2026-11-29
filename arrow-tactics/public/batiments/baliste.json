@@ -1,0 +1,82 @@
+{
+  "format": "arrow-tactics-batiment",
+  "version": 2,
+  "id": "baliste",
+  "nom": "Baliste",
+  "batiment": "ballista",
+  "emprise": {
+    "largeur": 2.4,
+    "profondeur": 2.4
+  },
+  "ancres": {
+    "entree": {
+      "x": 0,
+      "z": 1.2,
+      "angle": 0
+    },
+    "visee": {
+      "x": 0,
+      "y": 1.34,
+      "z": 0
+    },
+    "tir": {
+      "x": 0,
+      "y": 0.3,
+      "z": -1.5
+    }
+  },
+  "pieces": [
+    {"id":"cage-1-1","type":"rondin","matiere":"ecorce","position":[0.045,0.15,-0.764],"rotation":[-0.234,0.234,-89.999],"taille":[0.3,2.146,0.3],"niveau":1,"graine":1},
+    {"id":"cage-1-2","type":"rondin","matiere":"ecorce","position":[-0.053,0.15,0],"rotation":[0.017,-0.017,-90],"taille":[0.3,2.166,0.3],"niveau":1,"graine":2},
+    {"id":"cage-1-3","type":"rondin","matiere":"ecorce","position":[0.042,0.15,0.76],"rotation":[0.02,-0.02,-90],"taille":[0.3,2.142,0.3],"niveau":1,"graine":3},
+    {"id":"cage-2-1","type":"rondin","matiere":"ecorce","position":[-0.759,0.43,-0.001],"rotation":[90,-0.074,-0.074],"taille":[0.28,2.268,0.28],"niveau":1,"graine":4},
+    {"id":"cage-2-2","type":"rondin","matiere":"ecorce","position":[0.003,0.43,0.015],"rotation":[90,-0.169,-0.169],"taille":[0.28,2.246,0.28],"niveau":1,"graine":5},
+    {"id":"cage-2-3","type":"rondin","matiere":"ecorce","position":[0.756,0.43,0.015],"rotation":[89.999,0.182,0.182],"taille":[0.28,2.209,0.28],"niveau":1,"graine":6},
+    {"id":"cage-3-1","type":"rondin","matiere":"ecorce","position":[0.022,0.7,-0.76],"rotation":[0,0,-90],"taille":[0.26,2.061,0.26],"niveau":1,"graine":7},
+    {"id":"cage-3-2","type":"rondin","matiere":"ecorce","position":[0.023,0.7,0],"rotation":[0,0,-90],"taille":[0.26,2.144,0.26],"niveau":1,"graine":8},
+    {"id":"cage-3-3","type":"rondin","matiere":"ecorce","position":[0,0.7,0.76],"rotation":[0,0,-90],"taille":[0.26,2.159,0.26],"niveau":1,"graine":9},
+    {"id":"plancher-1","type":"demi-rondin","matiere":"bois-sombre","position":[-0.869,0.9,0.006],"rotation":[0,-89.914,0],"taille":[1.899,0.14,0.29],"niveau":1,"graine":10},
+    {"id":"plancher-2","type":"demi-rondin","matiere":"bois-sombre","position":[-0.583,0.9,0.015],"rotation":[180,-89.794,180],"taille":[1.907,0.14,0.29],"niveau":1,"graine":11},
+    {"id":"plancher-3","type":"demi-rondin","matiere":"bois-sombre","position":[-0.293,0.9,0.019],"rotation":[180,-89.828,180],"taille":[1.919,0.14,0.29],"niveau":1,"graine":12},
+    {"id":"plancher-4","type":"demi-rondin","matiere":"bois-sombre","position":[0.002,0.9,0.017],"rotation":[0,-89.856,0],"taille":[1.929,0.14,0.29],"niveau":1,"graine":13},
+    {"id":"plancher-5","type":"demi-rondin","matiere":"bois-sombre","position":[0.294,0.9,0.025],"rotation":[0,-89.784,0],"taille":[1.923,0.14,0.29],"niveau":1,"graine":14},
+    {"id":"plancher-6","type":"demi-rondin","matiere":"bois-sombre","position":[0.577,0.9,-0.008],"rotation":[180,-89.81,180],"taille":[1.902,0.14,0.29],"niveau":1,"graine":15},
+    {"id":"plancher-7","type":"demi-rondin","matiere":"bois-sombre","position":[0.873,0.9,-0.006],"rotation":[0,-89.811,0],"taille":[1.879,0.14,0.29],"niveau":1,"graine":16},
+    {"id":"angle-1","type":"pieu","matiere":"ecorce","position":[-0.974,0.75,-0.979],"rotation":[0.836,-0.009,-1.243],"taille":[0.23,1.501,0.23],"niveau":1,"graine":17},
+    {"id":"angle-2","type":"pieu","matiere":"ecorce","position":[0.973,0.69,-0.974],"rotation":[1.302,0.016,1.443],"taille":[0.23,1.381,0.23],"niveau":1,"graine":18},
+    {"id":"angle-3","type":"pieu","matiere":"ecorce","position":[-0.988,0.71,0.971],"rotation":[-1.541,0.002,-0.156],"taille":[0.23,1.421,0.23],"niveau":1,"graine":19},
+    {"id":"angle-4","type":"pieu","matiere":"ecorce","position":[0.972,0.78,0.973],"rotation":[-1.251,-0.015,1.336],"taille":[0.23,1.561,0.23],"niveau":1,"graine":20},
+    {"id":"contrefiche-1","type":"contrefiche","matiere":"bois","position":[-0.64,0.43,1],"rotation":[0,0,0],"taille":[0.44,0.38,0.1],"niveau":1,"graine":21},
+    {"id":"contrefiche-2","type":"contrefiche","matiere":"bois","position":[0.64,0.43,1],"rotation":[0,-180,0],"taille":[0.44,0.38,0.1],"niveau":1,"graine":22},
+    {"id":"contrefiche-3","type":"contrefiche","matiere":"bois","position":[-0.64,0.43,-1],"rotation":[0,0,0],"taille":[0.44,0.38,0.1],"niveau":1,"graine":23},
+    {"id":"contrefiche-4","type":"contrefiche","matiere":"bois","position":[0.64,0.43,-1],"rotation":[0,-180,0],"taille":[0.44,0.38,0.1],"niveau":1,"graine":24},
+    {"id":"cale-1","type":"pierre-cale","matiere":"pierre","position":[-1.1,0.07,-0.74],"rotation":[0,180,0],"taille":[0.3,0.15,0.26],"niveau":1,"graine":25},
+    {"id":"cale-2","type":"pierre-cale","matiere":"pierre","position":[1.1,0.07,0.74],"rotation":[0,0,0],"taille":[0.3,0.15,0.26],"niveau":1,"graine":26},
+    {"id":"cale-3","type":"pierre-plate","matiere":"pierre","position":[-1.08,0.035,0.76],"rotation":[0,10.048,0],"taille":[0.36,0.07,0.32],"niveau":1,"graine":27},
+    {"id":"cale-4","type":"pierre-ronde","matiere":"pierre","position":[1.12,0.1,-0.76],"rotation":[0,-4.841,0],"taille":[0.26,0.2,0.24],"niveau":1,"graine":28},
+    {"id":"cale-5","type":"pierre-ronde","matiere":"pierre","position":[0.02,0.09,1.16],"rotation":[0,4.052,0],"taille":[0.24,0.18,0.2],"niveau":1,"graine":29},
+    {"id":"echelle-g","type":"rondin","matiere":"bois","position":[-0.6,0.54,1.14],"rotation":[-16.504,0,0],"taille":[0.08,1.126,0.08],"niveau":1,"graine":30},
+    {"id":"echelle-d","type":"rondin","matiere":"bois","position":[-0.14,0.52,1.14],"rotation":[-17.103,0,0],"taille":[0.08,1.088,0.08],"niveau":1,"graine":31},
+    {"id":"echelon-1","type":"rondin","matiere":"bois","position":[-0.37,0.24,1.23],"rotation":[0,0,-90],"taille":[0.055,0.58,0.055],"niveau":1,"graine":32},
+    {"id":"echelon-2","type":"rondin","matiere":"bois","position":[-0.37,0.52,1.15],"rotation":[0,0,-90],"taille":[0.055,0.58,0.055],"niveau":1,"graine":33},
+    {"id":"echelon-3","type":"rondin","matiere":"bois","position":[-0.37,0.8,1.06],"rotation":[0,0,-90],"taille":[0.055,0.58,0.055],"niveau":1,"graine":34},
+    {"id":"reserve-1","type":"pieu","matiere":"bois-clair","position":[0.66,1,0.15],"rotation":[-90,0,0],"taille":[0.065,1.14,0.065],"niveau":1,"graine":35},
+    {"id":"reserve-2","type":"pieu","matiere":"bois-clair","position":[0.775,1,0.15],"rotation":[-89.994,0.562,-0.562],"taille":[0.065,1.02,0.065],"niveau":1,"graine":36},
+    {"id":"billot","type":"rondin","matiere":"ecorce","position":[0,1.135,0],"rotation":[0,0,0],"taille":[0.52,0.37,0.52],"niveau":1,"graine":37},
+    {"id":"affut","type":"poutre","matiere":"bois-sombre","position":[0,0.12,-0.18],"rotation":[0,90,0],"taille":[2.04,0.18,0.18],"niveau":1,"partie":"tourelle","graine":38},
+    {"id":"affut-joue-g","type":"planche","matiere":"bois","position":[-0.12,0.21,-0.13],"rotation":[0,90,0],"taille":[1.74,0.1,0.04],"niveau":1,"partie":"tourelle","graine":39},
+    {"id":"affut-joue-d","type":"planche","matiere":"bois","position":[0.12,0.21,-0.13],"rotation":[0,90,0],"taille":[1.74,0.1,0.04],"niveau":1,"partie":"tourelle","graine":40},
+    {"id":"arc-g","type":"poutre","matiere":"bois-clair","position":[-0.65,0.265,-0.66],"rotation":[-180,-23.085,-177.841],"taille":[1.327,0.13,0.17],"niveau":1,"partie":"tourelle","graine":41},
+    {"id":"arc-d","type":"poutre","matiere":"bois-clair","position":[0.65,0.265,-0.66],"rotation":[0,-23.085,2.159],"taille":[1.327,0.13,0.17],"niveau":1,"partie":"tourelle","graine":42},
+    {"id":"arc-renfort","type":"poutre","matiere":"fer","position":[0,0.24,-0.96],"rotation":[0,0,0],"taille":[0.68,0.17,0.14],"niveau":1,"partie":"tourelle","graine":43},
+    {"id":"corde-g","type":"poutre","matiere":"corde","position":[-0.62,0.305,-0.01],"rotation":[0,-32.171,-0.391],"taille":[1.465,0.035,0.035],"niveau":1,"partie":"tourelle","graine":44},
+    {"id":"corde-d","type":"poutre","matiere":"corde","position":[0.62,0.305,-0.01],"rotation":[180,-32.171,179.609],"taille":[1.465,0.035,0.035],"niveau":1,"partie":"tourelle","graine":45},
+    {"id":"carreau","type":"rondin","matiere":"bois-clair","position":[0,0.31,-0.4],"rotation":[-90,0,0],"taille":[0.08,1.52,0.08],"niveau":1,"partie":"tourelle","graine":46},
+    {"id":"carreau-pointe","type":"pieu","matiere":"fer","position":[0,0.31,-1.32],"rotation":[-90,0,0],"taille":[0.105,0.36,0.105],"niveau":1,"partie":"tourelle","graine":47},
+    {"id":"treuil","type":"rondin","matiere":"bois","position":[0,0.27,0.72],"rotation":[0,0,-90],"taille":[0.17,0.64,0.17],"niveau":1,"partie":"tourelle","graine":48},
+    {"id":"levier-1","type":"rondin","matiere":"bois-clair","position":[-0.36,0.29,0.735],"rotation":[22.443,0,0],"taille":[0.05,0.498,0.05],"niveau":1,"partie":"tourelle","graine":49},
+    {"id":"levier-2","type":"rondin","matiere":"bois-clair","position":[0.36,0.28,0.73],"rotation":[144.162,0,0],"taille":[0.05,0.444,0.05],"niveau":1,"partie":"tourelle","graine":50},
+    {"id":"fourche-g","type":"pieu","matiere":"bois","position":[-0.21,0.16,0.05],"rotation":[0,0,0],"taille":[0.11,0.4,0.11],"niveau":1,"partie":"tourelle","graine":51},
+    {"id":"fourche-d","type":"pieu","matiere":"bois","position":[0.21,0.16,0.05],"rotation":[0,0,0],"taille":[0.11,0.4,0.11],"niveau":1,"partie":"tourelle","graine":52}
+  ]
+}

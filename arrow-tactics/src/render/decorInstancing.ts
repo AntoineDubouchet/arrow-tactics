@@ -31,6 +31,8 @@ interface DecorEntry {
   objects: THREE.Object3D[];
   revealed: boolean;
   removed: boolean;
+  /** ESSAI G84 : masque sans etre retire (setMasked). */
+  masked?: boolean;
 }
 
 export class InstancedDecor {
@@ -137,18 +139,41 @@ export class InstancedDecor {
       if (entry.revealed || entry.removed || !isExplored(entry.x, entry.z)) continue;
       entry.revealed = true;
       for (const slot of entry.slots) {
-        slot.mesh.setMatrixAt(slot.index, slot.matrix);
+        slot.mesh.setMatrixAt(slot.index, entry.masked ? ZERO : slot.matrix);
         this.dirty.add(slot.mesh);
         this.shown.set(slot.mesh, (this.shown.get(slot.mesh) ?? 0) + 1);
         slot.mesh.visible = true;
       }
-      for (const obj of entry.objects) obj.visible = true;
+      for (const obj of entry.objects) obj.visible = !entry.masked;
+    }
+    this.flush();
+  }
+
+  /** ESSAI G84 : masque ou remontre, sans les retirer, les decors choisis (dalles des gues du temoin, remplacees par
+   *  les pierres de l'essai). Reversible : un decor demasque retrouve son etat (revele par le brouillard ou non). */
+  setMasked(pick: (x: number, z: number) => boolean, masked: boolean): void {
+    for (const entry of this.entries) {
+      if ((entry.masked ?? false) === masked || !pick(entry.x, entry.z)) continue;
+      entry.masked = masked;
+      if (entry.removed || !entry.revealed) continue;
+      for (const slot of entry.slots) {
+        slot.mesh.setMatrixAt(slot.index, masked ? ZERO : slot.matrix);
+        this.dirty.add(slot.mesh);
+      }
+      for (const obj of entry.objects) obj.visible = !masked;
     }
     this.flush();
   }
 
   /** Etat du decor le plus proche de (x, z) a moins de `radius` cases (tests, 2026-11-22) : revele ou non par le
    *  brouillard, retire ; null sans decor. Lecture seule. */
+  /** Instances masquees a dessein (setMasked), hors decors retires : toutes a l'echelle nulle, revelees ou non. */
+  maskedCount(): number {
+    let n = 0;
+    for (const entry of this.entries) if (entry.masked && !entry.removed) n += entry.slots.length;
+    return n;
+  }
+
   stateAt(x: number, z: number, radius = 0.6): { revealed: boolean; removed: boolean } | null {
     let best: DecorEntry | null = null;
     let bestD = radius;

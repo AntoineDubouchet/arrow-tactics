@@ -1,0 +1,21 @@
+{
+  "modeles": [
+    "hotel-de-ville",
+    "maison",
+    "auberge",
+    "baliste",
+    "palissade",
+    "porte-de-palissade",
+    "caserne",
+    "camp-archerie-guet-du-chene"
+  ],
+  "jeu": [
+    "hotel-de-ville",
+    "maison",
+    "auberge",
+    "palissade",
+    "porte-de-palissade",
+    "caserne",
+    "camp-archerie-guet-du-chene"
+  ]
+}

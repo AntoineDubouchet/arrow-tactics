@@ -3,9 +3,12 @@ import type { StartingBaseLayout } from '../config/startingBase';
 import type { WallSegment } from '../core/wallLine';
 import { surfaceY } from './terrainSurface';
 import type { MistLightSource } from './groundMist';
-import { buildCampfire, disposeFireProp, tickFlames } from './fireProps';
+import { buildCampfire, disposeFireProp, fireFlicker, fireSeed, flameTime, tickFlames } from './fireProps';
+import { gateTorchPositions } from './palisade';
+import { ESSAI_ETAT, ESSAI_G84 } from './essaiG84';
 import { shareLightWithOverlays } from './fogOfWar';
 import { ambiance } from './ambiance';
+import { atelierModelOf } from './buildingAtelier';
 
 /**
  * SOURCES CHAUDES DU CAMP DU JOUEUR (rendu officiel 2026-11-07, Graphic Lab « ancrage et lumiere »
@@ -75,9 +78,11 @@ const gateKey = (s: WallSegment): string => `${s.ax.toFixed(2)},${s.az.toFixed(2
 
 export class WarmLights {
   readonly group = new THREE.Group();
-  private campfire: { root: THREE.Group; light: THREE.PointLight; phase: number } | null = null;
-  /** Portes vivantes : centre monde, hauteur de la lumiere et cle (position du segment). */
-  private gates: { x: number; y: number; z: number; key: string }[] = [];
+  /** `gain`, `scale` (ESSAI, place du village) : intensite relative et agrandissement du foyer (1 : jeu). */
+  private campfire: { root: THREE.Group; light: THREE.PointLight; phase: number; seed: number; gain: number; scale: number } | null = null;
+  /** Portes vivantes : centre monde, hauteur de la lumiere et cle (position du segment). ESSAI (suite de G84) :
+   *  graines des deux torches de la porte (leur position monde) et vacillement de l'image (moyenne des deux). */
+  private gates: { x: number; y: number; z: number; key: string; seeds: [number, number]; flicker: number }[] = [];
   private gatesKey = '';
   private readonly gateLights: GateLight[] = [];
   private focus = { x: 0, z: 0 };
@@ -105,19 +110,29 @@ export class WarmLights {
     const townhall = layout?.buildings.find((b) => b.buildingId === 'townhall');
     if (!townhall) return;
     // Point local (lx, lz) d'un batiment en monde (convention core/orientedBox.ts).
-    const x = townhall.x + CAMPFIRE_LOCAL.x * Math.cos(townhall.rotationY) + CAMPFIRE_LOCAL.z * Math.sin(townhall.rotationY);
-    const z = townhall.z - CAMPFIRE_LOCAL.x * Math.sin(townhall.rotationY) + CAMPFIRE_LOCAL.z * Math.cos(townhall.rotationY);
+    // ESSAI (place du village, config/startingBase.ts `campfire`) : feu fixe dans le monde et foyer agrandi ; la
+    // lumiere suit (portee a l'echelle du foyer, un peu plus vive), comme la brume eclairee (sources()).
+    const fixe = layout?.campfire;
+    // BATIMENTS D'ATELIER (`batiments=atelier`, 2026-11-28) : le feu se pose sur l'ancre `foyer` du modele de l'Hotel de
+    // ville (repere du batiment), que l'atelier permet de deplacer ; le batiment, lui, reste a la place du camp.
+    const foyer = atelierModelOf('townhall')?.ancres.foyer;
+    const local = foyer ? { x: foyer.x, z: foyer.z } : fixe ? null : CAMPFIRE_LOCAL;
+    const x = local ? townhall.x + local.x * Math.cos(townhall.rotationY) + local.z * Math.sin(townhall.rotationY) : fixe!.x;
+    const z = local ? townhall.z - local.x * Math.sin(townhall.rotationY) + local.z * Math.cos(townhall.rotationY) : fixe!.z;
+    const scale = fixe?.scale ?? 1;
+    const gain = scale !== 1 ? 1.12 : 1;
     const fire = buildCampfire();
     fire.group.position.set(x, surfaceY(x, z), z);
     fire.group.rotation.y = townhall.rotationY;
-    const light = new THREE.PointLight(LIGHT_COLOR, LIGHT_INTENSITY, LIGHT_DISTANCE, LIGHT_DECAY);
+    if (scale !== 1) fire.group.scale.setScalar(scale);
+    const light = new THREE.PointLight(LIGHT_COLOR, LIGHT_INTENSITY * gain, LIGHT_DISTANCE * scale, LIGHT_DECAY);
     light.castShadow = false;
     shareLightWithOverlays(light);
     light.position.y = fire.flameY;
     fire.group.add(light);
     this.group.add(fire.group);
     // Scintillement cosmetique (Math.random permis cote rendu).
-    this.campfire = { root: fire.group, light, phase: Math.random() * 6.28 };
+    this.campfire = { root: fire.group, light, phase: Math.random() * 6.28, seed: fireSeed(x, z), gain, scale };
   }
 
   /** Portes de palissade vivantes du joueur (segments A -> B), chaque image (main.ts) : ancres des
@@ -130,7 +145,8 @@ export class WarmLights {
     this.gates = gates.map((s, i) => {
       const x = (s.ax + s.bx) / 2;
       const z = (s.az + s.bz) / 2;
-      return { x, z, y: surfaceY(x, z) + GATE_LIGHT_HEIGHT, key: keys[i]! };
+      const [ta, tb] = gateTorchPositions(s);
+      return { x, z, y: surfaceY(x, z) + GATE_LIGHT_HEIGHT, key: keys[i]!, seeds: [fireSeed(ta.x, ta.z), fireSeed(tb.x, tb.z)] as [number, number], flicker: 1 };
     });
     // Chaque lumiere retrouve SA porte (par position) ; porte disparue : lumiere liberee.
     for (const gl of this.gateLights) {
@@ -166,7 +182,16 @@ export class WarmLights {
     this.time += realDt;
     tickFlames(realDt);
     this.flicker = 0.88 + 0.1 * Math.sin(this.time * 10) + Math.random() * 0.04;
-    if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * (0.88 + 0.1 * Math.sin(this.time * 10 + this.campfire.phase) + Math.random() * 0.04);
+    if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * this.campfire.gain * (0.88 + 0.1 * Math.sin(this.time * 10 + this.campfire.phase) + Math.random() * 0.04);
+    // ESSAI (suite de G84, etat `feu`) : chaque source suit le vacillement de SA flamme (render/fireProps.ts : meme
+    // formule que le shader des flammes, meme horloge, graine tiree de la position du foyer). Une porte : moyenne de
+    // ses deux torches. Ni tirage par image, ni rythme commun : le foyer et les portes ne montent plus ensemble.
+    const essaiFeu = ESSAI_G84 && ESSAI_ETAT.feu > 0;
+    if (essaiFeu) {
+      const t = flameTime();
+      if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * this.campfire.gain * 0.9 * fireFlicker(t, this.campfire.seed, 1);
+      for (const g of this.gates) g.flicker = 0.9 * 0.5 * (fireFlicker(t, g.seeds[0], 0) + fireFlicker(t, g.seeds[1], 0));
+    }
     // Portes utiles d'abord (leur lumiere atteint le cadre), puis par distance au point vise : les
     // GATE_LIGHT_POOL premieres sont voulues. Une lumiere garde sa porte tant que celle-ci est voulue ou que
     // sa lumiere atteint encore le cadre (jamais d'echange entre deux portes visibles). Une lumiere qui
@@ -201,7 +226,7 @@ export class WarmLights {
     for (const gl of this.gateLights) {
       const g = gl.anchor >= 0 ? this.gates[gl.anchor] : undefined;
       if (g) gl.light.position.set(g.x, g.y, g.z);
-      gl.light.intensity = g ? LIGHT_INTENSITY * this.flicker * gl.fade : 0;
+      gl.light.intensity = g ? LIGHT_INTENSITY * (essaiFeu ? g.flicker : this.flicker) * gl.fade : 0;
     }
   }
 
@@ -213,10 +238,16 @@ export class WarmLights {
     if (this.campfire) {
       const p = new THREE.Vector3();
       this.campfire.light.getWorldPosition(p);
-      out.push({ x: p.x, y: p.y, z: p.z, radius: MIST_RADIUS, color, level: this.campfire.light.intensity / LIGHT_INTENSITY });
+      out.push({ x: p.x, y: p.y, z: p.z, radius: MIST_RADIUS * this.campfire.scale, color, level: this.campfire.light.intensity / LIGHT_INTENSITY });
     }
-    for (const g of this.gates) out.push({ x: g.x, y: g.y, z: g.z, radius: MIST_RADIUS, color, level: this.flicker });
+    const essaiFeu = ESSAI_G84 && ESSAI_ETAT.feu > 0;
+    for (const g of this.gates) out.push({ x: g.x, y: g.y, z: g.z, radius: MIST_RADIUS, color, level: essaiFeu ? g.flicker : this.flicker });
     return out;
+  }
+
+  /** Controles (essai) : intensite de chaque lumiere allumee, rapportee a la valeur de base (foyer, puis portes). */
+  levels(): { foyer: number | null; portes: number[] } {
+    return { foyer: this.campfire ? this.campfire.light.intensity / LIGHT_INTENSITY : null, portes: this.gateLights.filter((g) => g.anchor >= 0).map((g) => g.light.intensity / LIGHT_INTENSITY) };
   }
 
   /** Comptes pour les controles : PointLight presentes et allumees, portes connues. */

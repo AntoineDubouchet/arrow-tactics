@@ -70,6 +70,7 @@ Dossiers de `arrow-tactics/src/` :
 | `ui/` | Interface HTML/CSS par-dessus le canvas |
 | `editor/` | Éditeur de maps |
 | `workshop/` | Atelier de personnage (outil interne, unités Toon RTS) |
+| `buildingWorkshop/` | Atelier de bâtiments (outil interne, bâtiments en pièces générées ; aperçu) |
 | `itemEditor/` | Éditeur d'items (outil interne, équipements du Héros) |
 | `audio/` | Moteur audio (actuellement déconnecté) |
 | `main.ts` | Point d'entrée, orchestration des couches |
@@ -194,6 +195,11 @@ contourner sans en discuter d'abord.
 - Comportement, contrôles et limites de l'éditeur de maps : `docs/EDITOR.md`.
 - Provenance, droits, formats, chargement et pièges d'import des assets :
   `docs/ASSETS.md`.
+- Modèles de bâtiments : dès qu'un modèle est validé par Antoine et ajouté
+  au jeu, il remplace l'ancien modèle de ce type de bâtiment en survie
+  normale dans la même livraison (liste `jeu` de
+  `arrow-tactics/public/batiments/index.json`) ; l'atelier
+  (`batiments=atelier`) sert à préparer et essayer les brouillons.
 
 ## 10. Points chauds
 

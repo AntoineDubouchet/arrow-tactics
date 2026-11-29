@@ -4,6 +4,8 @@ import { surfaceY } from './terrainSurface';
 import { applyContactShading } from './contactMap';
 import { shareLightWithOverlays } from './fogOfWar';
 import type { MistLightSource } from './groundMist';
+import { fireFlicker, fireSeed, flameTime } from './fireProps';
+import { ESSAI_ETAT, ESSAI_G84 } from './essaiG84';
 
 /**
  * Camps neutres, rendu (2026-11-02) : flammes et petite lumiere du feu de
@@ -93,7 +95,20 @@ export class CampViews {
 
   animate(realDt: number): void {
     this.time += realDt;
+    // ESSAI (suite de G84, etat `feu`) : chaque feu de camp neutre a son vacillement propre (graine tiree de sa
+    // position), suivi par ses flammes ET par sa lumiere. Temoin : tous les feux battaient ensemble.
+    const essaiFeu = ESSAI_G84 && ESSAI_ETAT.feu > 0;
     for (const fire of this.fires) {
+      if (essaiFeu) {
+        const seed = fireSeed(fire.x, fire.z);
+        const f = fireFlicker(flameTime(), seed, 1);
+        fire.flames.forEach((flame, i) => {
+          flame.scale.set(1, Math.max(0.5, 0.92 + 1.6 * (f - 1) + 0.06 * Math.sin(this.time * (9 + i * 2.3) + i + seed * 6.28)), 1);
+          flame.rotation.y += realDt * (0.6 + i * 0.3);
+        });
+        fire.light.intensity = fire.light.userData['on'] ? FIRE_LIGHT_INTENSITY * 0.9 * f : 0;
+        continue;
+      }
       // Scintillement cosmetique (Math.random permis cote rendu).
       fire.flames.forEach((flame, i) => {
         const s = 0.85 + 0.2 * Math.sin(this.time * (9 + i * 2.3) + i) + Math.random() * 0.08;

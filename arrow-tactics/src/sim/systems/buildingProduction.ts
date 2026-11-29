@@ -28,6 +28,9 @@ export interface ProductionSpawnEvent {
    *  l'unite y marche des son apparition, ou recolte la source visee (RallyPoint.node).
    *  Deplacer le drapeau ensuite ne detourne pas les unites deja sorties. */
   rally: RallyPoint | null;
+  /** Batiment a cour (ObstacleDef.court, G85) : l'unite apparait dans la cour ; sans ralliement, elle sort jusqu'a ce
+   *  point, devant la facade (l'orchestration lui en donne l'ordre). */
+  exit?: { x: number; z: number };
 }
 
 /**
@@ -109,13 +112,14 @@ export function buildingProductionSystem(entities: Entity[], obstacles: Obstacle
     e.productionWaitingForPopulation = costOf(e.productionQueue[0]!) > Math.max(playerRoom, 0);
     if (e.productionWaitingForPopulation) continue;
 
-    const cells = findFreeAdjacentCells(e, entities, obstacles, reserved, e.productionQueue.length);
+    const court = e.footprintObstacle?.court;
+    const cells = court ? courtSpawnPoints(court, entities, reserved, e.productionQueue.length) : findFreeAdjacentCells(e, entities, obstacles, reserved, e.productionQueue.length);
     let produced = 0;
     for (const cell of cells) {
       const unitId = e.productionQueue[produced]!;
       const unitCost = costOf(unitId);
       if (unitCost > Math.max(playerRoom, 0)) break;
-      events.push({ entityId: e.id, unitId, team: e.team, x: cell.x, z: cell.z, rally: e.rally ? { x: e.rally.x, z: e.rally.z, ...(e.rally.node ? { node: { ...e.rally.node } } : {}) } : null });
+      events.push({ entityId: e.id, unitId, team: e.team, x: cell.x, z: cell.z, rally: e.rally ? { x: e.rally.x, z: e.rally.z, ...(e.rally.node ? { node: { ...e.rally.node } } : {}) } : null, ...(court ? { exit: { ...court.exit } } : {}) });
       reserved.push(cell);
       playerRoom -= unitCost;
       produced++;
@@ -137,7 +141,10 @@ export function buildingProductionSystem(entities: Entity[], obstacles: Obstacle
  * batiment d'abord (face +Z du modele tournee par son `rotationY`), puis
  * sur les cotes, DERRIERE en dernier recours ; dans chaque groupe, l'anneau
  * proche avant le second, la case la plus proche du milieu de la facade
- * avant les autres, puis x et z croissants.
+ * avant les autres, puis x et z croissants. Batiment a entree
+ * (ObstacleDef.entrance, 2026-11-29 : ancre `entree` de son modele
+ * d'atelier) : devant = cote de sa sortie, et la case la plus proche de son
+ * seuil d'abord, sans ordre d'anneau.
  *
  * Renvoie JUSQU'A `count` cases distinctes, moins si la place manque.
  */
@@ -160,13 +167,16 @@ function findFreeAdjacentCells(
   const maxTileZ = Math.ceil(bounds.maxZ) + 1;
   const centerX = (bounds.minX + bounds.maxX) / 2;
   const centerZ = (bounds.minZ + bounds.maxZ) / 2;
-  // Devant : +Z du modele tourne par rotationY (sans rotation : vers +Z).
+  // Devant : la sortie de l'entree du modele (ObstacleDef.entrance) ; sans elle, +Z du modele tourne par rotationY
+  // (sans rotation : vers +Z).
+  const entrance = footprint.entrance;
   const yaw = footprint.rotationY ?? 0;
-  const fx = Math.sin(yaw);
-  const fz = Math.cos(yaw);
+  const fx = entrance ? entrance.dirX : Math.sin(yaw);
+  const fz = entrance ? entrance.dirZ : Math.cos(yaw);
   const halfDepth = Math.abs(fx) * (bounds.maxX - bounds.minX) / 2 + Math.abs(fz) * (bounds.maxZ - bounds.minZ) / 2;
-  const doorX = centerX + fx * (halfDepth + 0.5);
-  const doorZ = centerZ + fz * (halfDepth + 0.5);
+  // Porte : le seuil de l'entree, sinon le milieu de la facade, juste devant l'emprise.
+  const doorX = entrance ? entrance.x : centerX + fx * (halfDepth + 0.5);
+  const doorZ = entrance ? entrance.z : centerZ + fz * (halfDepth + 0.5);
 
   const candidates: { x: number; z: number; side: number; ring: number; door: number }[] = [];
   for (let tz = minTileZ; tz <= maxTileZ; tz++) {
@@ -188,7 +198,10 @@ function findFreeAdjacentCells(
     }
   }
 
-  candidates.sort((a, b) => a.side - b.side || a.ring - b.ring || a.door - b.door || a.x - b.x || a.z - b.z);
+  // Batiment a entree : devant, la case la plus proche du seuil d'abord, quel que soit son anneau (sinon, quand la
+  // premiere rangee devant la facade est trop pres du bord, une case d'angle passait avant celle qui fait face a la
+  // porte : recrue sortie au coin du batiment tourne).
+  candidates.sort((a, b) => a.side - b.side || (entrance ? 0 : a.ring - b.ring) || a.door - b.door || a.x - b.x || a.z - b.z);
 
   const chosen: { x: number; z: number }[] = [];
   for (const c of candidates) {
@@ -196,6 +209,31 @@ function findFreeAdjacentCells(
     if (reserved.some((r) => sameCell(r, c))) continue;
     if (acrossCliff(bounds, c, obstacles)) continue;
     if (isCellFree(c.x, c.z, entities, obstacles)) chosen.push({ x: c.x, z: c.z });
+  }
+  return chosen;
+}
+
+/** Ecart (cases) entre deux apparitions dans une cour, et distance libre exigee autour d'une apparition (aucune
+ *  unite vivante plus pres). PROVISOIRE. */
+const COURT_SPAWN_STEP = 0.6;
+const COURT_SPAWN_CLEARANCE = 0.45;
+
+/**
+ * Batiment a cour (ObstacleDef.court, 2026-11-28, G85) : les unites produites apparaissent DANS la cour, au point
+ * d'apparition ; quand une unite tout juste produite l'occupe encore, un peu plus loin sur son chemin de sortie (pas
+ * COURT_SPAWN_STEP, vers le point de sortie, jamais au-dela de la moitie du trajet). Jamais sur une unite vivante ni
+ * sur un point deja reserve ce tick. Ordre deterministe. Renvoie JUSQU'A `count` points, moins si la cour est
+ * encombree (les autres attendent le pas suivant).
+ */
+function courtSpawnPoints(court: NonNullable<ObstacleDef['court']>, entities: Entity[], reserved: { x: number; z: number }[], count: number): { x: number; z: number }[] {
+  const len = Math.hypot(court.exit.x - court.spawn.x, court.exit.z - court.spawn.z) || 1;
+  const ux = (court.exit.x - court.spawn.x) / len, uz = (court.exit.z - court.spawn.z) / len;
+  const chosen: { x: number; z: number }[] = [];
+  for (let k = 0; k * COURT_SPAWN_STEP <= len / 2 && chosen.length < count; k++) {
+    const p = { x: court.spawn.x + ux * k * COURT_SPAWN_STEP, z: court.spawn.z + uz * k * COURT_SPAWN_STEP };
+    if (reserved.some((r) => Math.hypot(r.x - p.x, r.z - p.z) < COURT_SPAWN_CLEARANCE)) continue;
+    if (entities.some((o) => o.alive && !o.isBuilding && Math.hypot(o.x - p.x, o.z - p.z) < COURT_SPAWN_CLEARANCE)) continue;
+    chosen.push(p);
   }
   return chosen;
 }

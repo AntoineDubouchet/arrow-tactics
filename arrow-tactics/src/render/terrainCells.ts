@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { TILE } from '../config/constants';
 import type { GroundTextureId } from '../config/groundSurfaces';
 import { cellKey, type TerrainCellDef } from '../config/mapDef';
-import { cellTriangles, EDGE_CORNERS, FLAT_TERRAIN, TERRAIN_ELEVATION_STEP, OPPOSITE_SLOPE_DIRECTION, SLOPE_DIRECTIONS, SLOPE_DIRECTION_VECTORS, type TerrainHeightField } from '../config/terrainElevation';
+import { cellTriangles, EDGE_CORNERS, FLAT_TERRAIN, TERRAIN_ELEVATION_STEP, TERRAIN_LEVEL_MAX, OPPOSITE_SLOPE_DIRECTION, SLOPE_DIRECTIONS, SLOPE_DIRECTION_VECTORS, type TerrainHeightField } from '../config/terrainElevation';
 import { GROUND_SURFACES, groundFlankSurface, groundSurfaceAt, type GroundSurfaceId } from './groundSurfaces';
 import { applyGroundLayer, attachGroundClock, groundLookTint, groundMacro, groundRenderSurface, groundStates, groundSurfaceDef } from './groundLook';
 import { applyContactShading } from './contactMap';
 import { applyWetBank } from './waterField';
 import { appendSurfaceBlend } from './surfaceBlend';
 import { buildStylizedTerrain } from './terrainStylized';
+import { ESSAI_G84 } from './essaiG84';
+import { essaiParoisGroupe } from './essaiParois';
 
 /**
  * Rendu des cellules de terrain RÉELLEMENT présentes (2026-08-16, chantier
@@ -57,6 +59,13 @@ export const CELL_THICKNESS = 0.45;
 /** Eclaircissement du dessus par niveau de relief, pour lire les plateaux
  *  vus de dessus meme quand leurs falaises sont cachees. */
 export const RELIEF_TINT_PER_LEVEL = 0.15;
+/** Eclaircissement du dessus a l'altitude `y`. ESSAI (`?essai`, recherche) : au-dela de deux niveaux la teinte ne
+ *  monte presque plus : une colline ou un escarpement de 4 a 6 niveaux garderait sinon un sommet presque jaune.
+ *  Jusqu'a deux niveaux (tout le relief du jeu), exactement la valeur d'origine. */
+export function reliefTint(y: number): number {
+  const l = Math.max(0, y) / TERRAIN_ELEVATION_STEP;
+  return 1 + RELIEF_TINT_PER_LEVEL * (TERRAIN_LEVEL_MAX > 3 && l > 2 ? 2 + (l - 2) * 0.22 : l);
+}
 
 /** Assombrissement d'une pente (normale inclinee d'un niveau par case) : la
  *  lumiere reelle marque deja son orientation, ce leger voile la distingue
@@ -99,6 +108,9 @@ export interface LayerBuffers {
   /** Etats de l'herbe par sommet (`?groundLook=living`, render/groundLook.ts
    *  GroundStates) ; vide sinon (aucun attribut). */
   states: number[];
+  /** ESSAI (`?essai`, raccords des chemins ; render/surfaceBlend.ts) : transitions de la terre seulement, quatre
+   *  valeurs par sommet (distance au contour officiel, teinte de lisiere). Absent sinon. */
+  bords?: number[];
 }
 
 export const newBuffers = (): LayerBuffers => ({ positions: [], normals: [], uvs: [], colors: [], states: [] });
@@ -139,7 +151,7 @@ export function groundMaterial(materials: TerrainMaterials, key: string, id: Gro
     material.color.setRGB(def.color[0] * tint[0], def.color[1] * tint[1], def.color[2] * tint[2], THREE.LinearSRGBColorSpace);
     applyGroundLayer(material, id);
     // Berge humide pres de l'eau (G83, render/waterField.ts) : tout le sol sauf l'eau elle-meme.
-    if (!material.userData['water'] && id !== 'lave') applyWetBank(material);
+    if (!material.userData['water'] && id !== 'lave') applyWetBank(material, id === 'grass' || id.startsWith('herbe'), false, id === 'dirt' || id.startsWith('terre-'));
     // Ombre de contact et voile de brume (render/contactMap.ts, rendu officiel 2026-11-07).
     applyContactShading(material);
     return material;
@@ -202,6 +214,8 @@ export function buildTerrainChunk(cells: readonly TerrainCellDef[], ctx: Terrain
   // Transitions entre surfaces (`?surfaceBlend=`, render/surfaceBlend.ts) : rien en `hard`. Ombrage du relief
   // (`?relief=`, render/reliefLook.ts) : celui des dessus.
   appendSurfaceBlend(group, cells, ctx, lips, shading);
+  // ESSAI (passe « finition 4194 », render/essaiParois.ts) : trace continu des parois, si le plateau l'a active.
+  if (ESSAI_G84) essaiParoisGroupe(group, ctx.field);
   // Eau et lave animees (render/groundLook.ts).
   attachGroundClock(group);
   return group;
@@ -250,7 +264,7 @@ function buildGridTerrain(cells: readonly TerrainCellDef[], ctx: TerrainContext)
   // pentes legerement voilees.
   const topShade = (y: number, normal: THREE.Vector3) => {
     const tilt = Math.min(1, Math.max(0, (1 - normal.y) / (1 - SLOPE_NORMAL_Y)));
-    return (1 + RELIEF_TINT_PER_LEVEL * (Math.max(0, y) / TERRAIN_ELEVATION_STEP)) * (1 - SLOPE_SHADE * tilt);
+    return reliefTint(y) * (1 - SLOPE_SHADE * tilt);
   };
   const up = new THREE.Vector3(0, 1, 0);
   for (const cell of cells) {

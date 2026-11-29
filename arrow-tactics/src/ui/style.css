@@ -2420,6 +2420,64 @@ body.no-world .screen-overlay {
   max-width: 60%;
 }
 
+/* Atelier de batiments (src/buildingWorkshop, 2026-11-28) : complements des styles de l'atelier de personnage
+   (niveaux 1 a 10, bouton actif, liste des pieces). */
+.bw .workshop-panel {
+  width: 384px;
+}
+
+.bw-levels {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}
+
+.bw-levels .workshop-button {
+  padding: 4px 0;
+}
+
+.workshop-button.bw-active {
+  border-color: var(--accent-gold);
+  background: #4a3f24;
+}
+
+.bw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.bw-list .workshop-button {
+  padding: 2px 6px;
+  font-size: 11px;
+  text-align: left;
+}
+
+.workshop-button.bw-hidden {
+  opacity: 0.45;
+}
+
+/* Pieces de depart : une ligne par famille, son nom en tete ; variante d'une piece (graine et « Autre tirage »). */
+.bw-family {
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+
+.bw-family-name {
+  flex: none;
+  width: 68px;
+  color: var(--ink-dim);
+}
+
+.bw-variant {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 6px;
+}
+
 /* Atelier : echelle propre d'une piece (curseur, saisie, valeur, Reset). */
 .workshop-scale {
   display: grid;

@@ -1,9 +1,11 @@
 import { obstacleBounds } from '../config/constants';
+import { planFootprintBox, planParvis, type BuildingPlan } from '../config/buildingPlans';
 import type { SurfaceCellDef } from '../config/groundSurfaces';
 import { cellKey, resolveMapCells, type MapDef } from '../config/mapDef';
 import { startingBaseLayoutOf, type StartingBaseLayout } from '../config/startingBase';
+import { distanceToOrientedBox, orientedBoxBounds, orientedBoxContains, type OrientedBox } from '../core/orientedBox';
 import { buildingFootprintTiles } from './buildings';
-import { boxShape, buildingDirtShapes, COMPACT_APRON, dirtCells, dirtDistance, entrancePoint, JOIN, pathShapes, shapesBounds, smallHoles, type DirtShape } from './settlementShapes';
+import { boxShape, buildingDirtShapes, COMPACT_APRON, dirtCells, dirtDistance, entrancePoint, hasEntrance, JOIN, pathShapes, shapesBounds, smallHoles, type DirtShape } from './settlementShapes';
 import { buildSurfaceIndex } from '../config/groundSurfaces';
 
 /**
@@ -36,11 +38,20 @@ import { buildSurfaceIndex } from '../config/groundSurfaces';
  * Pur et deterministe : memes carte et camp -> memes cases ; aucun tirage (le reste du monde est genere avant,
  * inchange). Appele par run/survivalWorld.ts : l'apercu de Survie et la partie montrent la meme terre. La terre des
  * batiments construits en jeu suit les memes formes (render/settlementGround.ts). Valeurs PROVISOIRES.
+ *
+ * FORUM (2026-11-28, G85, batiments d'atelier) : un Hotel de ville a plan au sol (config/buildingPlans.ts) a pour
+ * « place » son emprise entiere (sol de la cour et des galeries) et un PARVIS devant son ancre d'entree ; les chemins
+ * des portes partent du parvis seulement et contournent l'emprise (interdite, rectangle oriente) : ils arrivent a la
+ * facade, du cote ou elle s'ouvre. La place ronde autour du feu n'est plus tracee (le feu est dans la cour).
  */
 
 const PATH_SURFACE = 'terre-battue' as const;
 /** Marge (cases) de la place autour de l'emprise de l'Hotel de ville. */
 const PLAZA_MARGIN = 1.0;
+/** ESSAI (place du village, config/startingBase.ts `campfire`) : rayon (cases) de la place ronde autour du feu ; celui
+ *  de l'habillage continu. PROVISOIRE. */
+const PLACE_RAYON = 3.6;
+const PLACE_MASK_RAYON = 3.3;
 /** Place de l'habillage continu (render/pathMask.ts) : marge et arrondi. */
 const PLAZA_MASK_MARGIN = 0.7;
 const PLAZA_MASK_CORNER = 1.0;
@@ -138,8 +149,22 @@ export interface VillageLayoutDirt {
   maskShapes: DirtShape[];
   /** Chemins (portes puis liaisons), lignes lissees. */
   lines: Point[][];
-  /** Emprises dures (batiments, Baliste, ressources) que les lignes ne traversent pas. */
-  hard: { minX: number; maxX: number; minZ: number; maxZ: number }[];
+  /** Emprises dures (batiments, Baliste, ressources) que les lignes ne traversent pas. `box` (forum, G85) : rectangle
+   *  oriente reel, la boite alignee n'en etant que l'englobante. */
+  hard: { minX: number; maxX: number; minZ: number; maxZ: number; box?: OrientedBox }[];
+}
+
+/** Forum (G85) : bord de la place, en retrait du bord de l'emprise (cases), et arrondi de ses coins. PROVISOIRE. */
+const FORUM_PLAZA_INSET = 0.05;
+const FORUM_PLAZA_CORNER = 0.5;
+const FORUM_MASK_INSET = 0.15;
+/** Parvis de l'habillage continu (render/pathMask.ts) : facteur de taille par rapport au parvis des cases. */
+const FORUM_MASK_PARVIS = 0.8;
+
+/** Parvis du forum (forme), plein ou compact. */
+function forumParvisShape(hall: { x: number; z: number; rotationY: number }, plan: BuildingPlan, scale = 1): DirtShape {
+  const p = planParvis(hall, plan);
+  return boxShape(p.x, p.z, p.halfW * scale, p.halfD * scale, p.rotationY, 0.8 * scale);
 }
 
 /** Formes de terre du camp de depart `layout` sur la carte `map`. */
@@ -166,11 +191,28 @@ export function villageDirt(map: MapDef, layout: StartingBaseLayout, canPaint: (
     }
   };
   const box = (x: number, z: number, tilesX: number, tilesZ: number) => ({ minX: x - tilesX / 2, maxX: x + tilesX / 2, minZ: z - tilesZ / 2, maxZ: z + tilesZ / 2 });
-  const sites = [
-    ...layout.buildings.map((b) => ({ buildingId: b.buildingId, x: b.x, z: b.z, rotationY: b.rotationY })),
+  /** Cases dont le centre est dans le rectangle oriente `b` elargi de `margin`. */
+  const markOriented = (b: OrientedBox, margin: number): void => {
+    const r = orientedBoxBounds(b, margin);
+    for (let z = Math.floor(r.minZ); z <= Math.ceil(r.maxZ); z++) {
+      for (let x = Math.floor(r.minX); x <= Math.ceil(r.maxX); x++) {
+        const i = index(x, z);
+        if (i >= 0 && distanceToOrientedBox(b, center(i).x, center(i).z) < margin) blocked[i] = 1;
+      }
+    }
+  };
+  const sites: { buildingId: string; x: number; z: number; rotationY: number; plan?: BuildingPlan }[] = [
+    ...layout.buildings.map((b) => ({ buildingId: b.buildingId, x: b.x, z: b.z, rotationY: b.rotationY, ...(b.plan ? { plan: b.plan } : {}) })),
     { buildingId: 'ballista', x: layout.ballista.x, z: layout.ballista.z, rotationY: 0 },
   ];
   for (const s of sites) {
+    // Forum (G85) : emprise reelle du plan, en rectangle oriente (son englobante deborderait sur le parvis).
+    if (s.plan) {
+      const ob = planFootprintBox(s, s.plan);
+      hard.push({ ...orientedBoxBounds(ob), box: ob });
+      markOriented(ob, BUILDING_MARGIN);
+      continue;
+    }
     const f = buildingFootprintTiles(s.buildingId);
     const fb = box(s.x, s.z, f.tilesX, f.tilesZ);
     hard.push(fb);
@@ -195,21 +237,35 @@ export function villageDirt(map: MapDef, layout: StartingBaseLayout, canPaint: (
     const c = center(i);
     if (!canPaint(Math.floor(c.x), Math.floor(c.z))) blocked[i] = 1;
   }
-  const insideHard = (p: Point): boolean => hard.some((b) => p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ);
+  const insideHard = (p: Point): boolean => hard.some((b) => (b.box ? orientedBoxContains(b.box, p.x, p.z) : p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ));
 
   // ---- Formes : place (Hotel de ville), abords et parvis des autres batiments.
   const shapes: DirtShape[] = [];
   const hall = layout.buildings.find((b) => b.buildingId === 'townhall');
+  // Forum (G85) : la place est l'emprise du plan (sol de la cour et des galeries), son « second rond » le parvis devant
+  // l'entree ; la place ronde du feu n'est pas tracee.
+  const forum = hall?.plan;
   const plazaShape = hall
-    ? (() => { const f = buildingFootprintTiles('townhall'); return boxShape(hall.x, hall.z, f.tilesX / 2 + PLAZA_MARGIN, f.tilesZ / 2 + PLAZA_MARGIN, hall.rotationY, 1.3); })()
+    ? forum
+      ? boxShape(hall.x, hall.z, forum.largeur / 2 - FORUM_PLAZA_INSET, forum.profondeur / 2 - FORUM_PLAZA_INSET, hall.rotationY, FORUM_PLAZA_CORNER)
+      : (() => { const f = buildingFootprintTiles('townhall'); return boxShape(hall.x, hall.z, f.tilesX / 2 + PLAZA_MARGIN, f.tilesZ / 2 + PLAZA_MARGIN, hall.rotationY, 1.3); })()
     : boxShape(o.x, o.z, 3.4, 3.4, 0, 1.6);
   shapes.push(plazaShape);
+  // ESSAI (place du village) : place ronde autour du feu (fixe dans le monde), jointe au parvis de l'Hotel de ville par
+  // l'union lissee ; les chemins des portes l'ont pour reseau. Sans feu fixe : rien (camp du jeu inchange).
+  const feu = layout.campfire;
+  const placeShape = hall && forum ? forumParvisShape(hall, forum) : feu ? boxShape(feu.x, feu.z, PLACE_RAYON, PLACE_RAYON, 0, PLACE_RAYON) : null;
+  if (placeShape) shapes.push(placeShape);
   for (const s of sites) if (s.buildingId !== 'townhall') shapes.push(...buildingDirtShapes(s.buildingId, s.x, s.z, s.rotationY));
   const maskShapes: DirtShape[] = [
     hall
-      ? (() => { const f = buildingFootprintTiles('townhall'); return boxShape(hall.x, hall.z, f.tilesX / 2 + PLAZA_MASK_MARGIN, f.tilesZ / 2 + PLAZA_MASK_MARGIN, hall.rotationY, PLAZA_MASK_CORNER); })()
+      ? forum
+        ? boxShape(hall.x, hall.z, forum.largeur / 2 - FORUM_MASK_INSET, forum.profondeur / 2 - FORUM_MASK_INSET, hall.rotationY, FORUM_PLAZA_CORNER)
+        : (() => { const f = buildingFootprintTiles('townhall'); return boxShape(hall.x, hall.z, f.tilesX / 2 + PLAZA_MASK_MARGIN, f.tilesZ / 2 + PLAZA_MASK_MARGIN, hall.rotationY, PLAZA_MASK_CORNER); })()
       : boxShape(o.x, o.z, 3, 3, 0, 1.4),
   ];
+  if (hall && forum) maskShapes.push(forumParvisShape(hall, forum, FORUM_MASK_PARVIS));
+  else if (feu) maskShapes.push(boxShape(feu.x, feu.z, PLACE_MASK_RAYON, PLACE_MASK_RAYON, 0, PLACE_MASK_RAYON));
   for (const s of sites) if (s.buildingId !== 'townhall') maskShapes.push(...buildingDirtShapes(s.buildingId, s.x, s.z, s.rotationY, COMPACT_APRON));
 
   // ---- Couts.
@@ -226,13 +282,15 @@ export function villageDirt(map: MapDef, layout: StartingBaseLayout, canPaint: (
   const network = new Uint8Array(size * size);
   // Abords des batiments (hors place) : un chemin les longe a distance, sauf pour les rejoindre.
   const nearBuilding = new Uint8Array(size * size);
-  const aprons = shapes.slice(1);
+  const aprons = shapes.slice(placeShape ? 2 : 1);
   for (let i = 0; i < size * size; i++) if (dirtDistance(aprons, center(i).x, center(i).z) < NEAR_BUILDING_REACH) nearBuilding[i] = 1;
   const cellCost = (i: number): number => {
     const base = 1 + (nearBlocked[i] ? NEAR_BLOCKED_COST : 0) + (nearBuilding[i] ? NEAR_BUILDING_COST : 0);
     return used[i] ? base * SHARED_COST : base;
   };
-  for (let i = 0; i < size * size; i++) if (!blocked[i] && dirtDistance([plazaShape], center(i).x, center(i).z) < 0) network[i] = 1;
+  // Forum (G85) : le reseau des chemins part du parvis seulement (raccord devant l'entree, jamais sur les murs).
+  const plazaShapes = forum && placeShape ? [placeShape] : placeShape ? [plazaShape, placeShape] : [plazaShape];
+  for (let i = 0; i < size * size; i++) if (!blocked[i] && dirtDistance(plazaShapes, center(i).x, center(i).z) < 0) network[i] = 1;
 
   /** Plus court chemin des cases `sources` jusqu'a une case `isGoal` ; null sans chemin. */
   const route = (sources: number[], isGoal: (i: number) => boolean): number[] | null => {
@@ -361,27 +419,46 @@ export function villageDirt(map: MapDef, layout: StartingBaseLayout, canPaint: (
 }
 
 /** Habillage continu de la terre du village (render/pathMask.ts) : formes compactes, et cases de terre battue de la
- *  carte qu'elles remplacent a l'affichage. Sans camp de depart : rien. */
-export function villageMask(map: MapDef): { shapes: DirtShape[]; hidden: Set<string> } {
+ *  carte qu'elles remplacent a l'affichage. Sans camp de depart : rien. `bare` : lieux de passage (seuils des
+ *  batiments, bouts des chemins : les memes que l'usure de render/essaiSols.ts), ou aucune touffe de bord n'est posee. */
+export function villageMask(map: MapDef, compact = false): { shapes: DirtShape[]; hidden: Set<string>; plaza?: { x: number; z: number; radius: number }; bare: { x: number; z: number; radius: number }[] } {
   const layout = startingBaseLayoutOf(map);
-  if (!layout) return { shapes: [], hidden: new Set() };
+  if (!layout) return { shapes: [], hidden: new Set(), bare: [] };
   const inMap = new Set(resolveMapCells(map).map((c) => cellKey(c.x, c.z)));
   const painted = buildSurfaceIndex(map.surfaceCells);
   const canPaint = (x: number, z: number): boolean => inMap.has(cellKey(x, z)) && (!painted.has(cellKey(x, z)) || painted.get(cellKey(x, z)) === PATH_SURFACE);
   const dirt = villageDirt(map, layout, canPaint);
   const hidden = new Set<string>();
-  for (const c of villagePathCells(map, layout, canPaint)) if (painted.get(cellKey(c.x, c.z)) === PATH_SURFACE) hidden.add(cellKey(c.x, c.z));
-  return { shapes: dirt.maskShapes, hidden };
+  for (const c of villageCellsOfShapes(map, dirt.shapes, canPaint)) if (painted.get(cellKey(c.x, c.z)) === PATH_SURFACE) hidden.add(cellKey(c.x, c.z));
+  const plaza = layout.campfire ? { x: layout.campfire.x, z: layout.campfire.z, radius: compact ? PLACE_MASK_RAYON : PLACE_RAYON } : undefined;
+  const bare: { x: number; z: number; radius: number }[] = [];
+  // Forum (G85) : le seuil est le parvis, devant l'ancre d'entree.
+  for (const b of layout.buildings) {
+    if (!hasEntrance(b.buildingId)) continue;
+    const at = b.plan ? planParvis(b, b.plan) : entrancePoint(b.buildingId, b.x, b.z, b.rotationY);
+    bare.push({ x: at.x, z: at.z, radius: 1.7 });
+  }
+  for (const line of dirt.lines) {
+    const first = line[0], last = line[line.length - 1];
+    if (first) bare.push({ x: first.x, z: first.z, radius: 1.5 });
+    if (last) bare.push({ x: last.x, z: last.z, radius: 1.6 });
+  }
+  // Portes de l'enceinte : le sol y est pietine, et les touffes y sont retirees a l'apparition des murs.
+  for (const w of layout.walls) if (w.gates && w.gates.length > 0) bare.push({ x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, radius: 2.8 });
+  return { shapes: compact ? dirt.maskShapes : dirt.shapes, hidden, plaza, bare };
 }
 
 /** Cases de terre du camp de depart (sans les cases ou `canPaint` refuse, ni sous une ressource). */
 export function villagePathCells(map: MapDef, layout: StartingBaseLayout, canPaint: (x: number, z: number) => boolean): { x: number; z: number }[] {
-  const dirt = villageDirt(map, layout, canPaint);
-  const resources = map.obstacles.map(obstacleBounds);
+  return villageCellsOfShapes(map, villageDirt(map, layout, canPaint).shapes, canPaint);
+}
+
+function villageCellsOfShapes(map: MapDef, shapes: readonly DirtShape[], canPaint: (x: number, z: number) => boolean): { x: number; z: number }[] {
+  const bounds = shapesBounds(shapes);
+  const resources = map.obstacles.map(obstacleBounds).filter((b) => b.maxX >= bounds.minX && b.minX <= bounds.maxX && b.maxZ >= bounds.minZ && b.minZ <= bounds.maxZ);
   const underResource = (x: number, z: number): boolean => resources.some((b) => x + 0.5 > b.minX && x + 0.5 < b.maxX && z + 0.5 > b.minZ && z + 0.5 < b.maxZ);
   const paintable = (x: number, z: number): boolean => canPaint(x, z) && !underResource(x, z);
-  const bounds = shapesBounds(dirt.shapes);
-  const cells = dirtCells(dirt.shapes, paintable, undefined, bounds);
+  const cells = dirtCells(shapes, paintable, undefined, bounds);
   // Petits ilots d'herbe enfermes dans la terre : combles (seulement la ou l'on peut peindre).
   const keys = new Set(cells.map((c) => cellKey(c.x, c.z)));
   for (const c of smallHoles((x, z) => keys.has(cellKey(x, z)) || !paintable(x, z), bounds)) if (paintable(c.x, c.z)) cells.push(c);

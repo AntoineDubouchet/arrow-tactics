@@ -10,6 +10,10 @@
 // Les coordonnees, les clics, le glisser, le zoom, les alertes et la disposition a 1600 x 900 et 1024 x 640 restent
 // verifies par minimap-espace-jeu et minimap-zoom-alertes-jeu.
 // Usage : node tests/run-game.mjs minimap-carte
+// ATTENTE ADAPTEE le 2026-11-27 (integration G84) : preparation et attentes liees au camp standard (cadrages, rayons de vision, positions relatives a l'Hotel de ville).
+// Ce script garde son contrat sur le monde d'avant (camp standard), demande par `monde=` ; le monde de reference
+// d'une partie ordinaire est couvert par construction-jeu, depart-jeu, depart-sans-heros-jeu et placement-jeu.
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'monde='].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;

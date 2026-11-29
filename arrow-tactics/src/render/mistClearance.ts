@@ -33,6 +33,84 @@ const RES = 2;
 export const CLEARANCE_INNER = 1.75;
 export const CLEARANCE_OUTER = 5.5;
 
+/**
+ * AIR CLAIR DE L'ENCEINTE DU CAMP (2026-11-28, demande d'Antoine, KI-122 tranchee) : a l'interieur de l'enceinte
+ * du camp de depart, AUCUNE couche de brume visuelle (brume au sol, nappes aeriennes, brume de distance), jusque sur
+ * les toits et au pied des palissades ; dehors, une courte bande d'air clair le long du rempart, puis la brume
+ * revient progressivement jusqu'a sa densite habituelle. La limite suit le TRACE de l'enceinte (distance signee a
+ * ses lignes de mur, portes comprises), jamais un cercle ; un bruit lent en espace monde decale un peu le debut et
+ * la fin du retour pour qu'il ne dessine pas un anneau regulier.
+ *
+ * Valeur calculee : la BRUME ADMISE (0..1) en un point du sol, 0 dans l'enceinte et dans la bande claire, 1 au-dela
+ * du retour. Ecrite une fois par plateau dans le canal A de la carte de contact (render/contactMap.ts), lue par
+ * chaque materiau eclaire (brume au sol, brume de distance) a sa propre position et par la passe des nappes
+ * (render/mistClouds.ts) a la position de la SURFACE vue par le pixel : une nappe exterieure qui passe devant le
+ * camp a l'ecran ne le voile donc pas. Effet visuel seulement : la grille du brouillard de guerre, la vision,
+ * l'assombrissement et les lumieres ne la lisent jamais ; les nappes n'y obeissent que sur le terrain connu.
+ * Fixe pour la partie (trace du camp de depart) : une piece de mur detruite ou un mur construit ailleurs ne la
+ * change pas. Valeurs PROVISOIRES.
+ */
+/** Bande d'air clair (cases, depuis la ligne du mur) : aucune brume jusque-la. */
+export const ENCLOSURE_CLEAR_BAND = 1.6;
+/** Longueur du retour (cases) : la brume retrouve sa densite habituelle a ENCLOSURE_CLEAR_BAND + cette longueur. */
+export const ENCLOSURE_CLEAR_RAMP = 6;
+/** Decalages par le bruit lent (cases, +/-) : du debut du retour, et de sa fin. */
+export const ENCLOSURE_BAND_WOBBLE = 0.3;
+export const ENCLOSURE_RAMP_WOBBLE = 1.2;
+/** Portee totale du champ au-dela du mur (cases). */
+export const ENCLOSURE_CLEAR_REACH = ENCLOSURE_CLEAR_BAND + ENCLOSURE_BAND_WOBBLE + ENCLOSURE_CLEAR_RAMP + ENCLOSURE_RAMP_WOBBLE;
+
+/** Ligne de mur de l'enceinte (monde). */
+export interface EnclosureLine {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+}
+
+/** Distance signee (cases) d'un point au trace ferme forme par les lignes : negative a l'interieur (parite des
+ *  croisements d'un rayon vers +x), distance euclidienne a la ligne la plus proche. */
+export function enclosureSignedDistance(lines: readonly EnclosureLine[], x: number, z: number): number {
+  let d = Infinity;
+  let inside = false;
+  for (const l of lines) {
+    const dx = l.bx - l.ax;
+    const dz = l.bz - l.az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((x - l.ax) * dx + (z - l.az) * dz) / len2));
+    d = Math.min(d, Math.hypot(x - (l.ax + dx * t), z - (l.az + dz * t)));
+    if (l.az > z !== l.bz > z && l.ax + ((z - l.az) / (l.bz - l.az)) * dx > x) inside = !inside;
+  }
+  return inside ? -d : d;
+}
+
+/** Bruit de valeur lisse (0..1), deterministe, en espace monde. */
+function valueNoise(x: number, z: number): number {
+  const hash = (i: number, j: number): number => {
+    const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const i = Math.floor(x);
+  const j = Math.floor(z);
+  const fx = x - i;
+  const fz = z - j;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fz * fz * (3 - 2 * fz);
+  const a = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u;
+  const b = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * u;
+  return a + (b - a) * v;
+}
+
+/** Brume admise (0..1) au point (x, z) autour de l'enceinte (voir ENCLOSURE_CLEAR_BAND). */
+export function enclosureMistKeep(lines: readonly EnclosureLine[], x: number, z: number): number {
+  if (lines.length === 0) return 1;
+  const d = enclosureSignedDistance(lines, x, z);
+  if (d <= ENCLOSURE_CLEAR_BAND - ENCLOSURE_BAND_WOBBLE) return 0;
+  const start = ENCLOSURE_CLEAR_BAND + (valueNoise(x / 5 + 3.7, z / 5 + 11.3) - 0.5) * 2 * ENCLOSURE_BAND_WOBBLE;
+  const end = ENCLOSURE_CLEAR_BAND + ENCLOSURE_CLEAR_RAMP + (valueNoise(x / 7 + 17.3, z / 7 + 4.1) - 0.5) * 2 * ENCLOSURE_RAMP_WOBBLE;
+  return THREE.MathUtils.smoothstep(d, start, end);
+}
+
 /** Empreinte d'un batiment eligible : rectangle oriente (empreinte de collision) ou disque. */
 export type ClearanceSource =
   | { kind: 'box'; box: OrientedBox }

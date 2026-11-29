@@ -2,6 +2,10 @@ import './ui/index.css';
 // Gamme de sols (2026-11-24, G80, essai `?matieres=gamme`) : panneau de choix, absent hors essai.
 import './ui/groundRangePanel';
 import { trialHooks, trialVision } from './ui/trialPanel';
+import { ESSAI_ETAT, ESSAI_G84, surEssai } from './render/essaiG84';
+import { essaiImage, essaiTerreDuJoueur } from './render/essaiSols';
+import { essaiTracesImage } from './render/essaiTraces';
+import { shapesBounds, entrancePoint, hasEntrance } from './data/settlementShapes';
 
 import * as THREE from 'three';
 import {
@@ -54,6 +58,7 @@ import { CameraGlide } from './render/cameraGlide';
 import { HudLayout, type HudResize } from './ui/hudLayout';
 import { ISLAND_ARENA_MAP } from './config/maps/islandArena';
 import { generateSurvivalMap, richnessQuery, waveSpawnZones, RICHNESS_LABELS, SURVIVAL_STANDARD_AREA, survivalRichness, survivalWorldDims, type SurvivalRichness } from './config/maps/proceduralSurvival';
+import { essaiMondeQuery, MONDE_REFERENCE, mondeDeLAdresse } from './config/essaiMonde';
 import { generateSurvivalWorld, SURVIVAL_GEN_LABELS } from './run/survivalWorld';
 import { LoadingScreen, nextPaint, paintSlicer, type LoadingStage } from './ui/loadingScreen';
 import type { TerritoryCell } from './config/territory';
@@ -62,7 +67,7 @@ import { dist } from './core/math';
 import { clampToCellsDistance, type CellCorner } from './core/cameraBounds';
 import { populationOfEntities } from './data/population';
 import { isNoopGridMove, planGridGroupMove, type GridGroupMovePlan, type GridMoveMember } from './core/gridGroupMove';
-import { BUILDINGS, BUILDING_ROTATION_STEP, buildingContinuousFootprint, buildingFootprint, buildingFootprintTiles, buildingRequiredTownLevel, buildTimeOf, getBuilding, listBuyableBuildingIds } from './data/buildings';
+import { BUILDINGS, BUILDING_NAVIGATION_PADDING, BUILDING_ROTATION_STEP, buildingContinuousFootprint, buildingFootprint, buildingFootprintTiles, buildingRequiredTownLevel, buildTimeOf, getBuilding, listBuyableBuildingIds } from './data/buildings';
 import { checkBuildingPlacement, type BuildingPlacementWorld } from './run/buildingPlacement';
 import { getUnit, UNITS, WAVE_UNIT_BY_ROLE, type UnitStats } from './data/units';
 import { ENEMY_LOOT_TABLES } from './data/loot';
@@ -84,7 +89,7 @@ import { EditorHistory } from './editor/history';
 import { forestBrushCells, type ForestBrushSize, type ForestDensity, type ForestTreeTypeId } from './editor/forestBrush';
 import { buildSurfaceIndex, liquidCellKeys, surfaceBrushOrigin, type GroundTextureId, type SurfaceBrushSize, type SurfaceCellDef } from './config/groundSurfaces';
 import { leavesSettlementGround, SETTLEMENT_SURFACE, settlementGroundCells, settlementGroundShapes, type SettlementSite } from './render/settlementGround';
-import { pathMaskActive, pathMaskHidden, setSettlementPathMask } from './render/pathMask';
+import { setActivePathMask } from './render/pathMask';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import {
   buildCellPreview,
@@ -102,6 +107,8 @@ import {
 import { EditorUI, type PropertiesSubject } from './editor/editorUI';
 import { downloadMapDef, exportMapDef, loadMapDefFromFile } from './editor/mapSerializer';
 import { buildBallistaTowerPlatform, playBallistaShot, tickBallista } from './render/ballista';
+import { atelierBuildingPlans, atelierModelOf, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
+import { planExitPoint, planFootprintBox, planRectBox, planToWorld } from './config/buildingPlans';
 import { BattleSelection, isInScreenRect, pickEntityAtScreen, selectableUnitsInScreenRect, type ScreenRect } from './render/battleSelection';
 import { attachUnitSelectionRing, createUnitSelectionRing, exposeRingsForShaderWarmup, placeUnitSelectionRing, teamColor, unitRingTone } from './render/unitSelectionRing';
 import { ensureModels, loadEnvironmentAssets, obstacleModelKeys, type EnvironmentAssets } from './render/assetLibrary';
@@ -114,7 +121,7 @@ import { createHeroDeathEffect, type HeroDeathEffect } from './render/heroDeathV
 import { createProceduralLevelUpEffect, type LevelUpEffect } from './render/levelUpVfx';
 import { createProceduralWhirlwindEffect, type WhirlwindEffect } from './render/whirlwindVfx';
 import { planWallLine, segmentWallLine, WALL_ISSUE_LABELS, wallLength, wallOutwardSide, wallSegmentAt, type WallLinePlan, type WallPlacementContext, type WallPoint } from './core/wallLine';
-import { getWallType, WALL_SPIKES, WALL_TYPES, wallGateCost, wallLineCost } from './data/walls';
+import { ESSAI_PIEUX_INCLINES_REACH, getWallType, WALL_SPIKES, WALL_TYPES, wallGateCost, wallLineCost } from './data/walls';
 import { isTechnologyAcquired, technologyCost } from './run/technologies';
 import { crossesTerrainCliff } from './sim/geometry';
 import { buildObstacleMesh, obstaclePlacementOffset, placeObstacleMesh } from './render/obstacleFactory';
@@ -192,7 +199,7 @@ import {
   type OrderLedger,
 } from './run/productionOrders';
 import { getTechnology } from './data/technologies';
-import { FOG_GRID_MARGIN, FogOfWar, markGameplayOverlay, type VisionSource } from './render/fogOfWar';
+import { FOG_GRID_MARGIN, FOG_GUESSED_EXTRA, FogOfWar, markGameplayOverlay, type VisionSource } from './render/fogOfWar';
 import { boxShape, circleShape, OrderTargetRing, setRingZoom, StaticRings, type OrderRingTarget, type RingShape, type StaticRingTarget } from './render/groundRing';
 import { randomSeed, Rng } from './core/rng';
 import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp, getEffectiveBuildingCost } from './run/buildingUpgradeEffects';
@@ -212,6 +219,7 @@ import {
   battleBuildingInfo,
   battleGroupInfo,
   battleUnitInfo,
+  courtFootprintTiles,
   heroCardInfo,
   heroSheetInfo,
   ownedBuildingInfo,
@@ -241,6 +249,8 @@ import { WaveIndicator } from './ui/waveIndicator';
 import { BallistaIndicator, type BallistaStatus } from './ui/ballistaIndicator';
 import { EntityInfoPanel } from './ui/entityInfoPanel';
 import { CharacterWorkshop } from './workshop/workshopUI';
+import { BuildingWorkshop } from './buildingWorkshop/buildingWorkshopUI';
+import { mountAtelierPreviewPanel } from './ui/atelierPreviewPanel';
 import { heroActionShortcutSlot, HeroHud, type HeroCardState, type HeroHudState } from './ui/heroHud';
 import { HeroInventoryPanel } from './ui/heroInventory';
 import { ItemEditor } from './itemEditor/itemEditorUI';
@@ -258,10 +268,10 @@ import { buildMinimapTerrain, Minimap, type MinimapDot, type MinimapFrame, type 
 import { WorldLabel } from './ui/worldLabel';
 import { DEFAULT_HERO_ID, getHero, HEROES, heroForUnit, heroKit, type HeroDef } from './data/heroes';
 import { getSpell } from './data/spells';
-import { INITIAL_EXPLORED_RADIUS } from './data/vision';
+import { INITIAL_EXPLORED_RADIUS, setCampVisionBonus } from './data/vision';
 import { REPAIR_FULL_SECONDS, CHEST_OPEN_SECONDS, CONSTRUCTION_START_HP_FRACTION, HERO_HARVEST_FACTOR, HERO_LEVELS, HERO_UNIT_ID, PICKUP_SECONDS } from './data/hero';
 import { campLayoutOf, expandMapCamps } from './data/campLayout';
-import { expandStartingBase, startingBaseObstacles, startingBaseLayoutOf, type StartingBaseDisc, type StartingBaseLayout } from './config/startingBase';
+import { expandStartingBase, startingBaseGrow, startingBaseObstacles, startingBaseLayoutOf, type StartingBaseDisc, type StartingBaseLayout } from './config/startingBase';
 import { CAMP_KINDS, getCampKind } from './data/camps';
 import { campSpecOf } from './run/camps';
 import { isChestLocked, type Chest } from './sim/systems/camps';
@@ -383,18 +393,36 @@ const survivalWorldArea = survivalWorldDims(Number(survivalUrl.get('worldArea') 
 // Richesse du monde (2026-11-18, G56, paliers valides par Antoine) : `?wood=N&stone=N&gold=N`, paliers 1 (Tres faible)
 // a 5 (Tres forte) ; absent ou invalide : 3 (Moyenne). Toutes les runs de la page gardent ces paliers.
 // Biome (G83, data/biomes.ts) : ?biome=prairie|clairiere|foret|aride|desert|auto ; absent : reference G79.
-const survivalWorldRichness = survivalRichness({ wood: survivalUrl.get('wood') ?? undefined, stone: survivalUrl.get('stone') ?? undefined, gold: survivalUrl.get('gold') ?? undefined, biome: survivalUrl.get('biome') ?? undefined });
+// ESSAI (recherche) : options de monde de l'essai (config/essaiMonde.ts) : ?monde=collines,camp,biomes,cascade ;
+// passe « rivieres, relief et pieux » : absent avec essai=tout, le monde de reference (mondeDeLAdresse).
+const survivalWorldRichness = survivalRichness({ wood: survivalUrl.get('wood') ?? undefined, stone: survivalUrl.get('stone') ?? undefined, gold: survivalUrl.get('gold') ?? undefined, biome: survivalUrl.get('biome') ?? undefined, monde: mondeDeLAdresse(survivalUrl) });
 /** Carte de depart d'une run (2026-11-18 : generation hors du fil principal, run/survivalWorld.ts ;
  *  `?map=island` et `?map=arena` : cartes fixes, rien a generer). `onProgress` : etapes de la generation. */
 function survivalMapFor(seed: number, onProgress: (fraction: number, label: string) => void): Promise<MapDef> {
   if (survivalMapParam === 'island') return Promise.resolve({ ...ISLAND_ARENA_MAP, playerUnits: [], enemyUnits: [] });
   if (survivalMapParam === 'arena') return Promise.resolve(SURVIVAL_BASE_MAP);
-  return generateSurvivalWorld(seed, survivalWorldArea, survivalWorldRichness, (fraction, step) => onProgress(fraction, `Génération du monde : ${SURVIVAL_GEN_LABELS[step]}`));
+  return generateSurvivalWorld(seed, survivalWorldArea, withBuildingPlans(survivalWorldRichness), (fraction, step) => onProgress(fraction, `Génération du monde : ${SURVIVAL_GEN_LABELS[step]}`));
+}
+/** BATIMENTS D'ATELIER (G85, 2026-11-28) : plans au sol des modeles a collisions que le jeu montre (forum de l'Hotel
+ *  de ville, valide), lus des modeles charges, joints aux reglages du monde : ils voyagent jusqu'au Worker (chemins du
+ *  village) et sont notes dans la carte (MapDef.startingBase.plans), ou la partie les relit (courtBuildingObstacle).
+ *  Partie, carte procedurale et apercu de la survie de l'editeur : le meme monde. Aucun modele a collisions : rien. */
+function withBuildingPlans(richness: SurvivalRichness): SurvivalRichness {
+  const plans = atelierBuildingPlans();
+  return plans ? { ...richness, plans } : richness;
 }
 /** Lien de partie qui rejoue ce monde : graine, surface (toujours ecrite, 2026-11-18 : le lien ne depend
  *  pas du format standard du moment) et paliers hors valeurs par defaut. */
 function survivalGameLink(seed: number, area: number, richness: SurvivalRichness): string {
-  return `${location.origin}${location.pathname}?seed=${seed}&worldArea=${area}${richnessQuery(richness) ? `&${richnessQuery(richness)}` : ''}`;
+  // INTEGRATION G84 (2026-11-27) : le monde d'une partie ordinaire est le monde de reference (config/essaiMonde.ts) : il
+  // s'ecrit SANS parametre `monde` (lien court, comme avant). Un monde sans aucune option (camp standard, relief du jeu
+  // d'avant) s'ecrit `monde=` (vide) ; tout autre, avec ses mots. La hauteur du relief n'est notee que si l'adresse en
+  // impose une (essais).
+  const monde = essaiMondeQuery(richness.essai);
+  const parts = [`seed=${seed}`, `worldArea=${area}`, richnessQuery({ ...richness, essai: undefined }), monde === `monde=${MONDE_REFERENCE}` ? '' : monde || 'monde='];
+  const height = survivalUrl.get('hauteur');
+  if (height) parts.push(`hauteur=${height}`);
+  return `${location.origin}${location.pathname}?${parts.filter((q) => q !== '').join('&')}`;
 }
 /** Biome d'une carte generee (G83) : son libelle, ou null (carte sans biome : reference G79). */
 const generatedBiome = (g: MapDef['generator']): string | null => (g?.biome && isBiomeId(g.biome) ? BIOMES[g.biome].label : null);
@@ -484,6 +512,31 @@ world.setMap(currentMap);
 trialHooks.goTo = (x, z) => renderer.setViewState({ ...renderer.getViewState(), targetX: x, targetZ: z });
 trialHooks.view = () => renderer.getViewState();
 trialHooks.map = () => currentMap;
+trialHooks.buildable = (cellX, cellZ) => buildingPlacementWorld().isBuildableCell(cellX, cellZ);
+trialHooks.placement = (buildingId, x, z, rotationY) => checkBuildingPlacement(buildingId, x, z, rotationY, buildingPlacementWorld());
+// ESSAI (suite de G84) : pieux defensifs poses sans attendre la recherche (aide du panneau d'essai, pour juger les
+// portes ameliorees tout de suite ; degats compris, comme apres la recherche). Sans `?essai` : jamais.
+let essaiPieux = false;
+trialHooks.pieux = (on) => { essaiPieux = on; syncWallSpikesRule(); };
+// ESSAI (passe « rivieres, relief et pieux ») : pieux inclines (etat `pieuxInclines`) : la zone de degats suit leurs
+// pointes (data/walls.ts ESSAI_PIEUX_INCLINES_REACH) ; regle refaite a chaque reglage de l'essai (sans effet sans regle).
+if (ESSAI_G84) surEssai(() => { if (world.wallSpikes) syncWallSpikesRule(); });
+// ESSAI (passe « relief, eau, climat, camp ») : la partie est lancee (un « Aller a » du panneau tient), et groupe
+// d'essai pose devant l'Hotel de ville (un Paladin s'il n'y en a pas, huit fantassins, sans cout) pour juger tout de
+// suite les pentes, les detours d'escarpement et les traces de pas. Aides du panneau : sans `?essai`, jamais.
+trialHooks.inGame = () => inBattlePhase();
+trialHooks.groupe = () => {
+  if (!inBattlePhase() || !usesHeroRtsRules(currentMap)) return 0;
+  const hasHero = world.entities.some((e) => e.alive && e.team === 'player' && !!e.hero);
+  const ids = [...(hasHero ? [] : [HERO_UNIT_ID]), ...Array.from({ length: 8 }, () => 'fantassin')];
+  const slots = computeArmyFormation(ids, currentMap);
+  ids.forEach((unitId, i) => {
+    const at = slots[i] ?? currentMap.ballista ?? { x: 0.5, z: 0.5 };
+    if (unitId === HERO_UNIT_ID) createPlayerHero(unitId, at.x, at.z);
+    else rememberPlayerUnitLevel(world.spawn(unitId, 'player', at.x, at.z, undefined, ...playerUnitSpawnArgs(unitId)));
+  });
+  return ids.length;
+};
 
 /** Relief de la carte en jeu (currentMap), pour les regles de pose des
  *  batiments et des murs. */
@@ -728,6 +781,9 @@ const environmentAssets = await loadEnvironmentAssets();
 // Modeles des batiments gameplay charges a la demande : necessaires des le
 // lancement d'une run (camp de depart), charges une fois au demarrage.
 await ensureModels(Object.values(BUILDINGS).flatMap((def) => (def.buildingModel ? [def.buildingModel] : [])));
+// Batiments d'atelier (`batiments=atelier`, render/buildingAtelier.ts) : modeles JSON de public/batiments, lus une fois
+// avant la construction du premier batiment ; sans le parametre, rien n'est charge.
+await loadAtelierModels();
 const { platform: ballistaPlatform, ballista, mountHeight } = await buildBallistaTowerPlatform(environmentAssets);
 // Correctif (2026-08-14, Antoine : "le tir de la baliste semble partir de la
 // base de la tour... il faut que cela parte bien de la baliste") : le trait
@@ -813,7 +869,38 @@ function clearOwnedBuildingViews(): void {
  *  collision, la ligne de vue et la grille de navigation. */
 function ownedBuildingObstacle(owned: OwnedBuilding): ObstacleDef {
   const rotationY = owned.rotationY ?? 0;
-  return { ...gameplayBuildingObstacle(owned.buildingId, owned.x, owned.z, rotationY, owned.modelVariant), footprint: buildingContinuousFootprint(owned.buildingId, owned.x, owned.z, rotationY) };
+  const base = gameplayBuildingObstacle(owned.buildingId, owned.x, owned.z, rotationY, owned.modelVariant);
+  return courtBuildingObstacle(base, owned.buildingId, owned.x, owned.z, rotationY) ?? { ...base, footprint: buildingContinuousFootprint(owned.buildingId, owned.x, owned.z, rotationY) };
+}
+
+/** BATIMENT A COUR (2026-11-28, G85, batiments d'atelier : forum de l'Hotel de ville) : obstacle du batiment
+ *  `buildingId` pose en (x, z), tourne de `rotationY`, d'apres le plan au sol de la carte (MapDef.startingBase.plans,
+ *  config/buildingPlans.ts) : l'EMPRISE DU MODELE devient l'emprise reelle (pose, selection, portee, depot au clic) et
+ *  sa cour (ObstacleDef.court) porte les murs de collision, le point de depot, l'apparition et la sortie des recrues,
+ *  en monde. null sans plan pour ce batiment (emprise de data/buildings.ts, comme avant). */
+function courtBuildingObstacle(base: ObstacleDef, buildingId: string, x: number, z: number, rotationY: number): ObstacleDef | null {
+  const plan = currentMap.startingBase?.plans?.[buildingId];
+  if (!plan) return null;
+  const at = { x, z, rotationY };
+  const navigationPadding = BUILDING_NAVIGATION_PADDING;
+  const parts: ObstacleDef[] = plan.murs.map((r) => {
+    const box = planRectBox(at, r);
+    return { kind: 'building', tilesX: r.largeur, tilesZ: r.profondeur, x: box.x, z: box.z, rotationY, footprint: { ...box, navigationPadding } };
+  });
+  return {
+    ...base,
+    tilesX: plan.largeur,
+    tilesZ: plan.profondeur,
+    footprint: { ...planFootprintBox(at, plan), navigationPadding },
+    court: { parts, depot: planToWorld(at, plan.depot.x, plan.depot.z), spawn: planToWorld(at, plan.recrues.x, plan.recrues.z), exit: planExitPoint(at, plan) },
+  };
+}
+
+/** Batiment a cour : son rayon de jeu (portee des attaques, sim) suit son emprise reelle, la moitie de son plus grand
+ *  cote, comme l'Hotel de ville 4 x 4 de rayon 2 (data/buildings.ts). Sans cour : rien. */
+function applyCourtRadius(entity: Entity): void {
+  const f = entity.footprintObstacle;
+  if (f?.court && f.footprint) entity.stats.radius = Math.max(f.footprint.halfW, f.footprint.halfD);
 }
 
 // --- Vignettes du HUD (render/hudThumbnails.ts, HUD V1) ----------------------
@@ -835,7 +922,9 @@ function buildingThumbnailSpec(buildingId: string, modelVariant?: number): Thumb
   }
   if (!BUILDINGS[buildingId]?.buildingModel) return null;
   const variant = BUILDINGS[buildingId]!.modelVariants && modelVariant !== undefined ? modelVariant : undefined;
-  return { key: `b:${buildingId}${variant !== undefined ? `:${variant}` : ''}`, factory: () => buildObstacleMesh(gameplayBuildingObstacle(buildingId, 0, 0, 0, variant), environmentAssets) };
+  // Rang visuel (G85) : une vignette par niveau montre, pour le menu Construire et la fiche apres l'amelioration.
+  const rank = thumbnailRankLevel(buildingId);
+  return { key: `b:${buildingId}${variant !== undefined ? `:${variant}` : ''}${rank !== null && rank > 1 ? `@${rank}` : ''}`, factory: () => buildObstacleMesh(gameplayBuildingObstacle(buildingId, 0, 0, 0, variant), environmentAssets) };
 }
 
 function buildingThumbnail(buildingId: string, modelVariant?: number): string | null {
@@ -928,8 +1017,16 @@ function withIllustrations(info: EntityInfoViewModel | null): EntityInfoViewMode
 function gameplayBuildingObstacle(buildingId: string, x: number, z: number, rotationY = 0, modelVariant?: number): ObstacleDef {
   const def = getBuilding(buildingId);
   const { tilesX, tilesZ } = buildingFootprintTiles(buildingId);
+  // Entree du modele d'atelier de ce type (G85, 2026-11-29 : Caserne) : seuil et sortie en monde, avec la rotation du
+  // batiment ; les unites produites sortent devant (sim/systems/buildingProduction.ts).
+  const entree = atelierModelOf(buildingId)?.ancres.entree;
+  const at = entree ? planToWorld({ x, z, rotationY }, entree.x, entree.z) : null;
+  const exitAngle = rotationY + ((entree?.angle ?? 0) * Math.PI) / 180;
   return {
     kind: 'building',
+    // Type du batiment (G85, 2026-11-28) : un modele d'atelier valide de ce type remplace le modele achete
+    // (render/buildings.ts) — camp de depart, menu Construire, fantome de pose, vignettes, apercus.
+    buildingId,
     // Variante visuelle (Maison A/B, 2026-11-03) : meme batiment de jeu.
     buildingModel: (modelVariant !== undefined ? def.modelVariants?.[modelVariant] : undefined) ?? def.buildingModel,
     tilesX,
@@ -939,6 +1036,7 @@ function gameplayBuildingObstacle(buildingId: string, x: number, z: number, rota
     rotationY,
     scale: def.modelScale,
     ...(def.blocksShots === false ? { blocksShots: false } : {}),
+    ...(at ? { entrance: { x: at.x, z: at.z, dirX: Math.sin(exitAngle), dirZ: Math.cos(exitAngle) } } : {}),
   };
 }
 
@@ -957,6 +1055,7 @@ function activeBuildingObstacles(): ObstacleDef[] {
  *  retour au menu principal ; en jeu, un chantier pose ajoute sa propre vue
  *  (spawnOwnedBuildingRealtime). */
 function refreshOwnedBuildingViews(): void {
+  syncAtelierRankLevels();
   clearOwnedBuildingViews();
   currentRun.buildings.forEach((owned, i) => {
     const mesh = buildObstacleMesh(ownedBuildingObstacle(owned), environmentAssets);
@@ -968,6 +1067,21 @@ function refreshOwnedBuildingViews(): void {
     ownedBuildingViews.push({ mesh, view });
   });
 }
+/** RANG VISUEL (G85, 2026-11-29, Camp d'archerie) : les types dont le modele d'atelier suit le rang
+ *  (data/buildings.ts modelLevelFollowsRank, portee 'run') montrent leur niveau affiche de la run en cours (N1, puis N2
+ *  apres l'amelioration) sur tous leurs exemplaires, ceux construits ensuite compris (render/buildingAtelier.ts). A
+ *  appeler a chaque nouvelle run (refreshOwnedBuildingViews) et a la fin d'une amelioration (handleProductionUpgrades). */
+function syncAtelierRankLevels(): void {
+  for (const def of Object.values(BUILDINGS)) {
+    if (def.modelLevelFollowsRank) setAtelierRankLevel(def.id, displayedUpgradeLevel(runUpgradeLevel(currentRun.upgrades, def.id)));
+  }
+}
+
+/** Rang visuel de `buildingId` pour la cle de sa vignette : son niveau affiche s'il suit son rang, sinon null. */
+function thumbnailRankLevel(buildingId: string): number | null {
+  return BUILDINGS[buildingId]?.modelLevelFollowsRank ? displayedUpgradeLevel(runUpgradeLevel(currentRun.upgrades, buildingId)) : null;
+}
+
 // PAS d'appel eager ici : `currentRun` n'est declare que plus bas dans ce
 // fichier (TDZ — provoquait "Cannot access 'currentRun' before
 // initialization" au chargement de la page, trouve en testant en direct).
@@ -997,6 +1111,7 @@ async function rebuildGameBoardVisuals(onProgress?: BoardOptions['onProgress']):
   board.tufts?.dispose();
   board.contact.dispose();
   board.water.dispose();
+  board.pathMask?.dispose();
   contactSignature = '';
   board = await createBoard(currentMap, undefined, onProgress ? { onProgress } : {});
   board.gridLines.visible = false;
@@ -1249,9 +1364,12 @@ function setupTestBattle(): void {
   const startingBuildings: (MapBuildingPlacement & { modelVariant?: number; faceCamera?: boolean })[] = (startingBase?.buildings ?? []).map((b) => ({ buildingId: b.buildingId, team: 'player', x: b.x, z: b.z, rotationY: b.rotationY, modelVariant: b.modelVariant, ...(b.faceCamera ? { faceCamera: true } : {}) }));
   for (const placed of [...startingBuildings, ...((currentMap.buildings ?? []) as (MapBuildingPlacement & { modelVariant?: number; faceCamera?: boolean })[])]) {
     const aligned = gameplayBuildingObstacle(placed.buildingId, placed.x, placed.z, placed.rotationY ?? 0, placed.modelVariant);
-    // Tourne d'un angle quelconque (Hotel de ville) : sa collision tourne avec lui, comme en run.
-    const obstacle = placed.faceCamera ? { ...aligned, footprint: buildingContinuousFootprint(placed.buildingId, placed.x, placed.z, placed.rotationY ?? 0) } : aligned;
+    // Tourne d'un angle quelconque (Hotel de ville) : sa collision tourne avec lui, comme en run. Batiment a cour (plan
+    // au sol de la carte, G85) : meme emprise et memes murs qu'en run.
+    const court = placed.faceCamera ? courtBuildingObstacle(aligned, placed.buildingId, placed.x, placed.z, placed.rotationY ?? 0) : null;
+    const obstacle = court ?? (placed.faceCamera ? { ...aligned, footprint: buildingContinuousFootprint(placed.buildingId, placed.x, placed.z, placed.rotationY ?? 0) } : aligned);
     const entity = world.spawnBuilding(getBuilding(placed.buildingId), placed.team, placed.x, placed.z, obstacle);
+    applyCourtRadius(entity);
     const mesh = buildObstacleMesh(obstacle, environmentAssets);
     renderer.scene.add(mesh);
     scenarioBuildingMeshes.push(mesh);
@@ -1422,7 +1540,7 @@ function computeEnemyWavePlan(waveNumber: number, map: MapDef): EnemyReinforceme
  *  (waveSpawnZones) : la premiere qui convient est gardee. Aucune : le
  *  groupe reste en attente (World.blockedReinforcementGroup). */
 function ringEnemyWavePlan(waveNumber: number, groups: string[][], center: { x: number; z: number }, map: MapDef): EnemyReinforcementPlan {
-  const [main, ...alternates] = waveSpawnZones(waveNumber, center, (map.width * TILE) / 2, (map.height * TILE) / 2);
+  const [main, ...alternates] = waveSpawnZones(waveNumber, center, (map.width * TILE) / 2, (map.height * TILE) / 2, startingBaseGrow(map.startingBase?.preset));
   const { x: cx, z: cz } = main!;
   return {
     groups: groups.map((unitIds) => unitIds.map((unitId, i) => ({ unitId, x: cx + (i % 3) - 1, z: cz + Math.floor(i / 3) - 1 }))),
@@ -1576,7 +1694,9 @@ function startSurvivalWorld(): void {
   // Abords du camp explores d'avance, meme disque que le brouillard du rendu (startNewRun) : memoire
   // d'exploration de la simulation, lue par l'apparition des vagues (2026-11-20).
   const exploredCentre = usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined;
-  if (exploredCentre && !inTestMode) world.exploreDisc(exploredCentre.x, exploredCentre.z, INITIAL_EXPLORED_RADIUS);
+  // ESSAI (camp agrandi) : vision des sources du camp et disque explore reculent avec l'enceinte.
+  setCampVisionBonus(startingBaseGrow(currentMap.startingBase?.preset));
+  if (exploredCentre && !inTestMode) world.exploreDisc(exploredCentre.x, exploredCentre.z, INITIAL_EXPLORED_RADIUS + startingBaseGrow(currentMap.startingBase?.preset));
   minimap.setTerrain(usesHeroRtsRules(currentMap) && !inTestMode ? minimapTerrainOf(currentMap) : null);
 
   // Armee de depart (RunState.army) : unites du preset (Villageois) a leurs
@@ -1615,6 +1735,7 @@ function startSurvivalWorld(): void {
       // Chantier : a construire par le Heros.
       owned.constructionProgress !== undefined ? { progress: owned.constructionProgress, buildTime: buildTimeOf(owned.buildingId) } : undefined,
     );
+    applyCourtRadius(entity);
     const view = ownedBuildingViews[i]!.view;
     view.reset();
     buildingViewsByEntityId.set(entity.id, view);
@@ -1889,7 +2010,10 @@ async function prepareNewRun(boardProgress?: BoardOptions['onProgress']): Promis
   // Abords du camp deja explores (terrain memorise, pas visible), un peu
   // au-dela de la vision de l'Hotel de ville (data/vision.ts), autour du centre.
   const campCentre = survivalBaseMap.ballista ?? currentRun.ballistaPosition;
-  fogOfWar?.exploreDisc(campCentre.x, campCentre.z, INITIAL_EXPLORED_RADIUS);
+  fogOfWar?.exploreDisc(campCentre.x, campCentre.z, INITIAL_EXPLORED_RADIUS + startingBaseGrow(survivalBaseMap.startingBase?.preset));
+  // Couronne devinee (2026-11-28, render/fogOfWar.ts showDisc) : au-dela, une couronne AFFICHEE comme connue, sans
+  // exploration de jeu (camps, ressources, coffres, minimap et vagues inchanges).
+  fogOfWar?.showDisc(campCentre.x, campCentre.z, INITIAL_EXPLORED_RADIUS + startingBaseGrow(survivalBaseMap.startingBase?.preset) + FOG_GUESSED_EXTRA);
   resetRunViews();
   // currentMap est un module partage entre runs : une nouvelle carte
   // generee (ou le retour d'un test de l'editeur) exige de reconstruire le
@@ -2002,7 +2126,9 @@ function syncContactMap(): void {
     // revues le 2026-11-08 : capsule sur le segment reel d'une piece de mur, rectangle a bord
     // rentre pour un batiment (render/contactMap.ts, ContactStamp).
     const line = e.footprintObstacle.line;
-    stamps.push(e.wall && line ? wallStamp(line, 0.38) : boxStamp(e.footprintObstacle, BUILDING_INSET, BUILDING_FEATHER, 0.48));
+    // Batiment a cour (G85) : l'ombre de contact suit ses murs, la cour reste claire.
+    if (e.footprintObstacle.court) for (const part of e.footprintObstacle.court.parts) stamps.push(boxStamp(part, BUILDING_INSET, BUILDING_FEATHER, 0.48));
+    else stamps.push(e.wall && line ? wallStamp(line, 0.38) : boxStamp(e.footprintObstacle, BUILDING_INSET, BUILDING_FEATHER, 0.48));
   }
   if (signature === contactSignature) return;
   contactSignature = signature;
@@ -2042,8 +2168,9 @@ function updateFogOfWar(): void {
     fogOfWar!.paused = loop.timeScale === 0;
     fogOfWar!.update(visionSources());
   }
-  // Decors instancies (carte generee) : reveles a l'exploration (KI-35).
-  if (on && board.decor && ++decorRevealFrame % 6 === 0) board.decor.reveal((x, z) => fogOfWar!.isExplored(x, z));
+  // Decors instancies (carte generee) : reveles a l'exploration (KI-35), et dans la couronne devinee du lancement
+  // (2026-11-28 : affichage seulement ; les ressources n'y deviennent pas cliquables, isExplored).
+  if (on && board.decor && ++decorRevealFrame % 6 === 0) board.decor.reveal((x, z) => fogOfWar!.isShown(x, z));
   unitViews.hiddenFilter = on ? hiddenByFog : null;
   // Butin : visible une fois explore.
   itemDropViews.group.visible = !inEditorMode;
@@ -2550,7 +2677,10 @@ function equipHeroItem(itemId: string): boolean {
       if (!mesh.isInstancedMesh) return;
       for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); total++; if (m.elements[0] === 0 && m.elements[5] === 0) hidden++; }
     });
-    return { hidden, total };
+    // Integration G84 : les dalles des gues remplacees par les pierres du gue (InstancedDecor.setMasked) sont masquees
+    // a dessein, brouillard ou non : elles ne comptent pas parmi les decors caches.
+    const masked = decor.maskedCount();
+    return { hidden: hidden - masked, total, masked };
   },
   /** Decor instancie le plus proche de (x, z) : revele par le brouillard, retire (2026-11-22, G64 : buissons de baies,
    *  tests) ; null sans decor a cet endroit. */
@@ -2896,6 +3026,7 @@ function spawnOwnedBuildingRealtime(index: number): Entity {
     effectiveBuildingAttackDamage(owned.buildingId, level),
     owned.constructionProgress !== undefined ? { progress: owned.constructionProgress, buildTime: buildTimeOf(owned.buildingId) } : undefined,
   );
+  applyCourtRadius(entity);
   view.reset();
   view.setConstruction(owned.constructionProgress ?? null);
   buildingViewsByEntityId.set(entity.id, view);
@@ -3050,7 +3181,7 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
     upgradePending: isBuildingUpgradePending(world, entity),
     queueFull: full,
     technologyPending: (techId) => isTechnologyPending(world, techId),
-  });
+  }, courtFootprintTiles(entity.footprintObstacle));
   // Hotel de ville (2026-11-25) : etat et annulation de la recherche de la ville (pieux defensifs), hors de sa file.
   const town = owned.buildingId === 'townhall' ? wallSpikesFiche('townhall') : null;
   return { ...info, rows: [...owned_.rows, ...(town?.rows ?? [])], actions: [...actions, ...(town?.actions ?? []), ...(owned_.actions ?? [])] };
@@ -3359,6 +3490,8 @@ function handleProductionUpgrades(): void {
     else if (done.kind === 'ballistaUpgrade') waveIndicator.flash(`Baliste — Niv. ${displayedUpgradeLevel(done.level)}`);
     else waveIndicator.flash(`${getBuilding(done.buildingId).displayName} — Niv. ${displayedUpgradeLevel(done.level)}${done.scope === 'run' ? ' (tous)' : ''}`);
   }
+  // Rang visuel : les camps deja batis prennent le visuel du nouveau rang (G85, Camp d'archerie).
+  syncAtelierRankLevels();
   entityInfoSelectionKey = '';
 }
 
@@ -3370,8 +3503,8 @@ function handleProductionUpgrades(): void {
  */
 function syncWallSpikesRule(): void {
   const interior = (usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined) ?? currentRun.ballistaPosition;
-  world.wallSpikes = interior && isTechnologyAcquired(currentRun.upgrades, WALL_SPIKES.techId)
-    ? { damage: WALL_SPIKES.damagePerSecond * WALL_SPIKES.hitInterval, interval: WALL_SPIKES.hitInterval, reach: WALL_SPIKES.reach, interior: { x: interior.x, z: interior.z } }
+  world.wallSpikes = interior && (isTechnologyAcquired(currentRun.upgrades, WALL_SPIKES.techId) || (ESSAI_G84 && essaiPieux))
+    ? { damage: WALL_SPIKES.damagePerSecond * WALL_SPIKES.hitInterval, interval: WALL_SPIKES.hitInterval, reach: survivalUrl.has('essai') && ESSAI_ETAT.pieuxInclines ? ESSAI_PIEUX_INCLINES_REACH : WALL_SPIKES.reach, interior: { x: interior.x, z: interior.z } }
     : null;
 }
 
@@ -3442,6 +3575,16 @@ function openCharacterWorkshop(): void {
   screens.hideAll();
   characterWorkshop ??= new CharacterWorkshop(() => screens.show('menu'));
   void characterWorkshop.open();
+}
+
+/** Atelier de batiments (outil interne, src/buildingWorkshop) : meme principe que l'Atelier de personnage ;
+ *  « Fermer » revient au menu. Aucune incidence sur une run. Lien direct : `?atelier=batiments[&modele=][&niveau=]`. */
+let buildingWorkshop: BuildingWorkshop | null = null;
+
+function openBuildingWorkshop(modelId?: string, level?: number): void {
+  screens.hideAll();
+  buildingWorkshop ??= new BuildingWorkshop(() => screens.show('menu'));
+  void buildingWorkshop.open(modelId, level);
 }
 
 /** Editeur d'items (outil interne, src/itemEditor) : meme principe que
@@ -3595,7 +3738,7 @@ ${action} et les perdre ?`);
  *  Le Heros, les vagues et les minuteurs ne sont pas dans la carte : ils
  *  naissent au lancement d'une partie (la Baliste n'y est qu'une position). */
 async function generateEditorMap(seed: number, richness: SurvivalRichness): Promise<void> {
-  const map = generateSurvivalMap(seed, richness);
+  const map = generateSurvivalMap(seed, withBuildingPlans(richness));
   await ensureModels(obstacleModelKeys(expandMapCamps(map).obstacles));
   resetEditorWithMap(map);
   editorCleanExport = null;
@@ -3665,7 +3808,7 @@ async function openSurvivalPreview(seedInput: number, areaInput: number, richnes
   let failed = false;
   try {
     const request = ++worldRequest;
-    const map = await generateSurvivalWorld(seed, area, richness, (fraction, step) => loadingScreen.stage('generation', fraction, `Génération du monde : ${SURVIVAL_GEN_LABELS[step]}`));
+    const map = await generateSurvivalWorld(seed, area, withBuildingPlans(richness), (fraction, step) => loadingScreen.stage('generation', fraction, `Génération du monde : ${SURVIVAL_GEN_LABELS[step]}`));
     // Une demande plus recente a pris la main : cet apercu n'est pas construit.
     if (request !== worldRequest) return;
     loadingScreen.stage('terrain', 0);
@@ -3756,6 +3899,7 @@ function closeSurvivalPreview(reloadBlank: boolean): void {
   p.board.tufts?.dispose();
   p.board.contact.dispose();
   p.board.water.dispose();
+  p.board.pathMask?.dispose();
   p.board.terrain.dispose();
   p.board.gridLines.geometry.dispose();
   p.board.decor?.group.traverse((o) => {
@@ -4246,6 +4390,7 @@ function refreshEditorTerrainSurfaces(): void {
 let editorWaterField: WaterField | null = null;
 function refreshEditorWaterField(): void {
   if (!editorState) return;
+  setActivePathMask(null);
   editorWaterField?.dispose();
   editorWaterField = new WaterField(editorState.cells, editorState.surfaceCells, editorState.rivers);
   setActiveWaterField(editorWaterField);
@@ -4262,6 +4407,7 @@ function restoreBoardGround(): void {
     return;
   }
   setActiveWaterField(board.water);
+  setActivePathMask(board.pathMask);
   setGroundNatural(currentMap);
   if (groundDemoActive()) placeGroundDemo(currentMap);
 }
@@ -5155,6 +5301,7 @@ async function testScenario(): Promise<void> {
     testBoard.tufts?.dispose();
     testBoard.contact.dispose();
     testBoard.water.dispose();
+    testBoard.pathMask?.dispose();
   }
   testBoard = await createBoard(testMap);
   testBoard.gridLines.visible = false;
@@ -5217,6 +5364,7 @@ function returnToEditorAfterTest(): void {
     testBoard.tufts?.dispose();
     testBoard.contact.dispose();
     testBoard.water.dispose();
+    testBoard.pathMask?.dispose();
     // Retour au plateau de jeu : ses materiaux relisent sa carte de contact et sa brume.
     setActiveContactMap(board.contact);
     setActiveGroundMist(board.mist);
@@ -7519,7 +7667,8 @@ function buildingPlacementWorld(): BuildingPlacementWorld {
   return {
     // Eau et gues (isWaterTile) : ni batiment, ni mur.
     isBuildableCell: (cellX, cellZ) => isMapTile(cellX + 0.5, cellZ + 0.5) && !isWaterTile(cellX + 0.5, cellZ + 0.5),
-    flatLevelOver: (minX, maxX, minZ, maxZ) => gameTerrain().flatLevelOver(minX, maxX, minZ, maxZ),
+    // ESSAI (recherche, collines lisses) : au-dela de 0,12 case d'ecart sous l'emprise, c'est une pente.
+    flatLevelOver: (minX, maxX, minZ, maxZ) => (gameTerrain().bumpSpanOver(minX, maxX, minZ, maxZ) > 0.12 ? null : gameTerrain().flatLevelOver(minX, maxX, minZ, maxZ)),
     // Les DECORS (arbres, rochers, vegetation, structures decoratives…) sont
     // purement visuels depuis le 2026-10-28 (voir config/constants.ts,
     // isBlockingMapObstacle) : un batiment se pose dessus. Batiments possedes,
@@ -7635,15 +7784,27 @@ function repaintSettlementGround(): void {
   const layout = startingBaseLayoutOf(currentMap);
   const starting = layout ? [...layout.buildings.map((b) => ({ id: b.buildingId, x: b.x, z: b.z })), { id: 'ballista', x: layout.ballista.x, z: layout.ballista.z }] : [];
   const fromMap = (site: SettlementSite): boolean => starting.some((s) => s.id === site.buildingId && Math.abs(s.x - site.x) < 0.6 && Math.abs(s.z - site.z) < 0.6);
-  const dirt = settlementGroundCells([...settlementSites.values()], (x, z) => inMap.has(cellKey(x, z)) && !isWaterTile(x + 0.5, z + 0.5), existing, fromMap);
-  if (pathMaskActive()) {
-    // Habillage continu (2026-11-29, G77 ; Sous-bois de nuit) : formes compactes au masque, cases de chemin en herbe.
-    setSettlementPathMask(settlementGroundShapes([...settlementSites.values()], (x, z) => existing.has(cellKey(x, z)), fromMap), dirt);
-    const hidden = pathMaskHidden();
-    for (const key of [...painted.keys()]) if (hidden(key)) painted.delete(key);
-  } else for (const key of dirt) painted.set(key, SETTLEMENT_SURFACE);
+  const sites = [...settlementSites.values()];
+  const dirt = settlementGroundCells(sites, (x, z) => inMap.has(cellKey(x, z)) && !isWaterTile(x + 0.5, z + 0.5), existing, fromMap);
+  if (board.pathMask) {
+    const shapes = settlementGroundShapes(sites, (x, z) => existing.has(cellKey(x, z)), fromMap);
+    // Seuils de ces constructions : lieux de passage, sans touffe de bord (render/pathMask.ts).
+    const seuils = sites.filter((s) => hasEntrance(s.buildingId) && !fromMap(s)).map((s) => ({ ...entrancePoint(s.buildingId, s.x, s.z, s.rotationY), radius: 1.7 }));
+    board.pathMask.setSettlementShapes(shapes, seuils);
+    for (const key of board.pathMask.hidden) painted.delete(key);
+    if (shapes.length) board.tufts?.clearPaths(board.pathMask, shapesBounds(shapes, 1));
+  } else {
+    for (const key of dirt) painted.set(key, SETTLEMENT_SURFACE);
+    board.tufts?.clearCells(dirt);
+  }
+  if (ESSAI_G84) {
+    const entrances = sites.filter((s) => hasEntrance(s.buildingId) && !fromMap(s)).map((s) => {
+      const e = entrancePoint(s.buildingId, s.x, s.z, s.rotationY);
+      return { x: e.x, z: e.z, r: 1.7, v: 1 };
+    });
+    essaiTerreDuJoueur([...existing, ...dirt], entrances);
+  }
   board.terrain.updateSurfaces(painted);
-  board.tufts?.clearCells(dirt);
 }
 
 /** Touffes d'herbe (render/grassTufts.ts) retirees sous tout batiment, chantier, mur ou porte
@@ -7941,14 +8102,27 @@ function syncWallSpikeView(entity: Entity): void {
   }
   const side = wallOutwardSide(entity.wall, rule!.interior);
   if (entity.wall.door) addPalisadeGateSpikes(v.group, entity.wall, side);
-  else v.group.add(buildPalisadeSegmentSpikes(entity.wall, side));
+  else v.group.add(buildPalisadeSegmentSpikes(entity.wall, side, ESSAI_G84 ? essaiPortesAuxBouts(entity.wall) : undefined));
+}
+/** ESSAI (pieux allonges, render/palisade.ts) : bouts du segment qui touchent une porte vivante (passage degage). */
+function essaiPortesAuxBouts(s: { ax: number; az: number; bx: number; bz: number }): { a: boolean; b: boolean } {
+  const touche = (x: number, z: number): boolean => world.entities.some((e) => e.alive && !!e.wall && !!e.wall.door && (Math.hypot(e.wall.ax - x, e.wall.az - z) < 0.05 || Math.hypot(e.wall.bx - x, e.wall.bz - z) < 0.05));
+  return { a: touche(s.ax, s.az), b: touche(s.bx, s.bz) };
 }
 /** Segment masque par l'apercu d'une porte (setGatePreviewHidden), null sinon. */
 let gatePreviewHiddenId: number | null = null;
 
+/** Cote exterieur du camp d'une piece de mur (remparts d'atelier, render/wallModels.ts : face exterieure du modele) :
+ *  meme point interieur que les pieux defensifs (syncWallSpikesRule) ; +1 sans camp. */
+function wallOutward(s: { ax: number; az: number; bx: number; bz: number }): 1 | -1 {
+  const interior = (usesHeroRtsRules(currentMap) ? currentMap.ballista : undefined) ?? currentRun.ballistaPosition;
+  return interior ? wallOutwardSide(s, interior) : 1;
+}
+
 function addWallPieceView(entity: Entity): void {
   const w = entity.wall!;
-  const group = buildWallPieceView(w, w.door !== null);
+  // Piece vivante : ses raccords en onglet suivent ses voisines (render/wallModels.ts).
+  const group = buildWallPieceView(w, w.door !== null, { outward: wallOutward(w), live: true });
   renderer.scene.add(group);
   const view = new BuildingView(group, buildingVfxGroup);
   view.setConstruction(entity.construction ? entity.construction.progress : null);
@@ -8116,7 +8290,7 @@ function updateWallPlacementGhost(x: number, z: number): void {
       mode.ghostKey = key;
       clearWallGhost();
       if (target) {
-        const ghost = buildWallPieceView(target.wall!, true);
+        const ghost = buildWallPieceView(target.wall!, true, { outward: wallOutward(target.wall!) });
         tintWallGhost(ghost, affordable);
         wallPlacementGroup.add(ghost);
       }
@@ -8132,7 +8306,7 @@ function updateWallPlacementGhost(x: number, z: number): void {
     if (key !== mode.ghostKey) {
       mode.ghostKey = key;
       clearWallGhost();
-      const ghost = buildWallPieceView({ ax: a.ax - 0.01, az: a.az, bx: a.ax + 0.01, bz: a.az }, false);
+      const ghost = buildWallPieceView({ ax: a.ax - 0.01, az: a.az, bx: a.ax + 0.01, bz: a.az }, false, { outward: wallOutward({ ax: a.ax - 0.01, az: a.az, bx: a.ax + 0.01, bz: a.az }) });
       tintWallGhost(ghost, valid);
       wallPlacementGroup.add(ghost);
     }
@@ -8150,7 +8324,8 @@ function updateWallPlacementGhost(x: number, z: number): void {
     clearWallGhost();
     if (plan.length > 0.05) {
       for (const s of segmentWallLine(l, type.segmentLength)) {
-        const ghost = buildWallPieceView(s, false);
+        // Meme rendu que la piece batie : face exterieure, raccords en onglet avec les murs deja poses.
+        const ghost = buildWallPieceView(s, false, { outward: wallOutward(s), joints: true });
         tintWallGhost(ghost, valid);
         wallPlacementGroup.add(ghost);
       }
@@ -8518,6 +8693,9 @@ const loop = new Loop(
         // ordre de recolte a la sortie (World.orderRallyHarvest : source du drapeau, sinon voisine du meme
         // type) ; toute autre unite, ou aucune source exploitable : deplacement vers le point de ralliement.
         if (event.rally && !world.orderRallyHarvest(spawned.id, event.rally)) world.issueCommand({ kind: 'move', entityIds: [spawned.id], x: event.rally.x, z: event.rally.z });
+        // Batiment a cour (G85) : apparue dans la cour, l'unite sans ralliement sort par la facade jusqu'au point de
+        // sortie, devant l'entree.
+        else if (!event.rally && event.exit) world.issueCommand({ kind: 'move', entityIds: [spawned.id], x: event.exit.x, z: event.exit.z });
         else if (!event.rally) holdPlayerUnitsInGuard([spawned.id]);
       }
     }
@@ -8633,6 +8811,13 @@ const loop = new Loop(
     // ce rendu (realDt continu), voir UnitViews.sync pour le detail du bug.
     updateFogOfWar();
     unitViews.sync(nonBuildingEntities, alpha, realDt, loop.timeScale === 0);
+    // ESSAI G84 (`?essai`) : horloge des rafales, sillage des unites dans l'eau (lecture seule du jeu).
+    if (ESSAI_G84) {
+      const v = renderer.getViewState();
+      essaiImage(nonBuildingEntities, (id) => unitViews.getPosition(id), isWaterTile, { x: v.targetX, z: v.targetZ });
+      // Traces de pas : posees seulement la ou le joueur voit l'unite a cet instant (brouillard de guerre).
+      essaiTracesImage(nonBuildingEntities, (id) => unitViews.getPosition(id), isWaterTile, (x, z) => !fogActive() || fogOfWar!.isVisible(x, z));
+    }
     updateHeroCameraLock();
     pruneDestroyedOwnedBuildings();
 
@@ -9086,6 +9271,7 @@ const screens = new Screens({
   },
   onOpenEditor: () => enterEditor(),
   onOpenWorkshop: () => openCharacterWorkshop(),
+  onOpenBuildingWorkshop: () => openBuildingWorkshop(),
   onOpenItemEditor: () => openItemEditor(),
   onResume: resumeFromPause,
   onQuit: quitToMenu,
@@ -9803,3 +9989,9 @@ loop.start();
 await nextPaint();
 await nextPaint();
 loadingScreen.hide();
+// Passe « batiments originaux » (2026-11-28) : petit panneau de l'apercu du camp (`batiments=atelier` : niveau
+// visuel, lien vers l'atelier), lien direct vers l'Atelier de batiments (`atelier=batiments`), et lancement direct
+// de la partie (`lancer=1`, pose par « Essayer dans le camp » de l'atelier). Sans ces parametres : rien.
+mountAtelierPreviewPanel();
+if (survivalUrl.get('atelier') === 'batiments') openBuildingWorkshop(survivalUrl.get('modele') ?? undefined, Number(survivalUrl.get('niveau')) || undefined);
+else if (survivalUrl.get('lancer') === '1') startNewRun();

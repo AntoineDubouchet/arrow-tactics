@@ -1,4 +1,4 @@
-import { VISION_RADIUS } from '../data/vision';
+import { campVisionRadius, VISION_RADIUS } from '../data/vision';
 import type { Entity, Team } from './entity';
 
 /**
@@ -11,8 +11,8 @@ import type { Entity, Team } from './entity';
 export function visionRadiusOf(e: Entity): number {
   // Heros : rayon resolu de son kit (Paladin 16,38 depuis le 2026-11-21, data/heroes.ts).
   if (e.hero) return e.hero.visionRadius;
-  if (e.unitId === 'ballista') return VISION_RADIUS.ballista;
-  if (e.unitId === 'townhall') return VISION_RADIUS.townhall;
+  if (e.unitId === 'ballista') return campVisionRadius(VISION_RADIUS.ballista);
+  if (e.unitId === 'townhall') return campVisionRadius(VISION_RADIUS.townhall);
   if (e.isBuilding && e.construction) return VISION_RADIUS.site;
   if (e.unitId === 'tower') return VISION_RADIUS.tower;
   if (e.isBuilding) return VISION_RADIUS.building;

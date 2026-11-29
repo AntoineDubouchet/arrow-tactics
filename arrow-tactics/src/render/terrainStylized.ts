@@ -5,7 +5,7 @@ import { GROUND_SURFACES, groundFlankSurface, type GroundSurfaceId } from './gro
 import { groundMacro, groundRenderSurface, groundStates, groundSurfaceDef } from './groundLook';
 import { hillHeightInCell, hillsAreOrganic, hillSubdivisions } from './hillShape';
 import { reliefParams, reliefShadingOf, rockFacetColor, rockMaterial, type ReliefShading } from './reliefLook';
-import { CELL_THICKNESS, FLANK_FOOT_SHADE, groundMaterial, layerMesh, newBuffers, RELIEF_TINT_PER_LEVEL, SLOPE_NORMAL_Y, SLOPE_SHADE, type LayerBuffers, type TerrainContext } from './terrainCells';
+import { CELL_THICKNESS, FLANK_FOOT_SHADE, groundMaterial, layerMesh, newBuffers, reliefTint, SLOPE_NORMAL_Y, SLOPE_SHADE, type LayerBuffers, type TerrainContext } from './terrainCells';
 
 /**
  * Rendu facette du terrain (`faceted-plus`, rendu par defaut depuis le
@@ -202,7 +202,7 @@ export function buildStylizedTerrain(cells: readonly TerrainCellDef[], ctx: Terr
   const up = new THREE.Vector3(0, 1, 0);
   const topShade = (y: number, normal: THREE.Vector3) => {
     const tilt = Math.min(1, Math.max(0, (1 - normal.y) / (1 - SLOPE_NORMAL_Y)));
-    return (1 + RELIEF_TINT_PER_LEVEL * (Math.max(0, y) / TERRAIN_ELEVATION_STEP)) * (1 - SLOPE_SHADE * tilt);
+    return reliefTint(y) * (1 - SLOPE_SHADE * tilt);
   };
   // Variantes : ombrage du relief au point (case `cell`, point ramene dans la case), facteur `k` en plus.
   const sm = new THREE.Vector3();
@@ -211,7 +211,7 @@ export function buildStylizedTerrain(cells: readonly TerrainCellDef[], ctx: Terr
     if (RS!.smooth > 0) normal.copy(facet).lerp(sm, RS!.smooth).normalize();
     else normal.copy(facet);
     const veil = RS!.smooth > 0 ? r.veil : 1 - SLOPE_SHADE * Math.min(1, Math.max(0, (1 - facet.y) / (1 - SLOPE_NORMAL_Y)));
-    return (1 + RELIEF_TINT_PER_LEVEL * (Math.max(0, q.y) / TERRAIN_ELEVATION_STEP)) * veil * r.factor * k;
+    return reliefTint(q.y) * veil * r.factor * k;
   };
   // Triangle de dessus de la case `cell` (UV monde / cycle de la surface).
   const topTri = (surface: GroundSurfaceId, p: THREE.Vector3[], cell: TerrainCellDef) => {

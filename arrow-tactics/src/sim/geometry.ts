@@ -1,4 +1,4 @@
-import { MELEE_CONTACT_RANGE, obstacleBounds, type ObstacleBounds, type ObstacleDef } from '../config/constants';
+import { blockingPartsOf, isOwnObstacle, MELEE_CONTACT_RANGE, obstacleBounds, type ObstacleBounds, type ObstacleDef } from '../config/constants';
 import { segmentEntersOrientedBox } from '../core/orientedBox';
 import { distanceToSegment, segmentDistance, segmentHitsCapsule } from '../core/wallLine';
 import { canUnitPassGate } from './relations';
@@ -67,7 +67,8 @@ const terrainCache = new WeakMap<ObstacleDef[], ObstacleDef[]>();
 export function terrainObstacles(obstacles: ObstacleDef[], entities: readonly { footprintObstacle: ObstacleDef | null }[]): ObstacleDef[] {
   let list = terrainCache.get(obstacles);
   if (!list) {
-    const footprints = new Set(entities.map((e) => e.footprintObstacle).filter((f): f is ObstacleDef => f !== null));
+    // Batiment a cour (ObstacleDef.court) : ses pieces sont des emprises d'entite, elles aussi.
+    const footprints = new Set(entities.flatMap((e) => (e.footprintObstacle ? [e.footprintObstacle, ...blockingPartsOf(e.footprintObstacle)] : [])));
     list = footprints.size > 0 ? obstacles.filter((o) => !footprints.has(o)) : obstacles;
     terrainCache.set(obstacles, list);
   }
@@ -339,7 +340,8 @@ export function bodyPathNearStructure(ax: number, az: number, bx: number, bz: nu
   const m = Math.max(0, radius - CLIFF_BODY_CLEARANCE_SLACK);
   const path = { ax, az, bx, bz };
   for (const o of structures) {
-    if (o === ignore) continue;
+    // La cible elle-meme (son emprise, et les pieces d'un batiment a cour) n'est jamais un obstacle sur la route.
+    if (isOwnObstacle(o, ignore)) continue;
     if (o.line ? segmentDistance(path, o.line) < o.line.halfWidth + m : segmentEntersOrientedBox(o.footprint!, ax, az, bx, bz, m) !== null) return true;
   }
   return false;
@@ -436,7 +438,8 @@ export function findBlockingObstacle(
   const count = near ? near.length : obstacles.length;
   for (let k = 0; k < count; k++) {
     const i = near ? near[k]! : k;
-    if (ignore && obstacles[i] === ignore) continue;
+    // Batiment a cour (ObstacleDef.court, G85) : ses pieces sont ignorees comme son emprise.
+    if (ignore && isOwnObstacle(obstacles[i]!, ignore)) continue;
     if (forShot && obstacles[i]!.blocksShots === false) continue;
     const bounds = boundsList[i]!;
     let hit = segmentIntersectsBox(ax, az, dx, dz, bounds);

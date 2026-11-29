@@ -1,4 +1,5 @@
-import { biomeDef, type BiomeDef, type BiomeGroundLayer } from '../data/biomes';
+import { biomeDef, BIOMES, type BiomeDef, type BiomeGroundLayer } from '../data/biomes';
+import { transitionCoord, transitionWeights } from './essaiBiomes';
 import { isLiquidWaterSurface, type GroundTextureId } from './groundSurfaces';
 import { computeMapCellBounds, resolveMapCells, type MapDef } from './mapDef';
 import { fbm, smoothstep, valueNoise } from './maps/proceduralNoise';
@@ -56,6 +57,9 @@ function layerWeight(layer: BiomeGroundLayer, seed: number, x: number, z: number
   if (f.kind === 'noise') v = smoothstep(f.from, f.to, fbm(seed + f.salt * 977, x / f.scale, z / f.scale) + rough);
   else if (f.kind === 'bank') v = 1 - smoothstep(f.full, f.range, waterDist - rough * 4);
   else if (f.kind === 'woods') v = smoothstep(f.from, f.full, trees + rough * 6);
+  // ESSAI (transition entre biomes) : la limite de la region est morcelee par plaques (bruit de 14 cases), puis
+  // par le bruit fin commun : le sol change par taches qui se rarefient, jamais par une ligne.
+  else if (f.kind === 'region') v = smoothstep(f.from, f.to, f.side * transitionCoord(seed, x, z) + (fbm(seed + 917, x / 14, z / 14) - 0.5) * 0.9 + rough * 1.6);
   else v = 1 - smoothstep(f.full, f.to, trees + rough * 6);
   return v * (layer.strength ?? 1);
 }
@@ -107,7 +111,9 @@ export function biomeGroundField(map: MapDef): BiomeGroundField | null {
     for (let k = 0; k < layers.length; k++) data[i * 4 + k] = Math.round(Math.min(1, Math.max(0, layerWeight(layers[k]!, seed, c.x, c.z, wd, tc))) * 255);
     // Touffes : densite du biome ; desert : pres de l'eau seulement.
     const only = biome.tufts.waterOnly;
-    const tufts = biome.tufts.density * (only ? 0.15 + 0.85 * (1 - smoothstep(only * 0.5, only, wd)) : 1);
+    let tufts = biome.tufts.density * (only ? 0.15 + 0.85 * (1 - smoothstep(only * 0.5, only, wd)) : 1);
+    // ESSAI (transition entre biomes) : densite des trois biomes, selon la region.
+    if (biome.id === 'transition') { const w = transitionWeights(seed, c.x, c.z); tufts = w.foret * BIOMES.foret.tufts.density + w.clairiere * BIOMES.clairiere.tufts.density + w.aride * BIOMES.aride.tufts.density; }
     data[i * 4 + 3] = Math.round(Math.min(2, tufts) * 127.5);
   }
   return { biome, minX, minZ, width: W, height: H, data, layers: [biome.base, ...layers.map((l) => l.matiere)] };

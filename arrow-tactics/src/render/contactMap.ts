@@ -5,6 +5,8 @@ import type { TerrainHeightField } from '../config/terrainElevation';
 import type { OrientedBox } from '../core/orientedBox';
 import { hillHeightAt } from './hillShape';
 import { groundMistMode, MIST_GLSL, mistShared } from './groundMist';
+import { ENCLOSURE_CLEAR_REACH, enclosureMistKeep, type EnclosureLine } from './mistClearance';
+import { setMistCloudsKeepMap } from './mistClouds';
 
 /**
  * CARTE DE CONTACT (rendu officiel 2026-11-07, Graphic Lab « ancrage et lumiere » clos,
@@ -17,7 +19,11 @@ import { groundMistMode, MIST_GLSL, mistShared } from './groundMist';
  *   ellipses, rectangles a bord rentre et capsules en union : voir ContactStamp) ;
  * - G : hauteur du sol affiche (render/hillShape.ts), pour savoir a quelle hauteur au-dessus du sol
  *   est un fragment ;
- * - B : couverture de la carte (1 sur les cases existantes, 0 ailleurs), fondu de bord.
+ * - B : couverture de la carte (1 sur les cases existantes, 0 ailleurs), fondu de bord ;
+ * - A : BRUME ADMISE (2026-11-28, render/mistClearance.ts, enclosureMistKeep) : 0 dans l'enceinte du camp de
+ *   depart et sa courte bande d'air clair, retour progressif au-dela, 1 partout ailleurs (sans camp : 1).
+ *   Multiplie la brume au sol et la brume de distance du fragment, et la densite des nappes a la surface vue
+ *   (render/mistClouds.ts, qui lit la meme texture).
  *
  * Les materiaux eclaires du monde (sol, touffes, obstacles et decors instancies, palissades,
  * batiments, tas, coffres, or, eau, lisieres) recoivent un meme morceau de shader
@@ -163,6 +169,40 @@ export class ContactMap {
     this.refresh([]);
   }
 
+  /** Brume admise (canal A, voir l'en-tete) autour de l'enceinte du camp de depart (ses lignes de mur, portes
+   *  comprises) ; aucune ligne : 1 partout. Une fois par plateau : l'enceinte du camp ne bouge pas. */
+  setEnclosure(lines: readonly EnclosureLine[]): void {
+    for (let i = 3; i < this.data.length; i += 4) this.data[i] = 255;
+    if (lines.length > 0) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const l of lines) {
+        minX = Math.min(minX, l.ax, l.bx); maxX = Math.max(maxX, l.ax, l.bx);
+        minZ = Math.min(minZ, l.az, l.bz); maxZ = Math.max(maxZ, l.az, l.bz);
+      }
+      const reach = ENCLOSURE_CLEAR_REACH + 0.5;
+      const c0 = Math.max(0, Math.floor((minX - reach - this.minX) * RES));
+      const c1 = Math.min(this.cols - 1, Math.ceil((maxX + reach - this.minX) * RES));
+      const r0 = Math.max(0, Math.floor((minZ - reach - this.minZ) * RES));
+      const r1 = Math.min(this.rows - 1, Math.ceil((maxZ + reach - this.minZ) * RES));
+      for (let r = r0; r <= r1; r++) {
+        const z = this.minZ + (r + 0.5) / RES;
+        for (let c = c0; c <= c1; c++) {
+          const x = this.minX + (c + 0.5) / RES;
+          this.data[(r * this.cols + c) * 4 + 3] = Math.round(enclosureMistKeep(lines, x, z) * 255);
+        }
+      }
+    }
+    this.texture.needsUpdate = true;
+  }
+
+  /** Brume admise (0..1) au point monde (texel le plus proche ; controles et tests). */
+  mistKeepAt(x: number, z: number): number {
+    const c = Math.floor((x - this.minX) * RES);
+    const r = Math.floor((z - this.minZ) * RES);
+    if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return 1;
+    return this.data[(r * this.cols + c) * 4 + 3]! / 255;
+  }
+
   /** Empreintes dynamiques (batiments poses, pieces de palissade, tas) par-dessus la base statique :
    *  ombre finale = accumulation des disques x (1 - union des structures), plancher AO_FLOOR. */
   refresh(dynamic: readonly ContactStamp[]): void {
@@ -242,6 +282,8 @@ export function setActiveContactMap(map: ContactMap | null): void {
   contactUniforms.uContactMap.value = map ? map.texture : null;
   contactUniforms.uContactOn.value = map ? 1 : 0;
   if (map) contactUniforms.uContactRect.value.copy(map.rect);
+  // Brume admise (canal A) : la passe des nappes lit la meme texture, a la position de la surface vue.
+  setMistCloudsKeepMap(map ? { texture: map.texture, rect: map.rect } : null);
 }
 
 const CONTACT_VERTEX_HEAD = /* glsl */ `
@@ -271,11 +313,15 @@ uniform float uContactStrength;`;
  *     brouillard ni les bruits ;
  *  2. etat du brouillard (cinq lectures) : une case inexploree n'a aucun voile ;
  *  3. bruits par couche (groundMist.ts, mistLayerAlpha, avec leurs propres sorties) ;
- *  4. sources chaudes seulement si le fragment recoit effectivement du voile. */
+ *  4. sources chaudes seulement si le fragment recoit effectivement du voile.
+ *  Brume admise (canal A, 2026-11-28) : multiplie la couverture du voile (0 dans l'enceinte du camp : sortie des
+ *  l'etape 1) et, par `contactKeep`, la brume de distance (CONTACT_FOG_FRAGMENT). */
 const CONTACT_FRAGMENT_BODY = /* glsl */ `
+	float contactKeep = 1.0;
 	if ( uContactOn > 0.5 ) {
 		vec2 contactUv = ( vContactWorld.xz - uContactRect.xy ) / uContactRect.zw;
 		vec4 contactData = texture2D( uContactMap, contactUv );
+		contactKeep = contactData.a;
 		float contactH = max( vContactWorld.y - contactData.g * 10.0, 0.0 );
 		#ifdef CONTACT_AO
 			float contactAo = 1.0 - ( 1.0 - contactData.r ) * uContactStrength * ( 1.0 - smoothstep( 0.0, uContactHeight, contactH ) );
@@ -290,7 +336,7 @@ const CONTACT_FRAGMENT_BODY = /* glsl */ `
 				float mistProfile0 = 1.0 - smoothstep( uMistLift.x * 0.5, uMistLift.x * 2.2, contactH );
 				float mistProfile1 = 1.0 - smoothstep( uMistLift.y * 0.5, uMistLift.y * 2.2, contactH );
 			#endif
-			float mistCover = smoothstep( 0.0, 1.0, contactData.b );
+			float mistCover = smoothstep( 0.0, 1.0, contactData.b ) * contactKeep;
 			float mistW0 = mistProfile0 * uMistP0.w;
 			float mistW1 = mistProfile1 * uMistP1.w;
 			if ( mistCover > 0.0 && ( mistW0 > 0.0 || mistW1 > 0.0 ) ) {
@@ -314,6 +360,11 @@ const CONTACT_FRAGMENT_BODY = /* glsl */ `
 			}
 		#endif
 	}`;
+
+/** Brume de distance (THREE.Fog, render/renderer.ts) : le morceau de three.js, attenue par la brume admise du
+ *  fragment (`contactKeep`, canal A : nulle dans l'enceinte du camp et sa bande claire). */
+const CONTACT_FOG_FRAGMENT = THREE.ShaderChunk.fog_fragment.replace('mix( gl_FragColor.rgb, fogColor, fogFactor )', 'mix( gl_FragColor.rgb, fogColor, fogFactor * contactKeep )');
+if (!CONTACT_FOG_FRAGMENT.includes('contactKeep')) console.warn('[contactMap] morceau fog_fragment inattendu : brume de distance non attenuee dans l\'enceinte');
 
 const patched = new WeakSet<THREE.Material>();
 
@@ -341,7 +392,7 @@ export function applyContactShading(material: THREE.Material, options: ContactSh
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>${CONTACT_VERTEX_BODY}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `${ao ? '#define CONTACT_AO\n' : ''}${soft ? '#define CONTACT_MIST\n' : ''}${options.unit ? '#define CONTACT_UNIT\n' : ''}#include <common>${CONTACT_FRAGMENT_HEAD}${soft ? MIST_GLSL : ''}`)
-      .replace('#include <fog_fragment>', `${CONTACT_FRAGMENT_BODY}\n#include <fog_fragment>`);
+      .replace('#include <fog_fragment>', `${CONTACT_FRAGMENT_BODY}\n${CONTACT_FOG_FRAGMENT}`);
   };
   material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : prevText}|contact${ao ? '-ao' : ''}${soft ? '-mist' : ''}${options.unit ? '-unit' : ''}`;
 }

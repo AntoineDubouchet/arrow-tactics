@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { obstacleCenter, TILE, type ObstacleDef } from '../config/constants';
 import { cloneScaledTo, pickRandom, type EnvironmentAssets } from './assetLibrary';
+import { essaiArbre } from './essaiArbres';
+import { ESSAI_G84 } from './essaiG84';
 
 /** Agrandissement VISUEL de tous les arbres (2026-11-01, demande d'Antoine :
  *  ×1,4 au moins, juge a la camera du jeu) : arbres Kenney, arbres isoles
@@ -50,7 +52,11 @@ export function createTreeObstacle(def: ObstacleDef, assets: EnvironmentAssets, 
   // Rotation forcee si fournie (voir ObstacleDef.rotationY, utilisee par
   // l'editeur de maps pour que la rotation choisie par Antoine survive),
   // sinon tiree par `random` (graine d'aspect, voir obstacleFactory.ts).
-  tree.rotation.y = def.rotationY ?? random() * Math.PI * 2;
+  const rotationY = def.rotationY ?? random() * Math.PI * 2;
+  // ESSAI (`?essai`, render/essaiArbres.ts) : volumes des deux propositions d'arbres, enfants du clone (caches par
+  // defaut), ajoutes AVANT la rotation (le profil du modele se mesure dans son repere) ; aucun tirage de `random`.
+  if (ESSAI_G84) essaiArbre(tree, def.treeModel ?? Object.keys(assets.treesByName).find((name) => assets.treesByName[name] === prototype) ?? '', centerX, centerZ, rotationY);
+  tree.rotation.y = rotationY;
   tree.position.x += centerX;
   tree.position.z += centerZ;
 

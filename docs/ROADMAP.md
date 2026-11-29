@@ -672,6 +672,69 @@ coffre, drop du Maraudeur). À faire :
 - allongement réel d'un membre (échelle des os) : non fait, car il
   changerait les clips et toutes les pièces portées par ces os.
 
+**Atelier de bâtiments** : **première passe construite, en aperçu**
+(2026-11-28, CURRENT_STATE.md §16 quater, DESIGN_DECISIONS.md G85). Suites
+possibles, sans décision :
+
+- les autres bâtiments du jeu (Forge, Tour, Église, Scierie, Camp de
+  mineur, Sanctuaire, Écurie), à créer dans l'atelier (murs, portes,
+  Caserne et Camp d'archerie faits le 2026-11-29 ; la Mine doit être retirée
+  du jeu, audit des améliorations du 29/11) ;
+- états de **chantier** et de **ruine** tirés du modèle lui-même (par
+  exemple : seules les pièces de charpente pendant le chantier ; pièces
+  retirées ou noircies pour la ruine) ;
+- **brancher le niveau visuel sur le niveau de jeu** du bâtiment : **fait
+  pour le Camp d'archerie** (2026-11-29 : N1, puis N2 après son amélioration,
+  `BuildingDef.modelLevelFollowsRank`) ; pour les autres types, avec la grille
+  des rangs partagés N1 → N10 décidée le 29/11 (audit des améliorations),
+  une fois les effets de chaque rang définis par Antoine ;
+- confort d'atelier : sélection multiple, miroir, copier / coller entre
+  modèles, groupes de pièces (une porte, un banc, une cheminée à réutiliser
+  d'un bloc), aperçu de nuit, pièces nouvelles (ligature de corde, torche,
+  fenêtre, pan de toit coupé en biais pour raccorder deux auvents en
+  croupe ; le demi-rondin, la contrefiche, les pans de planches et de
+  bardeaux et les pierres de calage ont été ajoutés à la reprise du
+  2026-11-28) ;
+- passer le jeu ordinaire sur ces modèles : **fait pour l'Hôtel de ville et
+  la Maison** (2026-11-28, soir), **pour l'Auberge, la palissade, sa
+  porte et la Caserne** (nuit du 28 au 29 ; la Caserne passée en 4 × 4),
+  **pour le Camp d'archerie** (le Guet du Chêne, 29/11, passé en 4 × 4) ;
+  règle d'Antoine pour les suivants : un modèle validé remplace l'ancien de
+  son type dans la même livraison (`CLAUDE.md` §9) — la Baliste reste un
+  brouillon ;
+- forum et bâtiments à cour (2026-11-28) : poignées pour les rectangles de
+  collision dans l'atelier (aujourd'hui des champs chiffrés), hauteur de la
+  barre de PV tirée du modèle au niveau montré, collision du feu de la cour
+  (KI-127, **à juger**), plans au sol pour d'autres bâtiments (cour
+  praticable de la Caserne, Écurie…), toiles de faction des bâtiments
+  ennemis (couleur lue de la clé d'équipe du modèle).
+
+**Niveaux visuels des unités (1 à 10) — proposition, rien n'est construit.**
+L'Atelier de personnage exporte déjà une entrée de `units.json` (pièces de
+corps par emplacement, extras, objet de chaque main, teinte, échelle). La
+progression peut s'y greffer sans second outil ni second format :
+
+- un champ facultatif `niveaux` dans l'entrée, liste de `{ niveau, … }` qui
+  ne décrit que **ce qui change** à ce niveau : une pièce d'un emplacement
+  remplacée (casque, épaulières, cape…), un extra ajouté ou retiré, l'objet
+  d'une main, la teinte ou l'échelle ;
+- **la même règle que pour les bâtiments** : l'apparence d'un niveau se
+  prolonge jusqu'à la prochaine évolution définie ; un niveau 2 seul vaut
+  donc pour les niveaux 2 à 10 ;
+- un sélecteur « Niveau visuel » de 1 à 10 dans l'Atelier de personnage, et
+  une seule fonction de résolution (apparence au niveau N) utilisée par
+  l'atelier et par `render/toonUnitRig.ts`, comme `piecesAtLevel` pour les
+  bâtiments ;
+- contrainte propre aux unités : les pièces sont des maillages du pipeline
+  (`tools/toon-units`), pas des formes générées. Chaque pièce citée par un
+  niveau doit donc être exportée dans le `.glb` de l'unité, et l'unité
+  affichée choisit ses maillages visibles selon son niveau (même mécanisme
+  que les outils du Héros, `setToonTool`). Coût à mesurer : taille des
+  fichiers et nombre de maillages par unité.
+
+Les statistiques par niveau resteraient dans `data/` et passeraient par le
+calcul d'effets existant, jamais par la simulation directement.
+
 **Parking** (documentation seulement, rien n'est construit, à reprendre sur
 décision d'Antoine) :
 

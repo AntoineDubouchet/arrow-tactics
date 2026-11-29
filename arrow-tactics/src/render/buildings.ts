@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { obstacleCenter, TILE, type ObstacleDef } from '../config/constants';
 import { cloneScaledToFootprint, createMissingModelPlaceholder, isLazyModel, type EnvironmentAssets } from './assetLibrary';
+import { atelierFactionOfKey, atelierModelOf, createAtelierInstance } from './buildingAtelier';
 import { isTreeBuildingModel, TREE_VISUAL_SCALE } from './trees';
 
 /** Correction d'orientation NATIVE par modele (radians), ajoutee a la
@@ -29,6 +30,20 @@ export function createBuildingObstacle(def: ObstacleDef, assets: EnvironmentAsse
   // Bosquet : meme agrandissement que les autres arbres (deborde de son
   // emprise 2x2, purement visuel).
   const scale = (def.scale ?? 1) * (isTreeBuildingModel(def.buildingModel) ? TREE_VISUAL_SCALE : 1);
+
+  // Batiment d'atelier (render/buildingAtelier.ts) : le modele se choisit par le TYPE du batiment du jeu
+  // (`def.buildingId`, pose par l'orchestration) — modele valide en survie normale, brouillon ou essai dans l'apercu
+  // `batiments=atelier`. Construit par nos propres pieces a sa taille reelle (aucune mise a l'echelle sur l'emprise),
+  // entree vers +Z comme les modeles du jeu. Un decor de carte (sans type) garde son modele achete. Toiles de faction :
+  // couleur du proprietaire, lue dans la cle d'equipe du modele remplace (`blue_` : le joueur).
+  const atelier = def.buildingId ? atelierModelOf(def.buildingId) : null;
+  if (atelier) {
+    const building = new THREE.Group();
+    building.add(createAtelierInstance(atelier, atelierFactionOfKey(def.buildingModel)).group);
+    building.rotation.y = def.rotationY ?? 0;
+    building.position.set(centerX, 0, centerZ);
+    return building;
+  }
 
   const prototype = assets.buildingsByName[def.buildingModel ?? ''];
   if (!prototype && isLazyModel(def.buildingModel ?? '')) {

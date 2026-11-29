@@ -31,6 +31,11 @@ import { ambiance } from './ambiance';
  * adoucie par cinq lectures de la grille (environ deux cases). Sans brouillard actif (editeur, test
  * de scenario), `fog` se comporte comme `on`.
  *
+ * Air clair de l'enceinte du camp (2026-11-28, demande d'Antoine) : dans tous les modes, le voile est multiplie
+ * par la BRUME ADMISE du fragment (canal A de la carte de contact, render/contactMap.ts ; regle dans
+ * render/mistClearance.ts) : aucun voile dans l'enceinte du camp de depart et sa courte bande claire, retour
+ * progressif au-dehors.
+ *
  * Lumiere dans la brume (setMistLights) : jusqu'a quatre sources (feux des camps, render/campViews.ts ;
  * sources chaudes du camp, render/warmLights.ts), les plus proches du point vise, rechauffent et
  * eclaircissent localement le voile. Plafond de 4 conserve a dessein (A5).

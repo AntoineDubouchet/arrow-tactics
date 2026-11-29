@@ -38,6 +38,14 @@ import { ambiance } from './ambiance';
  * facteur est nul (rien n'est revele : le noir et sa matiere restent ceux du brouillard). Effet
  * esthetique seulement : aucune vision gameplay, la grille du brouillard n'est pas touchee.
  *
+ * TROISIEME FACTEUR (2026-11-28, demande d'Antoine, KI-122 tranchee) : AIR CLAIR DE L'ENCEINTE DU CAMP
+ * (render/mistClearance.ts, enclosureMistKeep ; canal A de la carte de contact, cloudKeep). La densite est
+ * multipliee par la brume admise lue a la position de la SURFACE vue par le pixel : nulle dans l'enceinte du camp de
+ * depart et sa courte bande claire, toits et pieds des palissades compris, meme quand une nappe exterieure passe
+ * devant le camp a l'ecran ; retour progressif au-dehors en suivant le trace de l'enceinte. Terrain connu
+ * seulement, comme la clairiere des batiments. Cela remet une clarte propre au camp, que la decision du 2026-11-08
+ * avait retiree (« poche claire centree sur le camp »), cette fois sur le trace du mur et jusqu'a zero.
+ *
  * Technique : aucun mesh, aucun draw call. La passe plein ecran du brouillard de guerre
  * (render/fogOfWar.ts, FogOfWarPass) connait deja, pour chaque pixel, la position monde de la
  * surface rendue et la direction de vue (camera orthographique : direction constante). Trois
@@ -206,6 +214,11 @@ export const mistCloudUniforms = {
   tCloudClear: { value: null as THREE.Texture | null },
   uCloudClearRect: { value: new THREE.Vector4(0, 0, 1, 1) },
   uCloudClear: { value: new THREE.Vector2(0, CLEARANCE_LEVEL) },
+  /** Brume admise (2026-11-28, air clair de l'enceinte du camp, render/mistClearance.ts) : canal A de la carte de
+   *  contact (render/contactMap.ts) et son rectangle monde, fournis par setActiveContactMap ; actif 0/1. */
+  tCloudKeep: { value: null as THREE.Texture | null },
+  uCloudKeepRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  uCloudKeepOn: { value: 0 },
   /** Unites visibles proches (x, z, y du sol, rayon de collision) et leur nombre. */
   uCloudUnits: { value: Array.from({ length: MAX_UNITS }, () => new THREE.Vector4()) },
   uCloudUnitCount: { value: 0 },
@@ -241,6 +254,14 @@ export function setMistClearanceMap(map: { texture: THREE.Texture; rect: THREE.V
   mistCloudUniforms.tCloudClear.value = map ? map.texture : null;
   mistCloudUniforms.uCloudClear.value.x = map ? 1 : 0;
   if (map) mistCloudUniforms.uCloudClearRect.value.copy(map.rect);
+}
+
+/** Brume admise (canal A de la carte de contact du plateau, render/contactMap.ts) ou null (facteur coupe) ;
+ *  appele par setActiveContactMap. */
+export function setMistCloudsKeepMap(map: { texture: THREE.Texture; rect: THREE.Vector4 } | null): void {
+  mistCloudUniforms.tCloudKeep.value = map ? map.texture : null;
+  mistCloudUniforms.uCloudKeepOn.value = map ? 1 : 0;
+  if (map) mistCloudUniforms.uCloudKeepRect.value.copy(map.rect);
 }
 
 /** Unites visibles les plus proches du point vise (au plus MAX_UNITS, le surplus ignore), pour le
@@ -283,6 +304,9 @@ uniform float uCloudHiddenFloor;
 uniform sampler2D tCloudClear;
 uniform vec4 uCloudClearRect;
 uniform vec2 uCloudClear;
+uniform sampler2D tCloudKeep;
+uniform vec4 uCloudKeepRect;
+uniform float uCloudKeepOn;
 uniform vec4 uCloudUnits[${MAX_UNITS}];
 uniform int uCloudUnitCount;
 uniform vec4 uCloudUnitMask;
@@ -320,6 +344,14 @@ float cloudClearance(vec2 xz) {
   float e = (cloudNoise(xz * 0.3 + uCloudSeed + vec2(37.0, 11.0)) - 0.5) * 0.3;
   return smoothstep(0.08 + e, 0.92 + e, raw) * uCloudClear.x;
 }
+// Brume admise au point \`xz\` (air clair de l'enceinte du camp, 2026-11-28) : 0 dans l'enceinte et sa bande
+// claire, retour progressif au-dela, 1 ailleurs, sans carte ou hors de son rectangle.
+float cloudKeep(vec2 xz) {
+  if (uCloudKeepOn < 0.5) return 1.0;
+  vec2 uv = (xz - uCloudKeepRect.xy) / uCloudKeepRect.zw;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+  return texture2D(tCloudKeep, uv).a;
+}
 // Facteur de densite des nappes selon la visibilite GAMEPLAY du pixel (uCloudFogLevel) : case
 // visible FAIBLE, exploree hors vision FORTE, inexploree (sur le noir). Lisiere (render/fogEdge.ts,
 // 2026-11-09) : la grille porte les distances signees du point aux lisieres du visible et de
@@ -346,7 +378,10 @@ float cloudFogLevel(vec2 xz, out float known, out float seen) {
   seen = smoothstep(-uFogEdgeFade.x, uFogEdgeFade.y, fd.x);
   float level = mix(mix(uCloudFogLevel.z, uCloudFogLevel.y, explored), uCloudFogLevel.x, visible);
   float clear = cloudClearance(xz) * explored;
-  return mix(level, min(level, uCloudClear.y), clear);
+  level = mix(level, min(level, uCloudClear.y), clear);
+  // Air clair de l'enceinte du camp (2026-11-28) : densite ramenee vers 0, sur le terrain connu seulement (rien
+  // n'est revele : comme la clairiere des batiments).
+  return level * mix(1.0, cloudKeep(xz), explored);
 }
 // Sources chaudes : teinte et luminance de la nappe pres d'une source, avec une portee verticale ;
 // \`known\` eteint tout en zone inexploree (aucune lumiere ne revele l'inconnu).
@@ -372,6 +407,8 @@ vec4 mistCloudsLayers(vec3 world, vec3 forward) {
   float known;
   float seen;
   float level = cloudFogLevel(world.xz, known, seen);
+  // Sortie anticipee EXACTE (chaque couche aurait un alpha nul) : interieur de l'enceinte du camp (2026-11-28).
+  if (level <= 0.0) return acc;
   // Inexplore : la surface n'existe pas pour les nappes (hauteur ramenee au sol) : ni silhouette, ni
   // toit, ni relief ne modifie l'epaisseur traversee, rien n'est devine sous le noir. Explore HORS
   // VISION (2026-11-20) : de meme, a uCloudHiddenKeep pres : une cime ou un plateau recoit le voile du
