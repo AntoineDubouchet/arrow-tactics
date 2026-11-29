@@ -676,16 +676,17 @@ coffre, drop du Maraudeur). À faire :
 (2026-11-28, CURRENT_STATE.md §16 quater, DESIGN_DECISIONS.md G85). Suites
 possibles, sans décision :
 
-- les autres bâtiments du jeu (Forge, Tour, Église, Scierie, Camp de
-  mineur, Sanctuaire, Écurie), à créer dans l'atelier (murs, portes,
-  Caserne et Camp d'archerie faits le 2026-11-29 ; la Mine doit être retirée
+- les autres bâtiments du jeu (Forge, Tour, Église, Sanctuaire, Écurie),
+  à créer dans l'atelier (murs, portes, Caserne, Camp d'archerie, Scierie
+  et Camp de mineur faits le 2026-11-29 ; la Mine doit être retirée
   du jeu, audit des améliorations du 29/11) ;
 - états de **chantier** et de **ruine** tirés du modèle lui-même (par
   exemple : seules les pièces de charpente pendant le chantier ; pièces
   retirées ou noircies pour la ruine) ;
 - **brancher le niveau visuel sur le niveau de jeu** du bâtiment : **fait
   pour le Camp d'archerie** (2026-11-29 : N1, puis N2 après son amélioration,
-  `BuildingDef.modelLevelFollowsRank`) ; pour les autres types, avec la grille
+  `BuildingDef.modelLevelFollowsRank`) et **la Scierie** (rang N1 → N10 de son
+  type, avec le Camp de mineur : bonus de dépôt, 2026-11-29) ; pour les autres types, avec la grille
   des rangs partagés N1 → N10 décidée le 29/11 (audit des améliorations),
   une fois les effets de chaque rang définis par Antoine ;
 - confort d'atelier : sélection multiple, miroir, copier / coller entre
@@ -698,7 +699,8 @@ possibles, sans décision :
 - passer le jeu ordinaire sur ces modèles : **fait pour l'Hôtel de ville et
   la Maison** (2026-11-28, soir), **pour l'Auberge, la palissade, sa
   porte et la Caserne** (nuit du 28 au 29 ; la Caserne passée en 4 × 4),
-  **pour le Camp d'archerie** (le Guet du Chêne, 29/11, passé en 4 × 4) ;
+  **pour le Camp d'archerie** (le Guet du Chêne, 29/11, passé en 4 × 4),
+  **pour la Scierie** et **le Camp de mineur** (29/11, 3 × 3) ;
   règle d'Antoine pour les suivants : un modèle validé remplace l'ancien de
   son type dans la même livraison (`CLAUDE.md` §9) — la Baliste reste un
   brouillon ;

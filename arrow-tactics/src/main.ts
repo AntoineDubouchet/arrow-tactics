@@ -182,6 +182,7 @@ import { computeEnemyUnitUpgradeEffects, enemyUnitUpgradeLevel } from './run/ene
 import { effectiveBallistaMaxHp } from './run/ballistaUpgradeEffects';
 import { mineProductionIntervalSeconds, rollMineGold } from './run/mineUpgradeEffects';
 import { buildingLevelOf } from './run/buildingUpgrades';
+import { depositCredit } from './run/depositBonus';
 import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './run/stockCost';
 import {
   cancelOrder,
@@ -3394,8 +3395,11 @@ function creditStock(resource: 'gold' | ResourceKind, amount: number): void {
 function handleCargoEvents(): void {
   for (const ev of world.cargoEvents) {
     if (ev.type === 'cargoDeposit') {
-      creditStock(ev.resource === 'minedGold' ? 'gold' : ev.resource, ev.amount);
-      if (ev.resource === 'minedGold') spawnCoinPopup(economyHud.goldElement, ev.amount);
+      // Bonus de depot du rang de la Scierie (bois) et du Camp de mineur (pierre, or extrait), 2026-11-29 :
+      // quantite creditee, restes fractionnaires gardes dans la run (run/depositBonus.ts).
+      const credited = depositCredit(currentRun, ev.resource, ev.amount);
+      creditStock(ev.resource === 'minedGold' ? 'gold' : ev.resource, credited);
+      if (ev.resource === 'minedGold') spawnCoinPopup(economyHud.goldElement, credited);
       // Annonce reservee au depot COMMANDE par le joueur (HUD V1, 2026-11-22 ; KI-94) : les depots de la boucle
       // de recolte (Villageois autonomes, retour d'une recolte meme commandee) occupaient la ligne en continu ;
       // la ligne economique montre deja le stock.

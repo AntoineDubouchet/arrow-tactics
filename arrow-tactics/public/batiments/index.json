@@ -7,7 +7,9 @@
     "palissade",
     "porte-de-palissade",
     "caserne",
-    "camp-archerie-guet-du-chene"
+    "camp-archerie-guet-du-chene",
+    "scierie",
+    "camp-de-mineurs"
   ],
   "jeu": [
     "hotel-de-ville",
@@ -16,6 +18,8 @@
     "palissade",
     "porte-de-palissade",
     "caserne",
-    "camp-archerie-guet-du-chene"
+    "camp-archerie-guet-du-chene",
+    "scierie",
+    "camp-de-mineurs"
   ]
 }

@@ -18,7 +18,9 @@ import { canAffordCost, stockCost, type StockCost } from './stockCost';
  *    roster, BuildingDef.rosterBonusPerLevel, retroactif) ; une seule
  *    amelioration en file a la fois pour le type, tous les exemplaires en
  *    profitent.
- * Prix : BuildingDef.upgradeGoldCostBase x 2^niveau. Effets :
+ * Prix : BuildingDef.upgradeGoldCostBase x 2^niveau, ou x (niveau + 1) pour une croissance lineaire
+ * (BuildingDef.upgradeCostGrowth, 2026-11-29 : Scierie, Camp de mineur, rangs N1 a N10 ; bois et pierre :
+ * upgradeResourceCostBase). Effets :
  * run/buildingUpgradeEffects.ts (PV, degats), run/mineUpgradeEffects.ts,
  * data/production.ts (unites debloquees), run/playerUnitStats.ts (roster).
  */
@@ -55,17 +57,30 @@ export function buildingLevelOf(levels: Readonly<RunUpgradeLevels>, owned: Pick<
 /** Prix de la prochaine amelioration d'un batiment `buildingId` de niveau
  *  `level` : base x 2^niveau (Tour : 5, 10, 20, 40...). */
 export function buildingUpgradeGoldCost(buildingId: string, level: number): number {
-  return roundGold((getBuilding(buildingId).upgradeGoldCostBase ?? 0) * BUILDING_UPGRADE_GOLD_COST_GROWTH ** level);
+  return roundGold((getBuilding(buildingId).upgradeGoldCostBase ?? 0) * upgradeCostFactor(buildingId, level));
+}
+
+/** Facteur du prix au niveau `level` : 2^niveau (defaut), ou niveau + 1 pour une croissance lineaire
+ *  (BuildingDef.upgradeCostGrowth 'linear', 2026-11-29). */
+function upgradeCostFactor(buildingId: string, level: number): number {
+  return getBuilding(buildingId).upgradeCostGrowth === 'linear' ? level + 1 : BUILDING_UPGRADE_GOLD_COST_GROWTH ** level;
 }
 
 /** Nourriture de la prochaine amelioration (2026-11-22, G64) : BuildingDef.upgradeFoodCostBase x 2^niveau. */
 export function buildingUpgradeFoodCost(buildingId: string, level: number): number {
-  return (getBuilding(buildingId).upgradeFoodCostBase ?? 0) * BUILDING_UPGRADE_GOLD_COST_GROWTH ** level;
+  return (getBuilding(buildingId).upgradeFoodCostBase ?? 0) * upgradeCostFactor(buildingId, level);
 }
 
-/** Cout complet (or et nourriture) de la prochaine amelioration de `buildingId` au niveau `level`. */
+/** Cout complet (or, nourriture, bois et pierre) de la prochaine amelioration de `buildingId` au niveau `level`. */
 export function buildingUpgradeCost(buildingId: string, level: number): StockCost {
-  return stockCost({ gold: buildingUpgradeGoldCost(buildingId, level), food: buildingUpgradeFoodCost(buildingId, level) });
+  const resources = getBuilding(buildingId).upgradeResourceCostBase ?? {};
+  const factor = upgradeCostFactor(buildingId, level);
+  return stockCost({
+    gold: buildingUpgradeGoldCost(buildingId, level),
+    food: buildingUpgradeFoodCost(buildingId, level),
+    wood: (resources.wood ?? 0) * factor,
+    stone: (resources.stone ?? 0) * factor,
+  });
 }
 
 /** Vrai si une amelioration peut etre COMMANDEE pour `buildingId` au niveau

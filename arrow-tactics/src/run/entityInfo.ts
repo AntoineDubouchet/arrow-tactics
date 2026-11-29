@@ -599,7 +599,22 @@ function ownedBuildingRows(buildingId: string, level: number): EntityInfoRow[] {
   if (def.id === 'mine') return mineRows(level);
   if (def.attack) return attackRows(effectiveBuildingAttackDamage(def.id, level), def.attack.rangeTiles, def.attack.cooldownSeconds);
   // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
-  return [...productionRows(def.id), ...populationBonusRows(def.id), ...dropOffRows(def.id)];
+  return [...productionRows(def.id), ...populationBonusRows(def.id), ...dropOffRows(def.id), ...depositBonusRows(def.id, level)];
+}
+
+/** Ressources majorees par le rang d'un type (BuildingDef.depositBonusPerLevel), en minuscules : « bois »,
+ *  « pierre et or ». Vide sans bonus. */
+function depositBonusResources(buildingId: string): string {
+  const resources = getBuilding(buildingId).depositBonusPerLevel?.resources ?? [];
+  return resources.map((r) => CARGO_LABELS[r].toLowerCase()).join(' et ');
+}
+
+/** Bonus de depot du rang EN COURS (2026-11-29, Scierie et Camp de mineur ; run/depositBonus.ts), pour toute la
+ *  ville : « Dépôts de bois : +20 % » ; « aucun au Niv. 1 ». Vide sans bonus. */
+function depositBonusRows(buildingId: string, level: number): EntityInfoRow[] {
+  const bonus = getBuilding(buildingId).depositBonusPerLevel;
+  if (!bonus) return [];
+  return [{ label: `Dépôts de ${depositBonusResources(buildingId)}`, value: level > 0 ? `+${bonus.percent * level} % (toute la ville)` : 'aucun bonus au Niv. 1' }];
 }
 
 /** Bonus de roster d'un niveau de producteur (« Archers : +2 PV, +1 dégâts »),
@@ -632,6 +647,8 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   const unlocked = producibleUnits(buildingId, level + 1).filter((unitId) => !current.has(unitId));
   if (unlocked.length > 0) parts.push(`débloque : ${unlocked.map((unitId) => getUnit(unitId).name).join(', ')}`);
   parts.push(...rosterBonusParts(buildingId));
+  // Bonus de depot du rang suivant (Scierie, Camp de mineur), total pour la ville.
+  if (def.depositBonusPerLevel) parts.push(`dépôts de ${depositBonusResources(buildingId)} +${def.depositBonusPerLevel.percent * (level + 1)} %`);
   return { label, value: parts.join(' · ') };
 }
 

@@ -1117,8 +1117,8 @@ finale) :
 | Bâtiment | Or | Bois | Pierre | Construction |
 |---|---|---|---|---|
 | Maison | 0 | 10 | — | 5 s |
-| Scierie (3 × 3, 360 PV ; point de collecte : bois) | 5 | 15 | — | 8 s |
-| Camp de mineur (3 × 3, 360 PV ; point de collecte : pierre, or extrait) | 5 | 10 | 10 | 8 s |
+| Scierie (3 × 3, 360 PV ; point de collecte : bois ; rang N1 → N10 depuis le 2026-11-29) | 5 | 15 | — | 8 s |
+| Camp de mineur (3 × 3, 360 PV ; point de collecte : pierre, or extrait ; rang N1 → N10 depuis le 2026-11-29) | 5 | 10 | 10 | 8 s |
 | Mine | 20 | 10 | 5 | 6 s |
 | Auberge (recrute le Paladin depuis le 2026-11-21, G63 ; sans production du 2026-11-08 au 2026-11-21) | 10 | 20 | — | 8 s |
 | Caserne (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 20 | 10 | 8 s |
@@ -2238,6 +2238,16 @@ le « stock direct » G30 du même jour) :
   pendant le trajet annule la boucle (le cargo est gardé).
 - **Tas** de bois / pierre : **retirés le 2026-11-23** (G69 pour ceux de la carte, G70 pour le butin des barils) ;
   l'ordre de ramassage d'un tas n'existe plus (avant : clic droit, geste 0,6 s, reste au sol, retour au tas).
+- **Bonus de dépôt** (depuis le 2026-11-29, décision d'Antoine ; `run/depositBonus.ts`) : le **rang** de la
+  Scierie et celui du Camp de mineur, de N1 à N10, partagés par tous les exemplaires du type, ajoutent chacun
+  **+20 % par rang après le N1** à la quantité **créditée au stock** quand un porteur (Villageois **ou** Héros)
+  dépose. C'est la **ressource déposée** qui décide, quel que soit le point de collecte (Forum compris) : Scierie →
+  **bois** ; Camp de mineur → **pierre** et **or extrait** ; les **baies** n'ont aucun bonus. Pour 10 unités
+  rapportées : 10 au N1, 12 au N2, 14 au N3… 28 au N10. Appliqué une seule fois, au dépôt (la simulation ne connaît
+  pas ce bonus : `main.ts` le calcule sur l'événement `cargoDeposit`) ; plusieurs exemplaires donnent le même
+  bonus qu'un seul. Bois, pierre et nourriture sont des entiers : la part fractionnaire est gardée par ressource
+  (`RunState.depositRemainders`, en centièmes) ; cinq dépôts de 1 au N2 rapportent 6. L'or garde ses dixièmes. Le
+  rang reste acquis si tous les bâtiments du type sont détruits (comme les autres rangs de run).
 - **Points de collecte** (`BuildingDef.dropOff`, liste des ressources
   acceptées par un bâtiment **terminé et allié** ; un chantier ne compte
   pas ; jamais le butin RPG), depuis le 2026-11-03 soir (G33) :
@@ -4254,7 +4264,9 @@ valeurs **PROVISOIRES** :
   répétés), les technologies (`forge_weapons`, `forge_armor`,
   `barracks_training` : 1 = acquise ; un palier II/III serait un niveau de
   plus, non implémenté), les niveaux des producteurs à portée « run »
-  (`barracks`, `archery`, `shrine`, `stables`). Une technologie acquise
+  (`barracks`, `archery`, `shrine`, `stables`), et depuis le 2026-11-29 les
+  rangs de la Scierie et du Camp de mineur (`sawmill`, `miner_camp`, N1 → N10,
+  bonus de dépôt, §6 undecies). Une technologie acquise
   reste acquise pour la run même si tous ses sites sont détruits ; deux
   Forges partagent la même recherche (la seconde affiche « Terminé »).
 - **File unique** : une recherche est une commande `research` de la file
@@ -4635,7 +4647,9 @@ modèle validé remplace l'ancien de son type dans la même livraison ;
 rejoints, puis la **palissade** et sa **porte** (même nuit) : l'enceinte du
 camp, les lignes et les portes posées par le joueur ; puis la **Caserne**
 (même nuit), passée de 3 × 3 à 4 × 4 ; puis le **Camp d'archerie** (le
-Guet du Chêne, 29/11), passé lui aussi de 3 × 3 à 4 × 4. La Baliste reste un
+Guet du Chêne, 29/11), passé lui aussi de 3 × 3 à 4 × 4 ; puis la **Scierie**
+(29/11), en 3 × 3, avec le rang N1 → N10 de son type ; puis le **Camp de
+mineurs** (29/11), en 3 × 3, avec le même rang. La Baliste reste un
 **brouillon** : on ne la voit qu'avec
 `batiments=atelier` (aperçu), le jeu ordinaire garde pour elle son modèle
 acheté.
@@ -4643,12 +4657,12 @@ acheté.
 - **Modèles** : `arrow-tactics/public/batiments/` — `hotel-de-ville.json`,
   `maison.json`, `auberge.json`, `baliste.json`, `palissade.json`,
   `porte-de-palissade.json`, `caserne.json`,
-  `camp-archerie-guet-du-chene.json`, et `index.json` qui les
+  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, et `index.json` qui les
   liste : `modeles` (tous) et `jeu` (les modèles validés, ceux du jeu
   ordinaire : `hotel-de-ville`, `maison`, `auberge`, `palissade`,
-  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`). Un modèle habille le
+  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`). Un modèle habille le
   **type** de bâtiment nommé par son champ `batiment` (`townhall`, `house`,
-  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`) : toute Maison, Auberge, Caserne ou Camp d'archerie, celle du camp de départ
+  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`, `sawmill`, `miner_camp`) : toute Maison, Auberge, Caserne, Camp d'archerie, Scierie ou Camp de mineur, celle du camp de départ
   comme celle bâtie depuis le menu Construire (fantôme de pose, chantier,
   vignette du menu compris), prend le même fichier et le même constructeur
   que l'atelier.
@@ -4711,7 +4725,22 @@ acheté.
   marque au 7, atelier des cibles au 8, parvis aux fanions au 9, galerie du
   guet au 10 ; cibles géométriques, aucun animal ; dix toiles de faction).
   L'arbre, les cibles et la tour font partie du modèle : l'arbre ne se
-  récolte pas, la tour ne tire pas et ne donne pas de vision.
+  récolte pas, la tour ne tire pas et ne donne pas de vision. La **Scierie**
+  est celle **validée par Antoine** le 29/11 (493 pièces, version 3, emprise
+  3 × 3, entrée au seuil, x = 0,032, z = 1,446 ; dix niveaux : chevalet du
+  scieur au niveau 1, sous un abri à toit de dosses, avec grumier, grume en
+  coupe et passe-partout ; râtelier à planches au 2, portique de levage au 3,
+  premières assises de pierre au 4, halle en charpente au 5, scie à cadre au
+  6, treuil à bras au 7, murs en pierre au 8, séchoir sous le toit au 9,
+  porche de déchargement au 10 ; trois toiles de faction). Le **Camp de
+  mineurs** est celui **validé par Antoine** le 29/11 (585 pièces, version 3,
+  emprise 3 × 3, entrée au seuil, x = 0,04, z = 1,454 ; dix niveaux : réserves
+  à ciel ouvert au niveau 1, un parc de moellons entre pieux, deux bacs de
+  fragments d'or et une retenue de dosses au fond ; lots sur traverses au 2,
+  magasin couvert au 3, quai de déchargement au 4, chèvre de levage au 5,
+  pesée au comptoir au 6, loge maçonnée au 7, grue de décharge au 8, auvent
+  du comptoir au 9, pignon à redents et blason au 10 ; trois toiles de
+  faction).
 - **Partie ordinaire** (accueil, « Mode survie ») : le monde de référence a
   le camp `village` : l'Hôtel de ville est au centre de l'enceinte, **autour
   du feu** (le feu animé et sa lumière sont posés sur l'ancre `foyer` du
@@ -4757,6 +4786,16 @@ acheté.
     panneau de l'aperçu (qui passe avant le rang dès qu'on y choisit un
     niveau) et dans l'atelier. Les autres bâtiments d'atelier, Caserne
     comprise, restent au niveau visuel commun (N1 en jeu).
+- **Scierie en partie** (depuis le 2026-11-29) : pas de Scierie au départ ; celle posée depuis le menu Construire
+  (fantôme, chantier, bâtiment terminé, vignette) est le modèle validé, emprise **3 × 3** inchangée, point de
+  collecte du bois. Son visuel suit le **rang du type**, de N1 à N10 (même mécanisme que le Camp d'archerie) :
+  toutes les Scieries, bâties et futures, montrent le rang acquis. Rang acheté depuis la fiche, un seul en file
+  pour le type : rang r = 10 × (r − 1) or + 20 × (r − 1) bois, 20 s (barème linéaire choisi par Antoine,
+  PROVISOIRE : N2 10 or + 20 bois… N10 90 or + 180 bois, 450 or + 900 bois en tout). Fiche : « Dépôts de bois »
+  (aucun bonus au Niv. 1, puis +20 % par rang, toute la ville) et l'effet du rang suivant. Le **Camp de mineur**
+  a le même rang, payé en pierre, pour la pierre et l'or extrait (§6 undecies) ; depuis le même jour, il est
+  habillé par le Camp de mineurs validé (`camp-de-mineurs.json`, 3 × 3, `blue_workshop` en repli), dont le visuel
+  suit aussi ce rang.
 - **Remparts d'atelier en partie** (depuis le 2026-11-29, `render/wallModels.ts`) :
   chaque pièce de mur (segment ou porte, ligne A → B) prend le modèle de son
   type, au niveau visuel 1 en survie normale : enceinte du camp, lignes et
@@ -4817,8 +4856,9 @@ acheté.
   est définie ; rappel d'une variante d'essai chargée ; bouton vers
   l'atelier. `&niveauBatiments=N` fixe le niveau au chargement. **Aucune
   règle de jeu** : ni statistique, ni coût. Un niveau choisi ici (ou par
-  `niveauBatiments`) passe avant le rang du Camp d'archerie, seul bâtiment
-  dont le visuel suit son rang de jeu (depuis le 2026-11-29).
+  `niveauBatiments`) passe avant le rang du Camp d'archerie, de la Scierie et
+  du Camp de mineur, seuls bâtiments dont le visuel suit leur rang de jeu
+  (depuis le 2026-11-29).
 - **Atelier de bâtiments** : bouton « Atelier de bâtiments » du menu
   principal, ou `?atelier=batiments[&modele=<id>][&niveau=N]`. Écran dédié,
   panneau à gauche, vue 3D à droite ; « Fermer » revient au menu.

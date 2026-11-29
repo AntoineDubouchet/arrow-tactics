@@ -149,6 +149,9 @@ export interface RunState {
   /** Nourriture, bois et pierre en stock (DEPOSES a un point de collecte ; couts des
    *  batiments, des murs, des recrutements et de certaines ameliorations). */
   resources: Record<ResourceKind, number>;
+  /** Restes des depots majores (2026-11-29, run/depositBonus.ts), en CENTIEMES d'unite, par ressource entiere du
+   *  stock : cinq depots de 1 bois a +20 % creditent 1, 1, 1, 1 puis 2 (6 en tout). Absent : aucun reste. */
+  depositRemainders?: Partial<Record<ResourceKind, number>>;
   /** Graine de la carte procedurale de la run (0 sur une carte dessinee). */
   mapSeed: number;
   /** Exemplaires poses pendant la run, par type de batiment (2026-11-03) :

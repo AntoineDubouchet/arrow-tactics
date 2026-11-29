@@ -1,0 +1,10866 @@
+{
+  "format": "arrow-tactics-batiment",
+  "version": 3,
+  "id": "scierie",
+  "nom": "Scierie",
+  "batiment": "sawmill",
+  "emprise": {
+    "largeur": 3,
+    "profondeur": 3
+  },
+  "ancres": {
+    "entree": {
+      "x": 0.032,
+      "z": 1.446,
+      "angle": 0
+    }
+  },
+  "pieces": [
+    {
+      "id": "n1-abri-pieu-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.277,
+        0.583,
+        -1.224
+      ],
+      "taille": [
+        0.102,
+        1.1564,
+        0.102
+      ],
+      "rotation": [
+        0.595,
+        0,
+        -1.288
+      ],
+      "niveau": 1,
+      "graine": 2806092
+    },
+    {
+      "id": "n1-abri-pieu-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.435,
+        0.5775,
+        -1.2065
+      ],
+      "taille": [
+        0.091,
+        1.1455,
+        0.091
+      ],
+      "rotation": [
+        0.35,
+        0,
+        1.601
+      ],
+      "niveau": 1,
+      "graine": 1556314
+    },
+    {
+      "id": "n1-abri-pieu-2",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.261,
+        0.4975,
+        -0.67
+      ],
+      "taille": [
+        0.102,
+        0.9859,
+        0.102
+      ],
+      "rotation": [
+        -0.931,
+        0,
+        -2.209
+      ],
+      "niveau": 1,
+      "graine": 1570976
+    },
+    {
+      "id": "n1-abri-pieu-3",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.4355,
+        0.495,
+        -0.6625
+      ],
+      "taille": [
+        0.091,
+        0.9803,
+        0.091
+      ],
+      "rotation": [
+        0.292,
+        0,
+        1.344
+      ],
+      "niveau": 1,
+      "graine": 1843318
+    },
+    {
+      "id": "n1-abri-perche-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.855,
+        1.128,
+        -1.21
+      ],
+      "taille": [
+        1.02,
+        0.069,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1362130
+    },
+    {
+      "id": "n1-abri-perche-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.855,
+        0.964,
+        -0.682
+      ],
+      "taille": [
+        1.02,
+        0.069,
+        0.075
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1369668
+    },
+    {
+      "id": "n1-abri-dosse-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -1.269,
+        1.073,
+        -0.949
+      ],
+      "taille": [
+        0.168,
+        0.05,
+        0.764
+      ],
+      "rotation": [
+        16.4,
+        0,
+        -1.3
+      ],
+      "niveau": 1,
+      "graine": 1728743
+    },
+    {
+      "id": "n1-abri-dosse-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.106,
+        1.073,
+        -0.949
+      ],
+      "taille": [
+        0.168,
+        0.05,
+        0.787
+      ],
+      "rotation": [
+        17.0,
+        0,
+        0.0
+      ],
+      "niveau": 1,
+      "graine": 1315441
+    },
+    {
+      "id": "n1-abri-dosse-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.943,
+        1.073,
+        -0.949
+      ],
+      "taille": [
+        0.168,
+        0.05,
+        0.81
+      ],
+      "rotation": [
+        16.4,
+        0,
+        1.3
+      ],
+      "niveau": 1,
+      "graine": 2689291
+    },
+    {
+      "id": "n1-abri-dosse-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.78,
+        1.073,
+        -0.949
+      ],
+      "taille": [
+        0.168,
+        0.05,
+        0.764
+      ],
+      "rotation": [
+        17.0,
+        0,
+        -1.3
+      ],
+      "niveau": 1,
+      "graine": 2804829
+    },
+    {
+      "id": "n1-abri-dosse-4",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.617,
+        1.073,
+        -0.949
+      ],
+      "taille": [
+        0.168,
+        0.05,
+        0.787
+      ],
+      "rotation": [
+        16.4,
+        0,
+        0.0
+      ],
+      "niveau": 1,
+      "graine": 2684926
+    },
+    {
+      "id": "n1-abri-dosse-5",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.454,
+        1.073,
+        -0.949
+      ],
+      "taille": [
+        0.168,
+        0.05,
+        0.81
+      ],
+      "rotation": [
+        17.0,
+        0,
+        1.3
+      ],
+      "niveau": 1,
+      "graine": 2797352
+    },
+    {
+      "id": "n1-abri-bracon",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -1.1335,
+        0.7985,
+        -0.667
+      ],
+      "taille": [
+        0.056,
+        0.4279,
+        0.061
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -41.4
+      ],
+      "niveau": 1,
+      "graine": 2294702
+    },
+    {
+      "id": "n1-abri-support-fond-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.869,
+        0.085,
+        -0.852
+      ],
+      "taille": [
+        0.806,
+        0.093,
+        0.083
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2142114
+    },
+    {
+      "id": "n1-abri-support-fond-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.869,
+        0.085,
+        -1.12
+      ],
+      "taille": [
+        0.806,
+        0.093,
+        0.083
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1401460
+    },
+    {
+      "id": "n1-abri-dosse-rangee-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.873,
+        0.159,
+        -1.151
+      ],
+      "taille": [
+        0.831,
+        0.057,
+        0.131
+      ],
+      "rotation": [
+        0,
+        -2,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2034941
+    },
+    {
+      "id": "n1-abri-dosse-rangee-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.873,
+        0.159,
+        -1.012
+      ],
+      "taille": [
+        0.796,
+        0.057,
+        0.131
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1260203
+    },
+    {
+      "id": "n1-abri-dosse-rangee-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.873,
+        0.159,
+        -0.873
+      ],
+      "taille": [
+        0.831,
+        0.057,
+        0.131
+      ],
+      "rotation": [
+        0,
+        2,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1853009
+    },
+    {
+      "id": "n1-chevalet-0-fourche-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.0522,
+        0.3835,
+        -0.265
+      ],
+      "taille": [
+        0.101,
+        0.8694,
+        0.101
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -33.975
+      ],
+      "niveau": 1,
+      "graine": 2739120
+    },
+    {
+      "id": "n1-chevalet-0-fourche-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.1182,
+        0.3835,
+        -0.203
+      ],
+      "taille": [
+        0.101,
+        0.8694,
+        0.101
+      ],
+      "rotation": [
+        0.0,
+        0,
+        33.975
+      ],
+      "niveau": 1,
+      "graine": 1483942
+    },
+    {
+      "id": "n1-chevalet-0-entretoise",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.033,
+        0.194,
+        -0.221
+      ],
+      "taille": [
+        0.4796,
+        0.06,
+        0.064
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1687635
+    },
+    {
+      "id": "n1-chevalet-0-cheville",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.033,
+        0.5134,
+        -0.152
+      ],
+      "taille": [
+        0.066,
+        0.028,
+        0.066
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2331622
+    },
+    {
+      "id": "n1-chevalet-1-fourche-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.0522,
+        0.3835,
+        0.436
+      ],
+      "taille": [
+        0.101,
+        0.8694,
+        0.101
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -33.975
+      ],
+      "niveau": 1,
+      "graine": 2159792
+    },
+    {
+      "id": "n1-chevalet-1-fourche-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.1182,
+        0.3835,
+        0.498
+      ],
+      "taille": [
+        0.101,
+        0.8694,
+        0.101
+      ],
+      "rotation": [
+        0.0,
+        0,
+        33.975
+      ],
+      "niveau": 1,
+      "graine": 2396390
+    },
+    {
+      "id": "n1-chevalet-1-entretoise",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.033,
+        0.194,
+        0.48
+      ],
+      "taille": [
+        0.4796,
+        0.06,
+        0.064
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2916732
+    },
+    {
+      "id": "n1-chevalet-1-cheville",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.033,
+        0.5134,
+        0.549
+      ],
+      "taille": [
+        0.066,
+        0.028,
+        0.066
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2794776
+    },
+    {
+      "id": "n1-chevalets-longeron-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.093,
+        0.321,
+        0.121
+      ],
+      "taille": [
+        0.054,
+        0.76,
+        0.061
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1398619
+    },
+    {
+      "id": "n1-chevalets-longeron-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.159,
+        0.321,
+        0.121
+      ],
+      "taille": [
+        0.054,
+        0.76,
+        0.061
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1937805
+    },
+    {
+      "id": "n1-grume-en-coupe-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.029,
+        0.692,
+        0.1135
+      ],
+      "taille": [
+        0.373,
+        1.353,
+        0.373
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2117564
+    },
+    {
+      "id": "n1-grume-en-coupe-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.029,
+        0.692,
+        0.792
+      ],
+      "taille": [
+        0.332,
+        0.014,
+        0.332
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2816645
+    },
+    {
+      "id": "n1-grume-en-coupe-coeur",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.0372,
+        0.6816,
+        0.799
+      ],
+      "taille": [
+        0.194,
+        0.013,
+        0.194
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2687416
+    },
+    {
+      "id": "n1-grume-en-coupe-moelle",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.0376,
+        0.6733,
+        0.808
+      ],
+      "taille": [
+        0.1082,
+        0.012,
+        0.1082
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1578753
+    },
+    {
+      "id": "n1-grume-en-coupe-fente",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.1111,
+        0.7545,
+        0.809
+      ],
+      "taille": [
+        0.014,
+        0.1016,
+        0.012
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -47.231
+      ],
+      "niveau": 1,
+      "graine": 1711947
+    },
+    {
+      "id": "n1-passe-partout-lame-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4515,
+        0.8817,
+        0.304
+      ],
+      "taille": [
+        0.251,
+        0.079,
+        0.031
+      ],
+      "rotation": [
+        0,
+        0,
+        -1.064
+      ],
+      "niveau": 1,
+      "graine": 2836644
+    },
+    {
+      "id": "n1-passe-partout-lame-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.2045,
+        0.8827,
+        0.304
+      ],
+      "taille": [
+        0.2511,
+        0.103,
+        0.031
+      ],
+      "rotation": [
+        0,
+        0,
+        1.539
+      ],
+      "niveau": 1,
+      "graine": 1519986
+    },
+    {
+      "id": "n1-passe-partout-lame-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.0425,
+        0.8984,
+        0.304
+      ],
+      "taille": [
+        0.2522,
+        0.103,
+        0.031
+      ],
+      "rotation": [
+        0,
+        0,
+        5.734
+      ],
+      "niveau": 1,
+      "graine": 2621512
+    },
+    {
+      "id": "n1-passe-partout-lame-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.2895,
+        0.9323,
+        0.304
+      ],
+      "taille": [
+        0.2547,
+        0.103,
+        0.031
+      ],
+      "rotation": [
+        0,
+        0,
+        9.867
+      ],
+      "niveau": 1,
+      "graine": 2682206
+    },
+    {
+      "id": "n1-passe-partout-lame-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.5365,
+        0.9809,
+        0.304
+      ],
+      "taille": [
+        0.2569,
+        0.079,
+        0.031
+      ],
+      "rotation": [
+        0,
+        0,
+        12.374
+      ],
+      "niveau": 1,
+      "graine": 2534205
+    },
+    {
+      "id": "n1-passe-partout-dent-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.519,
+        0.8415,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1390048
+    },
+    {
+      "id": "n1-passe-partout-dent-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4441,
+        0.8398,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 2355574
+    },
+    {
+      "id": "n1-passe-partout-dent-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.3693,
+        0.8257,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1218956
+    },
+    {
+      "id": "n1-passe-partout-dent-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.2944,
+        0.8254,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1739290
+    },
+    {
+      "id": "n1-passe-partout-dent-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.2195,
+        0.8264,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1393785
+    },
+    {
+      "id": "n1-passe-partout-dent-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.1447,
+        0.8288,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1586799
+    },
+    {
+      "id": "n1-passe-partout-dent-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.0698,
+        0.8328,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 2192213
+    },
+    {
+      "id": "n1-passe-partout-dent-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.0051,
+        0.8385,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1438275
+    },
+    {
+      "id": "n1-passe-partout-dent-8",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.0799,
+        0.846,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 2147602
+    },
+    {
+      "id": "n1-passe-partout-dent-9",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.1548,
+        0.8553,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1432900
+    },
+    {
+      "id": "n1-passe-partout-dent-10",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.2297,
+        0.8664,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 2940625
+    },
+    {
+      "id": "n1-passe-partout-dent-11",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.3045,
+        0.879,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 2399879
+    },
+    {
+      "id": "n1-passe-partout-dent-12",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.3794,
+        0.8931,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1709309
+    },
+    {
+      "id": "n1-passe-partout-dent-13",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.4543,
+        0.9084,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 2547819
+    },
+    {
+      "id": "n1-passe-partout-dent-14",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.5291,
+        0.9375,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1868552
+    },
+    {
+      "id": "n1-passe-partout-dent-15",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.604,
+        0.9543,
+        0.304
+      ],
+      "taille": [
+        0.047,
+        0.051,
+        0.027
+      ],
+      "rotation": [
+        0,
+        0,
+        41
+      ],
+      "niveau": 1,
+      "graine": 1318046
+    },
+    {
+      "id": "n1-passe-partout-poignee-0",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -0.5745,
+        0.9005,
+        0.304
+      ],
+      "taille": [
+        0.073,
+        0.2995,
+        0.073
+      ],
+      "rotation": [
+        0.0,
+        0,
+        7.481
+      ],
+      "niveau": 1,
+      "graine": 1987999
+    },
+    {
+      "id": "n1-passe-partout-rivet-0",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.575,
+        0.892,
+        0.333
+      ],
+      "taille": [
+        0.041,
+        0.023,
+        0.041
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2149957
+    },
+    {
+      "id": "n1-passe-partout-poignee-1",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.6595,
+        1.0245,
+        0.304
+      ],
+      "taille": [
+        0.073,
+        0.2995,
+        0.073
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -7.481
+      ],
+      "niveau": 1,
+      "graine": 2129161
+    },
+    {
+      "id": "n1-passe-partout-rivet-1",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.66,
+        1.016,
+        0.333
+      ],
+      "taille": [
+        0.041,
+        0.023,
+        0.041
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2423507
+    },
+    {
+      "id": "n1-grumier-traverse-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.026,
+        0.062,
+        0.43
+      ],
+      "taille": [
+        0.103,
+        0.788,
+        0.103
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -90.0
+      ],
+      "niveau": 1,
+      "graine": 2842007
+    },
+    {
+      "id": "n1-grumier-traverse-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.026,
+        0.062,
+        1.044
+      ],
+      "taille": [
+        0.103,
+        0.788,
+        0.103
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -90.0
+      ],
+      "niveau": 1,
+      "graine": 1937985
+    },
+    {
+      "id": "n1-grumier-bille-0-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.253,
+        0.208,
+        0.7135
+      ],
+      "taille": [
+        0.24,
+        1.135,
+        0.24
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1228132
+    },
+    {
+      "id": "n1-grumier-bille-0-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.253,
+        0.208,
+        1.283
+      ],
+      "taille": [
+        0.2136,
+        0.014,
+        0.2136
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2512349
+    },
+    {
+      "id": "n1-grumier-bille-0-coeur",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.2477,
+        0.2013,
+        1.29
+      ],
+      "taille": [
+        0.1248,
+        0.013,
+        0.1248
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1744951
+    },
+    {
+      "id": "n1-grumier-bille-0-moelle",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.2475,
+        0.196,
+        1.299
+      ],
+      "taille": [
+        0.0696,
+        0.012,
+        0.0696
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1313369
+    },
+    {
+      "id": "n1-grumier-bille-1-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.025,
+        0.208,
+        0.7565
+      ],
+      "taille": [
+        0.238,
+        1.129,
+        0.238
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2275578
+    },
+    {
+      "id": "n1-grumier-bille-1-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.025,
+        0.208,
+        1.323
+      ],
+      "taille": [
+        0.2118,
+        0.014,
+        0.2118
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1826307
+    },
+    {
+      "id": "n1-grumier-bille-2-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.795,
+        0.205,
+        0.6765
+      ],
+      "taille": [
+        0.236,
+        1.147,
+        0.236
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1557529
+    },
+    {
+      "id": "n1-grumier-bille-2-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -0.795,
+        0.205,
+        1.252
+      ],
+      "taille": [
+        0.21,
+        0.014,
+        0.21
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2707872
+    },
+    {
+      "id": "n1-grumier-bille-2-coeur",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.7898,
+        0.1984,
+        1.259
+      ],
+      "taille": [
+        0.1227,
+        0.013,
+        0.1227
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1656542
+    },
+    {
+      "id": "n1-grumier-bille-2-moelle",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -0.7896,
+        0.1932,
+        1.268
+      ],
+      "taille": [
+        0.0684,
+        0.012,
+        0.0684
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2914148
+    },
+    {
+      "id": "n1-grumier-bille-3-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.139,
+        0.406,
+        0.726
+      ],
+      "taille": [
+        0.228,
+        1.106,
+        0.228
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2094279
+    },
+    {
+      "id": "n1-grumier-bille-3-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.139,
+        0.406,
+        1.281
+      ],
+      "taille": [
+        0.2029,
+        0.014,
+        0.2029
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2532542
+    },
+    {
+      "id": "n1-grumier-bille-3-coeur",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.134,
+        0.3996,
+        1.288
+      ],
+      "taille": [
+        0.1186,
+        0.013,
+        0.1186
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1789866
+    },
+    {
+      "id": "n1-grumier-bille-3-moelle",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.1338,
+        0.3946,
+        1.297
+      ],
+      "taille": [
+        0.0661,
+        0.012,
+        0.0661
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 2035642
+    },
+    {
+      "id": "n1-grumier-bille-3-fente",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -1.0888,
+        0.4442,
+        1.298
+      ],
+      "taille": [
+        0.014,
+        0.0621,
+        0.012
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -47.231
+      ],
+      "niveau": 1,
+      "graine": 2712537
+    },
+    {
+      "id": "n1-grumier-bille-4-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.911,
+        0.405,
+        0.76
+      ],
+      "taille": [
+        0.221,
+        1.096,
+        0.221
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1883934
+    },
+    {
+      "id": "n1-grumier-bille-4-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -0.911,
+        0.405,
+        1.31
+      ],
+      "taille": [
+        0.1967,
+        0.014,
+        0.1967
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1367143
+    },
+    {
+      "id": "n1-grumier-bille-4-coeur",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -0.9061,
+        0.3988,
+        1.317
+      ],
+      "taille": [
+        0.1149,
+        0.013,
+        0.1149
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1709988
+    },
+    {
+      "id": "n1-grumier-bille-4-moelle",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -0.9059,
+        0.394,
+        1.326
+      ],
+      "taille": [
+        0.0641,
+        0.012,
+        0.0641
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1845283
+    },
+    {
+      "id": "n1-grumier-butee-0-0",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        -1.3985,
+        0.1975,
+        0.4525
+      ],
+      "taille": [
+        0.083,
+        0.3853,
+        0.083
+      ],
+      "rotation": [
+        1.637,
+        0,
+        1.636
+      ],
+      "niveau": 1,
+      "graine": 1573814
+    },
+    {
+      "id": "n1-grumier-butee-0-1",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        -1.3985,
+        0.216,
+        1.0465
+      ],
+      "taille": [
+        0.083,
+        0.4223,
+        0.083
+      ],
+      "rotation": [
+        1.493,
+        0,
+        1.493
+      ],
+      "niveau": 1,
+      "graine": 1896288
+    },
+    {
+      "id": "n1-grumier-butee-1-0",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        -0.6545,
+        0.216,
+        0.4525
+      ],
+      "taille": [
+        0.083,
+        0.4223,
+        0.083
+      ],
+      "rotation": [
+        1.493,
+        0,
+        1.493
+      ],
+      "niveau": 1,
+      "graine": 2027265
+    },
+    {
+      "id": "n1-grumier-butee-1-1",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        -0.6545,
+        0.1975,
+        1.0465
+      ],
+      "taille": [
+        0.083,
+        0.3853,
+        0.083
+      ],
+      "rotation": [
+        1.637,
+        0,
+        1.636
+      ],
+      "niveau": 1,
+      "graine": 1441111
+    },
+    {
+      "id": "n1-ruban-du-marquage",
+      "type": "toile",
+      "matiere": "toile-faction",
+      "position": [
+        -0.644,
+        0.243,
+        1.084
+      ],
+      "taille": [
+        0.075,
+        0.154,
+        0.014
+      ],
+      "rotation": [
+        0,
+        0,
+        -6
+      ],
+      "niveau": 1,
+      "graine": 2394454
+    },
+    {
+      "id": "n1-ruban-cheville",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.645,
+        0.309,
+        1.086
+      ],
+      "taille": [
+        0.036,
+        0.028,
+        0.036
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 1,
+      "graine": 1458447
+    },
+    {
+      "id": "n1-avives-patin-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.993,
+        0.043,
+        0.566
+      ],
+      "taille": [
+        0.708,
+        0.083,
+        0.095
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2244978
+    },
+    {
+      "id": "n1-avives-patin-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.993,
+        0.043,
+        1.134
+      ],
+      "taille": [
+        0.708,
+        0.083,
+        0.095
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1606948
+    },
+    {
+      "id": "n1-avives-bas-tasseau-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.101,
+        0.566
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2288352
+    },
+    {
+      "id": "n1-avives-bas-tasseau-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.101,
+        1.134
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2095670
+    },
+    {
+      "id": "n1-avives-bas-planche-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.791,
+        0.146,
+        0.85
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.856
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 1967365
+    },
+    {
+      "id": "n1-avives-bas-planche-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.996,
+        0.146,
+        0.866
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.893
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2491987
+    },
+    {
+      "id": "n1-avives-bas-planche-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.201,
+        0.146,
+        0.85
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.93
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 1,
+      "graine": 2980201
+    },
+    {
+      "id": "n2-ratelier-montant-0-0",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        0.66,
+        0.29,
+        0.521
+      ],
+      "taille": [
+        0.069,
+        0.5503,
+        0.069
+      ],
+      "rotation": [
+        0.0,
+        0,
+        1.874
+      ],
+      "niveau": 2,
+      "graine": 2200353
+    },
+    {
+      "id": "n2-ratelier-montant-0-1",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        0.66,
+        0.29,
+        1.17
+      ],
+      "taille": [
+        0.069,
+        0.5503,
+        0.069
+      ],
+      "rotation": [
+        0.0,
+        0,
+        1.874
+      ],
+      "niveau": 2,
+      "graine": 1210487
+    },
+    {
+      "id": "n2-ratelier-montant-1-0",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        1.332,
+        0.29,
+        0.521
+      ],
+      "taille": [
+        0.069,
+        0.5503,
+        0.069
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -1.874
+      ],
+      "niveau": 2,
+      "graine": 2915990
+    },
+    {
+      "id": "n2-ratelier-montant-1-1",
+      "type": "pieu",
+      "matiere": "ecorce",
+      "position": [
+        1.332,
+        0.29,
+        1.17
+      ],
+      "taille": [
+        0.069,
+        0.5503,
+        0.069
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -1.874
+      ],
+      "niveau": 2,
+      "graine": 2293120
+    },
+    {
+      "id": "n2-ratelier-rangee-0-tasseau-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.193,
+        0.566
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1566072
+    },
+    {
+      "id": "n2-ratelier-rangee-0-tasseau-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.193,
+        1.134
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2738798
+    },
+    {
+      "id": "n2-ratelier-rangee-0-planche-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.791,
+        0.238,
+        0.866
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.893
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1346781
+    },
+    {
+      "id": "n2-ratelier-rangee-0-planche-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.996,
+        0.238,
+        0.85
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.93
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2584459
+    },
+    {
+      "id": "n2-ratelier-rangee-0-planche-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.201,
+        0.238,
+        0.866
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.856
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2271473
+    },
+    {
+      "id": "n2-ratelier-rangee-1-tasseau-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.283,
+        0.566
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1430200
+    },
+    {
+      "id": "n2-ratelier-rangee-1-tasseau-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.283,
+        1.134
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2326510
+    },
+    {
+      "id": "n2-ratelier-rangee-1-planche-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.791,
+        0.328,
+        0.85
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.93
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1300125
+    },
+    {
+      "id": "n2-ratelier-rangee-1-planche-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.996,
+        0.328,
+        0.866
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.856
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2830091
+    },
+    {
+      "id": "n2-ratelier-rangee-1-planche-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.201,
+        0.328,
+        0.85
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.893
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2305713
+    },
+    {
+      "id": "n2-ratelier-rangee-2-tasseau-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.373,
+        0.566
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2393017
+    },
+    {
+      "id": "n2-ratelier-rangee-2-tasseau-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.996,
+        0.373,
+        1.134
+      ],
+      "taille": [
+        0.637,
+        0.034,
+        0.069
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1894319
+    },
+    {
+      "id": "n2-ratelier-rangee-2-planche-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.791,
+        0.418,
+        0.866
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.856
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1965212
+    },
+    {
+      "id": "n2-ratelier-rangee-2-planche-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.996,
+        0.418,
+        0.85
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.893
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2115594
+    },
+    {
+      "id": "n2-ratelier-rangee-2-planche-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.201,
+        0.418,
+        0.866
+      ],
+      "taille": [
+        0.187,
+        0.056,
+        0.93
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 2,
+      "graine": 1451952
+    },
+    {
+      "id": "n2-seuil-madrier-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.032,
+        0.026,
+        1.315
+      ],
+      "taille": [
+        0.48,
+        0.051,
+        0.084
+      ],
+      "rotation": [
+        0,
+        -0.75,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2660266
+    },
+    {
+      "id": "n2-seuil-madrier-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.032,
+        0.026,
+        1.407
+      ],
+      "taille": [
+        0.48,
+        0.051,
+        0.084
+      ],
+      "rotation": [
+        0,
+        0.75,
+        0
+      ],
+      "niveau": 2,
+      "graine": 2815292
+    },
+    {
+      "id": "n3-portique-jambe-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.439,
+        0.6635,
+        -0.4145
+      ],
+      "taille": [
+        0.139,
+        1.3074,
+        0.139
+      ],
+      "rotation": [
+        -1.096,
+        0,
+        0.964
+      ],
+      "niveau": 3,
+      "graine": 2631560
+    },
+    {
+      "id": "n3-portique-aisselier-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.564,
+        1.085,
+        -0.4095
+      ],
+      "taille": [
+        0.084,
+        0.4177,
+        0.082
+      ],
+      "rotation": [
+        -0.818,
+        0,
+        -33.079
+      ],
+      "niveau": 3,
+      "graine": 2433944
+    },
+    {
+      "id": "n3-portique-jambe-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        1.2365,
+        0.6635,
+        -0.4145
+      ],
+      "taille": [
+        0.139,
+        1.3073,
+        0.139
+      ],
+      "rotation": [
+        -1.096,
+        0,
+        -0.745
+      ],
+      "niveau": 3,
+      "graine": 1940510
+    },
+    {
+      "id": "n3-portique-aisselier-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.114,
+        1.085,
+        -0.4095
+      ],
+      "taille": [
+        0.084,
+        0.4177,
+        0.082
+      ],
+      "rotation": [
+        -0.818,
+        0,
+        33.079
+      ],
+      "niveau": 3,
+      "graine": 2589262
+    },
+    {
+      "id": "n3-portique-entrait",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.842,
+        1.302,
+        -0.413
+      ],
+      "taille": [
+        1.032,
+        0.138,
+        0.163
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 3,
+      "graine": 1360844
+    },
+    {
+      "id": "n3-palan-joue-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.847,
+        1.145,
+        -0.356
+      ],
+      "taille": [
+        0.147,
+        0.24,
+        0.041
+      ],
+      "rotation": [
+        0,
+        0,
+        -4
+      ],
+      "niveau": 3,
+      "graine": 1419283
+    },
+    {
+      "id": "n3-palan-joue-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.847,
+        1.145,
+        -0.242
+      ],
+      "taille": [
+        0.147,
+        0.24,
+        0.041
+      ],
+      "rotation": [
+        0,
+        0,
+        -4
+      ],
+      "niveau": 3,
+      "graine": 1349189
+    },
+    {
+      "id": "n3-palan-reas",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.847,
+        1.118,
+        -0.298
+      ],
+      "taille": [
+        0.141,
+        0.069,
+        0.141
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 2334513
+    },
+    {
+      "id": "n3-palan-axe",
+      "type": "rondin",
+      "matiere": "pierre",
+      "position": [
+        0.847,
+        1.118,
+        -0.217
+      ],
+      "taille": [
+        0.043,
+        0.027,
+        0.043
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 1942251
+    },
+    {
+      "id": "n3-palan-brin-dormant",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.785,
+        1.063,
+        -0.297
+      ],
+      "taille": [
+        0.023,
+        0.38,
+        0.023
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 2345219
+    },
+    {
+      "id": "n3-palan-brin-libre",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.92,
+        0.957,
+        -0.2855
+      ],
+      "taille": [
+        0.023,
+        0.3257,
+        0.023
+      ],
+      "rotation": [
+        175.588,
+        0,
+        -3.873
+      ],
+      "niveau": 3,
+      "graine": 2155994
+    },
+    {
+      "id": "n3-palan-croc-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.7665,
+        0.8385,
+        -0.295
+      ],
+      "taille": [
+        0.033,
+        0.0891,
+        0.035
+      ],
+      "rotation": [
+        180.0,
+        0,
+        24.55
+      ],
+      "niveau": 3,
+      "graine": 1988343
+    },
+    {
+      "id": "n3-palan-croc-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.7205,
+        0.8145,
+        -0.295
+      ],
+      "taille": [
+        0.033,
+        0.0641,
+        0.035
+      ],
+      "rotation": [
+        0.0,
+        0,
+        59.036
+      ],
+      "niveau": 3,
+      "graine": 2077517
+    },
+    {
+      "id": "n3-grumier-bille-sommet-ecorce",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.025,
+        0.595,
+        0.703
+      ],
+      "taille": [
+        0.219,
+        1.082,
+        0.219
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 1994551
+    },
+    {
+      "id": "n3-grumier-bille-sommet-aubier",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.025,
+        0.595,
+        1.246
+      ],
+      "taille": [
+        0.1949,
+        0.014,
+        0.1949
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 2570446
+    },
+    {
+      "id": "n3-grumier-bille-sommet-coeur",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        -1.0202,
+        0.5889,
+        1.253
+      ],
+      "taille": [
+        0.1139,
+        0.013,
+        0.1139
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 2223013
+    },
+    {
+      "id": "n3-grumier-bille-sommet-moelle",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        -1.02,
+        0.584,
+        1.262
+      ],
+      "taille": [
+        0.0635,
+        0.012,
+        0.0635
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 1851786
+    },
+    {
+      "id": "n3-roulage-dormant-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.84,
+        0.101,
+        -0.957
+      ],
+      "taille": [
+        0.738,
+        0.155,
+        0.093
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 3,
+      "graine": 2654924
+    },
+    {
+      "id": "n3-roulage-dormant-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.84,
+        0.101,
+        -0.609
+      ],
+      "taille": [
+        0.738,
+        0.155,
+        0.093
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 3,
+      "graine": 2892826
+    },
+    {
+      "id": "n3-roulage-rouleau-0",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.556,
+        0.204,
+        -0.788
+      ],
+      "taille": [
+        0.107,
+        0.484,
+        0.107
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 2326717
+    },
+    {
+      "id": "n3-roulage-rouleau-1",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.754,
+        0.204,
+        -0.788
+      ],
+      "taille": [
+        0.107,
+        0.484,
+        0.107
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 2982443
+    },
+    {
+      "id": "n3-roulage-rouleau-2",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.956,
+        0.204,
+        -0.788
+      ],
+      "taille": [
+        0.107,
+        0.484,
+        0.107
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 1767377
+    },
+    {
+      "id": "n3-roulage-rouleau-3",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        1.15,
+        0.204,
+        -0.788
+      ],
+      "taille": [
+        0.107,
+        0.484,
+        0.107
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 3,
+      "graine": 1425287
+    },
+    {
+      "id": "n4-brique-assise-fond-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.142,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2890811
+    },
+    {
+      "id": "n4-brique-assise-fond-0-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.81,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1947373
+    },
+    {
+      "id": "n4-brique-assise-fond-0-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.478,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2787991
+    },
+    {
+      "id": "n4-brique-assise-fond-0-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.146,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1371009
+    },
+    {
+      "id": "n4-brique-assise-fond-0-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.186,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1768482
+    },
+    {
+      "id": "n4-brique-assise-fond-0-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.518,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2646132
+    },
+    {
+      "id": "n4-brique-assise-fond-0-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.85,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1744718
+    },
+    {
+      "id": "n4-brique-assise-fond-0-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.161,
+        0.0655,
+        -1.289
+      ],
+      "taille": [
+        0.283,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2353432
+    },
+    {
+      "id": "n4-brique-assise-fond-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.225,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2405516
+    },
+    {
+      "id": "n4-brique-assise-fond-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.976,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2370778
+    },
+    {
+      "id": "n4-brique-assise-fond-1-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.644,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2089760
+    },
+    {
+      "id": "n4-brique-assise-fond-1-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.312,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2073014
+    },
+    {
+      "id": "n4-brique-assise-fond-1-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.02,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1281813
+    },
+    {
+      "id": "n4-brique-assise-fond-1-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.352,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2559235
+    },
+    {
+      "id": "n4-brique-assise-fond-1-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.684,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2779577
+    },
+    {
+      "id": "n4-brique-assise-fond-1-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.016,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2479599
+    },
+    {
+      "id": "n4-brique-assise-fond-1-8",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.244,
+        0.1965,
+        -1.289
+      ],
+      "taille": [
+        0.117,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1993150
+    },
+    {
+      "id": "n4-brique-assise-retour-0-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.258,
+        0.0655,
+        -1.037
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2111319
+    },
+    {
+      "id": "n4-brique-assise-retour-0-0-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.258,
+        0.0655,
+        -0.705
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2973697
+    },
+    {
+      "id": "n4-brique-assise-retour-0-0-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.258,
+        0.0655,
+        -0.4705
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2816379
+    },
+    {
+      "id": "n4-brique-assise-retour-0-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.258,
+        0.1965,
+        -1.12
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2236064
+    },
+    {
+      "id": "n4-brique-assise-retour-0-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.258,
+        0.1965,
+        -0.871
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1698294
+    },
+    {
+      "id": "n4-brique-assise-retour-0-1-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.258,
+        0.1965,
+        -0.5535
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.296
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2662540
+    },
+    {
+      "id": "n4-brique-assise-retour-1-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.253,
+        0.0655,
+        -1.037
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1265127
+    },
+    {
+      "id": "n4-brique-assise-retour-1-0-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.253,
+        0.0655,
+        -0.705
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2242929
+    },
+    {
+      "id": "n4-brique-assise-retour-1-0-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.253,
+        0.0655,
+        -0.4705
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1674635
+    },
+    {
+      "id": "n4-brique-assise-retour-1-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.253,
+        0.1965,
+        -1.12
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2659088
+    },
+    {
+      "id": "n4-brique-assise-retour-1-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.253,
+        0.1965,
+        -0.871
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2712774
+    },
+    {
+      "id": "n4-brique-assise-retour-1-1-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.253,
+        0.1965,
+        -0.5535
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.296
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2757372
+    },
+    {
+      "id": "n4-brique-assise-front-droit-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.64,
+        0.0655,
+        -0.431
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2936323
+    },
+    {
+      "id": "n4-brique-assise-front-droit-0-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.972,
+        0.0655,
+        -0.431
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2338581
+    },
+    {
+      "id": "n4-brique-assise-front-droit-0-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.219,
+        0.0655,
+        -0.431
+      ],
+      "taille": [
+        0.155,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2353263
+    },
+    {
+      "id": "n4-brique-assise-front-droit-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.557,
+        0.1965,
+        -0.431
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1571060
+    },
+    {
+      "id": "n4-brique-assise-front-droit-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.806,
+        0.1965,
+        -0.431
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1897378
+    },
+    {
+      "id": "n4-brique-assise-front-droit-1-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.136,
+        0.1965,
+        -0.431
+      ],
+      "taille": [
+        0.321,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1233688
+    },
+    {
+      "id": "n4-brique-assise-ouest-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.257,
+        0.0695,
+        -0.433
+      ],
+      "taille": [
+        0.23,
+        0.135,
+        0.232
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1497908
+    },
+    {
+      "id": "n4-brique-assise-ouest-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.3099,
+        0.2085,
+        -0.433
+      ],
+      "taille": [
+        0.1172,
+        0.135,
+        0.232
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2341857
+    },
+    {
+      "id": "n4-brique-assise-ouest-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.1949,
+        0.2085,
+        -0.433
+      ],
+      "taille": [
+        0.0988,
+        0.135,
+        0.232
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2823927
+    },
+    {
+      "id": "n4-brique-borne-du-seuil-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.28,
+        0.03,
+        1.2235
+      ],
+      "taille": [
+        0.087,
+        0.06,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2197026
+    },
+    {
+      "id": "n4-brique-borne-du-seuil-0-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.28,
+        0.03,
+        1.3665
+      ],
+      "taille": [
+        0.087,
+        0.06,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 1367988
+    },
+    {
+      "id": "n4-brique-borne-du-seuil-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.309,
+        0.03,
+        1.2235
+      ],
+      "taille": [
+        0.087,
+        0.06,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2899349
+    },
+    {
+      "id": "n4-brique-borne-du-seuil-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.309,
+        0.03,
+        1.3665
+      ],
+      "taille": [
+        0.087,
+        0.06,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 4,
+      "graine": 2470083
+    },
+    {
+      "id": "n5-halle-poteau-0-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -1.256,
+        0.7695,
+        -1.287
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1272253
+    },
+    {
+      "id": "n5-halle-poteau-0-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -1.256,
+        0.7695,
+        -0.412
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2477803
+    },
+    {
+      "id": "n5-halle-chevron-arriere-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.256,
+        1.652,
+        -1.1325
+      ],
+      "taille": [
+        0.086,
+        0.7044,
+        0.09
+      ],
+      "rotation": [
+        47.704,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1507226
+    },
+    {
+      "id": "n5-halle-chevron-avant-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.256,
+        1.6565,
+        -0.589
+      ],
+      "taille": [
+        0.086,
+        0.7325,
+        0.09
+      ],
+      "rotation": [
+        129.405,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1663583
+    },
+    {
+      "id": "n5-halle-entrait-ferme-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -1.256,
+        1.424,
+        -0.846
+      ],
+      "taille": [
+        0.099,
+        0.101,
+        1.11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2320409
+    },
+    {
+      "id": "n5-halle-poincon-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.256,
+        1.65,
+        -0.873
+      ],
+      "taille": [
+        0.075,
+        0.462,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1852489
+    },
+    {
+      "id": "n5-halle-gousset-0-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.256,
+        1.548,
+        -1.0125
+      ],
+      "taille": [
+        0.061,
+        0.3512,
+        0.06
+      ],
+      "rotation": [
+        -53.685,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2675097
+    },
+    {
+      "id": "n5-halle-gousset-0-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.256,
+        1.548,
+        -0.727
+      ],
+      "taille": [
+        0.061,
+        0.3553,
+        0.06
+      ],
+      "rotation": [
+        54.162,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1643919
+    },
+    {
+      "id": "n5-halle-poteau-1-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.34,
+        0.7695,
+        -1.287
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1413322
+    },
+    {
+      "id": "n5-halle-poteau-1-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.34,
+        0.7695,
+        -0.412
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2985948
+    },
+    {
+      "id": "n5-halle-chevron-arriere-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.34,
+        1.652,
+        -1.1325
+      ],
+      "taille": [
+        0.086,
+        0.7044,
+        0.09
+      ],
+      "rotation": [
+        47.704,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2259852
+    },
+    {
+      "id": "n5-halle-chevron-avant-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.34,
+        1.6565,
+        -0.589
+      ],
+      "taille": [
+        0.086,
+        0.7325,
+        0.09
+      ],
+      "rotation": [
+        129.405,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2292361
+    },
+    {
+      "id": "n5-halle-entrait-ferme-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.34,
+        1.424,
+        -0.846
+      ],
+      "taille": [
+        0.099,
+        0.101,
+        1.11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1875983
+    },
+    {
+      "id": "n5-halle-poteau-2-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.441,
+        0.7695,
+        -1.287
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1620691
+    },
+    {
+      "id": "n5-halle-poteau-2-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.441,
+        0.7695,
+        -0.412
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1648197
+    },
+    {
+      "id": "n5-halle-chevron-arriere-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.441,
+        1.652,
+        -1.1325
+      ],
+      "taille": [
+        0.086,
+        0.7044,
+        0.09
+      ],
+      "rotation": [
+        47.704,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1288886
+    },
+    {
+      "id": "n5-halle-chevron-avant-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.441,
+        1.6565,
+        -0.589
+      ],
+      "taille": [
+        0.086,
+        0.7325,
+        0.09
+      ],
+      "rotation": [
+        129.405,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1216051
+    },
+    {
+      "id": "n5-halle-entrait-ferme-2",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.441,
+        1.424,
+        -0.846
+      ],
+      "taille": [
+        0.099,
+        0.101,
+        1.11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2977205
+    },
+    {
+      "id": "n5-halle-poteau-3-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        1.236,
+        0.7695,
+        -1.287
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2951844
+    },
+    {
+      "id": "n5-halle-poteau-3-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        1.236,
+        0.7695,
+        -0.412
+      ],
+      "taille": [
+        0.12,
+        1.477,
+        0.126
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2055282
+    },
+    {
+      "id": "n5-halle-chevron-arriere-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.236,
+        1.652,
+        -1.1325
+      ],
+      "taille": [
+        0.086,
+        0.7044,
+        0.09
+      ],
+      "rotation": [
+        47.704,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1530080
+    },
+    {
+      "id": "n5-halle-chevron-avant-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.236,
+        1.6565,
+        -0.589
+      ],
+      "taille": [
+        0.086,
+        0.7325,
+        0.09
+      ],
+      "rotation": [
+        129.405,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2089957
+    },
+    {
+      "id": "n5-halle-entrait-ferme-3",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        1.236,
+        1.424,
+        -0.846
+      ],
+      "taille": [
+        0.099,
+        0.101,
+        1.11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1935779
+    },
+    {
+      "id": "n5-halle-poincon-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.236,
+        1.65,
+        -0.873
+      ],
+      "taille": [
+        0.075,
+        0.462,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1572275
+    },
+    {
+      "id": "n5-halle-gousset-3-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.236,
+        1.548,
+        -1.0125
+      ],
+      "taille": [
+        0.061,
+        0.3512,
+        0.06
+      ],
+      "rotation": [
+        -53.685,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1678272
+    },
+    {
+      "id": "n5-halle-gousset-3-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.236,
+        1.548,
+        -0.727
+      ],
+      "taille": [
+        0.061,
+        0.3553,
+        0.06
+      ],
+      "rotation": [
+        54.162,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1966998
+    },
+    {
+      "id": "n5-halle-sabliere-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.0135,
+        1.397,
+        -1.288
+      ],
+      "taille": [
+        2.701,
+        0.142,
+        0.158
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2396691
+    },
+    {
+      "id": "n5-halle-sabliere-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.0135,
+        1.397,
+        -0.409
+      ],
+      "taille": [
+        2.701,
+        0.142,
+        0.158
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 1988805
+    },
+    {
+      "id": "n5-halle-contrefiche-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.127,
+        1.2005,
+        -0.399
+      ],
+      "taille": [
+        0.074,
+        0.3887,
+        0.082
+      ],
+      "rotation": [
+        -0.381,
+        0,
+        -39.258
+      ],
+      "niveau": 5,
+      "graine": 2928365
+    },
+    {
+      "id": "n5-halle-contrefiche-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.463,
+        1.2005,
+        -0.399
+      ],
+      "taille": [
+        0.074,
+        0.3887,
+        0.082
+      ],
+      "rotation": [
+        -0.381,
+        0,
+        39.258
+      ],
+      "niveau": 5,
+      "graine": 1464507
+    },
+    {
+      "id": "n5-halle-contrefiche-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.564,
+        1.2005,
+        -0.399
+      ],
+      "taille": [
+        0.074,
+        0.3887,
+        0.082
+      ],
+      "rotation": [
+        -0.381,
+        0,
+        -39.258
+      ],
+      "niveau": 5,
+      "graine": 2434689
+    },
+    {
+      "id": "n5-halle-contrefiche-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.113,
+        1.2005,
+        -0.399
+      ],
+      "taille": [
+        0.074,
+        0.3887,
+        0.082
+      ],
+      "rotation": [
+        -0.381,
+        0,
+        39.258
+      ],
+      "niveau": 5,
+      "graine": 2905239
+    },
+    {
+      "id": "n5-toit-halle-arriere-0",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.9323,
+        1.685,
+        -1.133
+      ],
+      "taille": [
+        0.9343,
+        0.066,
+        0.689
+      ],
+      "rotation": [
+        -40.998,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2457850
+    },
+    {
+      "id": "n5-toit-halle-arriere-1",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.007,
+        1.685,
+        -1.133
+      ],
+      "taille": [
+        0.9343,
+        0.066,
+        0.689
+      ],
+      "rotation": [
+        -40.998,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2702316
+    },
+    {
+      "id": "n5-toit-halle-arriere-2",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        0.9183,
+        1.685,
+        -1.133
+      ],
+      "taille": [
+        0.9343,
+        0.066,
+        0.689
+      ],
+      "rotation": [
+        -40.998,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2747862
+    },
+    {
+      "id": "n5-toit-halle-avant-0",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.9323,
+        1.685,
+        -0.582
+      ],
+      "taille": [
+        0.9343,
+        0.066,
+        0.7369
+      ],
+      "rotation": [
+        37.834,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2774014
+    },
+    {
+      "id": "n5-toit-halle-avant-1",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.007,
+        1.685,
+        -0.582
+      ],
+      "taille": [
+        0.9343,
+        0.066,
+        0.7369
+      ],
+      "rotation": [
+        37.834,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2376872
+    },
+    {
+      "id": "n5-toit-halle-avant-2",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        0.9183,
+        1.685,
+        -0.582
+      ],
+      "taille": [
+        0.9343,
+        0.066,
+        0.7369
+      ],
+      "rotation": [
+        37.834,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2840466
+    },
+    {
+      "id": "n5-halle-faitiere",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.0055,
+        1.933,
+        -0.873
+      ],
+      "taille": [
+        2.799,
+        0.054,
+        0.107
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2258401
+    },
+    {
+      "id": "n5-halle-rive",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.006,
+        1.431,
+        -0.299
+      ],
+      "taille": [
+        2.79,
+        0.081,
+        0.066
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 5,
+      "graine": 2600237
+    },
+    {
+      "id": "n5-halle-rive-pignon-avant-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.383,
+        1.661,
+        -0.5895
+      ],
+      "taille": [
+        0.065,
+        0.7342,
+        0.069
+      ],
+      "rotation": [
+        -50.804,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 1365074
+    },
+    {
+      "id": "n5-halle-rive-pignon-arriere-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.383,
+        1.657,
+        -1.133
+      ],
+      "taille": [
+        0.065,
+        0.6994,
+        0.069
+      ],
+      "rotation": [
+        -132.219,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2607022
+    },
+    {
+      "id": "n5-halle-rive-pignon-avant-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.367,
+        1.661,
+        -0.5895
+      ],
+      "taille": [
+        0.065,
+        0.7342,
+        0.069
+      ],
+      "rotation": [
+        -50.804,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2634756
+    },
+    {
+      "id": "n5-halle-rive-pignon-arriere-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.367,
+        1.657,
+        -1.133
+      ],
+      "taille": [
+        0.065,
+        0.6994,
+        0.069
+      ],
+      "rotation": [
+        -132.219,
+        0,
+        -0.0
+      ],
+      "niveau": 5,
+      "graine": 2370424
+    },
+    {
+      "id": "n5-halle-marque-de-charpentier-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.078,
+        1.382,
+        -0.316
+      ],
+      "taille": [
+        0.022,
+        0.063,
+        0.015
+      ],
+      "rotation": [
+        0,
+        0,
+        -26
+      ],
+      "niveau": 5,
+      "graine": 1577931
+    },
+    {
+      "id": "n5-halle-marque-de-charpentier-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.051,
+        1.382,
+        -0.316
+      ],
+      "taille": [
+        0.022,
+        0.063,
+        0.015
+      ],
+      "rotation": [
+        0,
+        0,
+        26
+      ],
+      "niveau": 5,
+      "graine": 2147485
+    },
+    {
+      "id": "n6-scie-a-cadre-guide-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -1.033,
+        0.6315,
+        -0.208
+      ],
+      "taille": [
+        0.088,
+        1.223,
+        0.097
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1640432
+    },
+    {
+      "id": "n6-scie-a-cadre-patin-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.033,
+        0.072,
+        -0.188
+      ],
+      "taille": [
+        0.164,
+        0.144,
+        0.345
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2519922
+    },
+    {
+      "id": "n6-scie-a-cadre-montant-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.93,
+        0.744,
+        -0.161
+      ],
+      "taille": [
+        0.057,
+        0.706,
+        0.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1900594
+    },
+    {
+      "id": "n6-scie-a-cadre-guide-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.515,
+        0.6315,
+        -0.208
+      ],
+      "taille": [
+        0.088,
+        1.223,
+        0.097
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1398886
+    },
+    {
+      "id": "n6-scie-a-cadre-patin-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.515,
+        0.072,
+        -0.188
+      ],
+      "taille": [
+        0.164,
+        0.144,
+        0.345
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2804708
+    },
+    {
+      "id": "n6-scie-a-cadre-montant-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.618,
+        0.744,
+        -0.161
+      ],
+      "taille": [
+        0.057,
+        0.706,
+        0.06
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1793508
+    },
+    {
+      "id": "n6-scie-a-cadre-traverse-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.774,
+        0.422,
+        -0.161
+      ],
+      "taille": [
+        0.408,
+        0.072,
+        0.078
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1994011
+    },
+    {
+      "id": "n6-scie-a-cadre-traverse-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.774,
+        1.067,
+        -0.161
+      ],
+      "taille": [
+        0.408,
+        0.072,
+        0.078
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2343949
+    },
+    {
+      "id": "n6-scie-a-cadre-couronnement",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.774,
+        1.226,
+        -0.208
+      ],
+      "taille": [
+        0.64,
+        0.082,
+        0.121
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1590892
+    },
+    {
+      "id": "n6-scie-a-cadre-lame",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.774,
+        0.743,
+        -0.161
+      ],
+      "taille": [
+        0.047,
+        0.617,
+        0.025
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2032397
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.486,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 1667981
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.557,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 2539739
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.628,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 1580641
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.699,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 1948023
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.77,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 1768852
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.841,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 2630786
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.912,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 1729720
+    },
+    {
+      "id": "n6-scie-a-cadre-dent-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.75,
+        0.983,
+        -0.161
+      ],
+      "taille": [
+        0.031,
+        0.03,
+        0.021
+      ],
+      "rotation": [
+        0,
+        0,
+        40
+      ],
+      "niveau": 6,
+      "graine": 2353582
+    },
+    {
+      "id": "n6-scie-a-cadre-table-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.906,
+        0.489,
+        -0.167
+      ],
+      "taille": [
+        0.224,
+        0.058,
+        0.587
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1838864
+    },
+    {
+      "id": "n6-scie-a-cadre-table-pied-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.941,
+        0.25,
+        0.014
+      ],
+      "taille": [
+        0.065,
+        0.464,
+        0.074
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2111290
+    },
+    {
+      "id": "n6-scie-a-cadre-table-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.642,
+        0.489,
+        -0.167
+      ],
+      "taille": [
+        0.224,
+        0.058,
+        0.587
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1697670
+    },
+    {
+      "id": "n6-scie-a-cadre-table-pied-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.607,
+        0.25,
+        0.014
+      ],
+      "taille": [
+        0.065,
+        0.464,
+        0.074
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1623340
+    },
+    {
+      "id": "n6-scie-a-cadre-cale-tension",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.771,
+        1.133,
+        -0.161
+      ],
+      "taille": [
+        0.043,
+        0.093,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        -8
+      ],
+      "niveau": 6,
+      "graine": 1329217
+    },
+    {
+      "id": "n6-empilage-fond-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.48,
+        0.277,
+        -1.127
+      ],
+      "taille": [
+        0.74,
+        0.084,
+        0.18
+      ],
+      "rotation": [
+        0,
+        -1.0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2830643
+    },
+    {
+      "id": "n6-empilage-fond-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.48,
+        0.377,
+        -1.127
+      ],
+      "taille": [
+        0.74,
+        0.084,
+        0.18
+      ],
+      "rotation": [
+        0,
+        1.0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 2669925
+    },
+    {
+      "id": "n6-empilage-fond-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.48,
+        0.477,
+        -1.127
+      ],
+      "taille": [
+        0.74,
+        0.084,
+        0.18
+      ],
+      "rotation": [
+        0,
+        -1.0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1702879
+    },
+    {
+      "id": "n6-empilage-fond-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.48,
+        0.577,
+        -1.127
+      ],
+      "taille": [
+        0.74,
+        0.084,
+        0.18
+      ],
+      "rotation": [
+        0,
+        1.0,
+        0
+      ],
+      "niveau": 6,
+      "graine": 1319561
+    },
+    {
+      "id": "n7-treuil-jambe-0-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.833,
+        0.4035,
+        -0.083
+      ],
+      "taille": [
+        0.094,
+        0.7011,
+        0.108
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -17.944
+      ],
+      "niveau": 7,
+      "graine": 2133745
+    },
+    {
+      "id": "n7-treuil-jambe-0-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        1.105,
+        0.4035,
+        -0.083
+      ],
+      "taille": [
+        0.094,
+        0.7011,
+        0.108
+      ],
+      "rotation": [
+        0.0,
+        0,
+        17.944
+      ],
+      "niveau": 7,
+      "graine": 1725863
+    },
+    {
+      "id": "n7-treuil-palier-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.969,
+        0.747,
+        -0.083
+      ],
+      "taille": [
+        0.173,
+        0.18,
+        0.129
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 7,
+      "graine": 2862165
+    },
+    {
+      "id": "n7-treuil-jambe-1-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        0.833,
+        0.4035,
+        -0.601
+      ],
+      "taille": [
+        0.094,
+        0.7011,
+        0.108
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -17.944
+      ],
+      "niveau": 7,
+      "graine": 1419462
+    },
+    {
+      "id": "n7-treuil-jambe-1-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        1.105,
+        0.4035,
+        -0.601
+      ],
+      "taille": [
+        0.094,
+        0.7011,
+        0.108
+      ],
+      "rotation": [
+        0.0,
+        0,
+        17.944
+      ],
+      "niveau": 7,
+      "graine": 2444560
+    },
+    {
+      "id": "n7-treuil-palier-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.969,
+        0.747,
+        -0.601
+      ],
+      "taille": [
+        0.173,
+        0.18,
+        0.129
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 7,
+      "graine": 2240579
+    },
+    {
+      "id": "n7-treuil-arbre",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.969,
+        0.736,
+        -0.2615
+      ],
+      "taille": [
+        0.089,
+        0.865,
+        0.089
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1494967
+    },
+    {
+      "id": "n7-treuil-tambour",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.969,
+        0.736,
+        -0.3345
+      ],
+      "taille": [
+        0.237,
+        0.385,
+        0.237
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1400985
+    },
+    {
+      "id": "n7-treuil-flasque-0",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.969,
+        0.736,
+        -0.539
+      ],
+      "taille": [
+        0.308,
+        0.045,
+        0.308
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2331498
+    },
+    {
+      "id": "n7-treuil-flasque-1",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        0.969,
+        0.736,
+        -0.137
+      ],
+      "taille": [
+        0.308,
+        0.045,
+        0.308
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2947708
+    },
+    {
+      "id": "n7-treuil-corde-enroulee-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        -0.484
+      ],
+      "taille": [
+        0.251,
+        0.035,
+        0.251
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2123270
+    },
+    {
+      "id": "n7-treuil-corde-enroulee-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        -0.429
+      ],
+      "taille": [
+        0.251,
+        0.035,
+        0.251
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1510160
+    },
+    {
+      "id": "n7-treuil-corde-enroulee-2",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        -0.374
+      ],
+      "taille": [
+        0.251,
+        0.035,
+        0.251
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2469290
+    },
+    {
+      "id": "n7-treuil-corde-enroulee-3",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        -0.319
+      ],
+      "taille": [
+        0.251,
+        0.035,
+        0.251
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1843324
+    },
+    {
+      "id": "n7-treuil-corde-enroulee-4",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        -0.264
+      ],
+      "taille": [
+        0.251,
+        0.035,
+        0.251
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1851935
+    },
+    {
+      "id": "n7-treuil-corde-enroulee-5",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        -0.209
+      ],
+      "taille": [
+        0.251,
+        0.035,
+        0.251
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2782281
+    },
+    {
+      "id": "n7-treuil-corde-de-halage",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.838,
+        0.899,
+        -0.3915
+      ],
+      "taille": [
+        0.023,
+        0.1973,
+        0.023
+      ],
+      "rotation": [
+        4.611,
+        0,
+        18.931
+      ],
+      "niveau": 7,
+      "graine": 2016090
+    },
+    {
+      "id": "n7-treuil-jante-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.3413,
+        0.8357,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        0.0,
+        0,
+        15.0
+      ],
+      "niveau": 7,
+      "graine": 1591087
+    },
+    {
+      "id": "n7-treuil-rayon-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        1.1685,
+        0.736,
+        0.049
+      ],
+      "taille": [
+        0.06,
+        0.399,
+        0.059
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -90.0
+      ],
+      "niveau": 7,
+      "graine": 1200363
+    },
+    {
+      "id": "n7-treuil-poignee-0",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        1.368,
+        0.736,
+        0.129
+      ],
+      "taille": [
+        0.045,
+        0.114,
+        0.045
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2438228
+    },
+    {
+      "id": "n7-treuil-jante-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.2415,
+        1.0085,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        0.0,
+        0,
+        45.0
+      ],
+      "niveau": 7,
+      "graine": 2230905
+    },
+    {
+      "id": "n7-treuil-jante-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.0688,
+        1.1083,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        0.0,
+        0,
+        75.0
+      ],
+      "niveau": 7,
+      "graine": 1288771
+    },
+    {
+      "id": "n7-treuil-rayon-2",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        1.0688,
+        0.9088,
+        0.049
+      ],
+      "taille": [
+        0.06,
+        0.399,
+        0.059
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -30.0
+      ],
+      "niveau": 7,
+      "graine": 1891079
+    },
+    {
+      "id": "n7-treuil-poignee-2",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        1.1685,
+        1.0815,
+        0.129
+      ],
+      "taille": [
+        0.045,
+        0.114,
+        0.045
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2578104
+    },
+    {
+      "id": "n7-treuil-jante-3",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.8693,
+        1.1083,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        180.0,
+        0,
+        75.0
+      ],
+      "niveau": 7,
+      "graine": 2151189
+    },
+    {
+      "id": "n7-treuil-jante-4",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.6965,
+        1.0085,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        180.0,
+        0,
+        45.0
+      ],
+      "niveau": 7,
+      "graine": 2084278
+    },
+    {
+      "id": "n7-treuil-rayon-4",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.8693,
+        0.9088,
+        0.049
+      ],
+      "taille": [
+        0.06,
+        0.399,
+        0.059
+      ],
+      "rotation": [
+        0.0,
+        0,
+        30.0
+      ],
+      "niveau": 7,
+      "graine": 2445874
+    },
+    {
+      "id": "n7-treuil-poignee-4",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.7695,
+        1.0815,
+        0.129
+      ],
+      "taille": [
+        0.045,
+        0.114,
+        0.045
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2863693
+    },
+    {
+      "id": "n7-treuil-jante-5",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.5967,
+        0.8357,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        180.0,
+        0,
+        15.0
+      ],
+      "niveau": 7,
+      "graine": 2703008
+    },
+    {
+      "id": "n7-treuil-jante-6",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.5967,
+        0.6362,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -15.0
+      ],
+      "niveau": 7,
+      "graine": 1768474
+    },
+    {
+      "id": "n7-treuil-rayon-6",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.7695,
+        0.736,
+        0.049
+      ],
+      "taille": [
+        0.06,
+        0.399,
+        0.059
+      ],
+      "rotation": [
+        0.0,
+        0,
+        90.0
+      ],
+      "niveau": 7,
+      "graine": 2433374
+    },
+    {
+      "id": "n7-treuil-poignee-6",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.57,
+        0.736,
+        0.129
+      ],
+      "taille": [
+        0.045,
+        0.114,
+        0.045
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1906785
+    },
+    {
+      "id": "n7-treuil-jante-7",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.6965,
+        0.4635,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -45.0
+      ],
+      "niveau": 7,
+      "graine": 2405196
+    },
+    {
+      "id": "n7-treuil-jante-8",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.8692,
+        0.3637,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -75.0
+      ],
+      "niveau": 7,
+      "graine": 2308125
+    },
+    {
+      "id": "n7-treuil-rayon-8",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.8692,
+        0.5632,
+        0.049
+      ],
+      "taille": [
+        0.06,
+        0.399,
+        0.059
+      ],
+      "rotation": [
+        180.0,
+        0,
+        30.0
+      ],
+      "niveau": 7,
+      "graine": 1996697
+    },
+    {
+      "id": "n7-treuil-poignee-8",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.7695,
+        0.3905,
+        0.129
+      ],
+      "taille": [
+        0.045,
+        0.114,
+        0.045
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 1532838
+    },
+    {
+      "id": "n7-treuil-jante-9",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.0688,
+        0.3637,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -75.0
+      ],
+      "niveau": 7,
+      "graine": 1267723
+    },
+    {
+      "id": "n7-treuil-jante-10",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.2415,
+        0.4635,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -45.0
+      ],
+      "niveau": 7,
+      "graine": 1618782
+    },
+    {
+      "id": "n7-treuil-rayon-10",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        1.0688,
+        0.5632,
+        0.049
+      ],
+      "taille": [
+        0.06,
+        0.399,
+        0.059
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -30.0
+      ],
+      "niveau": 7,
+      "graine": 2313841
+    },
+    {
+      "id": "n7-treuil-poignee-10",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        1.1685,
+        0.3905,
+        0.129
+      ],
+      "taille": [
+        0.045,
+        0.114,
+        0.045
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2516365
+    },
+    {
+      "id": "n7-treuil-jante-11",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.3413,
+        0.6362,
+        0.049
+      ],
+      "taille": [
+        0.075,
+        0.2065,
+        0.097
+      ],
+      "rotation": [
+        0.0,
+        0,
+        -15.0
+      ],
+      "niveau": 7,
+      "graine": 2431176
+    },
+    {
+      "id": "n7-treuil-moyeu",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        0.969,
+        0.736,
+        0.08
+      ],
+      "taille": [
+        0.169,
+        0.14,
+        0.169
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2122007
+    },
+    {
+      "id": "n7-treuil-cheville",
+      "type": "rondin",
+      "matiere": "bois",
+      "position": [
+        0.969,
+        0.736,
+        0.151
+      ],
+      "taille": [
+        0.086,
+        0.05,
+        0.086
+      ],
+      "rotation": [
+        90.0,
+        0,
+        -0.0
+      ],
+      "niveau": 7,
+      "graine": 2961256
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.136,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2834572
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.804,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2461274
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.472,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2952928
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.14,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1491126
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.192,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2135189
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.524,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2291779
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.856,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1253177
+    },
+    {
+      "id": "n8-brique-mur-du-fond-2-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.1625,
+        0.3275,
+        -1.289
+      ],
+      "taille": [
+        0.274,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2090415
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.219,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1703803
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.97,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1730285
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.638,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1609111
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.306,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2838593
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.026,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2294114
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.358,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1559412
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.69,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2933518
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.022,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1570968
+    },
+    {
+      "id": "n8-brique-mur-du-fond-3-8",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.2455,
+        0.4585,
+        -1.289
+      ],
+      "taille": [
+        0.108,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1530057
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.136,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1240446
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.804,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2050536
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.472,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1665874
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.14,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2341572
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.192,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2502759
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.524,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1491825
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.856,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1346315
+    },
+    {
+      "id": "n8-brique-mur-du-fond-4-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.1625,
+        0.5895,
+        -1.289
+      ],
+      "taille": [
+        0.274,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1796381
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.219,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1377417
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.97,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2554591
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.638,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1491621
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.306,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1291443
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.026,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2063952
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.358,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1928902
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.69,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2461820
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.022,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2544810
+    },
+    {
+      "id": "n8-brique-mur-du-fond-5-8",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.2455,
+        0.7205,
+        -1.289
+      ],
+      "taille": [
+        0.108,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1387707
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.136,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1517200
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.804,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2965638
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.472,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1894524
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.14,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1439402
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.192,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1640393
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.524,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1807519
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.856,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2332197
+    },
+    {
+      "id": "n8-brique-mur-du-fond-6-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.1625,
+        0.8515,
+        -1.289
+      ],
+      "taille": [
+        0.274,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2129459
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-2-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.3275,
+        -1.038
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2239017
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-2-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.3275,
+        -0.706
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2598783
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-2-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.3275,
+        -0.475
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2748165
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.4585,
+        -1.121
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2646046
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.4585,
+        -0.872
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2129864
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-3-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.4585,
+        -0.558
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.289
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1666546
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-4-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.5895,
+        -1.038
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1920539
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-4-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.5895,
+        -0.706
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2415117
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-4-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.5895,
+        -0.475
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1985463
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-5-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.7205,
+        -1.121
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1795436
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-5-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.7205,
+        -0.872
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1381370
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-5-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.7205,
+        -0.558
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.289
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2073280
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-6-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.8515,
+        -1.038
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1738613
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-6-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.8515,
+        -0.706
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2120099
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-0-6-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.255,
+        0.8515,
+        -0.475
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2803865
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-2-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.3275,
+        -1.038
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2127833
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-2-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.3275,
+        -0.706
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1744271
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-2-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.3275,
+        -0.475
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2341557
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.4585,
+        -1.121
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2004142
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.4585,
+        -0.872
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1220792
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-3-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.4585,
+        -0.558
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.289
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2496322
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-4-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.5895,
+        -1.038
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2603691
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-4-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.5895,
+        -0.706
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2558205
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-4-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.5895,
+        -0.475
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2575751
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-5-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.7205,
+        -1.121
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1923228
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-5-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.7205,
+        -0.872
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1510666
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-5-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.7205,
+        -0.558
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.289
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2141104
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-6-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.8515,
+        -1.038
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1267269
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-6-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.8515,
+        -0.706
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1617555
+    },
+    {
+      "id": "n8-brique-mur-du-pignon-1-6-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.8515,
+        -0.475
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.123
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2239785
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.336,
+        0.0725,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1401414
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.3825,
+        0.2115,
+        -0.418
+      ],
+      "taille": [
+        0.1021,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1734331
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.2815,
+        0.2115,
+        -0.418
+      ],
+      "taille": [
+        0.0859,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1458925
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.336,
+        0.3505,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2647146
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.3825,
+        0.4895,
+        -0.418
+      ],
+      "taille": [
+        0.1021,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1391957
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.2815,
+        0.4895,
+        -0.418
+      ],
+      "taille": [
+        0.0859,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2278211
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-0-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.336,
+        0.6285,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1430495
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.438,
+        0.3355,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2761265
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.3915,
+        0.4745,
+        -0.418
+      ],
+      "taille": [
+        0.1021,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1331403
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.4925,
+        0.4745,
+        -0.418
+      ],
+      "taille": [
+        0.0859,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1647005
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.438,
+        0.6135,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1895645
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.3915,
+        0.7525,
+        -0.418
+      ],
+      "taille": [
+        0.1021,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2143525
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.4925,
+        0.7525,
+        -0.418
+      ],
+      "taille": [
+        0.0859,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1311923
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-1-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.438,
+        0.8915,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2723368
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.234,
+        0.3355,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1681576
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.1875,
+        0.4745,
+        -0.418
+      ],
+      "taille": [
+        0.1021,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1275035
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.2885,
+        0.4745,
+        -0.418
+      ],
+      "taille": [
+        0.0859,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2837133
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.234,
+        0.6135,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1861316
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.1875,
+        0.7525,
+        -0.418
+      ],
+      "taille": [
+        0.1021,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1671093
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.2885,
+        0.7525,
+        -0.418
+      ],
+      "taille": [
+        0.0859,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1828963
+    },
+    {
+      "id": "n8-brique-pile-de-la-halle-2-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.234,
+        0.8915,
+        -0.418
+      ],
+      "taille": [
+        0.202,
+        0.135,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1735665
+    },
+    {
+      "id": "n8-pignon-est-ais-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.247,
+        1.154,
+        -1.138
+      ],
+      "taille": [
+        0.088,
+        0.5,
+        0.134
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 1761418
+    },
+    {
+      "id": "n8-pignon-est-ais-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.247,
+        1.154,
+        -0.623
+      ],
+      "taille": [
+        0.088,
+        0.5,
+        0.134
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2416860
+    },
+    {
+      "id": "n8-pignon-est-abat-vent-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.258,
+        1.026,
+        -0.882
+      ],
+      "taille": [
+        0.073,
+        0.074,
+        0.461
+      ],
+      "rotation": [
+        0,
+        0,
+        11
+      ],
+      "niveau": 8,
+      "graine": 1301783
+    },
+    {
+      "id": "n8-pignon-est-abat-vent-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.258,
+        1.14,
+        -0.882
+      ],
+      "taille": [
+        0.073,
+        0.074,
+        0.461
+      ],
+      "rotation": [
+        0,
+        0,
+        11
+      ],
+      "niveau": 8,
+      "graine": 1812545
+    },
+    {
+      "id": "n8-pignon-est-abat-vent-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.258,
+        1.254,
+        -0.882
+      ],
+      "taille": [
+        0.073,
+        0.074,
+        0.461
+      ],
+      "rotation": [
+        0,
+        0,
+        11
+      ],
+      "niveau": 8,
+      "graine": 1735035
+    },
+    {
+      "id": "n8-pignon-est-jour-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.245,
+        1.605,
+        -0.974
+      ],
+      "taille": [
+        0.065,
+        0.286,
+        0.079
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2094337
+    },
+    {
+      "id": "n8-pignon-est-jour-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.245,
+        1.605,
+        -0.802
+      ],
+      "taille": [
+        0.065,
+        0.286,
+        0.079
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 8,
+      "graine": 2424023
+    },
+    {
+      "id": "n8-tablette-des-bois",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        1.273,
+        0.494,
+        1.211
+      ],
+      "taille": [
+        0.157,
+        0.166,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        -4
+      ],
+      "niveau": 8,
+      "graine": 2317944
+    },
+    {
+      "id": "n8-marque-du-depot",
+      "type": "toile",
+      "matiere": "toile-faction",
+      "position": [
+        1.272,
+        0.488,
+        1.241
+      ],
+      "taille": [
+        0.095,
+        0.107,
+        0.014
+      ],
+      "rotation": [
+        0,
+        0,
+        -4
+      ],
+      "niveau": 8,
+      "graine": 2860152
+    },
+    {
+      "id": "n9-sechoir-potelet-0-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.427,
+        1.8975,
+        -1.098
+      ],
+      "taille": [
+        0.08,
+        0.433,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1962997
+    },
+    {
+      "id": "n9-sechoir-potelet-0-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.427,
+        1.8975,
+        -0.662
+      ],
+      "taille": [
+        0.08,
+        0.433,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2199587
+    },
+    {
+      "id": "n9-sechoir-potelet-1-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.263,
+        1.8975,
+        -1.098
+      ],
+      "taille": [
+        0.08,
+        0.433,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2997762
+    },
+    {
+      "id": "n9-sechoir-potelet-1-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.263,
+        1.8975,
+        -0.662
+      ],
+      "taille": [
+        0.08,
+        0.433,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2325716
+    },
+    {
+      "id": "n9-sechoir-potelet-2-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.931,
+        1.8975,
+        -1.098
+      ],
+      "taille": [
+        0.08,
+        0.433,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2782171
+    },
+    {
+      "id": "n9-sechoir-potelet-2-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.931,
+        1.8975,
+        -0.662
+      ],
+      "taille": [
+        0.08,
+        0.433,
+        0.077
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1857101
+    },
+    {
+      "id": "n9-sechoir-appui-0",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.252,
+        1.781,
+        -1.093
+      ],
+      "taille": [
+        1.456,
+        0.078,
+        0.078
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1636624
+    },
+    {
+      "id": "n9-sechoir-claire-voie-0-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.252,
+        1.857,
+        -1.093
+      ],
+      "taille": [
+        1.387,
+        0.048,
+        0.066
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1992791
+    },
+    {
+      "id": "n9-sechoir-claire-voie-0-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.252,
+        1.945,
+        -1.093
+      ],
+      "taille": [
+        1.387,
+        0.048,
+        0.066
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1598209
+    },
+    {
+      "id": "n9-sechoir-claire-voie-0-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.252,
+        2.033,
+        -1.093
+      ],
+      "taille": [
+        1.387,
+        0.048,
+        0.066
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2228539
+    },
+    {
+      "id": "n9-sechoir-appui-1",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        0.252,
+        1.781,
+        -0.666
+      ],
+      "taille": [
+        1.456,
+        0.078,
+        0.078
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1809350
+    },
+    {
+      "id": "n9-sechoir-claire-voie-1-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.252,
+        1.857,
+        -0.666
+      ],
+      "taille": [
+        1.387,
+        0.048,
+        0.066
+      ],
+      "rotation": [
+        12,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2774368
+    },
+    {
+      "id": "n9-sechoir-claire-voie-1-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.252,
+        1.945,
+        -0.666
+      ],
+      "taille": [
+        1.387,
+        0.048,
+        0.066
+      ],
+      "rotation": [
+        12,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1455734
+    },
+    {
+      "id": "n9-sechoir-claire-voie-1-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.252,
+        2.033,
+        -0.666
+      ],
+      "taille": [
+        1.387,
+        0.048,
+        0.066
+      ],
+      "rotation": [
+        12,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2698764
+    },
+    {
+      "id": "n9-sechoir-claire-voie-pignon-0-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.427,
+        1.857,
+        -0.879
+      ],
+      "taille": [
+        0.065,
+        0.046,
+        0.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2815122
+    },
+    {
+      "id": "n9-sechoir-claire-voie-pignon-0-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.427,
+        1.945,
+        -0.879
+      ],
+      "taille": [
+        0.065,
+        0.046,
+        0.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1865476
+    },
+    {
+      "id": "n9-sechoir-claire-voie-pignon-0-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.427,
+        2.033,
+        -0.879
+      ],
+      "taille": [
+        0.065,
+        0.046,
+        0.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1373886
+    },
+    {
+      "id": "n9-sechoir-claire-voie-pignon-1-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.931,
+        1.857,
+        -0.879
+      ],
+      "taille": [
+        0.065,
+        0.046,
+        0.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2095397
+    },
+    {
+      "id": "n9-sechoir-claire-voie-pignon-1-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.931,
+        1.945,
+        -0.879
+      ],
+      "taille": [
+        0.065,
+        0.046,
+        0.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2578739
+    },
+    {
+      "id": "n9-sechoir-claire-voie-pignon-1-2",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.931,
+        2.033,
+        -0.879
+      ],
+      "taille": [
+        0.065,
+        0.046,
+        0.384
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2699849
+    },
+    {
+      "id": "n9-toit-sechoir-arriere-0",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.133,
+        2.181,
+        -1.021
+      ],
+      "taille": [
+        0.777,
+        0.066,
+        0.3536
+      ],
+      "rotation": [
+        -36.027,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2974339
+    },
+    {
+      "id": "n9-toit-sechoir-arriere-1",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        0.635,
+        2.181,
+        -1.021
+      ],
+      "taille": [
+        0.777,
+        0.066,
+        0.3536
+      ],
+      "rotation": [
+        -36.027,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1378901
+    },
+    {
+      "id": "n9-toit-sechoir-avant-0",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.133,
+        2.181,
+        -0.7395
+      ],
+      "taille": [
+        0.777,
+        0.066,
+        0.3464
+      ],
+      "rotation": [
+        36.903,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1920231
+    },
+    {
+      "id": "n9-toit-sechoir-avant-1",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        0.635,
+        2.181,
+        -0.7395
+      ],
+      "taille": [
+        0.777,
+        0.066,
+        0.3464
+      ],
+      "rotation": [
+        36.903,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1681393
+    },
+    {
+      "id": "n9-sechoir-faitiere",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.254,
+        2.307,
+        -0.878
+      ],
+      "taille": [
+        1.536,
+        0.047,
+        0.073
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 2400878
+    },
+    {
+      "id": "n9-sechoir-rive-basse",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        0.25,
+        2.057,
+        -0.602
+      ],
+      "taille": [
+        1.536,
+        0.052,
+        0.052
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 9,
+      "graine": 1514895
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.246,
+        0.0695,
+        0.153
+      ],
+      "taille": [
+        0.177,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2188377
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.2867,
+        0.2085,
+        0.153
+      ],
+      "taille": [
+        0.0886,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2962422
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.1982,
+        0.2085,
+        0.153
+      ],
+      "taille": [
+        0.0744,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1867616
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.246,
+        0.3475,
+        0.153
+      ],
+      "taille": [
+        0.177,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1811637
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.2867,
+        0.4865,
+        0.153
+      ],
+      "taille": [
+        0.0886,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2620056
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.1982,
+        0.4865,
+        0.153
+      ],
+      "taille": [
+        0.0744,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2686926
+    },
+    {
+      "id": "n10-brique-porche-pietroit-0-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.246,
+        0.6255,
+        0.153
+      ],
+      "taille": [
+        0.177,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2033792
+    },
+    {
+      "id": "n10-brique-porche-imposte-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.246,
+        0.704,
+        0.153
+      ],
+      "taille": [
+        0.213,
+        0.078,
+        0.238
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2095783
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.448,
+        0.0695,
+        0.153
+      ],
+      "taille": [
+        0.177,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1473774
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-1-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4887,
+        0.2085,
+        0.153
+      ],
+      "taille": [
+        0.0886,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1521286
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-1-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4002,
+        0.2085,
+        0.153
+      ],
+      "taille": [
+        0.0744,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1285712
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.448,
+        0.3475,
+        0.153
+      ],
+      "taille": [
+        0.177,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1342722
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-3-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4887,
+        0.4865,
+        0.153
+      ],
+      "taille": [
+        0.0886,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2333416
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-3-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4002,
+        0.4865,
+        0.153
+      ],
+      "taille": [
+        0.0744,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2750654
+    },
+    {
+      "id": "n10-brique-porche-pietroit-1-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.448,
+        0.6255,
+        0.153
+      ],
+      "taille": [
+        0.177,
+        0.135,
+        0.214
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1252279
+    },
+    {
+      "id": "n10-brique-porche-imposte-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.448,
+        0.704,
+        0.153
+      ],
+      "taille": [
+        0.213,
+        0.078,
+        0.238
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1470129
+    },
+    {
+      "id": "n10-brique-porche-voussoir-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.4541,
+        0.7893,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        100.0
+      ],
+      "niveau": 10,
+      "graine": 1589819
+    },
+    {
+      "id": "n10-brique-porche-voussoir-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.5015,
+        0.9195,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        120.0
+      ],
+      "niveau": 10,
+      "graine": 1726637
+    },
+    {
+      "id": "n10-brique-porche-voussoir-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.5905,
+        1.0257,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        140.0
+      ],
+      "niveau": 10,
+      "graine": 2929367
+    },
+    {
+      "id": "n10-brique-porche-voussoir-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.7105,
+        1.0949,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        160.0
+      ],
+      "niveau": 10,
+      "graine": 1537025
+    },
+    {
+      "id": "n10-brique-porche-voussoir-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.847,
+        1.119,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.188,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        180.0
+      ],
+      "niveau": 10,
+      "graine": 1399010
+    },
+    {
+      "id": "n10-brique-porche-voussoir-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.9835,
+        1.0949,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        200.0
+      ],
+      "niveau": 10,
+      "graine": 1279348
+    },
+    {
+      "id": "n10-brique-porche-voussoir-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.1035,
+        1.0257,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        220.0
+      ],
+      "niveau": 10,
+      "graine": 2424078
+    },
+    {
+      "id": "n10-brique-porche-voussoir-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.1925,
+        0.9195,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        240.0
+      ],
+      "niveau": 10,
+      "graine": 2841560
+    },
+    {
+      "id": "n10-brique-porche-voussoir-8",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.2399,
+        0.7893,
+        0.153
+      ],
+      "taille": [
+        0.138,
+        0.158,
+        0.226
+      ],
+      "rotation": [
+        0,
+        0,
+        260.0
+      ],
+      "niveau": 10,
+      "graine": 2163209
+    },
+    {
+      "id": "n10-porche-potelet-0",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -1.246,
+        1.032,
+        0.153
+      ],
+      "taille": [
+        0.073,
+        0.51,
+        0.089
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1241699
+    },
+    {
+      "id": "n10-porche-chevron-0",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -1.246,
+        1.354,
+        -0.045
+      ],
+      "taille": [
+        0.081,
+        0.664,
+        0.081
+      ],
+      "rotation": [
+        111.93,
+        0,
+        -0.0
+      ],
+      "niveau": 10,
+      "graine": 2579360
+    },
+    {
+      "id": "n10-porche-potelet-1",
+      "type": "poutre",
+      "matiere": "ecorce",
+      "position": [
+        -0.448,
+        1.032,
+        0.153
+      ],
+      "taille": [
+        0.073,
+        0.51,
+        0.089
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1217717
+    },
+    {
+      "id": "n10-porche-chevron-1",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.448,
+        1.354,
+        -0.045
+      ],
+      "taille": [
+        0.081,
+        0.664,
+        0.081
+      ],
+      "rotation": [
+        111.93,
+        0,
+        -0.0
+      ],
+      "niveau": 10,
+      "graine": 2740086
+    },
+    {
+      "id": "n10-porche-panne",
+      "type": "poutre",
+      "matiere": "bois-sombre",
+      "position": [
+        -0.8495,
+        1.236,
+        0.153
+      ],
+      "taille": [
+        1.011,
+        0.091,
+        0.113
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1402856
+    },
+    {
+      "id": "n10-toit-porche-de-decharge-0",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -1.1205,
+        1.3845,
+        -0.0295
+      ],
+      "taille": [
+        0.54,
+        0.066,
+        0.6937
+      ],
+      "rotation": [
+        20.682,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2237572
+    },
+    {
+      "id": "n10-toit-porche-de-decharge-1",
+      "type": "toit-bardeaux",
+      "matiere": "bois",
+      "position": [
+        -0.5895,
+        1.3845,
+        -0.0295
+      ],
+      "taille": [
+        0.54,
+        0.066,
+        0.6937
+      ],
+      "rotation": [
+        20.682,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2356946
+    },
+    {
+      "id": "n10-porche-planche-de-rive",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        -0.8535,
+        1.237,
+        0.286
+      ],
+      "taille": [
+        1.057,
+        0.073,
+        0.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1630071
+    },
+    {
+      "id": "n10-brique-couronne-pignon-0-7-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.254,
+        0.9825,
+        -1.122
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2805567
+    },
+    {
+      "id": "n10-brique-couronne-pignon-0-7-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.254,
+        0.9825,
+        -0.873
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1776681
+    },
+    {
+      "id": "n10-brique-couronne-pignon-0-7-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.254,
+        0.9825,
+        -0.563
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.281
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2885203
+    },
+    {
+      "id": "n10-brique-couronne-pignon-0-8-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.254,
+        1.1135,
+        -1.039
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1419842
+    },
+    {
+      "id": "n10-brique-couronne-pignon-0-8-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.254,
+        1.1135,
+        -0.707
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2821140
+    },
+    {
+      "id": "n10-brique-couronne-pignon-0-8-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.254,
+        1.1135,
+        -0.48
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.115
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2734894
+    },
+    {
+      "id": "n10-brique-couronne-pignon-1-7-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.9825,
+        -1.122
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2271887
+    },
+    {
+      "id": "n10-brique-couronne-pignon-1-7-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.9825,
+        -0.873
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1476953
+    },
+    {
+      "id": "n10-brique-couronne-pignon-1-7-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        0.9825,
+        -0.563
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.281
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2646051
+    },
+    {
+      "id": "n10-brique-couronne-pignon-1-8-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        1.1135,
+        -1.039
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2955378
+    },
+    {
+      "id": "n10-brique-couronne-pignon-1-8-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        1.1135,
+        -0.707
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.325
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1499428
+    },
+    {
+      "id": "n10-brique-couronne-pignon-1-8-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.251,
+        1.1135,
+        -0.48
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.115
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2294942
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.213,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.159,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1488951
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.964,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1422305
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.632,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2138587
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.3,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2257229
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.032,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2459118
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.364,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2675704
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.696,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2825090
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.028,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1631572
+    },
+    {
+      "id": "n10-brique-couronne-fond-7-8",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.242,
+        0.9825,
+        -1.289
+      ],
+      "taille": [
+        0.089,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2212613
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -1.13,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1721290
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.798,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2824540
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.466,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2869094
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.134,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2326768
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-4",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.198,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2166547
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-5",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.53,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1213253
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-6",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.862,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.325,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1562559
+    },
+    {
+      "id": "n10-brique-couronne-fond-8-7",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        1.159,
+        1.1135,
+        -1.289
+      ],
+      "taille": [
+        0.255,
+        0.127,
+        0.159
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2829993
+    },
+    {
+      "id": "n10-compagnie-console",
+      "type": "rondin",
+      "matiere": "bois-sombre",
+      "position": [
+        1.268,
+        1.467,
+        -0.29
+      ],
+      "taille": [
+        0.058,
+        0.2662,
+        0.058
+      ],
+      "rotation": [
+        61.771,
+        0,
+        -35.882
+      ],
+      "niveau": 10,
+      "graine": 2497502
+    },
+    {
+      "id": "n10-compagnie-tringle",
+      "type": "poutre",
+      "matiere": "bois",
+      "position": [
+        1.2275,
+        1.521,
+        -0.195
+      ],
+      "taille": [
+        0.293,
+        0.045,
+        0.047
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1460145
+    },
+    {
+      "id": "n10-compagnie-fanion",
+      "type": "toile",
+      "matiere": "toile-faction",
+      "position": [
+        1.218,
+        1.368,
+        -0.191
+      ],
+      "taille": [
+        0.196,
+        0.288,
+        0.026
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2277885
+    },
+    {
+      "id": "n10-compagnie-lien-0",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        1.138,
+        1.495,
+        -0.19
+      ],
+      "taille": [
+        0.018,
+        0.042,
+        0.018
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -0.0
+      ],
+      "niveau": 10,
+      "graine": 2577514
+    },
+    {
+      "id": "n10-compagnie-lien-1",
+      "type": "rondin",
+      "matiere": "ecorce",
+      "position": [
+        1.293,
+        1.495,
+        -0.19
+      ],
+      "taille": [
+        0.018,
+        0.042,
+        0.018
+      ],
+      "rotation": [
+        180.0,
+        0,
+        -0.0
+      ],
+      "niveau": 10,
+      "graine": 1961084
+    },
+    {
+      "id": "n10-quai-dalle-0",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.119,
+        0.025,
+        0.996
+      ],
+      "taille": [
+        0.246,
+        0.049,
+        0.131
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2203797
+    },
+    {
+      "id": "n10-quai-dalle-1",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.146,
+        0.025,
+        0.996
+      ],
+      "taille": [
+        0.246,
+        0.049,
+        0.131
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 1959299
+    },
+    {
+      "id": "n10-quai-dalle-2",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        -0.119,
+        0.025,
+        1.144
+      ],
+      "taille": [
+        0.246,
+        0.049,
+        0.131
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2795577
+    },
+    {
+      "id": "n10-quai-dalle-3",
+      "type": "poutre",
+      "matiere": "pierre",
+      "position": [
+        0.146,
+        0.025,
+        1.144
+      ],
+      "taille": [
+        0.246,
+        0.049,
+        0.131
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "niveau": 10,
+      "graine": 2046703
+    }
+  ]
+}

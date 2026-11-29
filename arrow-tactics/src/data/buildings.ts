@@ -122,6 +122,18 @@ export interface BuildingDef {
   /** Nourriture de l'amelioration (2026-11-22, G64, PROVISOIRE), meme croissance que l'or (x2 par niveau) :
    *  producteurs dont le niveau renforce les troupes (Caserne, Camp d'archerie, Sanctuaire, Ecurie). Absent = 0. */
   upgradeFoodCostBase?: number;
+  /** Bois et pierre de l'amelioration (2026-11-29, Scierie et Camp de mineur), meme croissance que l'or. Absent = 0. */
+  upgradeResourceCostBase?: Partial<Record<'wood' | 'stone', number>>;
+  /** Croissance du prix des ameliorations (run/buildingUpgrades.ts) : 'double' (defaut) : base x 2^niveau ;
+   *  'linear' : base x (niveau + 1), soit N2 = base, N3 = 2 x base... N10 = 9 x base (2026-11-29, bareme choisi par
+   *  Antoine pour la Scierie et le Camp de mineur, PROVISOIRE). */
+  upgradeCostGrowth?: 'double' | 'linear';
+  /** Bonus de DEPOT par niveau (2026-11-29, decision d'Antoine) : chaque niveau du TYPE (portee 'run') ajoute
+   *  `percent` % a la quantite creditee au stock quand un porteur (Villageois ou Heros) depose l'une des `resources`,
+   *  dans n'importe quel point de collecte qui l'accepte (Hotel de ville compris) ; une seule fois, au depot ;
+   *  plusieurs exemplaires donnent le meme bonus qu'un seul (run/depositBonus.ts). Scierie : bois ; Camp de mineur :
+   *  pierre et or extrait ; la nourriture n'a aucun bonus. Absent : aucun. */
+  depositBonusPerLevel?: { resources: readonly CargoResource[]; percent: number };
   /** Portee du niveau (2026-11-05, Pass 2) :
    *   - 'instance' (defaut) : propre a CHAQUE exemplaire (OwnedBuilding.level :
    *     Mine, Tour — effet sur le batiment lui-meme) ;
@@ -133,7 +145,8 @@ export interface BuildingDef {
   /** Le modele d'atelier de ce type (render/buildingAtelier.ts) montre le RANG du batiment : niveau visuel = niveau
    *  affiche (N1 au depart, N2 apres l'amelioration), sur tous les exemplaires et ceux construits ensuite ; portee
    *  'run' seulement (rang du type). Le panneau de l'apercu `batiments=atelier` et l'atelier gardent leur propre
-   *  choix de N1 a N10. Absent : niveau visuel commun (N1 en jeu). G85, 2026-11-29 : Camp d'archerie. */
+   *  choix de N1 a N10. Absent : niveau visuel commun (N1 en jeu). G85, 2026-11-29 : Camp d'archerie, Scierie, Camp
+   *  de mineur. */
   modelLevelFollowsRank?: boolean;
   /** Niveau INTERNE maximal de cette amelioration (1 = Niv. 2 au plus).
    *  Absent = sans limite. */
@@ -599,8 +612,11 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   },
   // Scierie (2026-11-02) : ne controle pas la recolte (hache et pioche des
   // le depart) ; point de collecte du BOIS depuis le 2026-11-03 (jamais la
-  // pierre ni l'or). Emprise 3 x 3, modele KayKit de scierie. Valeurs
-  // PROVISOIRES.
+  // pierre ni l'or). Emprise 3 x 3. Valeurs PROVISOIRES.
+  // 2026-11-29 (demande d'Antoine) : sa Scierie validee (public/batiments/scierie.json, dix niveaux) remplace le
+  // modele KayKit `blue_lumbermill` (cle d'equipe et repli) ; RANG du type, de N1 a N10, partage par toutes les
+  // Scieries et montre par leur modele : +20 % par rang aux depots de BOIS, dans toute la ville ; prix lineaire
+  // (rang r : 10 x (r - 1) or + 20 x (r - 1) bois, 20 s ; bareme choisi par Antoine, PROVISOIRE).
   sawmill: {
     id: 'sawmill',
     displayName: 'Scierie',
@@ -618,11 +634,22 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_lumbermill',
     footprintTilesX: 3,
     footprintTilesZ: 3,
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { wood: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    depositBonusPerLevel: { resources: ['wood'], percent: 20 },
   },
   // Camp de mineur (2026-11-02) : ne controle pas la recolte (hache et pioche
   // des le depart) ; point de collecte de la PIERRE et de l'OR EXTRAIT depuis le
   // 2026-11-03 (jamais le bois). Distinct de la Mine (or toutes les 60 s).
   // Valeurs PROVISOIRES.
+  // 2026-11-29 (decision d'Antoine) : RANG du type, de N1 a N10, partage par tous les Camps de mineur : +20 % par
+  // rang aux depots de PIERRE et d'OR EXTRAIT, dans toute la ville ; prix lineaire (rang r : 10 x (r - 1) or
+  // + 20 x (r - 1) pierre, 20 s, PROVISOIRE). Son Camp de mineurs valide (public/batiments/camp-de-mineurs.json, dix
+  // niveaux, meme jour) remplace le modele KayKit `blue_workshop` (cle d'equipe et repli) et montre ce rang.
   miner_camp: {
     id: 'miner_camp',
     displayName: 'Camp de mineur',
@@ -640,6 +667,13 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_workshop',
     footprintTilesX: 3,
     footprintTilesZ: 3,
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { stone: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    depositBonusPerLevel: { resources: ['stone', 'minedGold'], percent: 20 },
   },
   // Palissade V2 (2026-11-02) : pieces d'une ligne de palissade en bois
   // (data/walls.ts, famille 'palisade'). PV, cout et duree par LONGUEUR
