@@ -469,7 +469,7 @@ export function movementSystem(
   /** Recoit les fins d'ordres manuels du pas (voir sim/orders.ts). */
   orderEvents: OrderEndEvent[] = [],
   /** Sources de ressources (ordres de recolte du Heros). */
-  heroWork: HeroWorkContext = { canReachSite: () => false, harvestStandCapacity: () => 0, nodes: new Map(), nodeAmounts: new Map(), depleted: [], canHarvest: () => false, isVisible: () => true, drops: [], chests: [], chestLocked: () => true, openChest: () => ({ itemId: null, dropId: null }) },
+  heroWork: HeroWorkContext = { canReachSite: () => false, workerHarvestSpeed: () => 1, harvestStandCapacity: () => 0, nodes: new Map(), nodeAmounts: new Map(), depleted: [], canHarvest: () => false, isVisible: () => true, drops: [], chests: [], chestLocked: () => true, openChest: () => ({ itemId: null, dropId: null }) },
   /** Marche des vagues vers le camp (null : marche neutre historique). */
   march: MarchContext | null = null,
 ): void {

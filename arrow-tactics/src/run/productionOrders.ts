@@ -1,5 +1,5 @@
-import { buildingUpgradeScope } from '../data/buildings';
-import { BUILDING_UPGRADE_SECONDS, producibleUnits, unitProductionSeconds } from '../data/production';
+import { buildingRankId, buildingUpgradeScope } from '../data/buildings';
+import { BUILDING_UPGRADE_SECONDS, producibleUnits } from '../data/production';
 import { getTechnology, isTechnologySite } from '../data/technologies';
 import type { Entity, ProductionOrder, TownResearchOrder } from '../sim/entity';
 import type { ProductionUpgradeEvent } from '../sim/systems/buildingProduction';
@@ -8,8 +8,9 @@ import { effectiveBallistaMaxHp } from './ballistaUpgradeEffects';
 import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
 import { applyBuildingUpgrade, buildingUpgradeCost, canAffordBuildingUpgrade } from './buildingUpgrades';
 import { playerMoveSpeedFactor } from './moveSpeedBonus';
-import { orderSeconds } from './orderSpeed';
+import { orderSeconds, recruitSeconds } from './orderSpeed';
 import { computePlayerUnitStats } from './playerUnitStats';
+import { applyRankEffectsToWorld } from './rankEffects';
 import { ballistaUpgradeGoldCost, canBallistaLevelUp, grantRunUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
 import type { OwnedBuilding, RunState } from './runState';
 import { canAffordCost, payCost, refundCost, stockCost, unitRecruitCost, type StockCost } from './stockCost';
@@ -60,7 +61,8 @@ export function queueUnitOrder(run: RunState, world: World, ledger: OrderLedger,
   if (!producibleUnits(entity.unitId, level).includes(unitId)) return null;
   const cost = unitRecruitCost(unitId);
   if (!canAffordCost(run, cost)) return null;
-  const orderId = world.queueProduction(entity.id, { kind: 'unit', unitId }, unitProductionSeconds(unitId));
+  // Duree acceleree par les rangs de l'Hotel de ville et de l'Auberge (run/orderSpeed.ts), fixee a la commande.
+  const orderId = world.queueProduction(entity.id, { kind: 'unit', unitId }, recruitSeconds(run.upgrades, unitId));
   if (orderId === null) return null;
   pay(run, ledger, orderId, cost);
   return orderId;
@@ -68,11 +70,12 @@ export function queueUnitOrder(run: RunState, world: World, ledger: OrderLedger,
 
 /** Vrai si une amelioration du batiment `entity` est deja en file : sur lui
  *  (portee 'instance') ou sur n'importe quel exemplaire vivant de son type
- *  (portee 'run'). */
+ *  (portee 'run' ; types qui partagent un rang compris : palissade et porte, 2026-11-30). */
 export function isBuildingUpgradePending(world: World, entity: Entity): boolean {
   const hasUpgrade = (e: Entity): boolean => e.productionOrders.some((o) => o.kind === 'upgrade');
   if (buildingUpgradeScope(entity.unitId) !== 'run') return hasUpgrade(entity);
-  return world.entities.some((e) => e.alive && e.team === entity.team && e.unitId === entity.unitId && hasUpgrade(e));
+  const rankId = buildingRankId(entity.unitId);
+  return world.entities.some((e) => e.alive && e.team === entity.team && e.isBuilding && buildingRankId(e.unitId) === rankId && hasUpgrade(e));
 }
 
 /** Amelioration du batiment `entity` (niveau effectif `level`) a sa file :
@@ -225,12 +228,19 @@ export function completeOrders(
     const scope = buildingUpgradeScope(buildingId);
     const level = applyBuildingUpgrade(run.upgrades, ownedOf(event.entityId) ?? null, buildingId);
     if (level === null) continue;
-    const targets = scope === 'run' ? world.entities.filter((e) => e.alive && e.team === entity.team && e.unitId === buildingId) : [entity];
-    for (const e of targets) world.applyBuildingStats(e, effectiveBuildingMaxHp(buildingId, level), effectiveBuildingAttackDamage(buildingId, level));
+    // Rang de type : tous les exemplaires vivants des types qui le partagent ; les pieces de mur (PV selon leur
+    // longueur) recoivent le leur par applyRankEffectsToWorld.
+    const rankId = buildingRankId(buildingId);
+    const targets = scope === 'run' ? world.entities.filter((e) => e.alive && e.team === entity.team && e.isBuilding && !e.wall && buildingRankId(e.unitId) === rankId) : [entity];
+    for (const e of targets) world.applyBuildingStats(e, effectiveBuildingMaxHp(e.unitId, level), effectiveBuildingAttackDamage(e.unitId, level));
     if (scope === 'run') unitsChanged = true;
     completed.push({ kind: 'buildingUpgrade', buildingId, scope, level, entityId: event.entityId });
   }
-  if (unitsChanged) refreshPlayerUnitStats(world, progress);
+  if (unitsChanged) {
+    refreshPlayerUnitStats(world, progress);
+    // Effets de rang resolus pour la simulation (2026-11-30) : recolte, population, PV des murs.
+    applyRankEffectsToWorld(world, run.upgrades);
+  }
   return completed;
 }
 

@@ -32,7 +32,7 @@ import {
   SURVIVAL_FIRST_WAVE_DELAY_SECONDS,
   SURVIVAL_NEXT_WAVE_DELAY_SECONDS,
 } from './config/constants';
-import { PRODUCTION_HOTKEYS, PRODUCTION_QUEUE_MAX, productionHotkey, producibleUnits, unitProductionSeconds } from './data/production';
+import { PRODUCTION_HOTKEYS, PRODUCTION_QUEUE_MAX, productionHotkey, producibleUnits } from './data/production';
 import { teamVision, visionRadiusOf } from './sim/vision';
 import { closestPointOnSite } from './sim/workStand';
 import {
@@ -181,9 +181,9 @@ import { computeStartingGoldBonus } from './run/talentEffects';
 import { computeEnemyUnitUpgradeEffects, enemyUnitUpgradeLevel } from './run/enemyWaveEffects';
 import { effectiveBallistaMaxHp } from './run/ballistaUpgradeEffects';
 import { mineProductionIntervalSeconds, rollMineGold } from './run/mineUpgradeEffects';
-import { buildingLevelOf } from './run/buildingUpgrades';
+import { buildingLevelOf, isUpgradableBuilding, typeRankLevel } from './run/buildingUpgrades';
 import { depositCredit } from './run/depositBonus';
-import { orderSeconds } from './run/orderSpeed';
+import { orderSeconds, recruitSeconds } from './run/orderSpeed';
 import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './run/stockCost';
 import {
   cancelOrder,
@@ -226,6 +226,7 @@ import {
   heroCardInfo,
   heroSheetInfo,
   ownedBuildingInfo,
+  buildingUpgradeRowsAndAction,
   type EntityInfoViewModel,
   resourceNodeInfo,
 } from './run/entityInfo';
@@ -1076,13 +1077,13 @@ function refreshOwnedBuildingViews(): void {
  *  appeler a chaque nouvelle run (refreshOwnedBuildingViews) et a la fin d'une amelioration (handleProductionUpgrades). */
 function syncAtelierRankLevels(): void {
   for (const def of Object.values(BUILDINGS)) {
-    if (def.modelLevelFollowsRank) setAtelierRankLevel(def.id, displayedUpgradeLevel(runUpgradeLevel(currentRun.upgrades, def.id)));
+    if (def.modelLevelFollowsRank) setAtelierRankLevel(def.id, displayedUpgradeLevel(typeRankLevel(currentRun.upgrades, def.id)));
   }
 }
 
 /** Rang visuel de `buildingId` pour la cle de sa vignette : son niveau affiche s'il suit son rang, sinon null. */
 function thumbnailRankLevel(buildingId: string): number | null {
-  return BUILDINGS[buildingId]?.modelLevelFollowsRank ? displayedUpgradeLevel(runUpgradeLevel(currentRun.upgrades, buildingId)) : null;
+  return BUILDINGS[buildingId]?.modelLevelFollowsRank ? displayedUpgradeLevel(typeRankLevel(currentRun.upgrades, buildingId)) : null;
 }
 
 // PAS d'appel eager ici : `currentRun` n'est declare que plus bas dans ce
@@ -1803,6 +1804,8 @@ const ownedBuildingIndexByEntityId = new Map<number, number>();
  *  ou type, run/buildingUpgrades.ts), ou null (Baliste, batiment hors run). */
 function battleOwnedBuildingLevel(entity: Entity): number | null {
   if (scenarioBuildingEntityIds.has(entity.id)) return 0;
+  // Piece de mur du joueur (2026-11-30) : rang partage par toutes les pieces de la famille.
+  if (entity.wall && entity.team === 'player' && isUpgradableBuilding(entity.unitId)) return typeRankLevel(currentRun.upgrades, entity.unitId);
   const index = ownedBuildingIndexByEntityId.get(entity.id);
   const owned = index !== undefined ? currentRun.buildings[index] : undefined;
   return owned ? buildingLevelOf(currentRun.upgrades, owned) : null;
@@ -3123,7 +3126,7 @@ function producedUnitName(unitId: string): string {
 
 function queuedOrderActions(entity: Entity, level: number): EntityInfoAction[] {
   return entity.productionOrders.map((order, i) => {
-    const what = order.kind === 'unit' ? producedUnitName(order.unitId) : order.kind === 'research' ? getTechnology(order.techId).name : `Amélioration Niv. ${displayedUpgradeLevel(level + 1)}`;
+    const what = order.kind === 'unit' ? producedUnitName(order.unitId) : order.kind === 'research' ? getTechnology(order.techId).name : `Amélioration du bâtiment — Niv. ${displayedUpgradeLevel(level + 1)}`;
     // Ordre courant (2026-11-05, G47) : barre commune a l'action du Heros,
     // duree restante dedans ; les suivants attendent, sans barre.
     const base = { id: 'cancelProduction' as const, payload: String(order.id), enabled: true, hint: 'Clic : annuler (or et stock rendus)' };
@@ -3160,8 +3163,15 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
       : [];
     // Pieux defensifs (2026-11-24, G72) : piece de mur batie du joueur.
     const spikes = gate?.wall && !gate.construction ? wallSpikesFiche('wall') : null;
-    return gateActions.length > 0 || repair || spikes
-      ? { ...info, ...(spikes && info.kind === 'building' ? { rows: [...info.rows, ...spikes.rows] } : {}), actions: [...(info.actions ?? []), ...gateActions, ...(spikes?.actions ?? []), ...(repair ? [repair] : [])] }
+    // Rang des murs (2026-11-30) : « Améliorer Niv. N » sur toute piece batie, file de la piece.
+    const wallLevel = gate?.wall && !gate.construction && gate.team === 'player' && isUpgradableBuilding(gate.unitId) ? typeRankLevel(currentRun.upgrades, gate.unitId) : null;
+    const wallUpgrade = gate && wallLevel !== null
+      ? buildingUpgradeRowsAndAction(gate.unitId, wallLevel, currentRun, { upgradePending: isBuildingUpgradePending(world, gate), queueFull: gate.productionOrders.length >= PRODUCTION_QUEUE_MAX })
+      : null;
+    const wallQueue = gate && wallLevel !== null ? queuedOrderActions(gate, wallLevel) : [];
+    const extraRows = [...(wallUpgrade?.rows ?? []), ...(spikes?.rows ?? [])];
+    return gateActions.length > 0 || repair || spikes || wallUpgrade
+      ? { ...info, ...(extraRows.length > 0 && info.kind === 'building' ? { rows: [...info.rows, ...extraRows] } : {}), actions: [...(info.actions ?? []), ...wallQueue, ...gateActions, ...(spikes?.actions ?? []), ...(repair ? [repair] : []), ...(wallUpgrade?.actions ?? [])] }
       : info;
   }
   const { entity, owned } = inspected;
@@ -3180,7 +3190,7 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
     const hotkey = productionHotkey(owned.buildingId, unitId) ?? undefined;
     // Heros (Auberge, 2026-11-21) : « Recruter : Paladin », cout et population de la fiche de l'unite.
     const verb = getUnit(unitId).hero ? 'Recruter : ' : 'Produire : ';
-    actions.push({ id: 'produceUnit', payload: unitId, ...(hotkey ? { hotkey } : {}), label: `${hotkey ? `[${hotkey}] ` : verb}${producedUnitName(unitId)} — ${formatCost(cost)} · ${unitProductionSeconds(unitId)} s`, enabled, hint: full ? `File pleine (${PRODUCTION_QUEUE_MAX})` : affordable ? undefined : formatMissingFor(currentRun, cost) });
+    actions.push({ id: 'produceUnit', payload: unitId, ...(hotkey ? { hotkey } : {}), label: `${hotkey ? `[${hotkey}] ` : verb}${producedUnitName(unitId)} — ${formatCost(cost)} · ${formatOrderSeconds(recruitSeconds(currentRun.upgrades, unitId))}`, enabled, hint: full ? `File pleine (${PRODUCTION_QUEUE_MAX})` : affordable ? undefined : formatMissingFor(currentRun, cost) });
   }
   actions.push(...queuedOrderActions(entity, level));
   // Point de ralliement (2026-11-02) : batiment producteur (toute unite
@@ -3601,6 +3611,15 @@ function realtimeBuildingAction(id: 'upgradeBuilding' | 'research' | 'upgradeBal
     if (!ballista || ballista.id !== ballistaEntityId || queueBallistaUpgradeOrder(currentRun, world, orderLedger, ballista) === null) return;
     entityInfoSelectionKey = '';
     return;
+  }
+  // Rang des murs (2026-11-30) : commande a la file de la piece de mur inspectee (elle n'est pas « possedee »).
+  if (id === 'upgradeBuilding') {
+    const piece = inspectedPlayerBuilding();
+    if (piece?.wall && !piece.construction && isUpgradableBuilding(piece.unitId)) {
+      if (queueBuildingUpgradeOrder(currentRun, world, orderLedger, piece, typeRankLevel(currentRun.upgrades, piece.unitId)) === null) return;
+      entityInfoSelectionKey = '';
+      return;
+    }
   }
   const inspected = inspectedOwnedBuilding();
   if (!inspected || inspected.entity.construction) return;
@@ -8831,7 +8850,7 @@ const loop = new Loop(
     if (keyHighlights.any() && (inEditorMode || inTestMode || pauseMenuOpen || !inBattlePhase() || screens.hasVisibleOverlay())) keyHighlights.releaseAll();
     // Ligne economique : stock utilisable (jamais le sac), population des
     // entites vivantes (unite morte, Maison detruite...).
-    const economyPop = populationOfEntities(world.entities);
+    const economyPop = populationOfEntities(world.entities, world.populationBonuses);
     economyHud.update({ food: currentRun.resources.food, wood: currentRun.resources.wood, stone: currentRun.resources.stone, gold: formatGold(currentRun.gold), popUsed: economyPop.used, popMax: economyPop.max });
     // Compte a rebours de la prochaine vague (Survie en temps reel).
     if (survivalNextWaveTick !== null && !inTestMode) refreshWaveIndicator();

@@ -688,7 +688,9 @@ possibles, sans décision :
   `BuildingDef.modelLevelFollowsRank`) et **la Scierie** (rang N1 → N10 de son
   type, avec le Camp de mineur : bonus de dépôt, 2026-11-29), puis **la Forge**
   (2026-11-29 : vitesse des améliorations et des recherches), puis **l'Écurie** (2026-11-29 : vitesse de
-  déplacement de toutes les unités) ; pour les autres types, avec la grille
+  déplacement de toutes les unités), puis **la Maison, l'Hôtel de ville, l'Auberge et les murs** (2026-11-30 ;
+  +15 % de PV par rang pour tous) ; reste : les N3 → N10 de la Caserne, du Camp d'archerie et du Sanctuaire,
+  et pour les autres types, avec la grille
   des rangs partagés N1 → N10 décidée le 29/11 (audit des améliorations),
   une fois les effets de chaque rang définis par Antoine ;
 - confort d'atelier : sélection multiple, miroir, copier / coller entre

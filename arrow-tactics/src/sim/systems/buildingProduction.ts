@@ -96,9 +96,11 @@ export function tickTownResearch(orders: TownResearchOrder[], dt: number): Produ
   return done;
 }
 
-export function buildingProductionSystem(entities: Entity[], obstacles: ObstacleDef[]): ProductionSpawnEvent[] {
+/** `populationBonuses` : places par batiment bati deja resolues (World.populationBonuses, rang de la Maison,
+ *  2026-11-30) ; null : regle des donnees. */
+export function buildingProductionSystem(entities: Entity[], obstacles: ObstacleDef[], populationBonuses: Readonly<Record<string, number>> | null = null): ProductionSpawnEvent[] {
   const events: ProductionSpawnEvent[] = [];
-  const population = populationOfEntities(entities);
+  const population = populationOfEntities(entities, populationBonuses);
   let playerRoom = population.max - population.used;
   const reserved: { x: number; z: number }[] = [];
 

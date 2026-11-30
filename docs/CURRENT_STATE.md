@@ -4338,6 +4338,29 @@ valeurs **PROVISOIRES** :
   rétroactif (`refreshPlayerUnitStats`) ; Héros : facteur déjà résolu donné à la simulation
   (`World.setHeroMoveSpeedFactor`, `HeroState.moveSpeedFactor`), appliqué par `refreshHeroStats` à chaque
   recalcul (niveau, équipement), jamais cumulé. Le cycle de marche des modèles n'est pas accéléré avec.
+- **Rangs de tous les bâtiments** (2026-11-30, décisions d'Antoine) : en survie normale, la fiche de chaque bâtiment
+  du jeu propose son amélioration. La Maison, l'Hôtel de ville, l'Auberge, la palissade et sa porte ont désormais
+  un rang N1 → N10 partagé par tous leurs exemplaires et montré par leur modèle (la porte suit le rang de la
+  palissade : `BuildingDef.upgradeRankOf`, un seul rang pour toutes les pièces de mur, acheté depuis n'importe
+  laquelle, `buildingRankId`). Tarifs PROVISOIRES, rang r, 20 s de base :
+  - Maison : 10 × (r − 1) or + 20 × (r − 1) bois ; +1 place par Maison bâtie et par rang (N2 : 6, N10 : 14 ;
+    `populationPerLevel`, valeurs résolues données à la simulation : `World.setPopulationBonuses`) ;
+  - Hôtel de ville : 10 × (r − 1) or + 20 × (r − 1) pierre ; +10 % de vitesse de recrutement des Villageois et
+    +10 % de vitesse du geste de récolte des Villageois par rang (pas le Héros, pas la marche ;
+    `World.setWorkerHarvestSpeedFactor`). Distinct du niveau de la ville (expérience) ;
+  - Auberge : 10 × (r − 1) or + 30 × (r − 1) nourriture ; +20 % de vitesse de recrutement de toutes les unités
+    par rang, Héros compris ;
+  - palissade et porte : 10 × (r − 1) or + 20 × (r − 1) bois.
+  **Tous les bâtiments à rang** (portée `run`, pièces de mur comprises) gagnent **+15 % de PV par rang**
+  (`BUILDING_RANK_HP_PERCENT`, `buildingRankHpFactor` : ×1,15 au N2, ×2,35 au N10 ; Caserne, Camp d'archerie et
+  Sanctuaire au N2 compris) ; la Tour garde son niveau propre (+120 PV, +15 dégâts) et la Baliste sa règle. Pièces
+  de mur : PV selon leur longueur, facteur résolu donné à la simulation (`World.setWallHpFactor`), PV manquants
+  gardés. **Recrutement** : les vitesses s'additionnent sur la base (Villageois avec l'Hôtel de ville N2 et
+  l'Auberge N2 : 8 s / 1,3 = 6,15 s), durée fixée à la commande (`run/orderSpeed.ts`, `recruitSeconds`) et affichée
+  au centième sur le bouton. Fiche : deux sections, « Amélioration du bâtiment » (rang, Baliste) et
+  « Recherches » (technologies, Pieux défensifs) ; en file : « Amélioration du bâtiment — Niv. N ». PV max affichés
+  au même arrondi que les PV actuels (une pièce de mur affichait « 738 / 737.5 »). La Caserne, le Camp d'archerie
+  et le Sanctuaire restent plafonnés au N2.
 - **Une seule hiérarchie de stats** (`run/playerUnitStats.ts`,
   `computePlayerUnitStats`) : base `UnitDef` + talents + bonus du
   producteur × son niveau + technologies acquises ; bonus fixes d'abord,
@@ -4864,6 +4887,10 @@ acheté.
   « toutes tes unités » ; au N10, le bonus final +45 % et « Niveau maximum ») et l'effet du rang suivant ;
   stock insuffisant : bouton visible, grisé, ressource manquante en dessous. Effet : §14. Barre de PV à 3,2
   (2,6 avant ; girouette du N10 à 2,96).
+- **Maison, Hôtel de ville, Auberge et murs au rang** (depuis le 2026-11-30) : leurs modèles validés suivent le rang
+  de leur type (`modelLevelFollowsRank`) ; les pièces de mur d'atelier (`render/wallModels.ts`) lisent le niveau
+  de leur type (`atelierShownLevel`) et se refont à chaque nouveau rang des murs. Plan au sol du forum (collisions,
+  cour) inchangé d'un niveau à l'autre. Effets : §14.
 - **Remparts d'atelier en partie** (depuis le 2026-11-29, `render/wallModels.ts`) :
   chaque pièce de mur (segment ou porte, ligne A → B) prend le modèle de son
   type, au niveau visuel 1 en survie normale : enceinte du camp, lignes et

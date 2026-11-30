@@ -27,7 +27,7 @@ import {
   PICKUP_REACH,
   PICKUP_SECONDS,
 } from '../../data/hero';
-import type { Entity, RepairJobState } from '../entity';
+import type { Entity, RepairJobState, Team } from '../entity';
 import { isWorkOrder, type UnitOrder } from '../orders';
 import type { AbilityEvent } from './abilities';
 import type { Chest } from './camps';
@@ -118,6 +118,9 @@ export interface HeroWorkContext {
   openChest(chest: Chest): { itemId: string | null; dropId: number | null };
   /** Chantier que l'unite peut rejoindre a pied (World, canReachSite). */
   canReachSite(e: Entity, site: Entity): boolean;
+  /** Facteur de vitesse du geste de recolte des Villageois du camp (2026-11-30, rang de l'Hotel de ville ; World,
+   *  deja resolu) : jamais applique au Heros. */
+  workerHarvestSpeed(team: Team): number;
   /** Emplacements de travail de la source pour le corps de `e` (G50). */
   harvestStandCapacity(e: Entity, nodeId: number): number;
 }

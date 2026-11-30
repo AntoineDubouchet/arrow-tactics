@@ -60,6 +60,12 @@ function shownLevel(model: BuildingModel): number {
   return levelChosen ? level : (rankLevels.get(model.batiment) ?? level);
 }
 
+/** Niveau MONTRE par le modele `model` (2026-11-30) : niveau choisi de l'apercu, sinon rang de son type de batiment,
+ *  sinon niveau commun. Lu par les pieces de mur d'atelier (render/wallModels.ts). */
+export function atelierShownLevel(model: BuildingModel): number {
+  return shownLevel(model);
+}
+
 /** Liste du depot : `modeles` (tous les modeles, brouillons compris) et `jeu` (les modeles valides, ceux du jeu
  *  ordinaire). */
 export interface RepositoryIndex {
@@ -209,6 +215,8 @@ export function setAtelierRankLevel(buildingId: string, next: number): void {
   if (rankLevels.get(buildingId) === clamped) return;
   rankLevels.set(buildingId, clamped);
   refreshInstances();
+  // Pieces de mur d'atelier (2026-11-30, rang des murs) : elles suivent aussi le rang de leur type.
+  for (const listener of levelListeners) listener(level);
 }
 
 /** Reconstruit les instances en scene dont le niveau montre a change ; oublie celles qui ont quitte la scene. */

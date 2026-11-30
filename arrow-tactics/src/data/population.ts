@@ -49,13 +49,15 @@ export function canAddUnitToPopulation(state: PopulationState, unitId: string): 
 }
 
 /** Entites d'une bataille : unites vivantes et batiments vivants du joueur. */
-export function populationOfEntities(entities: Iterable<{ team: string; alive: boolean; isBuilding: boolean; unitId: string; construction?: unknown }>): PopulationState {
+/** `bonuses` (2026-11-30) : places par batiment bati deja resolues pour certains types (rang de la Maison,
+ *  World.populationBonuses), qui remplacent BuildingDef.populationBonus ; absent ou null : les donnees. */
+export function populationOfEntities(entities: Iterable<{ team: string; alive: boolean; isBuilding: boolean; unitId: string; construction?: unknown }>, bonuses: Readonly<Record<string, number>> | null = null): PopulationState {
   let used = 0;
   let max = PLAYER_BASE_POPULATION;
   for (const e of entities) {
     if (e.team !== 'player' || !e.alive) continue;
     // Chantier : aucune place tant qu'il n'est pas construit.
-    if (e.isBuilding) max += e.construction ? 0 : buildingPopulationBonus(e.unitId);
+    if (e.isBuilding) max += e.construction ? 0 : bonuses?.[e.unitId] ?? buildingPopulationBonus(e.unitId);
     else used += unitPopulationCost(e.unitId);
   }
   return { used, max };

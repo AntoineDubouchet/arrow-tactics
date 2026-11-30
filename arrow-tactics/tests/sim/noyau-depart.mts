@@ -67,9 +67,11 @@ const gap = (a: any, b: any) => Math.hypot(Math.max(a.minX - b.maxX, b.minX - a.
   check('Hotel de ville : id, nom, PV, emprise 4 x 4, modele du pack', def.id === 'townhall' && def.displayName === 'Hôtel de ville' && def.maxHp > 0 && def.footprintTilesX === 4 && def.footprintTilesZ === 4 && def.buildingModel === 'blue_townhall');
   check('ni cout, ni menu Construire', def.cost === undefined && def.resourceCost === undefined && !listBuyableBuildingIds().includes('townhall'));
   // 2026-11-08 (decision d'Antoine) : l'Hotel de ville produit le Villageois et recoit tout le cargo (depot universel,
-  // a la place de la Baliste) ; toujours ni technologie, ni niveau, ni population, ni attaque.
+  // a la place de la Baliste) ; toujours ni technologie, ni population, ni attaque.
   // ATTENTE ADAPTEE le 2026-11-22 (G64) : le point de collecte universel accepte aussi la nourriture.
-  check('produit le Villageois et point de collecte universel (2026-11-08 ; nourriture comprise depuis G64) ; ni technologie, ni niveau, ni population, ni attaque', JSON.stringify(producibleUnits('townhall', 0)) === '["villageois"]' && !isUpgradableBuilding('townhall') && def.populationBonus === undefined && def.attack === undefined && JSON.stringify(def.dropOff) === '["wood","stone","minedGold","food"]');
+  // ATTENTE ADAPTEE le 2026-11-30 (decision d'Antoine) : l'Hotel de ville a desormais un RANG N1 -> N10 (recrutement et
+  // recolte des Villageois) : « ni niveau » ne vaut plus.
+  check('produit le Villageois et point de collecte universel (2026-11-08 ; nourriture comprise depuis G64) ; rang N1 a N10 depuis le 2026-11-30 ; ni technologie, ni population, ni attaque', JSON.stringify(producibleUnits('townhall', 0)) === '["villageois"]' && isUpgradableBuilding('townhall') && def.maxUpgradeLevel === 9 && def.populationBonus === undefined && def.attack === undefined && JSON.stringify(def.dropOff) === '["wood","stone","minedGold","food"]');
   const base = repairBaseCost('townhall');
   check('reparation : payante, base propre comme la Baliste (preconstruit, sans cout de construction)', base.gold > 0 && repairCost('townhall', 0.5).gold > 0, base);
   // 2026-11-08 : la Baliste garde sa reparation mais n'est plus un depot ; l'Hotel de ville prend le depot universel.

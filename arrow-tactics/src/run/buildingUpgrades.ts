@@ -1,4 +1,4 @@
-import { buildingUpgradeScope, getBuilding } from '../data/buildings';
+import { buildingRankId, buildingUpgradeScope, getBuilding } from '../data/buildings';
 import { grantRunUpgradeLevel, runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
 import { roundGold, type OwnedBuilding, type RunState } from './runState';
 import { canAffordCost, stockCost, type StockCost } from './stockCost';
@@ -51,7 +51,13 @@ export function ownedBuildingLevel(owned: Pick<OwnedBuilding, 'level'>): number 
 /** Niveau EFFECTIF d'un batiment possede : celui de la run pour un type a
  *  portee 'run', celui de l'exemplaire sinon. */
 export function buildingLevelOf(levels: Readonly<RunUpgradeLevels>, owned: Pick<OwnedBuilding, 'buildingId' | 'level'>): number {
-  return buildingUpgradeScope(owned.buildingId) === 'run' ? runUpgradeLevel(levels, owned.buildingId) : ownedBuildingLevel(owned);
+  return buildingUpgradeScope(owned.buildingId) === 'run' ? typeRankLevel(levels, owned.buildingId) : ownedBuildingLevel(owned);
+}
+
+/** Niveau de RANG du type de `buildingId` (portee 'run'), lu sur le type dont il partage le rang (2026-11-30 :
+ *  porte de palissade -> palissade, data/buildings.ts buildingRankId). */
+export function typeRankLevel(levels: Readonly<RunUpgradeLevels>, buildingId: string): number {
+  return runUpgradeLevel(levels, buildingRankId(buildingId));
 }
 
 /** Prix de la prochaine amelioration d'un batiment `buildingId` de niveau
@@ -101,8 +107,9 @@ export function canAffordBuildingUpgrade(buildingId: string, level: number, run:
  *  (rien n'est modifie). */
 export function applyBuildingUpgrade(levels: RunUpgradeLevels, owned: OwnedBuilding | null, buildingId: string): number | null {
   if (buildingUpgradeScope(buildingId) === 'run') {
-    if (isBuildingAtMaxLevel(buildingId, runUpgradeLevel(levels, buildingId))) return null;
-    return grantRunUpgradeLevel(levels, buildingId);
+    const rankId = buildingRankId(buildingId);
+    if (isBuildingAtMaxLevel(buildingId, runUpgradeLevel(levels, rankId))) return null;
+    return grantRunUpgradeLevel(levels, rankId);
   }
   if (!owned) return null;
   const level = ownedBuildingLevel(owned);

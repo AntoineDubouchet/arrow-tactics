@@ -257,6 +257,17 @@ export class World {
    *  l'orchestration (setHeroMoveSpeedFactor) ; absent = 1. Donne aux Heros presents et a ceux qui apparaissent
    *  ensuite (spawnHero). Remis a zero a chaque carte. */
   private heroMoveSpeedFactors = new Map<Team, number>();
+  /** Facteur de vitesse du geste de recolte des Villageois, par camp (2026-11-30, rang de l'Hotel de ville) : deja
+   *  resolu par l'orchestration (setWorkerHarvestSpeedFactor) ; absent = 1. Jamais le Heros. Remis a zero a chaque
+   *  carte. */
+  private workerHarvestSpeedFactors = new Map<Team, number>();
+  /** Places de population par batiment bati, par type (2026-11-30, rang de la Maison) : valeurs deja resolues
+   *  (setPopulationBonuses) qui remplacent BuildingDef.populationBonus ; null = regle des donnees. Remis a null a
+   *  chaque carte. Lu par la production et par le HUD (data/population.ts). */
+  populationBonuses: Readonly<Record<string, number>> | null = null;
+  /** Facteur de PV des pieces de mur, par camp et famille de murs (`team:wallType`, 2026-11-30, rang de la
+   *  palissade) : deja resolu (setWallHpFactor) ; absent = 1. Remis a zero a chaque carte. */
+  private wallHpFactors = new Map<string, number>();
   /** Items tombes au sol au dernier pas (coffre, ennemi abattu). */
   lootEvents: LootDropEvent[] = [];
   /** Outils de recolte deja RESOLUS par l'orchestration (run/
@@ -416,6 +427,9 @@ export class World {
     this.depletedResourceNodes.clear();
     this.wallSpikes = null;
     this.heroMoveSpeedFactors.clear();
+    this.workerHarvestSpeedFactors.clear();
+    this.populationBonuses = null;
+    this.wallHpFactors.clear();
     // Petits tas d'une ancienne carte (MapDef.resourcePiles) : obsoletes, ignores (2026-11-23, G69).
     this.itemDrops = [];
     this.camps = [];
@@ -793,7 +807,8 @@ export class World {
     const role = gate ? 'gate' : 'segment';
     const def = getBuilding(gate ? type.gateBuildingId : type.segmentBuildingId);
     const length = wallLength(s);
-    const maxHp = wallPieceMaxHp(type, role, length);
+    // Rang de la famille de murs (2026-11-30) : +15 % de PV par rang, facteur deja resolu (setWallHpFactor).
+    const maxHp = Math.max(1, Math.round(wallPieceMaxHp(type, role, length) * (this.wallHpFactors.get(`${team}:${wallType}`) ?? 1)));
     const site = construction ? { progress: 0, buildTime: wallPieceBuildTime(type, role, length) } : undefined;
     const hp = construction ? Math.max(1, Math.round(maxHp * CONSTRUCTION_START_HP_FRACTION)) : maxHp;
     const footprint = wallSegmentObstacle(s, type.halfWidth);
@@ -933,6 +948,37 @@ export class World {
     // Equipement porte des l'apparition, ou marche acceleree (Ecurie) : stats finales (meme proportion).
     if (e.hero.moveSpeedFactor !== 1 || Object.values(equipment).some((v) => (Array.isArray(v) ? v.length > 0 : v !== 0))) refreshHeroStats(e, 'ratio');
     return e;
+  }
+
+  /** Facteur de vitesse du geste de recolte des Villageois du camp `team` (2026-11-30, rang de l'Hotel de ville,
+   *  run/rankEffects.ts), deja resolu par l'orchestration ; lu a chaque geste (sim/systems/cargo.ts). */
+  setWorkerHarvestSpeedFactor(team: Team, factor: number): void {
+    this.workerHarvestSpeedFactors.set(team, factor);
+  }
+
+  /** Places de population par batiment bati, par type (2026-11-30, rang de la Maison), deja resolues : remplacent
+   *  BuildingDef.populationBonus pour ces types (data/population.ts). */
+  setPopulationBonuses(bonuses: Readonly<Record<string, number>>): void {
+    this.populationBonuses = { ...bonuses };
+  }
+
+  /** Facteur de PV des pieces de mur `wallType` du camp `team` (2026-11-30, rang de la palissade : +15 % par rang),
+   *  deja resolu : retenu pour les pieces a venir et applique aux pieces vivantes (segments et portes, chantiers
+   *  compris) : PV max = PV de la piece selon sa longueur x facteur, PV actuels augmentes du meme ecart (convention
+   *  des batiments). Sans effet si le facteur ne change pas. */
+  setWallHpFactor(team: Team, wallType: string, factor: number): void {
+    const key = `${team}:${wallType}`;
+    if ((this.wallHpFactors.get(key) ?? 1) === factor) return;
+    this.wallHpFactors.set(key, factor);
+    const type = getWallType(wallType);
+    for (const e of this.entities) {
+      if (!e.alive || e.team !== team || !e.wall || e.wall.wallType !== wallType) continue;
+      const base = wallPieceMaxHp(type, e.wall.door ? 'gate' : 'segment', wallLength(e.wall));
+      const maxHp = Math.max(1, Math.round(base * factor));
+      const delta = maxHp - e.stats.maxHp;
+      e.stats = { ...e.stats, maxHp };
+      e.hp = Math.min(maxHp, e.hp + Math.max(0, delta));
+    }
   }
 
   /** Facteur de vitesse de marche des Heros du camp `team` (2026-11-29, rang de l'Ecurie, run/moveSpeedBonus.ts),
@@ -1178,6 +1224,7 @@ export class World {
       chestLocked: (chest) => isChestLocked(chest, this.camps),
       openChest: (chest) => this.lootChest(chest),
       canReachSite: (e, site) => canReachSite(e, site, obstaclesForUnit(this.obstacles, e, e.stats.canTraverseWater === true), this.boardWidth, this.boardHeight),
+      workerHarvestSpeed: (team) => this.workerHarvestSpeedFactors.get(team) ?? 1,
       harvestStandCapacity: (e, nodeId) => {
         const box = this.resourceNodes.get(nodeId)?.block;
         if (!box) return Infinity;
@@ -1476,7 +1523,7 @@ export class World {
     localDefenseSystem(this.entities, this.defenseAlerts, this.time, dt, this.orderEvents);
     this.productionUpgradeEvents = tickProductionOrders(this.entities, dt);
     for (const done of tickTownResearch(this.townResearch, dt)) this.productionUpgradeEvents.push(done);
-    this.productionSpawnEvents = buildingProductionSystem(this.entities, this.obstacles);
+    this.productionSpawnEvents = buildingProductionSystem(this.entities, this.obstacles, this.populationBonuses);
     deathSystem(this.entities);
     // Cargo perdu a la mort (2026-11-03, PROVISOIRE : pas de sac au sol).
     for (const e of this.entities) if (e.cargo && !e.alive && aliveBefore.has(e.id)) loseCargoOnDeath(e, this.cargoEvents);

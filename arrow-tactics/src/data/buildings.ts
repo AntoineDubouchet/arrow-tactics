@@ -145,6 +145,24 @@ export interface BuildingDef {
    *  applique une fois a la vitesse finale (run/moveSpeedBonus.ts). Plusieurs exemplaires donnent le meme facteur
    *  qu'un seul. Absent : aucun. */
   moveSpeedPerLevel?: { percent: number };
+  /** Bonus de VITESSE DE RECRUTEMENT par niveau (2026-11-30, decision d'Antoine) : chaque niveau du TYPE (portee 'run')
+   *  ajoute `percent` % de la vitesse de base aux recrutements du joueur, de `unitIds` seulement s'il est donne, sinon
+   *  de toutes les unites (Heros compris). Les pourcentages de plusieurs types s'additionnent ; duree = duree de
+   *  base / vitesse, fixee a la commande (run/orderSpeed.ts, recruitSeconds). Hotel de ville : Villageois +10 % ;
+   *  Auberge : toutes les unites +20 %. Absent : aucun. */
+  recruitSpeedPerLevel?: { percent: number; unitIds?: readonly string[] };
+  /** Bonus de VITESSE DE RECOLTE des Villageois par niveau (2026-11-30, Hotel de ville, decision d'Antoine) : chaque
+   *  niveau du TYPE ajoute `percent` % de la vitesse de base au geste de recolte des Villageois du joueur (pas le Heros,
+   *  pas la marche) ; facteur resolu donne a la simulation (World.setWorkerHarvestSpeedFactor). Absent : aucun. */
+  harvestSpeedPerLevel?: { percent: number };
+  /** Places de population ajoutees PAR EXEMPLAIRE et par niveau du TYPE (2026-11-30, Maison, decision d'Antoine du
+   *  29/11) : une Maison batie donne populationBonus + populationPerLevel x niveau (N2 : 6, N10 : 14) ; valeurs
+   *  resolues donnees a la simulation (World.setPopulationBonuses). Absent : aucune. */
+  populationPerLevel?: number;
+  /** Type dont ce type partage le RANG (2026-11-30) : la porte de palissade suit le rang de la palissade (un seul rang
+   *  pour toutes les pieces de mur, achete depuis n'importe laquelle). Prix et plafond : ceux du type nomme. Absent :
+   *  son propre rang. */
+  upgradeRankOf?: string;
   /** Portee du niveau (2026-11-05, Pass 2) :
    *   - 'instance' (defaut) : propre a CHAQUE exemplaire (OwnedBuilding.level :
    *     Mine, Tour — effet sur le batiment lui-meme) ;
@@ -434,6 +452,18 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // standard ; avant : l'Auberge). Memes cout, duree et population.
     recruitmentUnlock: { unitIds: ['villageois'] },
     description: 'Cœur du camp : dépôt des ressources (nourriture comprise), produit le Villageois',
+    // 2026-11-30 (decision d'Antoine) : RANG du type, de N1 a N10, montre par le forum : +10 % de vitesse de
+    // recrutement des Villageois et +10 % de vitesse de recolte des Villageois par rang, +15 % de PV par rang
+    // (regle commune, BUILDING_RANK_HP_PERCENT). Distinct du niveau de la VILLE (experience, sim/town.ts). Prix lineaire
+    // rang r : 10 x (r - 1) or + 20 x (r - 1) pierre, 20 s, PROVISOIRE.
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { stone: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    recruitSpeedPerLevel: { percent: 10, unitIds: ['villageois'] },
+    harvestSpeedPerLevel: { percent: 10 },
   },
   // Maison : +5 de population maximale tant qu'elle existe (2026-11-06, G50 ; +2
   // avant ; voir data/population.ts). Cout et PV PROVISOIRES, non encore fixes par
@@ -464,6 +494,16 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // 80 %) : ni l'emprise, ni la navigation, ni la pose ne changent.
     modelScale: ESSAI_MAISON ? 0.96 : 0.8,
     populationBonus: 5,
+    // 2026-11-30 (decision d'Antoine du 29/11, appliquee a sa demande du 30/11) : RANG du type, de N1 a N10, montre
+    // par toutes les Maisons : +1 place par Maison batie et par rang (N2 : 6, N10 : 14), +15 % de PV par rang. Prix
+    // lineaire rang r : 10 x (r - 1) or + 20 x (r - 1) bois, 20 s, PROVISOIRE.
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { wood: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    populationPerLevel: 1,
   },
   // Tour defensive : tire automatiquement des fleches sur l'unite ennemie la
   // plus proche a portee (sim/systems/buildingAttack.ts). Valeurs de
@@ -595,6 +635,16 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     footprintTilesZ: 3,
     recruitmentUnlock: { unitIds: ['hero'] },
     description: 'Recrute les Héros (Paladin)',
+    // 2026-11-30 (decision d'Antoine) : RANG du type, de N1 a N10, montre par toutes les Auberges : +20 % de vitesse de
+    // recrutement de TOUTES les unites du joueur par rang (Heros compris), +15 % de PV par rang. Prix lineaire rang r :
+    // 10 x (r - 1) or + 30 x (r - 1) nourriture, 20 s, PROVISOIRE.
+    upgradeGoldCostBase: 10,
+    upgradeFoodCostBase: 30,
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    recruitSpeedPerLevel: { percent: 20 },
   },
   // Ecurie (2026-11-03) : producteur standard (comme la Caserne) du Cavalier
   // leger (unite existante `cavalier`). Niv. 2 (2026-11-05, Pass 2) :
@@ -723,6 +773,16 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     blocksShots: false,
     wallPiece: { wallType: 'palisade', role: 'segment' },
     editorGroup: 'Murs',
+    // 2026-11-30 (decision d'Antoine) : RANG des murs de palissade, de N1 a N10, partage par toutes les pieces
+    // (segments et portes, porte : upgradeRankOf) et montre par leurs modeles : +15 % de PV par rang (regle commune ;
+    // PV des pieces selon leur longueur, World.setWallHpFactor). Prix lineaire rang r : 10 x (r - 1) or
+    // + 20 x (r - 1) bois, 20 s, PROVISOIRE. Achete depuis la fiche de n'importe quelle piece batie.
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { wood: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
   },
   palisade_gate: {
     id: 'palisade_gate',
@@ -736,6 +796,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     blocksShots: false,
     wallPiece: { wallType: 'palisade', role: 'gate' },
     editorGroup: 'Murs',
+    // 2026-11-30 : meme rang que la palissade (prix et plafond copies, rang lu sur `palisade`).
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { wood: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    upgradeRankOf: 'palisade',
   },
 };
 
@@ -803,6 +871,17 @@ export function listBuyableBuildingIds(): string[] {
 export function buildingUpgradeScope(buildingId: string): 'instance' | 'run' {
   return getBuilding(buildingId).upgradeScope ?? 'instance';
 }
+
+/** Identifiant du RANG de `buildingId` dans RunState.upgrades (2026-11-30) : celui du type dont il partage le rang
+ *  (BuildingDef.upgradeRankOf : porte de palissade -> palissade), sinon le sien. */
+export function buildingRankId(buildingId: string): string {
+  return BUILDINGS[buildingId]?.upgradeRankOf ?? buildingId;
+}
+
+/** PV gagnes par RANG, en pourcentage des PV de base (2026-11-30, decision d'Antoine : « tous les batiments gagnent
+ *  15 % PV par rang ») : tout batiment a rang de type (portee 'run'), pieces de mur comprises ; la Tour (niveau propre
+ *  a l'exemplaire) et la Baliste gardent leurs regles. PROVISOIRE. */
+export const BUILDING_RANK_HP_PERCENT = 15;
 
 /** Bonus par niveau donne a l'unite `unitId` par ses batiments producteurs
  *  (BuildingDef.rosterBonusPerLevel), avec l'id du batiment dont le niveau

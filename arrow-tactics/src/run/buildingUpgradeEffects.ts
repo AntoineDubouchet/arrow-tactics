@@ -1,4 +1,4 @@
-import { getBuilding } from '../data/buildings';
+import { BUILDING_RANK_HP_PERCENT, buildingUpgradeScope, getBuilding } from '../data/buildings';
 
 /**
  * Cout Gold EFFECTIF d'achat EN PARTIE d'un bâtiment achetable (Mine,
@@ -21,12 +21,20 @@ export function getEffectiveBuildingCost(buildingId: string): number {
   return getBuilding(buildingId).cost ?? 0;
 }
 
-/** PV max d'un batiment possede a son niveau PROPRE (interne x10) : base +
- *  niveau x BuildingDef.hpPerLevel (Tour : 15, 20, 25... PV). Egal a la base
- *  pour un batiment sans gain de PV par niveau. */
+/** PV max d'un batiment possede a son niveau EFFECTIF (interne x10) : base + niveau x BuildingDef.hpPerLevel (Tour :
+ *  niveau propre a l'exemplaire), puis, pour un batiment a RANG de type (portee 'run'), x (1 + 15 % par rang)
+ *  (2026-11-30, decision d'Antoine, buildingRankHpFactor). Egal a la base au N1. */
 export function effectiveBuildingMaxHp(buildingId: string, level: number): number {
   const def = getBuilding(buildingId);
-  return def.maxHp + level * (def.hpPerLevel ?? 0);
+  return Math.round((def.maxHp + level * (def.hpPerLevel ?? 0)) * buildingRankHpFactor(buildingId, level));
+}
+
+/** Facteur de PV du RANG (2026-11-30) : 1 + BUILDING_RANK_HP_PERCENT / 100 x niveau pour un batiment a rang de type
+ *  (portee 'run', pieces de mur comprises), 1 sinon (Tour, Mine : niveau propre a l'exemplaire). `level` : niveau
+ *  interne (0 au N1). */
+export function buildingRankHpFactor(buildingId: string, level: number): number {
+  const def = getBuilding(buildingId);
+  return def.upgradeGoldCostBase !== undefined && buildingUpgradeScope(buildingId) === 'run' ? 1 + (BUILDING_RANK_HP_PERCENT / 100) * level : 1;
 }
 
 /** Degats par tir d'un batiment defensif a son niveau PROPRE (interne x10) :

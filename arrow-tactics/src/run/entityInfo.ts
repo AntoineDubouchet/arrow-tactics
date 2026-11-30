@@ -1,6 +1,6 @@
 import { HP_PER_PIP, PLAYER_ARROW_RANGE } from '../config/constants';
 import { findAbility } from '../data/abilities';
-import { getBuilding } from '../data/buildings';
+import { buildingUpgradeScope, getBuilding } from '../data/buildings';
 import { producibleUnits } from '../data/production';
 import { getUnit, unitPluralName, UNITS, type UnitStats } from '../data/units';
 import { describeUnitBonus } from '../data/unitBonus';
@@ -15,7 +15,7 @@ import {
   type BallistaFireMode,
   type BallistaStatus,
 } from './ballistaStats';
-import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
+import { buildingRankHpFactor, effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
 import { mineGoldRange, mineProductionIntervalSeconds } from './mineUpgradeEffects';
 import { buildingUpgradeCost, isBuildingAtMaxLevel, isUpgradableBuilding } from './buildingUpgrades';
 import { canAffordCost, formatCost, formatMissingFor, unitRecruitCost } from './stockCost';
@@ -236,7 +236,8 @@ function plural(count: number, singular: string): string {
 function hpOf(current: number, max: number, shield = 0): EntityInfoHp {
   const hp: EntityInfoHp = {
     current: formatCurrentHp(current),
-    max: formatPoints(max),
+    // Meme arrondi que les PV actuels (2026-11-30) : une piece de mur a 737,5 PV affichait « 738 / 737.5 ».
+    max: formatCurrentHp(max),
     fraction: clamp01(current / Math.max(1, max)),
   };
   if (shield > 0) {
@@ -586,9 +587,10 @@ function attackRows(damage: number, rangeTiles: number, cooldownSeconds: number)
   ];
 }
 
-/** Population maximale apportee par le batiment (Maison). */
-function populationBonusRows(buildingId: string): EntityInfoRow[] {
-  const bonus = getBuilding(buildingId).populationBonus;
+/** Population maximale apportee par le batiment (Maison) a son rang `level` (2026-11-30 : +1 par rang). */
+function populationBonusRows(buildingId: string, level = 0): EntityInfoRow[] {
+  const def = getBuilding(buildingId);
+  const bonus = (def.populationBonus ?? 0) + (def.populationPerLevel ?? 0) * level;
   return bonus ? [{ label: 'Population', value: `+${bonus}` }] : [];
 }
 
@@ -607,7 +609,28 @@ function ownedBuildingRows(buildingId: string, level: number): EntityInfoRow[] {
   if (def.id === 'mine') return mineRows(level);
   if (def.attack) return attackRows(effectiveBuildingAttackDamage(def.id, level), def.attack.rangeTiles, def.attack.cooldownSeconds);
   // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
-  return [...productionRows(def.id), ...populationBonusRows(def.id), ...dropOffRows(def.id), ...depositBonusRows(def.id, level), ...orderSpeedRows(def.id, level), ...moveSpeedRows(def.id, level)];
+  return [...productionRows(def.id), ...populationBonusRows(def.id, level), ...dropOffRows(def.id), ...depositBonusRows(def.id, level), ...orderSpeedRows(def.id, level), ...moveSpeedRows(def.id, level), ...recruitSpeedRows(def.id, level), ...harvestSpeedRows(def.id, level)];
+}
+
+/** Unites accelerees par le rang (BuildingDef.recruitSpeedPerLevel) : « Villageois », « toutes tes unités ». */
+function recruitSpeedTarget(buildingId: string): string {
+  const ids = getBuilding(buildingId).recruitSpeedPerLevel?.unitIds;
+  return ids ? ids.map((unitId) => unitPluralName(getUnit(unitId))).join(', ') : 'toutes tes unités';
+}
+
+/** Vitesse de recrutement du rang EN COURS (2026-11-30, Hotel de ville, Auberge ; run/orderSpeed.ts). Vide sans bonus. */
+function recruitSpeedRows(buildingId: string, level: number): EntityInfoRow[] {
+  const bonus = getBuilding(buildingId).recruitSpeedPerLevel;
+  if (!bonus) return [];
+  return [{ label: `Recrutement (${recruitSpeedTarget(buildingId)})`, value: level > 0 ? `+${bonus.percent * level} % de vitesse` : 'aucun bonus au Niv. 1' }];
+}
+
+/** Vitesse de recolte des Villageois du rang EN COURS (2026-11-30, Hotel de ville ; run/rankEffects.ts). Vide sans
+ *  bonus. */
+function harvestSpeedRows(buildingId: string, level: number): EntityInfoRow[] {
+  const bonus = getBuilding(buildingId).harvestSpeedPerLevel;
+  if (!bonus) return [];
+  return [{ label: 'Récolte des Villageois', value: level > 0 ? `+${bonus.percent * level} % de vitesse` : 'aucun bonus au Niv. 1' }];
 }
 
 /** Vitesse de deplacement du rang EN COURS (2026-11-29, Ecurie ; run/moveSpeedBonus.ts), pour toutes les unites du
@@ -663,8 +686,11 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
     return { label, value: `${min} à ${max} or` };
   }
   const parts: string[] = [];
+  // Rang de type (2026-11-30) : +15 % de PV par rang, en total au rang suivant ; niveau propre (Tour) : en points.
+  const rankHp = buildingUpgradeScope(buildingId) === 'run' ? Math.round((buildingRankHpFactor(buildingId, level + 1) - 1) * 100) : 0;
   const hpGain = effectiveBuildingMaxHp(buildingId, level + 1) - effectiveBuildingMaxHp(buildingId, level);
-  if (hpGain > 0) parts.push(`+${formatPoints(hpGain)} PV`);
+  if (rankHp > 0) parts.push(`PV +${rankHp} %`);
+  else if (hpGain > 0) parts.push(`+${formatPoints(hpGain)} PV`);
   if (def.attack) parts.push(`+${formatPoints(effectiveBuildingAttackDamage(buildingId, level + 1) - effectiveBuildingAttackDamage(buildingId, level))} dégâts`);
   // Unites que seul le niveau suivant produit (Caserne Niv. 2 : Homme d'armes).
   const current = new Set(producibleUnits(buildingId, level));
@@ -677,6 +703,10 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   if (def.orderSpeedPerLevel) parts.push(`améliorations et recherches +${def.orderSpeedPerLevel.percent * (level + 1)} % de vitesse`);
   // Vitesse de deplacement du rang suivant (Ecurie), totale pour toutes les unites du joueur.
   if (def.moveSpeedPerLevel) parts.push(`déplacement de toutes tes unités +${def.moveSpeedPerLevel.percent * (level + 1)} %`);
+  // Hotel de ville, Auberge, Maison (2026-11-30) : recrutement, recolte, population au rang suivant.
+  if (def.recruitSpeedPerLevel) parts.push(`recrutement (${recruitSpeedTarget(buildingId)}) +${def.recruitSpeedPerLevel.percent * (level + 1)} %`);
+  if (def.harvestSpeedPerLevel) parts.push(`récolte des Villageois +${def.harvestSpeedPerLevel.percent * (level + 1)} %`);
+  if (def.populationPerLevel) parts.push(`population +${(def.populationBonus ?? 0) + def.populationPerLevel * (level + 1)} par ${def.displayName}`);
   return { label, value: parts.join(' · ') };
 }
 
@@ -689,6 +719,22 @@ export interface BuildingQueueState {
   upgradePending: boolean;
   queueFull: boolean;
   technologyPending: (techId: string) => boolean;
+}
+
+/** Amelioration du batiment (2026-11-30, extraite pour les pieces de mur) : ligne du rang suivant ou « Niveau
+ *  maximum », et le bouton « Améliorer Niv. N » (cout et duree de la commande ; stock insuffisant : grise, manque en
+ *  note). Vide pour un batiment sans amelioration. */
+export function buildingUpgradeRowsAndAction(buildingId: string, level: number, run: Pick<RunState, 'gold' | 'resources' | 'upgrades'>, queue: Pick<BuildingQueueState, 'upgradePending' | 'queueFull'>): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
+  if (!isUpgradableBuilding(buildingId)) return { rows: [], actions: [] };
+  if (isBuildingAtMaxLevel(buildingId, level)) return { rows: [{ label: 'Amélioration du bâtiment', value: 'Niveau maximum' }], actions: [] };
+  // Or et nourriture (G64) : meme cout que la commande (run/buildingUpgrades.ts, buildingUpgradeCost).
+  const cost = buildingUpgradeCost(buildingId, level);
+  const affordable = canAffordCost(run, cost);
+  const enabled = affordable && !queue.upgradePending && !queue.queueFull;
+  const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : affordable ? undefined : formatMissingFor(run, cost);
+  // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), comme la commande.
+  const label = `${UPGRADE_LABELS[buildingId] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS))}`;
+  return { rows: [nextLevelRow(buildingId, level)], actions: [{ id: 'upgradeBuilding', label, enabled, hint }] };
 }
 
 /** Bâtiment possede (RunState.buildings), TERMINE : PV persistants, niveau
@@ -709,18 +755,9 @@ export function ownedBuildingInfo(
   if (owned.constructionProgress !== undefined) return chantierInfo(def.id, owned.hp, effectiveBuildingMaxHp(def.id, level), owned.constructionProgress);
   const upgradable = isUpgradableBuilding(def.id);
   const rows = [...ownedBuildingRows(def.id, level), ...footprintRows(def.id, footprint)];
-  const actions: EntityInfoAction[] = [];
-  if (upgradable && isBuildingAtMaxLevel(def.id, level)) rows.push({ label: 'Amélioration', value: 'Niveau maximum' });
-  else if (upgradable) {
-    rows.push(nextLevelRow(def.id, level));
-    // Or et nourriture (G64) : meme cout que la commande (run/buildingUpgrades.ts, buildingUpgradeCost).
-    const cost = buildingUpgradeCost(def.id, level);
-    const affordable = canAffordCost(run, cost);
-    const enabled = affordable && !queue.upgradePending && !queue.queueFull;
-    const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : affordable ? undefined : formatMissingFor(run, cost);
-    // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), comme la commande.
-    actions.push({ id: 'upgradeBuilding', label: `${UPGRADE_LABELS[def.id] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS))}`, enabled, hint });
-  }
+  const upgrade = buildingUpgradeRowsAndAction(def.id, level, run, queue);
+  rows.push(...upgrade.rows);
+  const actions: EntityInfoAction[] = [...upgrade.actions];
   for (const t of technologyStatusesAt(def.id, run, level, queue.technologyPending)) {
     if (t.state === 'done') rows.push({ label: t.def.name, value: `Terminé — ${t.def.description}` });
     else if (t.state === 'pending') rows.push({ label: t.def.name, value: 'En recherche' });
@@ -773,7 +810,7 @@ export function battleBuildingInfo(entity: Entity, ownedLevel: number | null = n
     rows = attackRows(attack.damage, attack.rangeTiles, attack.cooldownSeconds);
   } else {
     // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
-    rows = [...productionRows(def.id), ...populationBonusRows(def.id), ...dropOffRows(def.id)];
+    rows = [...productionRows(def.id), ...populationBonusRows(def.id, ownedLevel ?? 0), ...dropOffRows(def.id)];
   }
   // Porte de mur (2026-11-08) : mode et etat physique.
   const door = entity.wall?.door;

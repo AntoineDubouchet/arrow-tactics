@@ -145,7 +145,7 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   const fireball = findAbility(getUnit('mage').abilities, 'area-blast');
   PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, shrine, 0);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
-  check('Sanctuaire Niv. 2 : Mage present +70 PV, Boule de feu +14 (abilityDamageBonus 140) ; futur Mage idem ; PV du Sanctuaire inchanges', mage.stats.maxHp === getUnit('mage').stats.maxHp + 700 && mage.abilityDamageBonus === 140 && T.spawnUnit('mage', 9.5, 4.5).abilityDamageBonus === 140 && shrine.stats.maxHp === getBuilding('shrine').maxHp && fireball !== undefined, { mage: { max: mage.stats.maxHp, ab: mage.abilityDamageBonus } });
+  check('Sanctuaire Niv. 2 : Mage present +70 PV, Boule de feu +14 (abilityDamageBonus 140) ; futur Mage idem ; PV du Sanctuaire +15 % (regle commune des rangs, 2026-11-30)', mage.stats.maxHp === getUnit('mage').stats.maxHp + 700 && mage.abilityDamageBonus === 140 && T.spawnUnit('mage', 9.5, 4.5).abilityDamageBonus === 140 && shrine.stats.maxHp === Math.round(getBuilding('shrine').maxHp * 1.15) && fireball !== undefined, { mage: { max: mage.stats.maxHp, ab: mage.abilityDamageBonus } });
   // Ecurie (2026-11-29) : son rang accelere la marche de TOUTES les unites du joueur (x1,05 au N2, puis x1,4 global) ;
   // le Cavalier garde ses PV (l'ancien +120 PV est retire).
   const stables = T.spawnBuilding('stables', 14, -2);

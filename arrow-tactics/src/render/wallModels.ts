@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { wallLength, type WallSegment } from '../core/wallLine';
 import { piecesAtLevel, type BuildingModel, type BuildingPiece, type RampartHinge } from '../data/buildingModels';
 import { DEFAULT_WALL_TYPE, WALL_TYPES } from '../data/walls';
-import { atelierModelOf, atelierVisualLevel, onAtelierLevelChange } from './buildingAtelier';
+import { atelierModelOf, atelierShownLevel, atelierVisualLevel, onAtelierLevelChange } from './buildingAtelier';
 import { buildingMaterial, geometryFingerprint, mergedPiecesGeometry } from './buildingKit';
 import { applyContactShading } from './contactMap';
 import { buildTorch } from './fireProps';
@@ -174,7 +174,7 @@ export function buildRampartView(model: BuildingModel, segment: WallSegment, gat
   const fixed = shadow(new THREE.Mesh(new THREE.BufferGeometry(), material));
   fixed.name = 'rempart_cadre';
   group.add(fixed);
-  const view: RampartView = { group, model, s, gate, outward: options.outward ?? 1, live: options.live === true, miterA: 0, miterB: 0, level: atelierVisualLevel(), fixed, leaves: [], torches: [], modules: 1, stretch: 1, flip: 1 };
+  const view: RampartView = { group, model, s, gate, outward: options.outward ?? 1, live: options.live === true, miterA: 0, miterB: 0, level: atelierShownLevel(model), fixed, leaves: [], torches: [], modules: 1, stretch: 1, flip: 1 };
   for (const hinge of gate ? model.moduleRempart!.articulations : []) {
     const leaf = new THREE.Group();
     leaf.name = hinge.noeud;
@@ -274,7 +274,8 @@ function refreshNeighbours(view: RampartView): void {
 /** Geometries de la vue (cadre, battants) et torches au niveau visuel courant. */
 function rebuild(view: RampartView): void {
   const rempart = view.model.moduleRempart!;
-  const level = atelierVisualLevel();
+  // Rang des murs (2026-11-30) : niveau du TYPE de la piece (segment ou porte), sinon niveau commun.
+  const level = atelierShownLevel(view.model);
   view.level = level;
   const parts = partsOf(view.model, level);
   const s = view.s;
@@ -384,6 +385,8 @@ function attached(o: THREE.Object3D): boolean {
 onAtelierLevelChange(() => {
   for (const view of [...views]) {
     if (!attached(view.group)) { views.delete(view); continue; }
+    // Rang d'un autre type (Forge, Maison...) : rien a refaire pour cette piece (2026-11-30).
+    if (atelierShownLevel(view.model) === view.level) continue;
     rebuild(view);
   }
 });

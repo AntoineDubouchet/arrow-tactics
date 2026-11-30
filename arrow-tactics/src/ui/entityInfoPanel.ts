@@ -17,13 +17,16 @@ const KIND_LABELS: Readonly<Record<EntityInfoViewModel['kind'], string>> = {
 
 /** Groupes d'actions de la fiche, dans l'ordre d'affichage : chaque action existante est rangee par son `id`
  *  (aucune action ajoutee, aucun onglet : le contenu actuel tient en une colonne). */
-type ActionGroup = 'produce' | 'queue' | 'commands' | 'upgrades';
-const GROUP_ORDER: readonly ActionGroup[] = ['produce', 'queue', 'commands', 'upgrades'];
-const GROUP_TITLES: Readonly<Record<ActionGroup, string>> = { produce: 'Recrutement', queue: 'File de production', commands: 'Commandes', upgrades: 'Améliorations' };
+// 2026-11-30 (demande d'Antoine) : « Amélioration du bâtiment » (rang du batiment, Baliste) et « Recherches »
+// (technologies, Pieux defensifs) au lieu d'une seule section « Améliorations ».
+type ActionGroup = 'produce' | 'queue' | 'commands' | 'upgrades' | 'research';
+const GROUP_ORDER: readonly ActionGroup[] = ['produce', 'queue', 'commands', 'upgrades', 'research'];
+const GROUP_TITLES: Readonly<Record<ActionGroup, string>> = { produce: 'Recrutement', queue: 'File de production', commands: 'Commandes', upgrades: 'Amélioration du bâtiment', research: 'Recherches' };
 function groupOf(id: EntityInfoAction['id']): ActionGroup {
   if (id === 'produceUnit' || id === 'buildStructure') return 'produce';
   if (id === 'cancelProduction') return 'queue';
-  if (id === 'upgradeBuilding' || id === 'upgradeBallista' || id === 'research') return 'upgrades';
+  if (id === 'upgradeBuilding' || id === 'upgradeBallista') return 'upgrades';
+  if (id === 'research') return 'research';
   return 'commands';
 }
 
@@ -126,7 +129,7 @@ export class EntityInfoPanel {
       // disponible (son `hint` est alors sa description).
       const reason = refs.reasons[i]!;
       const blocked = !action.enabled && hint !== '';
-      const noted = blocked || (hint !== '' && groupOf(action.id) === 'upgrades');
+      const noted = blocked || (hint !== '' && (groupOf(action.id) === 'upgrades' || groupOf(action.id) === 'research'));
       if (reason.hidden !== !noted) reason.hidden = !noted;
       reason.classList.toggle('entity-info-action-reason--blocked', blocked);
       if (noted) this.setText(reason, hint);

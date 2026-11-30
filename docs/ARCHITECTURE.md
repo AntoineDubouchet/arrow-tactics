@@ -852,7 +852,14 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     `playerMoveSpeedPercent`, `playerMoveSpeedFactor` ; unités ordinaires par
     `computePlayerUnitStats` ; Héros par `World.setHeroMoveSpeedFactor`, appelé
     par `refreshPlayerUnitStats`, facteur porté par `HeroState.moveSpeedFactor` et
-    appliqué par `refreshHeroStats` ; remis à 1 par `World.setMap`).
+    appliqué par `refreshHeroStats` ; remis à 1 par `World.setMap`). Depuis le 2026-11-30 :
+    `BuildingDef.recruitSpeedPerLevel` (`run/orderSpeed.ts`, `recruitSpeedPercent`, `recruitSeconds`, appelé par
+    `queueUnitOrder`), `harvestSpeedPerLevel`, `populationPerLevel` et le facteur de PV des murs
+    (`run/rankEffects.ts`, `applyRankEffectsToWorld`, appelé par `completeOrders` : `World.setWorkerHarvestSpeedFactor`
+    lu par `HeroWorkContext.workerHarvestSpeed` dans `sim/systems/cargo.ts`, `World.setPopulationBonuses` lu par
+    `populationOfEntities`, `World.setWallHpFactor` lu par `spawnWallPiece` ; tous remis à zéro par `World.setMap`),
+    `BuildingDef.upgradeRankOf` et `buildingRankId` (rang partagé : porte → palissade ; `typeRankLevel`), +15 % de PV
+    par rang (`BUILDING_RANK_HP_PERCENT`, `buildingRankHpFactor`, dans `effectiveBuildingMaxHp`).
 - **Commandes de la file** (`run/productionOrders.ts`, 2026-11-05) :
   SOURCE UNIQUE du paiement, de la mise en file, de l'annulation et de la
   fin pour les quatre sortes de commandes de `Entity.productionOrders`
