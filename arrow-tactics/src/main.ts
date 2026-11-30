@@ -183,6 +183,7 @@ import { effectiveBallistaMaxHp } from './run/ballistaUpgradeEffects';
 import { mineProductionIntervalSeconds, rollMineGold } from './run/mineUpgradeEffects';
 import { buildingLevelOf } from './run/buildingUpgrades';
 import { depositCredit } from './run/depositBonus';
+import { orderSeconds } from './run/orderSpeed';
 import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './run/stockCost';
 import {
   cancelOrder,
@@ -221,6 +222,7 @@ import {
   battleGroupInfo,
   battleUnitInfo,
   courtFootprintTiles,
+  formatOrderSeconds,
   heroCardInfo,
   heroSheetInfo,
   ownedBuildingInfo,
@@ -1954,6 +1956,11 @@ async function launchNewRun(): Promise<void> {
     // Pieux defensifs (2026-11-24, G72) : un rang de pieux pose le temps de ces images (geometrie et materiau
     // prets) ; la premiere amelioration en pleine partie ne prepare plus rien.
     const restoreSpikes = ringCentre ? exposeSpikesForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
+    // Chantier (2026-11-29) : variante translucide du materiau des batiments d'atelier (BuildingView.setConstruction),
+    // preparee ici ; sans elle, le premier chantier de la partie figeait l'image pres de 2 s (navigateur sans cache).
+    const restoreSite = ringCentre ? exposeConstructionForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
+    // Fantome de pose (2026-11-30) : variante translucide et sans brume du meme materiau (premier fantome : ~1,4 s).
+    const restoreGhost = ringCentre ? exposeGhostForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
     await nextPaint();
     await nextPaint();
     // Shaders des objets encore caches (camps, unites sous le brouillard) : prepares ici plutot qu'au
@@ -1968,6 +1975,8 @@ async function launchNewRun(): Promise<void> {
     restoreRings?.();
     restoreRemains?.();
     restoreSpikes?.();
+    restoreSite?.();
+    restoreGhost?.();
     restoreDecor?.();
     loadingScreen.hide();
     loop.stop();
@@ -2149,6 +2158,11 @@ function updateFogOfWar(): void {
   // Sources chaudes (render/warmLights.ts) : portes de palissade vivantes du joueur (lumieres
   // partagees et brume), point vise et champ de la camera pour le choix des portes eclairees (G81).
   warmLights.syncGates(world.entities.filter((e) => e.alive && e.team === 'player' && e.wall?.door).map((e) => e.wall!));
+  // Foyers (2026-11-29, Forge) : braises et flammes sur l'ancre `foyer` des batiments termines du joueur.
+  warmLights.syncHearths(world.entities.filter((e) => e.alive && e.isBuilding && e.team === 'player' && !e.construction && e.footprintObstacle).map((e) => {
+    const c = obstacleCenter(e.footprintObstacle!);
+    return { key: `${e.id}:${c.x}:${c.z}`, buildingId: e.unitId, x: c.x, z: c.z, rotationY: e.footprintObstacle!.rotationY ?? 0 };
+  }));
   warmLights.setFocus(view.targetX, view.targetZ, renderer.camera);
   setMistLights([...campViews.fireLights(), ...warmLights.sources()], view.targetX, view.targetZ);
   // Mist Clouds, debug `?mistUnitMask=on` seulement (non retenu en rendu normal) : unites visibles les plus
@@ -3455,6 +3469,35 @@ function exposeSpikesForShaderWarmup(x: number, z: number): () => void {
   };
 }
 
+/** Prechauffage du CHANTIER (2026-11-29) : une Maison d'atelier en chantier (sa vraie BuildingView, materiaux clones
+ *  et translucides comme ceux d'un chantier pose) cachee sous le point donne le temps des images derriere l'ecran de
+ *  chargement. Ses materiaux ne sont pas liberes : le programme reste pret pour le premier chantier de la partie. */
+function exposeConstructionForShaderWarmup(x: number, z: number): () => void {
+  if (!atelierModelOf('house')) return () => {};
+  const mesh = buildObstacleMesh(gameplayBuildingObstacle('house', x, z), environmentAssets);
+  renderer.scene.add(mesh);
+  new BuildingView(mesh, buildingVfxGroup).setConstruction(0.5);
+  return () => {
+    renderer.scene.remove(mesh);
+    mesh.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  };
+}
+
+/** Prechauffage du FANTOME DE POSE (2026-11-30, demande d'Antoine) : le fantome d'une Maison d'atelier (buildGhost :
+ *  materiaux clones, translucides et sans brume, comme celui qui suit la souris apres Construire), cache sous le point
+ *  donne le temps des images derriere l'ecran de chargement. Sans lui, le premier fantome d'un batiment d'atelier de
+ *  la partie compilait cette variante (~1,4 s de gel, navigateur sans cache). Ses materiaux ne sont pas liberes : le
+ *  programme reste pret pour le premier fantome. */
+function exposeGhostForShaderWarmup(x: number, z: number): () => void {
+  if (!atelierModelOf('house')) return () => {};
+  const mesh = buildGhost(gameplayBuildingObstacle('house', x, z), x, z, environmentAssets);
+  buildingPlacementGroup.add(mesh);
+  return () => {
+    buildingPlacementGroup.remove(mesh);
+    mesh.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+  };
+}
+
 function handleDepletedResources(): void {
   for (const depleted of world.resourceDepletedEvents) {
     // Minimap : l'arbre abattu quitte le fond (mise a jour locale), le gisement ou le buisson perd son symbole.
@@ -3537,7 +3580,7 @@ function wallSpikesFiche(site: 'wall' | 'townhall'): { rows: { label: string; va
   const cost = technologyCost(def.id);
   const affordable = canAffordCost(currentRun, cost);
   const hint = affordable ? def.description : `${def.description} — ${formatMissingFor(currentRun, cost)}`;
-  return { rows: [], actions: [{ id: 'research', payload: def.id, label: `Rechercher : ${def.name} — ${formatCost(cost)} · ${def.seconds} s`, enabled: affordable, hint }] };
+  return { rows: [], actions: [{ id: 'research', payload: def.id, label: `Rechercher : ${def.name} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(currentRun.upgrades, def.seconds))}`, enabled: affordable, hint }] };
 }
 
 /** Amelioration ou recherche depuis la fiche d'un batiment possede, Baliste

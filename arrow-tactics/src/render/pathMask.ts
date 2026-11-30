@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import { smoothstep, valueNoise } from '../config/maps/proceduralNoise';
-import { JOIN, shapeDistance, shapesBounds, smoothUnion, type DirtShape } from '../data/settlementShapes';
+import { JOIN, prepareShapeDistance, shapesBounds, smoothUnion, type DirtShape } from '../data/settlementShapes';
 import { ambiance } from './ambiance';
 import { groundDemoMode } from './groundDemo';
 
@@ -119,6 +119,8 @@ export class PathMask {
   private hasSettlement = false;
   /** Grille du champ en cours (son canal G est refait par setPlanted). */
   private grille: { data: Uint8Array; w: number; h: number; minX: number; minZ: number; width: number; height: number } | null = null;
+  /** Champ initial, avant la plantation des touffes. Une pose dans le village en reprend les régions intactes. */
+  private fondVillage: { data: Uint8Array; sdf: Float32Array; w: number; h: number; minX: number; minZ: number; width: number; height: number } | null = null;
 
   // Champs declares a part (aucune propriete de parametre) : le fichier reste lisible par Node sans transpilation.
   constructor(village: readonly DirtShape[], hidden: ReadonlySet<string>, plaza?: { x: number; z: number; radius: number }, bare: readonly { x: number; z: number; radius: number }[] = []) {
@@ -188,6 +190,7 @@ export class PathMask {
   dispose(): void {
     if (activeMask === this) setActivePathMask(null);
     if (this.texture !== empty) this.texture.dispose();
+    this.fondVillage = null;
   }
 
   private rasterize(shapes: readonly DirtShape[]): THREE.DataTexture {
@@ -198,32 +201,40 @@ export class PathMask {
     const h = Math.min(MAX_SIZE, Math.ceil(height * TEXELS));
     const bw = Math.ceil(width / BUCKET);
     const bh = Math.ceil(height / BUCKET);
+    const fond = this.fondVillage;
+    const base = fond && fond.minX === b.minX && fond.minZ === b.minZ && fond.width === width && fond.height === height && fond.w === w && fond.h === h ? fond : null;
+    const occupied = new Uint8Array(bw * bh);
     // Limite le calcul a la portee de chaque forme en conservant l'ordre de l'union lissee.
-    const buckets: DirtShape[][] = Array.from({ length: bw * bh }, () => []);
-    for (const shape of shapes) {
+    const buckets: { kind: DirtShape['kind']; distance: (x: number, z: number) => number }[][] = Array.from({ length: bw * bh }, () => []);
+    for (const [index, shape] of shapes.entries()) {
+      const sample = { kind: shape.kind, distance: prepareShapeDistance(shape) };
       const r = shapesBounds([shape], PATH_MASK_RANGE + JOIN);
       for (let z = Math.floor((r.minZ - b.minZ) / BUCKET); z <= Math.floor((r.maxZ - b.minZ) / BUCKET); z++) {
         for (let x = Math.floor((r.minX - b.minX) / BUCKET); x <= Math.floor((r.maxX - b.minX) / BUCKET); x++) {
-          buckets[z * bw + x]!.push(shape);
+          const bucket = z * bw + x;
+          buckets[bucket]!.push(sample);
+          if (index >= this.village.length) occupied[bucket] = 1;
         }
       }
     }
-    const data = new Uint8Array(w * h * 4);
+    const data = base ? base.data.slice() : new Uint8Array(w * h * 4);
     // Distance signee de chaque point (bornee a la portee du champ), gardee pour poser les touffes de bord.
-    const sdf = new Float32Array(w * h);
+    const sdf = base ? base.sdf.slice() : new Float32Array(w * h);
     for (let j = 0; j < h; j++) {
       const oz = (j + 0.5) * height / h;
       const z = b.minZ + oz;
       const row = Math.floor(oz / BUCKET) * bw;
       for (let i = 0; i < w; i++) {
         const ox = (i + 0.5) * width / w;
+        const bucket = row + Math.floor(ox / BUCKET);
+        if (base && !occupied[bucket]) continue;
         const x = b.minX + ox;
         let dirt = Infinity;
         // Distance au chemin le plus proche, et a la place ou a l'abord le plus proche (canal A).
         let sente = Infinity;
         let place = Infinity;
-        for (const shape of buckets[row + Math.floor(ox / BUCKET)]!) {
-          const distance = shapeDistance(shape, x, z);
+        for (const shape of buckets[bucket]!) {
+          const distance = shape.distance(x, z);
           dirt = dirt === Infinity ? distance : smoothUnion(dirt, distance);
           if (shape.kind === 'path') sente = Math.min(sente, distance);
           else place = Math.min(place, distance);
@@ -236,6 +247,10 @@ export class PathMask {
         if (dirt > PATH_MASK_RANGE) continue;
         data[offset + 2] = this.plaza && Math.hypot(x - this.plaza.x, z - this.plaza.z) < FEU_SANS_PIERRE ? 0 : 255;
       }
+    }
+    if (shapes === this.village) {
+      // Le canal des touffes de la texture active sera ensuite modifié par setPlanted.
+      this.fondVillage = { data: data.slice(), sdf, w, h, minX: b.minX, minZ: b.minZ, width, height };
     }
     // Distance lue entre les points (interpolation lineaire, comme la texture).
     const lire = (x: number, z: number): number => {

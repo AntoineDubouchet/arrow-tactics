@@ -134,6 +134,17 @@ export interface BuildingDef {
    *  plusieurs exemplaires donnent le meme bonus qu'un seul (run/depositBonus.ts). Scierie : bois ; Camp de mineur :
    *  pierre et or extrait ; la nourriture n'a aucun bonus. Absent : aucun. */
   depositBonusPerLevel?: { resources: readonly CargoResource[]; percent: number };
+  /** Bonus de VITESSE par niveau (2026-11-29, Forge, decision d'Antoine) : chaque niveau du TYPE (portee 'run')
+   *  ajoute `percent` % de la vitesse de base aux montees de rang des batiments (Baliste comprise) et a toutes les
+   *  recherches de la ville : vitesse = 1 + percent / 100 x niveau, duree = duree de base / vitesse, fixee a la
+   *  commande (run/orderSpeed.ts). Une seule fois, quel que soit le nombre d'exemplaires. Absent : aucun. */
+  orderSpeedPerLevel?: { percent: number };
+  /** Bonus de VITESSE DE DEPLACEMENT par niveau (2026-11-29, Ecurie, decision d'Antoine) : chaque niveau du TYPE
+   *  (portee 'run') ajoute `percent` % de la vitesse de base a toutes les unites mobiles du joueur, presentes et futures
+   *  (Villageois, Heros, Cavaliers compris ; jamais les ennemis) : facteur propre = 1 + percent / 100 x niveau,
+   *  applique une fois a la vitesse finale (run/moveSpeedBonus.ts). Plusieurs exemplaires donnent le meme facteur
+   *  qu'un seul. Absent : aucun. */
+  moveSpeedPerLevel?: { percent: number };
   /** Portee du niveau (2026-11-05, Pass 2) :
    *   - 'instance' (defaut) : propre a CHAQUE exemplaire (OwnedBuilding.level :
    *     Mine, Tour — effet sur le batiment lui-meme) ;
@@ -146,7 +157,7 @@ export interface BuildingDef {
    *  affiche (N1 au depart, N2 apres l'amelioration), sur tous les exemplaires et ceux construits ensuite ; portee
    *  'run' seulement (rang du type). Le panneau de l'apercu `batiments=atelier` et l'atelier gardent leur propre
    *  choix de N1 a N10. Absent : niveau visuel commun (N1 en jeu). G85, 2026-11-29 : Camp d'archerie, Scierie, Camp
-   *  de mineur. */
+   *  de mineur ; 2026-11-29 : Forge, puis Ecurie. */
   modelLevelFollowsRank?: boolean;
   /** Niveau INTERNE maximal de cette amelioration (1 = Niv. 2 au plus).
    *  Absent = sans limite. */
@@ -364,19 +375,22 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // (2026-11-05, Pass 2 : l'or des gisements s'extrait des le depart). Sans
   // production ; ciblable, destructible et collidable comme la Mine.
   // Plusieurs exemplaires possibles : la meme recherche partagee.
+  // G85 (2026-11-29, demande d'Antoine) : son modele valide (atelier, 2 x 2, dix niveaux) et un RANG N1 -> N10
+  // partage par toutes les Forges ; chaque rang apres le N1 ajoute 35 % de la vitesse de base aux montees de rang des
+  // batiments et a toutes les recherches (orderSpeedPerLevel). Prix d'essai PROVISOIRE, repris du Camp de mineur
+  // faute de tarif fixe : rang r = 10 x (r - 1) or + 20 x (r - 1) pierre.
   forge: {
     id: 'forge',
     displayName: 'Forge',
     requiredTownLevel: 1,
     maxHp: 360 * HP_PER_PIP,
-    // Modele (KayKit blacksmith) plus bas et plus compact que la Caserne :
-    // meme rayon que la Mine.
+    // Emprise 2 x 2 : meme rayon que la Mine.
     radius: 1.0,
     targetable: true,
     countsForDefeat: true,
-    // Modele d'environ 1,5 de haut une fois ajuste a l'empreinte 2x2 :
-    // barre juste au-dessus du toit, comme la Mine.
-    hpBarHeight: 1.7,
+    // Modele valide (2026-11-29) : 0,91 de haut au N1, 1,91 au N10 (chapeau de la cheminee) : barre au-dessus du
+    // plus haut niveau (1,7 avant, pour le modele achete d'environ 1,5).
+    hpBarHeight: 2.1,
     // Infrastructure technologique, pierre (G45 ; 10 or, 5 bois, 5 pierre avant).
     cost: 10,
     resourceCost: { wood: 15, stone: 20 },
@@ -384,6 +398,13 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_blacksmith',
     footprintTilesX: 2,
     footprintTilesZ: 2,
+    upgradeGoldCostBase: 10,
+    upgradeResourceCostBase: { stone: 20 },
+    upgradeCostGrowth: 'linear',
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    orderSpeedPerLevel: { percent: 35 },
     description: 'Technologies militaires : Armes forgées, Armures forgées',
   },
   // Hotel de ville (2026-11-06, G50, decision d'Antoine) : coeur visuel du camp de
@@ -585,6 +606,12 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // rotation). Il depassait l'emprise 3 x 3 (0,07 case sur les cotes, 0,3 aux bouts, la ou se tiennent les
   // constructeurs) : emprise portee a 4 x 4 et modelScale 0,9 (ajustement a 4 x 0,9 = 3,6 cases sur son grand
   // cote : exactement x 1,2 du modele d'avant) ; marges 0,43 et 0,2 case. Rayon 2,0 (Hotel de ville 4 x 4).
+  // 2026-11-29 (demande d'Antoine) : son Ecurie validee (public/batiments/ecurie.json, dix niveaux, 4 x 4) remplace le
+  // modele KayKit `blue_stables` (cle d'equipe et repli ; modelScale ne vaut plus que pour ce repli) ; RANG du type,
+  // de N1 a N10, partage par toutes les Ecuries et montre par leur modele : +5 % de la vitesse de deplacement de base
+  // par rang a toutes les unites mobiles du joueur (run/moveSpeedBonus.ts) ; l'ancien Niv. 2 propre aux Cavaliers
+  // (+120 PV, +5 % de vitesse) est retire. Prix lineaire (rang r : 20 x (r - 1) or + 60 x (r - 1) nourriture, 20 s :
+  // le N2 d'avant prolonge, PROVISOIRE). Barre de PV au-dessus de la girouette du N10 (2,96).
   stables: {
     id: 'stables',
     displayName: 'Écurie',
@@ -593,7 +620,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     radius: 2.0,
     targetable: true,
     countsForDefeat: true,
-    hpBarHeight: 2.6,
+    hpBarHeight: 3.2,
     // Structure volumineuse, mixte (G45 ; 20 or, 12 bois avant).
     cost: 20,
     resourceCost: { wood: 25, stone: 15 },
@@ -604,9 +631,11 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     modelScale: 0.9,
     upgradeGoldCostBase: 20,
     upgradeFoodCostBase: 60,
+    upgradeCostGrowth: 'linear',
     upgradeScope: 'run',
-    maxUpgradeLevel: 1,
-    rosterBonusPerLevel: { cavalier: { hp: 120, moveSpeedPercent: 5 } },
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    moveSpeedPerLevel: { percent: 5 },
     recruitmentUnlock: { unitIds: ['cavalier'] },
     description: 'Produit le Cavalier léger',
   },

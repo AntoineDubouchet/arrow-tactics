@@ -506,7 +506,10 @@ voir §9.
     carreau de Baliste caché (`PlayerArrowView.exposeForShaderWarmup`) et
     une vue de butin cachée construite comme un vrai butin
     (`ItemDropViews.exposeForShaderWarmup`) sont posés puis retirés (rendu
-    seulement, rien dans la simulation). Un autre objet créé plus tard et de
+    seulement, rien dans la simulation). Depuis le 2026-11-29, une Maison
+    d'atelier en chantier cachée (`main.ts`, `exposeConstructionForShaderWarmup` :
+    vraie `BuildingView`, `setConstruction`) prépare la variante translucide du
+    matériau des bâtiments d'atelier. Un autre objet créé plus tard et de
     matériau inédit compilerait encore à son premier affichage.
 
 ### Héros : mana et sorts (2026-11-02)
@@ -840,7 +843,16 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     dépôt, `run/depositBonus.ts` : `depositPercent`, `creditedWithRemainder`,
     `depositCredit` ; appelé par `main.ts` `handleCargoEvents` sur chaque
     `cargoDeposit` ; restes dans `RunState.depositRemainders` ; la simulation
-    ne connaît pas ce bonus).
+    ne connaît pas ce bonus), `BuildingDef.orderSpeedPerLevel` (vitesse des
+    montées de rang et des recherches, Forge, 2026-11-29 : `run/orderSpeed.ts`,
+    `orderSpeedPercent`, `orderSeconds` ; appelé par `run/productionOrders.ts`
+    à la mise en file : la simulation reçoit la durée déjà calculée),
+    `BuildingDef.moveSpeedPerLevel` (vitesse de déplacement de toutes les unités
+    du joueur, Écurie, 2026-11-29 : `run/moveSpeedBonus.ts`,
+    `playerMoveSpeedPercent`, `playerMoveSpeedFactor` ; unités ordinaires par
+    `computePlayerUnitStats` ; Héros par `World.setHeroMoveSpeedFactor`, appelé
+    par `refreshPlayerUnitStats`, facteur porté par `HeroState.moveSpeedFactor` et
+    appliqué par `refreshHeroStats` ; remis à 1 par `World.setMap`).
 - **Commandes de la file** (`run/productionOrders.ts`, 2026-11-05) :
   SOURCE UNIQUE du paiement, de la mise en file, de l'annulation et de la
   fin pour les quatre sortes de commandes de `Entity.productionOrders`
@@ -1178,7 +1190,10 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     relues par `render/mistClouds.ts`) ;
     `render/warmLights.ts` (`WarmLights` : `PointLight` du feu de camp et
     réservoir de 4 `PointLight` de portes depuis G81, placées depuis
-    `startingBaseLayoutOf`, sources pour la brume).
+    `startingBaseLayoutOf`, sources pour la brume ; depuis le 2026-11-29,
+    `syncHearths` : braises et flammes sans lumière sur l'ancre `foyer` des
+    bâtiments terminés du joueur — la Forge —, `render/fireProps.ts`
+    `buildHearthFire`).
     Le rendu ne lit le `World` que pour les empreintes et les feux ; la
     simulation ignore tout cela.
   - Mist Clouds et repères depth-aware (2026-11-08, `DESIGN_DECISIONS.md`
@@ -2959,7 +2974,11 @@ seul) ; remplacer l'effet = fournir une autre implémentation, sans toucher
     **Touffes de bord** (2026-11-27) : le champ propose des emplacements
     (`PathMask.clumps`, tirage par mailles ancrées au monde, hors des lieux
     de passage donnés par `villageMask().bare` et par
-    `setSettlementShapes`) ; `GrassTufts.planterBord` y plante les touffes
+    `setSettlementShapes`) ; correctif de pose (2026-11-29) : `rasterize` garde
+    le champ du village seul (`fondVillage`) et, pour une pose dont le
+    rectangle ne change pas, ne recalcule que les paquets atteints par les
+    nouvelles formes ; distances préparées par `prepareShapeDistance`
+    (`data/settlementShapes.ts`) ; `GrassTufts.planterBord` y plante les touffes
     (maillage et matériau à part : jamais réduites au dézoom, non repliées
     par la règle des bords vivants de `render/essaiTouffes.ts`) et rend au
     champ celles qui sont en place (`PathMask.setPlanted` : canal G, ombre

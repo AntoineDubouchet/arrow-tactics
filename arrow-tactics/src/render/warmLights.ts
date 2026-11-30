@@ -3,7 +3,7 @@ import type { StartingBaseLayout } from '../config/startingBase';
 import type { WallSegment } from '../core/wallLine';
 import { surfaceY } from './terrainSurface';
 import type { MistLightSource } from './groundMist';
-import { buildCampfire, disposeFireProp, fireFlicker, fireSeed, flameTime, tickFlames } from './fireProps';
+import { buildCampfire, buildHearthFire, disposeFireProp, fireFlicker, fireSeed, flameTime, tickFlames } from './fireProps';
 import { gateTorchPositions } from './palisade';
 import { ESSAI_ETAT, ESSAI_G84 } from './essaiG84';
 import { shareLightWithOverlays } from './fogOfWar';
@@ -84,6 +84,8 @@ export class WarmLights {
    *  graines des deux torches de la porte (leur position monde) et vacillement de l'image (moyenne des deux). */
   private gates: { x: number; y: number; z: number; key: string; seeds: [number, number]; flicker: number }[] = [];
   private gatesKey = '';
+  /** Foyers allumes des batiments du joueur (syncHearths), par cle de batiment. */
+  private readonly hearths = new Map<string, THREE.Group>();
   private readonly gateLights: GateLight[] = [];
   private focus = { x: 0, z: 0 };
   /** Champ de la camera de l'image (setFocus) ; null : choix par distance au point vise seulement. */
@@ -153,6 +155,33 @@ export class WarmLights {
       if (gl.anchor < 0) continue;
       gl.anchor = keys.indexOf(gl.anchorKey);
       if (gl.anchor < 0) { gl.anchorKey = ''; gl.fade = 0; }
+    }
+  }
+
+  /** Batiments du joueur TERMINES et vivants (main.ts, chaque image ; centre et rotation de l'emprise) : ceux dont le
+   *  modele d'atelier a une ancre `foyer` (2026-11-29 : Forge ; l'Hotel de ville a son feu de camp, place) recoivent
+   *  braises et flammes sur cette ancre (render/fireProps.ts buildHearthFire), sans lumiere ; retires avec le batiment. */
+  syncHearths(buildings: readonly { key: string; buildingId: string; x: number; z: number; rotationY: number }[]): void {
+    const seen = new Set<string>();
+    for (const b of buildings) {
+      if (b.buildingId === 'townhall') continue;
+      const foyer = atelierModelOf(b.buildingId)?.ancres.foyer;
+      if (!foyer) continue;
+      seen.add(b.key);
+      if (this.hearths.has(b.key)) continue;
+      const fire = buildHearthFire();
+      const c = Math.cos(b.rotationY), s = Math.sin(b.rotationY);
+      // Point local de l'ancre en monde (convention core/orientedBox.ts), a la hauteur du batiment pose.
+      fire.position.set(b.x + foyer.x * c + foyer.z * s, surfaceY(b.x, b.z) + foyer.y, b.z - foyer.x * s + foyer.z * c);
+      fire.rotation.y = b.rotationY;
+      this.group.add(fire);
+      this.hearths.set(b.key, fire);
+    }
+    for (const [key, fire] of this.hearths) {
+      if (seen.has(key)) continue;
+      this.group.remove(fire);
+      disposeFireProp(fire);
+      this.hearths.delete(key);
     }
   }
 

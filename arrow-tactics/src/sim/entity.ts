@@ -279,6 +279,10 @@ export interface HeroState {
   baseMaxMana: number;
   baseManaRegen: number;
   equipment: HeroEquipmentBonus;
+  /** Facteur de vitesse de marche deja resolu par l'orchestration (2026-11-29, rang de l'Ecurie : 1 + 0,05 x
+   *  (rang - 1) ; 1 sans bonus), fourni par World.setHeroMoveSpeedFactor : refreshHeroStats l'applique UNE fois a la
+   *  vitesse du niveau et de l'equipement, jamais cumule. */
+  moveSpeedFactor: number;
 }
 
 /** Chantier (Entity.construction) : avancement 0..1 et duree totale (s). */

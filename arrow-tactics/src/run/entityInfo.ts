@@ -28,6 +28,7 @@ import { ballistaUpgradeGoldCost, canBallistaLevelUp, displayedUpgradeLevel, run
 import { ballistaNextPurchaseGrantsDamageBonus } from './ballistaUpgradeEffects';
 import { BALLISTA_UPGRADE } from '../data/ballistaUpgrade';
 import { technologyCost, technologyStatusesAt } from './technologies';
+import { orderSeconds } from './orderSpeed';
 import type { RunState } from './runState';
 
 /**
@@ -207,6 +208,13 @@ function formatCurrentHp(internal: number): string {
 
 function formatSeconds(seconds: number): string {
   return `${formatNumber(seconds)} s`;
+}
+
+/** Duree d'une montee de rang ou d'une recherche (2026-11-29, vitesse de la Forge) : au centieme, virgule decimale :
+ *  « 20 s », « 22,22 s ». */
+export function formatOrderSeconds(seconds: number): string {
+  const rounded = Math.round(seconds * 100) / 100;
+  return `${Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '').replace('.', ',')} s`;
 }
 
 /** Duree RESTANTE : meme arrondi que le HUD de la Baliste. */
@@ -599,7 +607,15 @@ function ownedBuildingRows(buildingId: string, level: number): EntityInfoRow[] {
   if (def.id === 'mine') return mineRows(level);
   if (def.attack) return attackRows(effectiveBuildingAttackDamage(def.id, level), def.attack.rangeTiles, def.attack.cooldownSeconds);
   // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
-  return [...productionRows(def.id), ...populationBonusRows(def.id), ...dropOffRows(def.id), ...depositBonusRows(def.id, level)];
+  return [...productionRows(def.id), ...populationBonusRows(def.id), ...dropOffRows(def.id), ...depositBonusRows(def.id, level), ...orderSpeedRows(def.id, level), ...moveSpeedRows(def.id, level)];
+}
+
+/** Vitesse de deplacement du rang EN COURS (2026-11-29, Ecurie ; run/moveSpeedBonus.ts), pour toutes les unites du
+ *  joueur : « +5 % (toutes tes unités) » ; « aucun bonus au Niv. 1 » ; au N10, le bonus final. Vide sans bonus. */
+function moveSpeedRows(buildingId: string, level: number): EntityInfoRow[] {
+  const bonus = getBuilding(buildingId).moveSpeedPerLevel;
+  if (!bonus) return [];
+  return [{ label: 'Vitesse de déplacement', value: level > 0 ? `+${bonus.percent * level} % (toutes tes unités)` : 'aucun bonus au Niv. 1' }];
 }
 
 /** Ressources majorees par le rang d'un type (BuildingDef.depositBonusPerLevel), en minuscules : « bois »,
@@ -615,6 +631,14 @@ function depositBonusRows(buildingId: string, level: number): EntityInfoRow[] {
   const bonus = getBuilding(buildingId).depositBonusPerLevel;
   if (!bonus) return [];
   return [{ label: `Dépôts de ${depositBonusResources(buildingId)}`, value: level > 0 ? `+${bonus.percent * level} % (toute la ville)` : 'aucun bonus au Niv. 1' }];
+}
+
+/** Vitesse des ameliorations et des recherches du rang EN COURS (2026-11-29, Forge ; run/orderSpeed.ts), pour toute la
+ *  ville : « +35 % (toute la ville) » ; « aucun bonus au Niv. 1 ». Vide sans bonus. */
+function orderSpeedRows(buildingId: string, level: number): EntityInfoRow[] {
+  const bonus = getBuilding(buildingId).orderSpeedPerLevel;
+  if (!bonus) return [];
+  return [{ label: 'Vitesse des améliorations et recherches', value: level > 0 ? `+${bonus.percent * level} % (toute la ville)` : 'aucun bonus au Niv. 1' }];
 }
 
 /** Bonus de roster d'un niveau de producteur (« Archers : +2 PV, +1 dégâts »),
@@ -649,6 +673,10 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   parts.push(...rosterBonusParts(buildingId));
   // Bonus de depot du rang suivant (Scierie, Camp de mineur), total pour la ville.
   if (def.depositBonusPerLevel) parts.push(`dépôts de ${depositBonusResources(buildingId)} +${def.depositBonusPerLevel.percent * (level + 1)} %`);
+  // Vitesse du rang suivant (Forge), totale pour la ville.
+  if (def.orderSpeedPerLevel) parts.push(`améliorations et recherches +${def.orderSpeedPerLevel.percent * (level + 1)} % de vitesse`);
+  // Vitesse de deplacement du rang suivant (Ecurie), totale pour toutes les unites du joueur.
+  if (def.moveSpeedPerLevel) parts.push(`déplacement de toutes tes unités +${def.moveSpeedPerLevel.percent * (level + 1)} %`);
   return { label, value: parts.join(' · ') };
 }
 
@@ -690,7 +718,8 @@ export function ownedBuildingInfo(
     const affordable = canAffordCost(run, cost);
     const enabled = affordable && !queue.upgradePending && !queue.queueFull;
     const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : affordable ? undefined : formatMissingFor(run, cost);
-    actions.push({ id: 'upgradeBuilding', label: `${UPGRADE_LABELS[def.id] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatCost(cost)} · ${BUILDING_UPGRADE_SECONDS} s`, enabled, hint });
+    // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), comme la commande.
+    actions.push({ id: 'upgradeBuilding', label: `${UPGRADE_LABELS[def.id] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS))}`, enabled, hint });
   }
   for (const t of technologyStatusesAt(def.id, run, level, queue.technologyPending)) {
     if (t.state === 'done') rows.push({ label: t.def.name, value: `Terminé — ${t.def.description}` });
@@ -700,7 +729,7 @@ export function ownedBuildingInfo(
       const enabled = t.affordable && !queue.queueFull;
       const cost = technologyCost(t.def.id);
       const hint = queue.queueFull ? 'File pleine' : t.affordable ? t.def.description : `${t.def.description} — ${formatMissingFor(run, cost)}`;
-      actions.push({ id: 'research', payload: t.def.id, label: `Rechercher : ${t.def.name} — ${formatCost(cost)} · ${t.def.seconds} s`, enabled, hint });
+      actions.push({ id: 'research', payload: t.def.id, label: `Rechercher : ${t.def.name} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(run.upgrades, t.def.seconds))}`, enabled, hint });
     }
   }
   return {
@@ -790,7 +819,7 @@ export interface BallistaUpgradeState {
 /** Ligne et action du niveau suivant de la Baliste (data/ballistaUpgrade.ts :
  *  +PV, +cadence a chaque niveau, +1 degat tous les 3) : a sa propre file,
  *  BUILDING_UPGRADE_SECONDS, prix 1, 2, 4, 8... (run/runUpgrades.ts). */
-function ballistaUpgradeRowsAndActions(level: number, upgrade: BallistaUpgradeState): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
+function ballistaUpgradeRowsAndActions(level: number, upgrade: BallistaUpgradeState, seconds: number): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
   if (!canBallistaLevelUp(level)) return { rows: [{ label: 'Amélioration', value: 'Niveau maximum atteint' }], actions: [] };
   const parts = [`+${BALLISTA_UPGRADE.hpBonusPerLevel} PV`, `+${Math.round(BALLISTA_UPGRADE.attackSpeedPerLevel * 100)} % cadence`];
   if (ballistaNextPurchaseGrantsDamageBonus(level)) parts.push(`+${BALLISTA_UPGRADE.damagePerMilestone} dégâts`);
@@ -800,7 +829,7 @@ function ballistaUpgradeRowsAndActions(level: number, upgrade: BallistaUpgradeSt
   const hint = upgrade.pending ? 'Amélioration déjà en file' : upgrade.queueFull ? 'File pleine' : affordable ? undefined : 'Or insuffisant';
   return {
     rows: [{ label: `Niv. ${displayedUpgradeLevel(level + 1)}`, value: parts.join(', ') }],
-    actions: [{ id: 'upgradeBallista', label: `Améliorer Niv. ${displayedUpgradeLevel(level + 1)} — ${formatNumber(cost)} or · ${BUILDING_UPGRADE_SECONDS} s`, enabled, hint }],
+    actions: [{ id: 'upgradeBallista', label: `Améliorer Niv. ${displayedUpgradeLevel(level + 1)} — ${formatNumber(cost)} or · ${formatOrderSeconds(seconds)}`, enabled, hint }],
   };
 }
 
@@ -810,7 +839,7 @@ function ballistaUpgradeRowsAndActions(level: number, upgrade: BallistaUpgradeSt
  *  (`upgrade`, en vraie run seulement). */
 export function battleBallistaInfo(entity: Entity, status: BallistaStatus, progress: PlayerProgression, mode: BallistaFireMode, upgrade: BallistaUpgradeState | null = null): BallistaInfo {
   const level = entity.team === 'player' ? runUpgradeLevel(progress.upgrades, 'ballista') : null;
-  const up = upgrade && level !== null && entity.alive ? ballistaUpgradeRowsAndActions(level, upgrade) : { rows: [], actions: [] };
+  const up = upgrade && level !== null && entity.alive ? ballistaUpgradeRowsAndActions(level, upgrade, orderSeconds(progress.upgrades, BUILDING_UPGRADE_SECONDS)) : { rows: [], actions: [] };
   return {
     kind: 'ballista',
     title: titleWithLevel(getBuilding('ballista').displayName, level),

@@ -9,7 +9,9 @@
     "caserne",
     "camp-archerie-guet-du-chene",
     "scierie",
-    "camp-de-mineurs"
+    "camp-de-mineurs",
+    "forge",
+    "ecurie"
   ],
   "jeu": [
     "hotel-de-ville",
@@ -20,6 +22,8 @@
     "caserne",
     "camp-archerie-guet-du-chene",
     "scierie",
-    "camp-de-mineurs"
+    "camp-de-mineurs",
+    "forge",
+    "ecurie"
   ]
 }

@@ -4,6 +4,7 @@ import { rosterBonusSourcesOf } from '../data/buildings';
 import { scaleUnitBonus, sumUnitBonuses, type UnitBonus } from '../data/unitBonus';
 import { getUnit, type UnitStats } from '../data/units';
 import { isTalentUnlocked } from './metaProgress';
+import { playerMoveSpeedFactor } from './moveSpeedBonus';
 import { runUpgradeLevel, type PlayerProgression, type RunUpgradeLevels } from './runUpgrades';
 import { technologyUnitBonus } from './technologies';
 
@@ -17,6 +18,8 @@ import { technologyUnitBonus } from './technologies';
  *     de run du type : Camp d'archerie Niv. 2 -> Archers +2 PV, +1 degats)
  *   + technologies acquises (data/technologies.ts : Forge +10 % degats / PV
  *     sur les unites militaires, Caserne +3 PV / +1 degats aux Hommes d'armes)
+ *   x facteur de marche de l'Ecurie (2026-11-29, run/moveSpeedBonus.ts : toutes
+ *     les unites du joueur, 1 + 0,05 x (rang - 1), applique une fois a la vitesse)
  *   = stats finales.
  *
  * Bonus fixes d'abord, puis les pourcentages cumules : PV max = (base + PV
@@ -80,7 +83,10 @@ export function computePlayerUnitStats(unitId: string, progress: PlayerProgressi
   if (fireball) abilityDamageBonus = mainAttack - baseAttack;
   else if (mainAttack !== base.damage) overrides.damage = mainAttack;
 
-  if (bonus.moveSpeedPercent !== 0) overrides.moveSpeed = base.moveSpeed * (1 + bonus.moveSpeedPercent / 100);
+  // Vitesse : base x (1 + % de run), puis le facteur propre de l'Ecurie (2026-11-29, run/moveSpeedBonus.ts) une fois,
+  // sur la vitesse finale ; le multiplicateur global vient ensuite dans la simulation.
+  const moveSpeed = base.moveSpeed * (1 + bonus.moveSpeedPercent / 100) * playerMoveSpeedFactor(progress.upgrades);
+  if (moveSpeed !== base.moveSpeed) overrides.moveSpeed = moveSpeed;
 
   return {
     statOverrides: Object.keys(overrides).length > 0 ? overrides : undefined,

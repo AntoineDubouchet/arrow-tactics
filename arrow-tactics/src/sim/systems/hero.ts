@@ -584,10 +584,11 @@ export function refreshHeroStats(e: Entity, rule: 'add' | 'ratio'): void {
   const b = h.equipment;
   const prevMaxHp = e.stats.maxHp;
   const maxHp = base.maxHp + b.maxHp;
-  // Vitesse : niveau + equipement, puis le multiplicateur global (data/units.ts).
+  // Vitesse : niveau + equipement, puis le facteur de marche resolu (Ecurie, 2026-11-29 : une fois, recalcule d'un
+  // bloc comme le reste) et le multiplicateur global (data/units.ts).
   // Degats : base + bonus PHYSIQUE seulement (b.magicDamage ne touche ni
   // l'attaque de base ni le Tourbillon, 2026-11-05).
-  e.stats = { ...e.stats, maxHp, damage: base.damage + b.damage, moveSpeed: (base.moveSpeed + b.moveSpeed) * UNIT_MOVE_SPEED_MULTIPLIER, attackCooldown: base.attackCooldown / (1 + b.attackSpeed) };
+  e.stats = { ...e.stats, maxHp, damage: base.damage + b.damage, moveSpeed: (base.moveSpeed + b.moveSpeed) * h.moveSpeedFactor * UNIT_MOVE_SPEED_MULTIPLIER, attackCooldown: base.attackCooldown / (1 + b.attackSpeed) };
   e.hp = adjustCurrent(e.hp, prevMaxHp, maxHp, rule);
   const prevMaxMana = h.maxMana;
   h.maxMana = h.baseMaxMana + b.maxMana;

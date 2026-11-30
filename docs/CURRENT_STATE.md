@@ -773,8 +773,9 @@ coûte toujours 20, une Caserne toujours 15).
 - effets : Mine (tranche d'or) ; Tour (+120 PV, +15 dégâts) ; Caserne Niv. 2 :
   production de l'Homme d'armes
   et accès à sa technologie ; Camp d'archerie Niv. 2 : Archers +50 PV, +8
-  dégâts ; Sanctuaire Niv. 2 : Mages +70 PV, +14 Boule de feu ; Écurie Niv. 2
-  : Cavaliers +120 PV, +5 % vitesse — tous **rétroactifs** (unités présentes
+  dégâts ; Sanctuaire Niv. 2 : Mages +70 PV, +14 Boule de feu ; Écurie : rang
+  N1 → N10, +5 % de vitesse de déplacement par rang pour toutes les unités du joueur (depuis le 2026-11-29 ;
+  Cavaliers +120 PV, +5 % vitesse avant) — tous **rétroactifs** (unités présentes
   et futures, §14). Valeurs provisoires ;
 - un niveau qui augmente les PV max (Tour) augmente aussi les PV
   actuels du même écart : les PV manquants restent les mêmes ; une file
@@ -874,12 +875,15 @@ pour rester à la hauteur de la Caserne et de la tour de la Baliste) :
   est au Sanctuaire.
 - Une Église détruite disparaît de la run comme les autres bâtiments.
 
-La Forge (modèle `blue_blacksmith`) est un vrai bâtiment : ciblable,
+La Forge (modèle validé d'atelier `forge.json` depuis le 2026-11-29, `blue_blacksmith` en repli) est un vrai
+bâtiment : ciblable,
 destructible, collidable. Elle n'a ni production ni revenu ; toutes les
 Forges ouvrent le **même** écran d'améliorations (§14), sans bonus par
 exemplaire. Elle n'améliore plus la Mine ni la Caserne. Si toutes les Forges sont détruites, les améliorations déjà
 achetées restent actives, mais aucun nouvel achat n'est possible tant
-qu'une Forge n'est pas reconstruite.
+qu'une Forge n'est pas reconstruite. Depuis le 2026-11-29, son **rang** N1 → N10, partagé par toutes les
+Forges, accélère les montées de rang et les recherches de toute la ville (§14, §16 quater) ; il reste acquis sans
+Forge.
 
 ## 6 bis. Héros, ressources, carte procédurale (direction Hero RTS, provisoire)
 
@@ -1123,10 +1127,10 @@ finale) :
 | Auberge (recrute le Paladin depuis le 2026-11-21, G63 ; sans production du 2026-11-08 au 2026-11-21) | 10 | 20 | — | 8 s |
 | Caserne (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 20 | 10 | 8 s |
 | Camp d'archerie (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 25 | 5 | 8 s |
-| Forge | 10 | 15 | 20 | 8 s |
+| Forge (2 × 2, 360 PV ; rang N1 → N10 depuis le 2026-11-29 : vitesse des améliorations et des recherches) | 10 | 15 | 20 | 8 s |
 | Tour | 15 | 10 | 25 | 10 s |
 | Sanctuaire (2 × 2, 480 PV) | 25 | 15 | 20 | 10 s |
-| Écurie (4 × 4 depuis le 2026-11-21, 3 × 3 avant ; 600 PV) | 20 | 25 | 15 | 10 s |
+| Écurie (4 × 4 depuis le 2026-11-21, 3 × 3 avant ; 600 PV ; rang N1 → N10 depuis le 2026-11-29 : vitesse de déplacement de toutes les unités du joueur) | 20 | 25 | 15 | 10 s |
 | Église | 35 | 15 | 25 | 12 s |
 | Palissade (par case de longueur) | — | 0,5 | — | 1,5 s |
 | Porte de palissade | 4 | — | 4 s |
@@ -1305,7 +1309,13 @@ peuvent choisir le même chantier, sans bonus nouveau.
   sélectionnée au lancement) : quelques anneaux de sélection et d'ordre, visibles au centre du camp
   pendant ces images, préparent leurs shaders ; sans eux, la première sélection ou le premier combat en
   compilait deux en pleine partie (mesuré par test : 2 programmes ; 0 après). L'apparition du premier
-  Paladin recruté n'en compile aucun. **Temps de partie** (2026-11-19) : la partie mise en place
+  Paladin recruté n'en compile aucun. Depuis le 2026-11-29, une Maison d'atelier en chantier (translucide),
+  cachée sous l'Hôtel de ville pendant ces images, prépare la variante des chantiers : le premier chantier de la
+  partie compilait ce programme en pleine partie (1,5 à 2,2 s d'image figée mesurés à la pose de la première
+  Caserne). Depuis le 2026-11-30, le **fantôme de pose** d'une Maison d'atelier (translucide, sans brume), caché de
+  même, prépare la variante des fantômes : le premier fantôme d'un bâtiment d'atelier de la partie, au passage de
+  la souris sur le terrain après Construire, figeait l'image ~1,4 s (66 à 77 ms au plus après ; chargement plus
+  long d'environ 1 s, cache de shaders vide). **Temps de partie** (2026-11-19) : la partie mise en place
   reste en pause (`loop.timeScale = 0`, comme le menu Pause) pendant ses premières images, puis
   démarre au retrait de l'écran, quand les commandes deviennent disponibles : tick 0, compte à
   rebours de la première vague complet (« dans 120 s »), unités et stock de départ ; l'horloge de la
@@ -1515,7 +1525,8 @@ horizon) derrière la carte ronde ; même rendu dans l'éditeur.
   de début de manche n'est plus utilisée ;
 - **améliorations, technologies, Baliste** : depuis la fiche du bâtiment
   bâti (ou de la Baliste), en temps réel, **toujours par sa file** (20 s
-  pour une amélioration, 30 s pour une technologie de Forge, provisoire ;
+  pour une amélioration, 30 s pour une technologie de Forge, provisoire ; durées de base, divisées depuis le
+  2026-11-29 par la vitesse du rang de la Forge, §14 ;
   payée au clic, appliquée à sa fin ; une seule amélioration et une seule
   recherche d'une technologie donnée à la fois). Aucun écran ne fige plus
   le jeu (2026-11-05, §14) ;
@@ -2023,6 +2034,14 @@ G20) :
   plateau est désormais découpé en morceaux de 16 × 16 cases
   (`Board.terrain`, comme dans l'éditeur) : une pose ne reconstruit que
   les morceaux touchés (25 à 47 ms mesurés, 2 à 4 morceaux ; KI-53).
+  **Correctif de pose** (2026-11-29, patch d'Antoine) : le champ des chemins (`render/pathMask.ts`) reprend le
+  fond du village et ne recalcule que les paquets que les nouvelles formes atteignent ; les longs chemins sont
+  mesurés par groupes de tronçons élagués (`prepareShapeDistance`) ; la distance aux chemins de l'essai
+  (`render/essaiSols.ts`, `chemins`) se calcule sur le seul rectangle de la terre, marge comprise. Dessin
+  identique (vérifié hors navigateur, octet pour octet). Mesuré à la pose d'une Caserne puis d'un Camp
+  d'archerie (graine 5, prairie, build livré, profil CPU) : repeinte du sol de 1 111 et 1 080 ms avant, 90 et
+  94 ms après ; plus longue image dans la seconde qui suit le clic : 2 256 à 2 966 ms pour la Caserne (première pose de la partie : compilation du chantier puis repeinte) et 1 044 à 1 124 ms pour le Camp d'archerie avant, 104 à 129 ms et 108 à 195 ms après
+  (avec le préchauffage du chantier : §6 bis, « écran de chargement »).
 
 ## 6 nonies. Or monnaie, gisements, Maison A/B, Sanctuaire, Écurie
 
@@ -2075,7 +2094,9 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
   emprise 3 × 3, d'où 4 × 4 et `modelScale` 0,9 ; rayon 2,0) : producteur standard ; produit le
   **Cavalier léger** (unité `cavalier` existante, 15 or, 12 s) ;
   amélioration Niv. 2 par la file (Cavaliers +120 PV et +5 % de vitesse depuis G65 ; les « +5 PV du bâtiment » d'origine sont remplacés depuis le 2026-11-05, §14), qui s'intercale
-  entre deux unités (unité → amélioration → unité vérifié).
+  entre deux unités (unité → amélioration → unité vérifié). **Depuis le 2026-11-29** : modèle validé
+  d'Antoine (`ecurie.json`, §16 quater), rang N1 → N10 du type, +5 % de vitesse de déplacement par rang pour
+  **toutes** les unités du joueur (§14) ; le Niv. 2 propre aux Cavaliers (+120 PV, +5 %) est retiré.
 - **Ralliement** : proposé à tout bâtiment qui produit des unités par sa
   file (Église et Sanctuaire compris), plus seulement aux producteurs
   legacy.
@@ -2630,7 +2651,7 @@ dégâts et soins : passe suivante.
   `UnitDef.cost` (ancien prix en or) ne sert plus qu'à la **valeur** d'une unité (XP de la ville à la mort
   d'un ennemi) : l'XP des vagues est inchangée.
 - **Améliorations à nourriture** (or inchangé) : Caserne Niv. 2 (+60), Camp d'archerie Niv. 2 (+50),
-  Sanctuaire Niv. 2 (+50), Écurie Niv. 2 (+60) (`BuildingDef.upgradeFoodCostBase`) ; technologie
+  Sanctuaire Niv. 2 (+50), Écurie Niv. 2 (+60 ; depuis le 2026-11-29, rang r : 60 × (r − 1)) (`BuildingDef.upgradeFoodCostBase`) ; technologie
   « Entraînement des hommes d'armes » (+40). Forge, Mine, Tour, Baliste : sans nourriture.
 - **Affichage des coûts** : un seul format partout (recrutements, améliorations, recherches, menu
   Construire), **nourriture, bois, pierre, or** : « [A] Villageois — 50 nourriture · 8 s », « Rechercher :
@@ -4266,7 +4287,8 @@ valeurs **PROVISOIRES** :
   plus, non implémenté), les niveaux des producteurs à portée « run »
   (`barracks`, `archery`, `shrine`, `stables`), et depuis le 2026-11-29 les
   rangs de la Scierie et du Camp de mineur (`sawmill`, `miner_camp`, N1 → N10,
-  bonus de dépôt, §6 undecies). Une technologie acquise
+  bonus de dépôt, §6 undecies), et depuis le 2026-11-29 celui de la Forge (`forge`, N1 → N10, vitesse des
+  améliorations et des recherches). Une technologie acquise
   reste acquise pour la run même si tous ses sites sont détruits ; deux
   Forges partagent la même recherche (la seconde affiche « Terminé »).
 - **File unique** : une recherche est une commande `research` de la file
@@ -4279,6 +4301,15 @@ valeurs **PROVISOIRES** :
 - **Fiche** (pas de gros écran) : une ligne par technologie du site —
   « Rechercher : Nom — coût · durée » (désactivé : or ou stock insuffisant,
   file pleine), « En recherche », « Requiert Niv. 2 », « Terminé — effet ».
+- **Vitesse de la Forge** (2026-11-29, décision d'Antoine ; `run/orderSpeed.ts`, `BuildingDef.orderSpeedPerLevel`) :
+  chaque rang de la Forge après le N1 ajoute 35 % de la vitesse de base aux montées de rang des bâtiments (fiche de
+  n'importe quel bâtiment, Tour et Baliste comprises) et à toutes les recherches (Forge, Caserne, recherche de la
+  ville) : vitesse = 1 + 0,35 × (rang − 1), durée = durée de base / vitesse. Armes forgées : 30 s, 22,22 s au N2 ;
+  Pieux défensifs : 60 s, 14,46 s au N10 ; montée de rang : 20 s, 14,81 s au N2. Une seule fois, quel que soit le
+  nombre de Forges ; rang gardé si toutes les Forges disparaissent. La durée est **fixée à la commande** : un rang
+  qui se termine vaut pour les commandes passées ensuite ; une commande déjà en file garde la sienne (choix
+  d'essai, point ouvert, KI-134). Les fiches affichent la durée réelle au centième (« · 22,22 s »). La
+  production des unités n'est pas accélérée.
 - **Technologies** (`data/technologies.ts`) :
 
 | Technologie | Site | Coût | Durée | Effet |
@@ -4293,9 +4324,20 @@ valeurs **PROVISOIRES** :
   Héros, le Villageois ni une unité neutre. Règle dérivée de la définition
   (`hero`, `worker`, `neutral`), pas une liste.
 - **Niveaux de producteurs** (§6) : Camp d'archerie Niv. 2 → Archers +50 PV,
-  +8 dégâts ; Sanctuaire Niv. 2 → Mages +70 PV, +14 Boule de feu ; Écurie
-  Niv. 2 → Cavaliers +120 PV, +5 % vitesse (sur la vitesse de base, avant le
-  ×1,4 global) ; Caserne Niv. 2 → Homme d'armes et sa technologie.
+  +8 dégâts ; Sanctuaire Niv. 2 → Mages +70 PV, +14 Boule de feu ; Caserne Niv. 2 → Homme d'armes et sa
+  technologie. L'Écurie n'a plus de bonus de roster depuis le 2026-11-29 (Cavaliers +120 PV, +5 % vitesse
+  avant) : son rang accélère toutes les unités (ci-dessous).
+- **Vitesse de l'Écurie** (2026-11-29, décision d'Antoine ; `run/moveSpeedBonus.ts`,
+  `BuildingDef.moveSpeedPerLevel`) : chaque rang de l'Écurie après le N1 ajoute 5 % de la vitesse de
+  déplacement de base à **toutes les unités mobiles du joueur**, présentes et futures (Villageois, Paladin,
+  Cavaliers et autres) : facteur propre = 1 + 0,05 × (rang − 1) — ×1,00 au N1, ×1,05 au N2, ×1,45 au N10 —,
+  appliqué une fois à la vitesse finale (base, niveau et équipement du Héros compris), avant le ×1,4 global.
+  Une seule fois quel que soit le nombre d'Écuries ; effet à la fin de l'amélioration du rang ; rang gardé sans
+  Écurie (règle commune des rangs). Seule la marche change (trajets de récolte compris) : durées de récolte,
+  d'attaque et de recrutement intactes ; jamais les ennemis. Unités ordinaires : `computePlayerUnitStats`,
+  rétroactif (`refreshPlayerUnitStats`) ; Héros : facteur déjà résolu donné à la simulation
+  (`World.setHeroMoveSpeedFactor`, `HeroState.moveSpeedFactor`), appliqué par `refreshHeroStats` à chaque
+  recalcul (niveau, équipement), jamais cumulé. Le cycle de marche des modèles n'est pas accéléré avec.
 - **Une seule hiérarchie de stats** (`run/playerUnitStats.ts`,
   `computePlayerUnitStats`) : base `UnitDef` + talents + bonus du
   producteur × son niveau + technologies acquises ; bonus fixes d'abord,
@@ -4649,7 +4691,8 @@ camp, les lignes et les portes posées par le joueur ; puis la **Caserne**
 (même nuit), passée de 3 × 3 à 4 × 4 ; puis le **Camp d'archerie** (le
 Guet du Chêne, 29/11), passé lui aussi de 3 × 3 à 4 × 4 ; puis la **Scierie**
 (29/11), en 3 × 3, avec le rang N1 → N10 de son type ; puis le **Camp de
-mineurs** (29/11), en 3 × 3, avec le même rang. La Baliste reste un
+mineurs** (29/11), en 3 × 3, avec le même rang ; puis la **Forge** (29/11), en 2 × 2, avec son rang
+N1 → N10. La Baliste reste un
 **brouillon** : on ne la voit qu'avec
 `batiments=atelier` (aperçu), le jeu ordinaire garde pour elle son modèle
 acheté.
@@ -4657,12 +4700,12 @@ acheté.
 - **Modèles** : `arrow-tactics/public/batiments/` — `hotel-de-ville.json`,
   `maison.json`, `auberge.json`, `baliste.json`, `palissade.json`,
   `porte-de-palissade.json`, `caserne.json`,
-  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, et `index.json` qui les
+  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, `forge.json`, `ecurie.json`, et `index.json` qui les
   liste : `modeles` (tous) et `jeu` (les modèles validés, ceux du jeu
   ordinaire : `hotel-de-ville`, `maison`, `auberge`, `palissade`,
-  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`). Un modèle habille le
+  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`, `forge`, `ecurie`). Un modèle habille le
   **type** de bâtiment nommé par son champ `batiment` (`townhall`, `house`,
-  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`, `sawmill`, `miner_camp`) : toute Maison, Auberge, Caserne, Camp d'archerie, Scierie ou Camp de mineur, celle du camp de départ
+  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`, `sawmill`, `miner_camp`, `forge`) : toute Maison, Auberge, Caserne, Camp d'archerie, Scierie, Camp de mineur ou Forge, celle du camp de départ
   comme celle bâtie depuis le menu Construire (fantôme de pose, chantier,
   vignette du menu compris), prend le même fichier et le même constructeur
   que l'atelier.
@@ -4796,6 +4839,31 @@ acheté.
   a le même rang, payé en pierre, pour la pierre et l'or extrait (§6 undecies) ; depuis le même jour, il est
   habillé par le Camp de mineurs validé (`camp-de-mineurs.json`, 3 × 3, `blue_workshop` en repli), dont le visuel
   suit aussi ce rang.
+- **Forge en partie** (depuis le 2026-11-29) : celle posée depuis le menu Construire (vignette, fantôme, chantier,
+  bâtiment terminé) est le modèle validé d'Antoine (`forge.json`, 454 pièces, dix niveaux, emprise **2 × 2**
+  inchangée, `blue_blacksmith` en repli), entrée du modèle (0,045 ; 0,96), toile de faction (marque de maîtrise du
+  N10) à la couleur du joueur. Son visuel suit le **rang du type**, de N1 à N10 : toutes les Forges, bâties et
+  futures, montrent le rang acquis. Rang acheté depuis la fiche, un seul en file pour le type : tarif d'essai
+  repris du Camp de mineur faute de tarif fixé (PROVISOIRE) : rang r = 10 × (r − 1) or + 20 × (r − 1) pierre,
+  20 s de base (14,81 s au N2, la Forge accélérant aussi sa propre montée). Fiche : « Vitesse des améliorations
+  et recherches » (aucun bonus au Niv. 1, puis +35 % par rang, toute la ville) et l'effet du rang suivant ; stock
+  insuffisant : bouton visible, grisé, ressource manquante en dessous. Effet : §14. **Foyer** : braises et
+  petites flammes sur l'ancre `foyer` du modèle, quand la Forge est bâtie (`WarmLights.syncHearths`,
+  `buildHearthFire`), sans lumière (une lumière de plus recompilerait tous les shaders éclairés). Barre de PV
+  à 2,1 (1,7 avant ; modèle de 0,91 de haut au N1, 1,91 au N10).
+- **Écurie en partie** (depuis le 2026-11-29) : celle posée depuis le menu Construire (vignette, fantôme,
+  chantier, bâtiment terminé) est le modèle validé d'Antoine (`ecurie.json`, 847 pièces, dix niveaux, emprise
+  **4 × 4** inchangée, `blue_stables` en repli ; `modelScale` 0,9 ne vaut plus que pour ce repli), chevaux
+  décoratifs du modèle, toiles de faction (chabraque du N6, livrées et pennons du N10) à la couleur du joueur.
+  Entrée du modèle (0,13 ; 1,914) : les Cavaliers recrutés sortent devant elle, bâtiment tourné compris
+  (`ObstacleDef.entrance`, comme la Caserne), puis rejoignent le ralliement. Son visuel suit le **rang du
+  type**, de N1 à N10 : toutes les Écuries, bâties et futures, montrent le rang acquis. Rang acheté depuis la
+  fiche, un seul en file pour le type : rang r = 20 × (r − 1) or + 60 × (r − 1) nourriture, 20 s de base
+  (le N2 d'avant prolongé faute de barème N3–N10, PROVISOIRE ; 900 or + 2 700 nourriture du N2 au N10),
+  durée accélérée par la Forge. Fiche : « Vitesse de déplacement » (aucun bonus au Niv. 1, puis +5 % par rang,
+  « toutes tes unités » ; au N10, le bonus final +45 % et « Niveau maximum ») et l'effet du rang suivant ;
+  stock insuffisant : bouton visible, grisé, ressource manquante en dessous. Effet : §14. Barre de PV à 3,2
+  (2,6 avant ; girouette du N10 à 2,96).
 - **Remparts d'atelier en partie** (depuis le 2026-11-29, `render/wallModels.ts`) :
   chaque pièce de mur (segment ou porte, ligne A → B) prend le modèle de son
   type, au niveau visuel 1 en survie normale : enceinte du camp, lignes et

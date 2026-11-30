@@ -571,8 +571,8 @@ extrait ; G33). À voir aussi :
   Héros lisant `magicDamage`,
   visuels des pièces de corps (KI-44), anneau des vagues face au camp
   agrandi (Vagues V2) ;
-- amélioration de l'Écurie et du Sanctuaire plus parlante que +5 PV
-  (G26) ;
+- amélioration du Sanctuaire plus parlante que +5 PV (G26 ; l'Écurie : fait
+  le 2026-11-29, rang N1 → N10, vitesse de déplacement de toutes les unités) ;
 - ~~éditeur : génération procédurale (graine) et vue globale (G27)~~ :
   faites le 2026-11-03 ; ~~poser / déplacer un camp à la main, niveau des
   camps~~ : faits le 2026-11-04 (G34, Départ Survie, validation) ; à
@@ -676,9 +676,9 @@ coffre, drop du Maraudeur). À faire :
 (2026-11-28, CURRENT_STATE.md §16 quater, DESIGN_DECISIONS.md G85). Suites
 possibles, sans décision :
 
-- les autres bâtiments du jeu (Forge, Tour, Église, Sanctuaire, Écurie),
+- les autres bâtiments du jeu (Tour, Église, Sanctuaire, Écurie),
   à créer dans l'atelier (murs, portes, Caserne, Camp d'archerie, Scierie
-  et Camp de mineur faits le 2026-11-29 ; la Mine doit être retirée
+  et Camp de mineur faits le 2026-11-29, Forge le 2026-11-29 ; la Mine doit être retirée
   du jeu, audit des améliorations du 29/11) ;
 - états de **chantier** et de **ruine** tirés du modèle lui-même (par
   exemple : seules les pièces de charpente pendant le chantier ; pièces
@@ -686,7 +686,9 @@ possibles, sans décision :
 - **brancher le niveau visuel sur le niveau de jeu** du bâtiment : **fait
   pour le Camp d'archerie** (2026-11-29 : N1, puis N2 après son amélioration,
   `BuildingDef.modelLevelFollowsRank`) et **la Scierie** (rang N1 → N10 de son
-  type, avec le Camp de mineur : bonus de dépôt, 2026-11-29) ; pour les autres types, avec la grille
+  type, avec le Camp de mineur : bonus de dépôt, 2026-11-29), puis **la Forge**
+  (2026-11-29 : vitesse des améliorations et des recherches), puis **l'Écurie** (2026-11-29 : vitesse de
+  déplacement de toutes les unités) ; pour les autres types, avec la grille
   des rangs partagés N1 → N10 décidée le 29/11 (audit des améliorations),
   une fois les effets de chaque rang définis par Antoine ;
 - confort d'atelier : sélection multiple, miroir, copier / coller entre
@@ -700,7 +702,7 @@ possibles, sans décision :
   la Maison** (2026-11-28, soir), **pour l'Auberge, la palissade, sa
   porte et la Caserne** (nuit du 28 au 29 ; la Caserne passée en 4 × 4),
   **pour le Camp d'archerie** (le Guet du Chêne, 29/11, passé en 4 × 4),
-  **pour la Scierie** et **le Camp de mineur** (29/11, 3 × 3) ;
+  **pour la Scierie** et **le Camp de mineur** (29/11, 3 × 3), **pour la Forge** (29/11, 2 × 2) ;
   règle d'Antoine pour les suivants : un modèle validé remplace l'ancien de
   son type dans la même livraison (`CLAUDE.md` §9) — la Baliste reste un
   brouillon ;

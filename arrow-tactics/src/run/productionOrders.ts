@@ -7,6 +7,8 @@ import type { World } from '../sim/world';
 import { effectiveBallistaMaxHp } from './ballistaUpgradeEffects';
 import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
 import { applyBuildingUpgrade, buildingUpgradeCost, canAffordBuildingUpgrade } from './buildingUpgrades';
+import { playerMoveSpeedFactor } from './moveSpeedBonus';
+import { orderSeconds } from './orderSpeed';
 import { computePlayerUnitStats } from './playerUnitStats';
 import { ballistaUpgradeGoldCost, canBallistaLevelUp, grantRunUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
 import type { OwnedBuilding, RunState } from './runState';
@@ -79,7 +81,8 @@ export function isBuildingUpgradePending(world: World, entity: Entity): boolean 
 export function queueBuildingUpgradeOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, level: number): number | null {
   if (!canAffordBuildingUpgrade(entity.unitId, level, run) || isBuildingUpgradePending(world, entity)) return null;
   const cost = buildingUpgradeCost(entity.unitId, level);
-  const orderId = world.queueProduction(entity.id, { kind: 'upgrade' }, BUILDING_UPGRADE_SECONDS);
+  // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), fixee a la commande.
+  const orderId = world.queueProduction(entity.id, { kind: 'upgrade' }, orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS));
   if (orderId === null) return null;
   pay(run, ledger, orderId, cost);
   return orderId;
@@ -98,7 +101,7 @@ export function queueBallistaUpgradeOrder(run: RunState, world: World, ledger: O
   if (!canBallistaLevelUp(level) || isBallistaUpgradePending(ballista)) return null;
   const cost = stockCost({ gold: ballistaUpgradeGoldCost(level) });
   if (!canAffordCost(run, cost)) return null;
-  const orderId = world.queueProduction(ballista.id, { kind: 'upgrade' }, BUILDING_UPGRADE_SECONDS);
+  const orderId = world.queueProduction(ballista.id, { kind: 'upgrade' }, orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS));
   if (orderId === null) return null;
   pay(run, ledger, orderId, cost);
   return orderId;
@@ -130,9 +133,11 @@ export function queueTechnologyOrder(run: RunState, world: World, ledger: OrderL
   const def = getTechnology(techId);
   if (!isTechnologySite(def, entity.unitId) || !isTechnologyAvailable(run.upgrades, techId, siteLevel) || isTechnologyPending(world, techId) || !canAffordTechnology(run, def)) return null;
   const siteReady = entity.alive && entity.isBuilding && entity.team === 'player' && !entity.construction;
+  // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), fixee a la commande.
+  const seconds = orderSeconds(run.upgrades, def.seconds);
   const orderId = def.town
-    ? siteReady ? world.queueTownResearch(techId, def.seconds) : null
-    : world.queueProduction(entity.id, { kind: 'research', techId }, def.seconds);
+    ? siteReady ? world.queueTownResearch(techId, seconds) : null
+    : world.queueProduction(entity.id, { kind: 'research', techId }, seconds);
   if (orderId === null) return null;
   pay(run, ledger, orderId, technologyCost(def.id));
   return orderId;
@@ -231,11 +236,13 @@ export function completeOrders(
 
 /** Stats effectives de TOUTES les unites vivantes du joueur recalculees
  *  (run/playerUnitStats.ts) et reappliquees par la simulation
- *  (World.applyUnitStats : PV a la meme fraction). Jamais le Heros. */
+ *  (World.applyUnitStats : PV a la meme fraction). Jamais le Heros, qui recoit seulement le facteur de marche de
+ *  l'Ecurie (2026-11-29, World.setHeroMoveSpeedFactor : Heros presents et a venir, une seule fois). */
 export function refreshPlayerUnitStats(world: World, progress: PlayerProgression): void {
   for (const e of world.entities) {
     if (!e.alive || e.team !== 'player' || e.isBuilding || e.hero) continue;
     const s = computePlayerUnitStats(e.unitId, progress);
     world.applyUnitStats(e, s.statOverrides, s.abilityDamageBonus, s.tauntShieldBonus);
   }
+  world.setHeroMoveSpeedFactor('player', playerMoveSpeedFactor(progress.upgrades));
 }

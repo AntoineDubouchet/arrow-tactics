@@ -73,7 +73,10 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   const shrine = getBuilding('shrine');
   check('Sanctuaire : produit le Mage ; Niv. 2 : Mages +70 PV, +14 Boule de feu (grille G65) ; plus de PV du batiment ni de parchemins',
     JSON.stringify(producibleUnits('shrine', 0)) === '["mage"]' && isUpgradableBuilding('shrine') && buildingUpgradeScope('shrine') === 'run' && JSON.stringify(shrine.rosterBonusPerLevel) === '{"mage":{"hp":70,"attack":14}}' && shrine.hpPerLevel === undefined && !/parchemin/i.test(shrine.description ?? ''));
-  check('Ecurie : Niv. 2 : Cavaliers +120 PV (grille G65), +5 % vitesse ; plus de PV du batiment', JSON.stringify(getBuilding('stables').rosterBonusPerLevel) === '{"cavalier":{"hp":120,"moveSpeedPercent":5}}' && getBuilding('stables').hpPerLevel === undefined && buildingUpgradeScope('stables') === 'run');
+  // 2026-11-29 (decision d'Antoine) : rangs N1 a N10, +5 % de vitesse de deplacement par rang a TOUTES les unites du
+  // joueur ; l'ancien Niv. 2 propre aux Cavaliers (+120 PV, +5 % vitesse) est retire.
+  const stablesDef = getBuilding('stables') as any;
+  check('Ecurie : rangs N1 a N10 (niveau de run) ; +5 % de vitesse de deplacement par rang pour toutes les unites ; plus de bonus propre aux Cavaliers ni de PV du batiment', stablesDef.rosterBonusPerLevel === undefined && JSON.stringify(stablesDef.moveSpeedPerLevel) === '{"percent":5}' && stablesDef.maxUpgradeLevel === 9 && stablesDef.modelLevelFollowsRank === true && stablesDef.hpPerLevel === undefined && buildingUpgradeScope('stables') === 'run');
   const forge = getBuilding('forge') as any;
   check('Forge : technologies Armes forgees I et Armures forgees I ; plus d outil de recolte ni d ecran d ameliorations',
     technologiesAt('forge').map((t: any) => t.id).join() === 'forge_weapons,forge_armor' && forge.unlocksTools === undefined && forge.runUpgradeSite === undefined);

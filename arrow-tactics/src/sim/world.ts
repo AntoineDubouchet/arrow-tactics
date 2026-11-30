@@ -253,6 +253,10 @@ export class World {
   /** Pieux defensifs des murs (2026-11-24, G72, sim/systems/wallSpikes.ts) : parametres deja resolus, fournis par
    *  l'orchestration quand l'amelioration est acquise ; null : aucun pieu. Remis a null a chaque carte. */
   wallSpikes: WallSpikeParams | null = null;
+  /** Facteur de vitesse de marche des Heros, par camp (2026-11-29, rang de l'Ecurie) : deja resolu, fourni par
+   *  l'orchestration (setHeroMoveSpeedFactor) ; absent = 1. Donne aux Heros presents et a ceux qui apparaissent
+   *  ensuite (spawnHero). Remis a zero a chaque carte. */
+  private heroMoveSpeedFactors = new Map<Team, number>();
   /** Items tombes au sol au dernier pas (coffre, ennemi abattu). */
   lootEvents: LootDropEvent[] = [];
   /** Outils de recolte deja RESOLUS par l'orchestration (run/
@@ -411,6 +415,7 @@ export class World {
     for (const n of this.resourceNodes.values()) this.resourceNodeAmounts.set(n.id, harvestNodeCapacity(n));
     this.depletedResourceNodes.clear();
     this.wallSpikes = null;
+    this.heroMoveSpeedFactors.clear();
     // Petits tas d'une ancienne carte (MapDef.resourcePiles) : obsoletes, ignores (2026-11-23, G69).
     this.itemDrops = [];
     this.camps = [];
@@ -923,10 +928,24 @@ export class World {
       baseMaxMana: kit.maxMana,
       baseManaRegen: kit.manaRegen,
       equipment: { ...equipment },
+      moveSpeedFactor: this.heroMoveSpeedFactors.get(team) ?? 1,
     };
-    // Equipement porte des l'apparition : stats finales (meme proportion).
-    if (Object.values(equipment).some((v) => (Array.isArray(v) ? v.length > 0 : v !== 0))) refreshHeroStats(e, 'ratio');
+    // Equipement porte des l'apparition, ou marche acceleree (Ecurie) : stats finales (meme proportion).
+    if (e.hero.moveSpeedFactor !== 1 || Object.values(equipment).some((v) => (Array.isArray(v) ? v.length > 0 : v !== 0))) refreshHeroStats(e, 'ratio');
     return e;
+  }
+
+  /** Facteur de vitesse de marche des Heros du camp `team` (2026-11-29, rang de l'Ecurie, run/moveSpeedBonus.ts),
+   *  deja resolu par l'orchestration : retenu pour les Heros a venir et applique aux Heros presents, morts compris
+   *  (stats recalculees d'un bloc, PV et mana inchanges). Sans effet si le facteur ne change pas. */
+  setHeroMoveSpeedFactor(team: Team, factor: number): void {
+    if ((this.heroMoveSpeedFactors.get(team) ?? 1) === factor) return;
+    this.heroMoveSpeedFactors.set(team, factor);
+    for (const e of this.entities) {
+      if (e.team !== team || !e.hero || e.hero.moveSpeedFactor === factor) continue;
+      e.hero.moveSpeedFactor = factor;
+      refreshHeroStats(e, 'ratio');
+    }
   }
 
   /** Heros recrute ou cree pour le joueur (2026-11-21, G63) : au niveau et a l'experience ACTUELS de la

@@ -430,6 +430,27 @@ export function buildTorch(): { group: THREE.Group; flameY: number } {
   return { group, flameY: 0.85 };
 }
 
+/** Foyer d'un batiment d'atelier (2026-11-29, Forge : ancre `foyer` de son modele) : lit de braises et petites
+ *  flammes, origine sur l'ancre (au-dessus des charbons du brasier). Materiaux du feu de camp, deja compiles ; AUCUNE
+ *  lumiere : une lumiere de plus changerait les variantes de tous les shaders eclaires (recompilation, pause). */
+export function buildHearthFire(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'hearth_fire';
+  // Ellipse de 0,42 x 0,25 : dans le brasier de la Forge (0,47 x 0,32 entre ses levres).
+  const embers = new THREE.Mesh(new THREE.CircleGeometry(0.14, 12), emberMaterial);
+  embers.rotation.x = -Math.PI / 2;
+  embers.scale.set(1.5, 0.9, 1);
+  embers.position.y = 0.004;
+  embers.userData['sharedMaterial'] = true;
+  group.add(embers);
+  group.add(buildFlames(0.075, 0.24, 0.01, [
+    { color: 0xff5a1a, opacity: 0.72, dx: -0.1, dz: 0.02, scale: 1.0 },
+    { color: 0xff9a2e, opacity: 0.62, dx: 0.06, dz: -0.03, scale: 1.15 },
+    { color: 0xffd25a, opacity: 0.5, dx: 0.14, dz: 0.04, scale: 0.7 },
+  ], 1));
+  return group;
+}
+
 /** Libere ce qu'un feu ou une torche possede en propre (geometries) ; les materiaux sont partages
  *  et restent en place. */
 export function disposeFireProp(root: THREE.Object3D): void {

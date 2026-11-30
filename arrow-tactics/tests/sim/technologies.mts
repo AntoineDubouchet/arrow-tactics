@@ -146,13 +146,15 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, shrine, 0);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
   check('Sanctuaire Niv. 2 : Mage present +70 PV, Boule de feu +14 (abilityDamageBonus 140) ; futur Mage idem ; PV du Sanctuaire inchanges', mage.stats.maxHp === getUnit('mage').stats.maxHp + 700 && mage.abilityDamageBonus === 140 && T.spawnUnit('mage', 9.5, 4.5).abilityDamageBonus === 140 && shrine.stats.maxHp === getBuilding('shrine').maxHp && fireball !== undefined, { mage: { max: mage.stats.maxHp, ab: mage.abilityDamageBonus } });
-  // Ecurie : Cavalier (+5 PV, +5 % vitesse dans la chaine normale, avant le x1,4 global).
+  // Ecurie (2026-11-29) : son rang accelere la marche de TOUTES les unites du joueur (x1,05 au N2, puis x1,4 global) ;
+  // le Cavalier garde ses PV (l'ancien +120 PV est retire).
   const stables = T.spawnBuilding('stables', 14, -2);
   const cav = T.spawnUnit('cavalier', 12.5, 4.5);
   const cavBase = getUnit('cavalier').stats;
+  const cavHpBefore = cav.stats.maxHp;
   PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, stables, 0);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
-  check('Ecurie Niv. 2 : Cavalier present +120 PV, vitesse x1,05 (puis x1,4 global) ; futur Cavalier idem', cav.stats.maxHp === cavBase.maxHp + 1200 && Math.abs(cav.stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9 && Math.abs(T.spawnUnit('cavalier', 13.5, 4.5).stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9, { speed: cav.stats.moveSpeed, base: cavBase.moveSpeed });
+  check('Ecurie Niv. 2 : Cavalier present vitesse x1,05 (puis x1,4 global), PV inchanges ; futur Cavalier idem', cav.stats.maxHp === cavHpBefore && Math.abs(cav.stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9 && Math.abs(T.spawnUnit('cavalier', 13.5, 4.5).stats.moveSpeed - cavBase.moveSpeed * 1.05 * UNIT_MOVE_SPEED_MULTIPLIER) < 1e-9, { speed: cav.stats.moveSpeed, base: cavBase.moveSpeed, hp: [cavHpBefore, cav.stats.maxHp] });
   // Caserne : Niv. 2 debloque l'Homme d'armes ; technologie d'entrainement au Niv. 2 seulement.
   const barracks = T.spawnBuilding('barracks', -8.5, -2.5);
   const locked = technologyStatusesAt('barracks', T.run, 0, () => false)[0]!.state;

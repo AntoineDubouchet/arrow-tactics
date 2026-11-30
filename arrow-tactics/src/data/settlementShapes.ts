@@ -112,6 +112,54 @@ function capsuleDistance(ax: number, az: number, bx: number, bz: number, ra: num
   return Math.hypot(px - (ax + vx * t), pz - (az + vz * t)) - (ra + (rb - ra) * t);
 }
 
+/** Mesures répétées sur une même forme (texture des chemins). Un groupe de tronçons
+ *  ne peut pas améliorer la distance connue si son rectangle, même élargi de son
+ *  plus grand rayon, est trop loin. Chaque tronçon retenu garde son calcul exact. */
+export function prepareShapeDistance(shape: DirtShape): (x: number, z: number) => number {
+  if (shape.kind !== 'path' || shape.points.length <= 9) return (x, z) => shapeDistance(shape, x, z);
+  const points = shape.points;
+  type Query = (x: number, z: number, best: number) => number;
+  function group(first: number, last: number): Query {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity, maxRadius = 0;
+    for (let i = first; i <= last; i++) {
+      const p = points[i]!;
+      minX = Math.min(minX, p.x);
+      minZ = Math.min(minZ, p.z);
+      maxX = Math.max(maxX, p.x);
+      maxZ = Math.max(maxZ, p.z);
+      maxRadius = Math.max(maxRadius, p.r);
+    }
+    let visit: Query;
+    if (last - first <= 8) {
+      visit = (x, z, best) => {
+        for (let i = first; i < last; i++) {
+          const a = points[i]!, b = points[i + 1]!;
+          best = Math.min(best, capsuleDistance(a.x, a.z, b.x, b.z, a.r, b.r, x, z));
+        }
+        return best;
+      };
+    } else {
+      const mid = (first + last) >>> 1;
+      const left = group(first, mid), right = group(mid, last);
+      // Visiter d'abord le côté probablement le plus proche donne une borne plus serrée.
+      const a = points[(first + mid) >>> 1]!, b = points[(mid + last) >>> 1]!;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const midX = (a.x + b.x) / 2, midZ = (a.z + b.z) / 2;
+      visit = (x, z, best) => (x - midX) * dx + (z - midZ) * dz > 0
+        ? left(x, z, right(x, z, best))
+        : right(x, z, left(x, z, best));
+    }
+    return (x, z, best) => {
+      const reach = best + maxRadius;
+      const dx = Math.max(minX - x, 0, x - maxX), dz = Math.max(minZ - z, 0, z - maxZ);
+      if (reach < 0 || dx * dx + dz * dz > reach * reach + 1e-12) return best;
+      return visit(x, z, best);
+    };
+  }
+  const nearest = group(0, points.length - 1);
+  return (x, z) => nearest(x, z, Infinity);
+}
+
 /** Union lissee de deux distances (polynomiale, rayon k). */
 export function smoothUnion(a: number, b: number, k = JOIN): number {
   const h = Math.max(k - Math.abs(a - b), 0) / k;

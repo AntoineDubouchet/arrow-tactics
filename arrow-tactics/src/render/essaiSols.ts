@@ -344,33 +344,53 @@ export class EssaiCause {
     const N = W * H, L1 = N * 4;
     const all = new Set(this.terreCarte);
     for (const k of terre) all.add(k);
-    const inside = new Uint8Array(N), outside = new Uint8Array(N);
-    let any = false;
-    for (let r = 0; r < H; r++) {
-      const z = Math.floor(minZ + (r + 0.5) / RES);
-      for (let c = 0; c < W; c++) {
-        const x = Math.floor(minX + (c + 0.5) / RES);
-        if (all.has(cellKey(x, z))) { inside[r * W + c] = 1; any = true; } else outside[r * W + c] = 1;
-      }
+    for (let k = L1; k < 2 * L1; k += 4) {
+      data[k] = 255;
+      data[k + 3] = 0;
     }
-    if (!any) for (let i = 0; i < N; i++) data[L1 + i * 4] = 255;
-    else {
-      const toOut = chamfer(W, H, outside), toIn = chamfer(W, H, inside);
-      const signed = new Float32Array(N);
-      for (let i = 0; i < N; i++) signed[i] = inside[i] ? -(toOut[i]! - 0.5) / RES : (toIn[i]! - 0.5) / RES;
+    // Au-delà de PATH_RANGE la distance encodée est déjà à 255. Les deux texels
+    // de marge couvrent le demi-texel de rive et le voisinage du lissage 3 × 3.
+    const pad = Math.ceil(PATH_RANGE * RES) + 2;
+    let left = W, right = 0, top = H, bottom = 0;
+    for (const key of all) {
+      const comma = key.indexOf(',');
+      const x = Number(key.slice(0, comma)), z = Number(key.slice(comma + 1));
+      if (!Number.isInteger(x) || !Number.isInteger(z)) continue;
+      const c = (x - minX) * RES, r = (z - minZ) * RES;
+      if (c < 0 || c >= W || r < 0 || r >= H) continue;
+      left = Math.min(left, c);
+      right = Math.max(right, c + RES);
+      top = Math.min(top, r);
+      bottom = Math.max(bottom, r + RES);
+    }
+    if (right > left && bottom > top) {
+      left = Math.max(0, left - pad);
+      top = Math.max(0, top - pad);
+      const width = Math.min(W, right + pad) - left;
+      const height = Math.min(H, bottom + pad) - top;
+      const inside = new Uint8Array(width * height), outside = new Uint8Array(width * height);
+      for (let r = 0; r < height; r++) {
+        const z = minZ + Math.floor((top + r) / RES);
+        for (let c = 0; c < width; c++) {
+          const x = minX + Math.floor((left + c) / RES);
+          (all.has(cellKey(x, z)) ? inside : outside)[r * width + c] = 1;
+        }
+      }
+      const toOut = chamfer(width, height, outside), toIn = chamfer(width, height, inside);
+      const signed = new Float32Array(inside.length);
+      for (let i = 0; i < signed.length; i++) signed[i] = inside[i] ? -(toOut[i]! - 0.5) / RES : (toIn[i]! - 0.5) / RES;
       // Coins des cases adoucis (flou 3 x 3), comme la rive.
-      for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
         let s = 0, n = 0;
         for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
           const rr = r + dr, cc = c + dc;
-          if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
-          s += signed[rr * W + cc]!;
+          if (rr < 0 || cc < 0 || rr >= height || cc >= width) continue;
+          s += signed[rr * width + cc]!;
           n++;
         }
-        data[L1 + (r * W + c) * 4] = Math.round(THREE.MathUtils.clamp(0.5 + s / n / (2 * PATH_RANGE), 0, 1) * 255);
+        data[L1 + ((top + r) * W + left + c) * 4] = Math.round(THREE.MathUtils.clamp(0.5 + s / n / (2 * PATH_RANGE), 0, 1) * 255);
       }
     }
-    for (let i = 0; i < N; i++) data[L1 + i * 4 + 3] = 0;
     for (const p of [...this.passagesCarte, ...passages]) {
       const c0 = Math.max(0, Math.floor((p.x - p.r - minX) * RES)), c1 = Math.min(W - 1, Math.ceil((p.x + p.r - minX) * RES));
       const r0 = Math.max(0, Math.floor((p.z - p.r - minZ) * RES)), r1 = Math.min(H - 1, Math.ceil((p.z + p.r - minZ) * RES));
