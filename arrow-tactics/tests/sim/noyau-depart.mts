@@ -165,7 +165,7 @@ function camp(seed: number) {
 
 // ---- 5 bis. Portee de la Baliste : toute l'enceinte, depuis sa place reelle.
 {
-  check('portee 22,6, sous le plafond provisoire de 23 ; cadrage de la Survie : pivot 18, hauteur 28 ; l editeur garde 45 et 20', PLAYER_ARROW_RANGE === 22.6 && CAMERA.survivalYawDeg === 18 && CAMERA.survivalViewHeight === 28 && CAMERA.yawDeg === 45 && CAMERA.viewHeight === 20);
+  check('portee 25 (2026-11-30, comme la Tour ; 22,6 avant) ; cadrage de la Survie : pivot 18, hauteur 28 ; l editeur garde 45 et 20', PLAYER_ARROW_RANGE === 25 && CAMERA.survivalYawDeg === 18 && CAMERA.survivalViewHeight === 28 && CAMERA.yawDeg === 45 && CAMERA.viewHeight === 20);
   const rows: any[] = [];
   for (const seed of [12345, 99999, 1, 42]) {
     const { L, w, ballista } = camp(seed);

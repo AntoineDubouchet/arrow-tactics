@@ -18,9 +18,6 @@ import {
   isBlockingMapObstacle,
   obstacleAppearanceSeed,
   obstacleCenter,
-  MACHINE_GUN_FALLBACK_TARGET_OFFSET,
-  MACHINE_GUN_ORIGIN_OFFSET,
-  MACHINE_GUN_SECONDARY_TARGET_RADIUS,
   PLAYER_ARROW_RANGE,
   GRID_MOVE_SEARCH_RADIUS,
   type ObstacleDef,
@@ -67,7 +64,7 @@ import { dist } from './core/math';
 import { clampToCellsDistance, type CellCorner } from './core/cameraBounds';
 import { populationOfEntities } from './data/population';
 import { isNoopGridMove, planGridGroupMove, type GridGroupMovePlan, type GridMoveMember } from './core/gridGroupMove';
-import { BUILDINGS, BUILDING_NAVIGATION_PADDING, BUILDING_ROTATION_STEP, buildingContinuousFootprint, buildingFootprint, buildingFootprintTiles, buildingRequiredTownLevel, buildTimeOf, getBuilding, listBuyableBuildingIds } from './data/buildings';
+import { BUILDINGS, BUILDING_NAVIGATION_PADDING, BUILDING_ROTATION_STEP, buildingAttackRangeTiles, buildingContinuousFootprint, buildingFootprintTiles, buildingPlacementArea, buildingRequiredTownLevel, buildTimeOf, fieldPlotBox, getBuilding, listBuyableBuildingIds } from './data/buildings';
 import { checkBuildingPlacement, type BuildingPlacementWorld } from './run/buildingPlacement';
 import { getUnit, UNITS, WAVE_UNIT_BY_ROLE, type UnitStats } from './data/units';
 import { ENEMY_LOOT_TABLES } from './data/loot';
@@ -102,12 +99,14 @@ import {
   buildUnitView,
   createSelectionRing as createEditorSelectionRing,
   createSelectionRingHitArea,
+  makeGhostTransparent,
   TERRITORY_ERASE_PREVIEW_COLOR,
 } from './editor/editorScene';
 import { EditorUI, type PropertiesSubject } from './editor/editorUI';
 import { downloadMapDef, exportMapDef, loadMapDefFromFile } from './editor/mapSerializer';
-import { buildBallistaTowerPlatform, playBallistaShot, tickBallista } from './render/ballista';
-import { atelierBuildingPlans, atelierModelOf, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
+import { attachBallistaEngine, buildBallistaTowerPlatform, cloneBallistaForThumbnail, playBallistaShot, tickBallista } from './render/ballista';
+import { BallistaImpactVfx } from './render/ballistaImpactVfx';
+import { atelierBuildingPlans, atelierModelOf, createAtelierInstance, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
 import { planExitPoint, planFootprintBox, planRectBox, planToWorld } from './config/buildingPlans';
 import { BattleSelection, isInScreenRect, pickEntityAtScreen, selectableUnitsInScreenRect, type ScreenRect } from './render/battleSelection';
 import { attachUnitSelectionRing, createUnitSelectionRing, exposeRingsForShaderWarmup, placeUnitSelectionRing, teamColor, unitRingTone } from './render/unitSelectionRing';
@@ -159,6 +158,7 @@ import { preloadArcherModel } from './render/archerRig';
 import { preloadSentinelModel } from './render/sentinelRig';
 import { TelegraphView } from './render/telegraph';
 import { FireballView } from './render/fireballView';
+import { loadProjectileStyles } from './render/projectileStyles';
 import { HealVfxView } from './render/healVfx';
 import { SpellCastVfxView } from './render/spellCastVfx';
 import { toonUnitPortrait } from './render/toonThumbnail';
@@ -169,7 +169,6 @@ import { TauntVfxView } from './render/tauntVfx';
 import { VfxManager } from './render/vfx/VfxManager';
 import {
   grantFirstRunPointIfNeeded,
-  isTalentUnlocked,
   loadMetaProgress,
   registerWaveReached,
   resetMetaProgress,
@@ -180,16 +179,15 @@ import {
 import { computeStartingGoldBonus } from './run/talentEffects';
 import { computeEnemyUnitUpgradeEffects, enemyUnitUpgradeLevel } from './run/enemyWaveEffects';
 import { effectiveBallistaMaxHp } from './run/ballistaUpgradeEffects';
-import { mineProductionIntervalSeconds, rollMineGold } from './run/mineUpgradeEffects';
 import { buildingLevelOf, isUpgradableBuilding, typeRankLevel } from './run/buildingUpgrades';
 import { depositCredit } from './run/depositBonus';
 import { orderSeconds, recruitSeconds } from './run/orderSpeed';
-import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './run/stockCost';
+import { canAffordCost, formatCost, formatMissingFor, payCost, stockCost, unitRecruitCost } from './run/stockCost';
 import {
   cancelOrder,
   cancelTownResearch,
   completeOrders,
-  isBallistaUpgradePending,
+  isAnyBallistaUpgradePending,
   isBuildingUpgradePending,
   orderProgress,
   isTechnologyPending,
@@ -202,16 +200,16 @@ import {
 } from './run/productionOrders';
 import { getTechnology } from './data/technologies';
 import { FOG_GRID_MARGIN, FOG_GUESSED_EXTRA, FogOfWar, markGameplayOverlay, type VisionSource } from './render/fogOfWar';
-import { boxShape, circleShape, OrderTargetRing, setRingZoom, StaticRings, type OrderRingTarget, type RingShape, type StaticRingTarget } from './render/groundRing';
-import { randomSeed, Rng } from './core/rng';
-import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp, getEffectiveBuildingCost } from './run/buildingUpgradeEffects';
+import { boxShape, circleShape, createRingMesh, drapedRingGeometry, OrderTargetRing, RING_LIFT, ringMaterial, setRingZoom, StaticRings, type OrderRingTarget, type RingShape, type StaticRingTarget } from './render/groundRing';
+import { randomSeed } from './core/rng';
+import { buildingAttackLaunchHeight, effectiveBuildingAttack, effectiveBuildingMaxHp, getEffectiveBuildingCost } from './run/buildingUpgradeEffects';
 import { buildingMaterialCost, canAffordMaterials, payMaterials } from './run/buildingCosts';
 import { computePlayerUnitStats, playerUnitMaxHp } from './run/playerUnitStats';
 import {
   effectivePlayerArrowCooldown,
   effectivePlayerArrowDamage,
   effectivePlayerArrowSpeed,
-  playerArrowBoltsPerVolley,
+  effectivePlayerArrowStun,
   type BallistaFireMode,
 } from './run/ballistaStats';
 import { predictBallistaAimPoint, selectBallistaAutoTarget } from './sim/ballistaAuto';
@@ -227,6 +225,7 @@ import {
   heroSheetInfo,
   ownedBuildingInfo,
   buildingUpgradeRowsAndAction,
+  houseFieldRowsAndAction,
   type EntityInfoViewModel,
   resourceNodeInfo,
 } from './run/entityInfo';
@@ -242,8 +241,8 @@ import {
 import { displayedUpgradeLevel, runUpgradeLevel, type PlayerProgression, type RunUpgradeLevels } from './run/runUpgrades';
 import { type Entity, type Team } from './sim/entity';
 import { canRepair, type PlayerCommand } from './sim/orders';
-import type { ArrowShotSpec } from './sim/playerArrow';
-import { World } from './sim/world';
+import { playerArrowCooldown, playerArrowInFlight, type ArrowShotSpec } from './sim/playerArrow';
+import { FARM_NODE_ID_BASE, World } from './sim/world';
 import type { EnemyReinforcementPlan, EnemyReinforcementSpawn } from './sim/systems/enemyReinforcements';
 import { enemyEmptyFieldSpawnTicks, enemyGroupDelayTicks, splitEnemyWaveComposition } from './run/enemyWaveGroups';
 import { initAudio, persistAudioSettings } from './audio';
@@ -764,6 +763,9 @@ renderer.scene.add(moveOrderFeedback.group);
 renderer.scene.add(attackOrderFeedback.group);
 renderer.scene.add(spellTargetFeedback.group);
 renderer.scene.add(tauntVfxView.group);
+// Impact du tir brutal de la Baliste et etoiles d'etourdissement (2026-12-01).
+const ballistaImpactVfx = new BallistaImpactVfx();
+renderer.scene.add(ballistaImpactVfx.group);
 
 // Baliste du joueur : a la position definie par la carte (MapDef.ballista,
 // voir resolveBallistaOrigin — sinon repli historique du coin), orientee vers
@@ -788,7 +790,9 @@ await ensureModels(Object.values(BUILDINGS).flatMap((def) => (def.buildingModel 
 // Batiments d'atelier (`batiments=atelier`, render/buildingAtelier.ts) : modeles JSON de public/batiments, lus une fois
 // avant la construction du premier batiment ; sans le parametre, rien n'est charge.
 await loadAtelierModels();
-const { platform: ballistaPlatform, ballista, mountHeight } = await buildBallistaTowerPlatform(environmentAssets);
+// Apparence des projectiles (2026-12-01, editeur d'equipement, section « Projectiles ») : public/projectiles.json.
+await loadProjectileStyles();
+const { platform: ballistaPlatform, ballista, mountHeight, onMountHeightChange: onBallistaMountChange } = await buildBallistaTowerPlatform(environmentAssets);
 // Correctif (2026-08-14, Antoine : "le tir de la baliste semble partir de la
 // base de la tour... il faut que cela parte bien de la baliste") : le trait
 // visuel du tir (render/playerArrowView.ts) partait toujours d'une hauteur
@@ -797,6 +801,18 @@ const { platform: ballistaPlatform, ballista, mountHeight } = await buildBallist
 // hauteur de mecanisme d'origine, pour que le trait parte visuellement de
 // la VRAIE position (surelevee) de la baliste.
 playerArrowView.setLaunchHeight(mountHeight + DEFAULT_LAUNCH_HEIGHT);
+// Baliste d'atelier a plateforme montante (2026-11-30) : le trait part de l'engin, a la hauteur de son niveau, et la
+// barre de vie reste au-dessus de l'engin (1,25 au-dessus du pivot : 2,21 au N1, comme les 2,2 des donnees ; 4,91 au
+// N10). Ancienne tour achetee : hauteur des donnees.
+const BALLISTA_HP_BAR_ABOVE_MOUNT = 1.25;
+let ballistaHpBarHeight = onBallistaMountChange ? mountHeight + BALLISTA_HP_BAR_ABOVE_MOUNT : getBuilding('ballista').hpBarHeight;
+onBallistaMountChange?.((height) => {
+  playerArrowView.setLaunchHeight(height + DEFAULT_LAUNCH_HEIGHT);
+  ballistaHpBarHeight = height + BALLISTA_HP_BAR_ABOVE_MOUNT;
+  // La fumee de degats relit la taille de la plate-forme (pilotis au N1, tour au N10), Balistes construites comprises.
+  ballistaBuildingView.modelChanged();
+  for (const [id, view] of buildingViewsByEntityId) if (id !== ballistaEntityId && world.getById(id)?.unitId === 'ballista') view.modelChanged();
+});
 
 /** Replace/reoriente la plateforme baliste+tour sur playerArrowOrigin —
  *  appelee au demarrage et chaque fois que currentMap change de taille (voir
@@ -918,11 +934,17 @@ const thumbnailRead = (spec: ThumbnailSpec | null): string | null => (spec ? hud
 /** Batiment gameplay (modele du jeu, variante `modelVariant` : Maison A ou B) ; Baliste : sa tour ; palissade et
  *  porte : une piece de 3 cases. */
 function buildingThumbnailSpec(buildingId: string, modelVariant?: number): ThumbnailSpec | null {
-  if (buildingId === 'ballista') return { key: 'b:ballista', factory: () => ballistaPlatform.clone(true) };
+  if (buildingId === 'ballista') {
+    // Rangs N1 a N10 (2026-11-30) : une vignette par rang montre (la plate-forme clonee montre le niveau en scene).
+    const rank = thumbnailRankLevel('ballista');
+    return { key: `b:ballista${rank !== null && rank > 1 ? `@${rank}` : ''}`, factory: () => cloneBallistaForThumbnail(ballistaPlatform) };
+  }
   const wallType = Object.values(WALL_TYPES).find((t) => t.segmentBuildingId === buildingId || t.gateBuildingId === buildingId);
   if (wallType) {
     const gate = wallType.gateBuildingId === buildingId;
-    return { key: `w:${buildingId}`, factory: () => buildWallPieceView({ ax: -1.5, az: 0, bx: 1.5, bz: 0 }, gate) };
+    // Une vignette par rang (2026-12-01) : la piece construite montre le niveau de son type au moment de la vignette.
+    const rank = thumbnailRankLevel(buildingId);
+    return { key: `w:${buildingId}${rank !== null && rank > 1 ? `@${rank}` : ''}`, factory: () => buildWallPieceView({ ax: -1.5, az: 0, bx: 1.5, bz: 0 }, gate) };
   }
   if (!BUILDINGS[buildingId]?.buildingModel) return null;
   const variant = BUILDINGS[buildingId]!.modelVariants && modelVariant !== undefined ? modelVariant : undefined;
@@ -1066,11 +1088,37 @@ function refreshOwnedBuildingViews(): void {
     // Index dans currentRun.buildings, pour relier la vue a son entree.
     mesh.userData['ownedBuildingIndex'] = i;
     renderer.scene.add(mesh);
+    if (owned.buildingId === 'ballista') attachOwnedBallistaEngine(mesh);
     const view = new BuildingView(mesh, buildingVfxGroup);
     view.setConstruction(owned.constructionProgress ?? null);
     ownedBuildingViews.push({ mesh, view });
   });
 }
+/** Engin d'une Baliste CONSTRUITE (2026-12-01) : pose des qu'il est pret (render/ballista.ts, attachBallistaEngine),
+ *  garde dans les donnees de sa racine (ballistaEngineOf). */
+function attachOwnedBallistaEngine(mesh: THREE.Object3D): void {
+  void attachBallistaEngine(mesh).then((engine) => {
+    if (engine) mesh.userData['ballistaEngine'] = engine;
+  });
+}
+
+/** Engin (groupe a orienter et animer) de la Baliste `entityId` et cap de sa racine : Baliste de depart (plateforme
+ *  qui ne tourne jamais) ou Baliste construite (engin pose sur sa racine, tournee comme le batiment). null : engin
+ *  pas encore pret, ou pas une Baliste. */
+function ballistaEngineOf(entityId: number): { engine: THREE.Group; parentYaw: number } | null {
+  if (entityId === ballistaEntityId) return { engine: ballista, parentYaw: 0 };
+  const index = ownedBuildingIndexByEntityId.get(entityId);
+  const mesh = index !== undefined ? ownedBuildingViews[index]?.mesh : undefined;
+  const engine = mesh?.userData['ballistaEngine'] as THREE.Group | undefined;
+  return engine && mesh ? { engine, parentYaw: mesh.rotation.y } : null;
+}
+
+/** PV max d'un batiment possede : une Baliste construite (2026-12-01) a ceux du rang de la Baliste, commun a toutes ;
+ *  les autres, ceux de leur niveau. */
+function ownedBuildingMaxHp(buildingId: string, level: number): number {
+  return buildingId === 'ballista' ? effectiveBallistaMaxHp(currentRun.upgrades) : effectiveBuildingMaxHp(buildingId, level);
+}
+
 /** RANG VISUEL (G85, 2026-11-29, Camp d'archerie) : les types dont le modele d'atelier suit le rang
  *  (data/buildings.ts modelLevelFollowsRank, portee 'run') montrent leur niveau affiche de la run en cours (N1, puis N2
  *  apres l'amelioration) sur tous leurs exemplaires, ceux construits ensuite compris (render/buildingAtelier.ts). A
@@ -1156,15 +1204,6 @@ function playHitFlash(entityId: number): void {
  *  l'editeur est termine : la simulation est figee, la fin se joue. */
 let battleOver = false;
 
-/** Production des Mines pendant une run (voir la boucle de jeu) : temps de
- *  simulation ecoule depuis la derniere production de chaque Mine, par id
- *  d'entite. Vide a chaque world.clear(). */
-const mineProductionTimers = new Map<number, number>();
-/** Tirage du montant de chaque production : RNG a graine, re-semee a chaque
- *  lancement de run depuis la graine du World (deterministe), jamais
- *  Math.random. */
-let mineGoldRng = new Rng(1);
-
 /** Fleche visuelle en attente de depart, retardee pour se caler sur le clip
  *  d'attaque riggé de l'Archer ("tir a l'arc", voir render/archerRig.ts) —
  *  2026-08-11, demande explicite d'Antoine : "fais en sorte que son
@@ -1221,14 +1260,6 @@ const metaProgress = loadMetaProgress();
  *  Parametres) — juste debranche, pour pouvoir reprendre facilement plus
  *  tard sans repartir de zero. */
 const audio = initAudio();
-
-/** Vrai si le talent permanent `id` est debloque (voir data/talents.ts,
- *  run/metaProgress.ts) — raccourci lisible pour les sites d'application
- *  d'effet ci-dessous, tous groupes ici plutot que disperses pres de chaque
- *  usage individuel. */
-function isTalentActive(id: string): boolean {
-  return isTalentUnlocked(metaProgress, id);
-}
 
 /** Patch de stats a appliquer a une unite ENNEMIE fraichement spawnee —
  *  buff de difficulte PAR VAGUE (2026-08-13, demande d'Antoine : "les
@@ -1326,7 +1357,6 @@ function setupTestBattle(): void {
   resetBattleControls();
   world.clear();
   forgetBattleBuildings();
-  mineProductionTimers.clear();
   pendingArrowSpawns.length = 0;
   unitViews.clear();
   combatOverlay.clear();
@@ -1567,7 +1597,7 @@ function logPathDiagnostics(): void {
   }
   const blocked = world.blockedReinforcementGroup;
   if (blocked !== null && blocked !== loggedBlockedReinforcementGroup) {
-    console.warn(`[vagues] vague ${currentRun.waveNumber}, groupe ${blocked + 1} : aucune case jamais exploree, libre et reliee au camp dans les zones d'apparition ; le groupe reste en attente.`);
+    console.warn(`[vagues] vague ${waveInProgress()}, groupe ${blocked + 1} : aucune case jamais exploree, libre et reliee au camp dans les zones d'apparition ; le groupe reste en attente.`);
   }
   // Passage en attente (ou fin de l'attente) : l'indicateur de vague le dit aussitot.
   if (blocked !== loggedBlockedReinforcementGroup && survivalWaveActive) refreshWaveIndicator();
@@ -1588,23 +1618,27 @@ function spawnEnemyReinforcements(spawns: EnemyReinforcementSpawn[]): void {
       spawn.x,
       spawn.z,
       undefined,
-      enemyStatOverrides(role, currentRun.waveNumber),
-      enemyAbilityDamageBonus(role, currentRun.waveNumber),
+      enemyStatOverrides(role, spawn.tag ?? waveInProgress()),
+      enemyAbilityDamageBonus(role, spawn.tag ?? waveInProgress()),
     );
     enemy.lootTableId = ENEMY_LOOT_TABLES[role] ?? null;
-    rememberEnemyUnitLevel(enemy, currentRun.waveNumber, role);
+    rememberEnemyUnitLevel(enemy, spawn.tag ?? waveInProgress(), role);
   }
 }
 
 /** Indicateur de vague : compte a rebours de la prochaine vague, groupes
  *  restants pendant une vague. */
 function refreshWaveIndicator(): void {
+  const pending = world.pendingEnemyGroups();
+  // Compte a rebours de la prochaine vague, toujours en cours depuis le 2026-11-30 (file d'attente) ; groupes encore
+  // a venir des vagues lancees a la suite.
   if (!inTestMode && survivalNextWaveTick !== null) {
     const seconds = Math.max(0, Math.ceil((survivalNextWaveTick - world.tick) / SIM_HZ));
-    waveIndicator.update(currentRun.waveNumber, `dans ${seconds} s`);
+    const blocked = pending > 0 && world.blockedReinforcementGroup !== null;
+    const extra = pending === 0 ? '' : blocked ? ` · en attente : aucune zone inexplorée accessible (${pending} groupe${pending > 1 ? 's' : ''})` : ` · renforts : ${pending} groupe${pending > 1 ? 's' : ''}`;
+    waveIndicator.update(currentRun.waveNumber, `dans ${seconds} s${extra}`);
     return;
   }
-  const pending = world.pendingEnemyGroups();
   // Groupe en attente faute de case jamais exploree (2026-11-20) : dit au joueur, la vague n'est pas finie.
   if (pending > 0 && world.blockedReinforcementGroup !== null) {
     waveIndicator.update(currentRun.waveNumber, `en attente : aucune zone inexplorée accessible (${pending} groupe${pending > 1 ? 's' : ''})`);
@@ -1639,9 +1673,9 @@ renderer.scene.add(unitMovePreview.group);
 /** Reticule de vise au sol pour la fleche du joueur : suit la souris pendant
  *  la bataille, s'assombrit pendant le cooldown pour signaler qu'un tir n'est
  *  pas encore possible (voir updateAimReticle). */
-/** Vrai si le point (x, z) est a portee de la Baliste (PLAYER_ARROW_RANGE). */
-function isBallistaAimInRange(x: number, z: number): boolean {
-  return dist(playerArrowOrigin.x, playerArrowOrigin.z, x, z) <= PLAYER_ARROW_RANGE;
+/** Vrai si le point (x, z) est a portee de la Baliste `shooter` (PLAYER_ARROW_RANGE). */
+function isBallistaAimInRange(shooter: { x: number; z: number }, x: number, z: number): boolean {
+  return dist(shooter.x, shooter.z, x, z) <= PLAYER_ARROW_RANGE;
 }
 
 /** Teinte du reticule quand le point vise est hors de portee. */
@@ -1677,8 +1711,6 @@ function startSurvivalWorld(): void {
 
   world.clear();
   forgetBattleBuildings();
-  mineProductionTimers.clear();
-  mineGoldRng = new Rng((world.seed ^ 0x9e3779b9) >>> 0);
   pendingArrowSpawns.length = 0;
   unitViews.clear();
   combatOverlay.clear();
@@ -1714,6 +1746,7 @@ function startSurvivalWorld(): void {
   // la premiere arrive apres un compte a rebours en temps de simulation
   // (stepSurvivalWaves).
   survivalWaveActive = false;
+  lastLaunchedWave = 0;
   survivalNextWaveTick = Math.round(SURVIVAL_FIRST_WAVE_DELAY_SECONDS * SIM_HZ);
   refreshWaveIndicator();
 
@@ -1734,12 +1767,14 @@ function startSurvivalWorld(): void {
       owned.z,
       ownedBuildingObstacle(owned),
       owned.hp,
-      effectiveBuildingMaxHp(owned.buildingId, level),
-      effectiveBuildingAttackDamage(owned.buildingId, level),
+      ownedBuildingMaxHp(owned.buildingId, level),
+      effectiveBuildingAttack(owned.buildingId, level) ?? undefined,
       // Chantier : a construire par le Heros.
       owned.constructionProgress !== undefined ? { progress: owned.constructionProgress, buildTime: buildTimeOf(owned.buildingId) } : undefined,
     );
     applyCourtRadius(entity);
+    // Champ de la Maison deja cultive (2026-11-30).
+    if (owned.fieldCultivated) world.cultivateField(entity.id);
     const view = ownedBuildingViews[i]!.view;
     view.reset();
     buildingViewsByEntityId.set(entity.id, view);
@@ -1825,6 +1860,7 @@ function clearScenarioBuildingMeshes(): void {
 function forgetBattleBuildings(): void {
   ballistaEntityId = null;
   levelUpVfx.clear();
+  ballistaImpactVfx.clear();
   whirlwindVfx.clear();
   heroDeathVfx.clear();
   cancelWallPlacement();
@@ -1865,7 +1901,7 @@ let hudPanelWarmup = false;
 async function warmHudPanels(): Promise<void> {
   const samples: EntityInfoViewModel[] = [];
   const hall = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall');
-  if (hall) samples.push(withRealtimeActions(battleBuildingInfo(hall, battleOwnedBuildingLevel(hall), null)));
+  if (hall) samples.push(withRealtimeActions(battleBuildingInfo(hall, battleOwnedBuildingLevel(hall))));
   const units = world.entities.filter((e) => e.alive && e.team === 'player' && !e.isBuilding && !e.hero && e.unitId);
   if (units[0]) samples.push(battleUnitInfo(units[0], world.time));
   if (units.length >= 2) samples.push(battleGroupInfo(units.slice(0, 2)));
@@ -1971,10 +2007,13 @@ async function launchNewRun(): Promise<void> {
     // carreau de Baliste et un butin caches (aucun tir ni butin n'existe encore : leur premiere
     // apparition figeait l'image, 2026-11-19 ; rendu seulement, rien dans la simulation).
     const restoreArrow = playerArrowView.exposeForShaderWarmup();
+    // Impact du tir brutal de la Baliste et etoiles d'etourdissement (2026-12-01) : meme principe.
+    const restoreImpact = ballistaImpactVfx.exposeForShaderWarmup();
     const restoreDrop = await itemDropViews.exposeForShaderWarmup();
     await renderer.compileHiddenShaders();
     restoreDrop();
     restoreArrow();
+    restoreImpact();
     restoreRings?.();
     restoreRemains?.();
     restoreSpikes?.();
@@ -2771,7 +2810,7 @@ function heroSheet(): ReturnType<typeof heroSheetInfo> | null {
  *  cases ; Baliste et entite sans emprise : un cercle. */
 function buildingRingFootprint(entity: Entity): { x: number; z: number; shape: RingShape; rotationY: number } {
   const f = entity.footprintObstacle;
-  if (entity.id === ballistaEntityId) return { x: entity.x, z: entity.z, shape: circleShape(BALLISTA_TOWER_FOOTPRINT * 0.7), rotationY: 0 };
+  if (entity.unitId === 'ballista') return { x: entity.x, z: entity.z, shape: circleShape(BALLISTA_TOWER_FOOTPRINT * 0.7), rotationY: 0 };
   if (f?.line) {
     const { ax, az, bx, bz, halfWidth } = f.line;
     const length = Math.hypot(bx - ax, bz - az) || 1;
@@ -2884,7 +2923,9 @@ function updateHeroUi(): void {
   const labelled = shownSource ?? targetSource;
   if (labelled) {
     const at = worldToScreen(labelled.x, labelled.z);
-    pileLabel.show(`${harvestNodeName(labelled)} — ${(shownSource ? sourceLeft : targetLeft) ?? 0} ${HARVEST_NODE_KINDS[labelled.resource].unit}`, at.x, at.y - 22);
+    const labelledLeft = shownSource ? sourceLeft : targetLeft;
+    // Source sans quantite (champ d'une Ferme, 2026-11-30) : inepuisable.
+    pileLabel.show(`${harvestNodeName(labelled)} — ${labelledLeft === undefined ? 'sans limite' : `${labelledLeft} ${HARVEST_NODE_KINDS[labelled.resource].unit}`}`, at.x, at.y - 22);
   } else {
     pileLabel.hide();
   }
@@ -2970,6 +3011,14 @@ function updateHeroCameraLock(): void {
  *  une vague ; vrai tant qu'une vague est en cours. */
 let survivalNextWaveTick: number | null = null;
 let survivalWaveActive = false;
+/** Numero de la DERNIERE vague lancee (0 avant la vague 1) ; currentRun.waveNumber est celui de la PROCHAINE
+ *  (2026-11-30, vagues en file d'attente : la suivante est programmee des le lancement). */
+let lastLaunchedWave = 0;
+/** Vague dont les ennemis sont au combat (stats des renforts sans etiquette, niveau d'une unite ennemie produite) :
+ *  la derniere lancee, la vague 1 avant tout lancement. */
+function waveInProgress(): number {
+  return Math.max(1, lastLaunchedWave);
+}
 
 /** Lancement d'une run : directement en jeu, sans preparation ni bouton de
  *  lancement. HUD de jeu affiche, monde cree (startSurvivalWorld), la
@@ -2990,36 +3039,40 @@ function startSurvivalRealtime(): void {
     const a = (i / all.length) * Math.PI * 2 + 0.4;
     world.dropItem(itemId, ballista.x + Math.cos(a) * 4.2, ballista.z + Math.sin(a) * 4.2);
   });
-  // Vagues : sans cible, les ennemis marchent vers la Baliste par le terrain
-  // (sim/systems/movement.ts, marchToGoal) et n'apparaissent que sur des
-  // cases reliees a elle.
-  if (usesHeroRtsRules(currentMap) && ballista) world.assaultGoal = { x: ballista.x, z: ballista.z };
+  // Vagues : sans cible, les ennemis marchent vers le coeur du camp par le terrain (sim/systems/movement.ts,
+  // marchToGoal) et n'apparaissent que sur des cases reliees a lui. Coeur du camp (2026-12-01, decision d'Antoine) :
+  // l'Hotel de ville, condition de defaite ; a defaut, la Baliste.
+  const heart = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall') ?? ballista;
+  if (usesHeroRtsRules(currentMap) && heart) world.assaultGoal = { x: heart.x, z: heart.z };
 }
 
-/** Apres chaque pas : declenche la vague attendue a son tick exact. */
+/** Apres chaque pas : declenche la vague attendue a son tick exact. FILE D'ATTENTE (2026-11-30, demande d'Antoine) :
+ *  la vague suivante est programmee des le lancement (SURVIVAL_NEXT_WAVE_DELAY_SECONDS, 110 s), meme si des ennemis
+ *  de la precedente vivent encore ; une vague compte comme passee quand la suivante part (paliers de talents). */
 function stepSurvivalWaves(): void {
-  if (inTestMode || battleOver || survivalWaveActive || survivalNextWaveTick === null || world.tick < survivalNextWaveTick) return;
-  survivalNextWaveTick = null;
+  if (inTestMode || battleOver || survivalNextWaveTick === null || world.tick < survivalNextWaveTick) return;
+  const wave = currentRun.waveNumber;
+  lastLaunchedWave = wave;
   survivalWaveActive = true;
-  spawnEnemyReinforcements(world.startEnemyReinforcements(computeEnemyWavePlan(currentRun.waveNumber, currentMap)));
+  // Etiquette de vague : les groupes de cette vague gardent ses stats, meme s'ils entrent apres le lancement de la suivante.
+  spawnEnemyReinforcements(world.startEnemyReinforcements({ ...computeEnemyWavePlan(wave, currentMap), tag: wave }));
+  // Prochaine vague, des maintenant.
+  applyWaveVictory(currentRun);
+  survivalNextWaveTick = world.tick + Math.round(SURVIVAL_NEXT_WAVE_DELAY_SECONDS * SIM_HZ);
+  const talentPointsBefore = metaProgress.talentPoints;
+  if (registerWaveReached(metaProgress, wave)) saveMetaProgress(metaProgress);
+  if (metaProgress.talentPoints > talentPointsBefore) talentPointToast.show(metaProgress.talentPoints - talentPointsBefore);
   refreshWaveIndicator();
-  waveIndicator.flash(`Vague ${currentRun.waveNumber} !`);
+  waveIndicator.flash(`Vague ${wave} !`);
 }
 
-/** Vague repoussee : bonus, record, vague suivante apres le compte a
- *  rebours ; le jeu ne s'arrete pas. */
+/** Terrain vide (plus aucun ennemi de vague, tous les groupes entres) : annonce seulement. Depuis le 2026-11-30
+ *  (vagues en file d'attente), la vague suivante est deja programmee et rien d'autre ne depend de cette fin ; aucun
+ *  gain de fin de vague (2026-11-20). */
 function completeSurvivalWave(): void {
   survivalWaveActive = false;
-  const cleared = currentRun.waveNumber;
-  const talentPointsBefore = metaProgress.talentPoints;
-  // Aucun gain de fin de vague (2026-11-20, decision d'Antoine) : ni equipement, ni or, ni autre
-  // distribution ; seule la vague suivante est preparee. Butin, or et experience viennent des combats.
-  applyWaveVictory(currentRun);
-  if (registerWaveReached(metaProgress, currentRun.waveNumber)) saveMetaProgress(metaProgress);
-  if (metaProgress.talentPoints > talentPointsBefore) talentPointToast.show(metaProgress.talentPoints - talentPointsBefore);
-  survivalNextWaveTick = world.tick + Math.round(SURVIVAL_NEXT_WAVE_DELAY_SECONDS * SIM_HZ);
   refreshWaveIndicator();
-  waveIndicator.flash(`Vague ${cleared} repoussée !`);
+  waveIndicator.flash(`Vague ${lastLaunchedWave} repoussée !`);
 }
 
 /** Batiment possede `index` de la run, cree en jeu (chantier pose en temps
@@ -3030,6 +3083,7 @@ function spawnOwnedBuildingRealtime(index: number): Entity {
   const mesh = buildObstacleMesh(obstacle, environmentAssets);
   mesh.userData['ownedBuildingIndex'] = index;
   renderer.scene.add(mesh);
+  if (owned.buildingId === 'ballista') attachOwnedBallistaEngine(mesh);
   const view = new BuildingView(mesh, buildingVfxGroup);
   ownedBuildingViews[index] = { mesh, view };
   const level = buildingLevelOf(currentRun.upgrades, owned);
@@ -3040,8 +3094,8 @@ function spawnOwnedBuildingRealtime(index: number): Entity {
     owned.z,
     obstacle,
     owned.hp,
-    effectiveBuildingMaxHp(owned.buildingId, level),
-    effectiveBuildingAttackDamage(owned.buildingId, level),
+    ownedBuildingMaxHp(owned.buildingId, level),
+    effectiveBuildingAttack(owned.buildingId, level) ?? undefined,
     owned.constructionProgress !== undefined ? { progress: owned.constructionProgress, buildTime: buildTimeOf(owned.buildingId) } : undefined,
   );
   applyCourtRadius(entity);
@@ -3096,7 +3150,15 @@ function buildChoices(): BuildChoice[] {
  *  que la ville ne l'a pas (regle de la simulation, World.canStartConstruction). */
 function townLevelGate(buildingId: string): { unlockLevel: number; lockedHint: string | null } {
   const unlockLevel = buildingRequiredTownLevel(buildingId);
-  return { unlockLevel, lockedHint: world.canStartConstruction('player', buildingId) ? null : `Verrouillé : la ville doit atteindre le niveau ${unlockLevel}` };
+  if (!world.canStartConstruction('player', buildingId)) return { unlockLevel, lockedHint: `Verrouillé : la ville doit atteindre le niveau ${unlockLevel}` };
+  return { unlockLevel, lockedHint: rankGateHint(buildingId) };
+}
+
+/** Rang d'un autre type requis pour construire (2026-11-30, ESSAI : la Ferme demande la Maison N2), ou null. */
+function rankGateHint(buildingId: string): string | null {
+  const need = getBuilding(buildingId).requiresRank;
+  if (!need || typeRankLevel(currentRun.upgrades, need.buildingId) >= need.level) return null;
+  return `Verrouillé : ${getBuilding(need.buildingId).displayName} au rang N${need.level + 1}`;
 }
 
 function buildingChoices(): BuildChoice[] {
@@ -3130,7 +3192,9 @@ function queuedOrderActions(entity: Entity, level: number): EntityInfoAction[] {
     // Ordre courant (2026-11-05, G47) : barre commune a l'action du Heros,
     // duree restante dedans ; les suivants attendent, sans barre.
     const base = { id: 'cancelProduction' as const, payload: String(order.id), enabled: true, hint: 'Clic : annuler (or et stock rendus)' };
-    return i === 0 ? { ...base, label: `1. ${what} ✕`, progress: orderProgress(order) } : { ...base, label: `${i + 1}. ${what} — en attente ✕` };
+    // Recrutement en pause faute de population (2026-11-30) : la barre reste figee, la raison est dite.
+    const paused = i === 0 && order.kind === 'unit' && entity.productionPausedForPopulation;
+    return i === 0 ? { ...base, label: paused ? `1. ${what} — en pause : population pleine ✕` : `1. ${what} ✕`, progress: orderProgress(order) } : { ...base, label: `${i + 1}. ${what} — en attente ✕` };
   });
 }
 
@@ -3146,7 +3210,7 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
   const repair = info.kind === 'building' || info.kind === 'ballista' ? repairAction() : null;
   if (info.kind === 'ballista') {
     // Baliste (2026-11-05) : son amelioration (deja dans `info`) et sa file.
-    const ballista = ballistaEntityId !== null ? world.getById(ballistaEntityId) : undefined;
+    const ballista = battleInspectedEntityId !== null ? world.getById(battleInspectedEntityId) : undefined;
     const queued = ballista ? queuedOrderActions(ballista, runUpgradeLevel(currentRun.upgrades, 'ballista')) : [];
     return { ...info, actions: [...(info.actions ?? []), ...queued, ...(repair ? [repair] : [])] };
   }
@@ -3166,7 +3230,7 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
     // Rang des murs (2026-11-30) : « Améliorer Niv. N » sur toute piece batie, file de la piece.
     const wallLevel = gate?.wall && !gate.construction && gate.team === 'player' && isUpgradableBuilding(gate.unitId) ? typeRankLevel(currentRun.upgrades, gate.unitId) : null;
     const wallUpgrade = gate && wallLevel !== null
-      ? buildingUpgradeRowsAndAction(gate.unitId, wallLevel, currentRun, { upgradePending: isBuildingUpgradePending(world, gate), queueFull: gate.productionOrders.length >= PRODUCTION_QUEUE_MAX })
+      ? buildingUpgradeRowsAndAction(gate.unitId, wallLevel, currentRun, { upgradePending: isBuildingUpgradePending(world, gate), queueFull: gate.productionOrders.length >= PRODUCTION_QUEUE_MAX, townLevel: world.town.level })
       : null;
     const wallQueue = gate && wallLevel !== null ? queuedOrderActions(gate, wallLevel) : [];
     const extraRows = [...(wallUpgrade?.rows ?? []), ...(spikes?.rows ?? [])];
@@ -3205,11 +3269,63 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
   const owned_ = ownedBuildingInfo(owned, level, currentRun, {
     upgradePending: isBuildingUpgradePending(world, entity),
     queueFull: full,
+    townLevel: world.town.level,
     technologyPending: (techId) => isTechnologyPending(world, techId),
   }, courtFootprintTiles(entity.footprintObstacle));
   // Hotel de ville (2026-11-25) : etat et annulation de la recherche de la ville (pieux defensifs), hors de sa file.
   const town = owned.buildingId === 'townhall' ? wallSpikesFiche('townhall') : null;
-  return { ...info, rows: [...owned_.rows, ...(town?.rows ?? [])], actions: [...actions, ...(town?.actions ?? []), ...(owned_.actions ?? [])] };
+  // Champ de la Maison (2026-11-30) : etat de la parcelle et bouton « Cultiver le champ ».
+  const field = houseFieldRowsAndAction(owned.buildingId, world.isFieldCultivated(entity.id), typeRankLevel(currentRun.upgrades, owned.buildingId), currentRun);
+  return { ...info, rows: [...owned_.rows, ...field.rows, ...(town?.rows ?? [])], actions: [...actions, ...(town?.actions ?? []), ...(owned_.actions ?? []), ...field.actions] };
+}
+
+/** « Cultiver le champ » (2026-11-30, demande d'Antoine) : Maison batie inspectee, rang du type suffisant, prix paye
+ *  (60 bois) ; sa parcelle devient une source de nourriture sans limite (World.cultivateField), notee dans la run. */
+function cultivateInspectedField(): void {
+  const inspected = inspectedOwnedBuilding();
+  if (!inspected || inspected.entity.construction) return;
+  const { entity, owned } = inspected;
+  const plot = getBuilding(owned.buildingId).fieldPlot;
+  if (!plot || world.isFieldCultivated(entity.id) || typeRankLevel(currentRun.upgrades, owned.buildingId) < plot.minRankLevel) return;
+  const cost = stockCost({ ...plot.resourceCost });
+  if (!canAffordCost(currentRun, cost) || !world.cultivateField(entity.id)) return;
+  payCost(currentRun, cost);
+  owned.fieldCultivated = true;
+  waveIndicator.flash('Champ cultivé');
+  entityInfoSelectionKey = '';
+}
+
+/** Orientation (radians) d'un batiment de la simulation : celle de son emprise (rectangle oriente), 0 sinon. */
+function entityRotationY(e: Entity): number {
+  const fp = e.footprintObstacle?.footprint;
+  return fp && !Array.isArray(fp) && 'cos' in fp ? Math.atan2(fp.sin, fp.cos) : 0;
+}
+
+/** CHAMPS DE MAISON (2026-11-30) : le modele d'atelier du champ (type `house_field`, public/batiments/champ.json),
+ *  pose sur la parcelle de chaque batiment au champ cultive, tourne comme lui ; retire avec le batiment. Sans modele
+ *  charge : rien (la source de nourriture existe quand meme). */
+const fieldViews = new Map<number, THREE.Object3D>();
+function syncFieldViews(): void {
+  for (const [id, view] of fieldViews) {
+    if (world.getById(id)?.alive && world.isFieldCultivated(id)) continue;
+    renderer.scene.remove(view);
+    view.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
+    fieldViews.delete(id);
+  }
+  const model = atelierModelOf('house_field');
+  if (!model) return;
+  for (const e of world.entities) {
+    if (!e.alive || !e.isBuilding || fieldViews.has(e.id) || !world.isFieldCultivated(e.id)) continue;
+    const rotationY = entityRotationY(e);
+    const box = fieldPlotBox(e.unitId, e.x, e.z, rotationY);
+    if (!box) continue;
+    const view = createAtelierInstance(model).group;
+    view.name = 'house-field';
+    view.position.set(box.x, surfaceY(box.x, box.z), box.z);
+    view.rotation.y = rotationY;
+    renderer.scene.add(view);
+    fieldViews.set(e.id, view);
+  }
 }
 
 /** Batiment allie inspecte en jeu (Baliste comprise), null sinon. */
@@ -3540,7 +3656,7 @@ function handleProductionUpgrades(): void {
     const index = ownedBuildingIndexByEntityId.get(entityId);
     return index !== undefined ? currentRun.buildings[index] : undefined;
   };
-  for (const done of completeOrders(currentRun, playerProgression(), world, orderLedger, world.productionUpgradeEvents, ballistaEntityId, ownedOf)) {
+  for (const done of completeOrders(currentRun, playerProgression(), world, orderLedger, world.productionUpgradeEvents, ownedOf)) {
     // Pieux defensifs acquis : la regle entre dans la simulation, les pieux apparaissent sur les murs batis.
     if (done.kind === 'research' && done.techId === WALL_SPIKES.techId) syncWallSpikesRule();
     if (done.kind === 'research') waveIndicator.flash(`Recherche terminée : ${getTechnology(done.techId).name}`);
@@ -3608,7 +3724,7 @@ function realtimeBuildingAction(id: 'upgradeBuilding' | 'research' | 'upgradeBal
   }
   if (id === 'upgradeBallista') {
     const ballista = inspectedPlayerBuilding();
-    if (!ballista || ballista.id !== ballistaEntityId || queueBallistaUpgradeOrder(currentRun, world, orderLedger, ballista) === null) return;
+    if (!ballista || ballista.unitId !== 'ballista' || queueBallistaUpgradeOrder(currentRun, world, orderLedger, ballista) === null) return;
     entityInfoSelectionKey = '';
     return;
   }
@@ -3705,11 +3821,15 @@ function onEntityInfoAction(id: EntityInfoAction['id'], payload?: string): void 
     entityInfoSelectionKey = '';
     return;
   }
+  if (id === 'cultivateField') {
+    cultivateInspectedField();
+    return;
+  }
   if (inBattlePhase() && (id === 'upgradeBuilding' || id === 'research' || id === 'upgradeBallista')) {
     realtimeBuildingAction(id, payload);
     return;
   }
-  if (id === 'toggleBallistaMode') setBallistaFireMode(ballistaFireMode === 'auto' ? 'manual' : 'auto');
+  if (id === 'toggleBallistaMode' && battleInspectedEntityId !== null) toggleBallistaFireMode(battleInspectedEntityId);
 }
 
 // --- Editeur de maps (chantier en cours — voir CLAUDE.md) ---------------
@@ -5402,7 +5522,6 @@ function returnToEditorAfterTest(): void {
   // Remet aussi le modele de la Baliste a neuf si elle a ete detruite pendant
   // le test (voir forgetBattleBuildings).
   forgetBattleBuildings();
-  mineProductionTimers.clear();
   pendingArrowSpawns.length = 0;
   unitViews.clear();
   combatOverlay.clear();
@@ -6529,128 +6648,31 @@ function inBattlePhase(): boolean {
   return !inEditorMode && !battleOver && world.entities.length > 0;
 }
 
-/** Les 2 ennemis vivants les plus proches de (cursorX, cursorZ), dans
- *  MACHINE_GUN_SECONDARY_TARGET_RADIUS — talent "Mitraillette" (2026-08-14),
- *  voir buildBallistaVolleyShots. Deterministe (jamais aleatoire) : filtre
- *  par camp/vie/rayon, trie par distance CROISSANTE au curseur (pas a la
- *  Baliste), tie-break stable par id croissant, puis les 2 premiers — donc
- *  toujours 2 ENTITES DISTINCTES (jamais deux fois la meme, un tableau
- *  d'entites ne contient pas de doublons). Un simple filtre/tri lineaire
- *  sur world.entities suffit ici plutot que la SpatialGrid du projet : cette
- *  recherche ne tourne qu'UNE FOIS PAR TIR (cooldown de plusieurs secondes),
- *  jamais par tick/par entite comme la separation ou le ciblage automatique
- *  qui justifient la grille — l'overhead de construire une grille pour une
- *  seule requete depasserait le cout d'un scan direct. */
-function findMachineGunSecondaryTargets(cursorX: number, cursorZ: number): Entity[] {
-  return world.entities
-    .filter((e) => e.alive && e.team === 'enemy' && dist(cursorX, cursorZ, e.x, e.z) <= MACHINE_GUN_SECONDARY_TARGET_RADIUS)
-    .sort((a, b) => {
-      const da = dist(cursorX, cursorZ, a.x, a.z);
-      const db = dist(cursorX, cursorZ, b.x, b.z);
-      return da !== db ? da - db : a.id - b.id;
-    })
-    .slice(0, 2);
+/** Balistes du joueur en etat de tirer (2026-12-01, Baliste constructible) : la Baliste de depart et chaque Baliste
+ *  construite, vivantes et baties. */
+function playerBallistas(): Entity[] {
+  return world.entities.filter((e) => e.alive && e.team === 'player' && e.unitId === 'ballista' && !e.construction);
 }
 
-/** Construit les carreaux d'une volee de la Baliste (origine + cible de
- *  CHAQUE carreau) depuis le point de tir (originX, originZ) et le point
- *  vise (cursorX, cursorZ) — SOURCE UNIQUE de "combien de carreaux et vers
- *  ou" (demande explicite d'Antoine, point 25 : pas de logique dispersee
- *  entre input/renderer/combat/talents). Sans "Mitraillette" : un seul
- *  carreau, vers le curseur, comportement STRICTEMENT identique a avant ce
- *  talent (aucune regression, voir CLAUDE.md point 32 de la demande).
- *
- *  Avec "Mitraillette" : le carreau PRINCIPAL vise toujours le curseur, sans
- *  aucun changement (ne modifie pas le feeling du tir principal, demande
- *  explicite). Les 2 carreaux SECONDAIRES visent chacun l'un des 2 ennemis
- *  les plus proches du curseur (findMachineGunSecondaryTargets) — position
- *  VERROUILLEE au moment du tir (fromX/fromZ/toX/toZ figes dans l'ArrowFlight
- *  des la creation, jamais recalcules ensuite) : voir sim/playerArrow.ts,
- *  stepPlayerArrow, qui resout chaque vol EXACTEMENT comme le carreau
- *  principal (ennemi le plus proche du point vise A L'ARRIVEE) — donc "pas
- *  de tracking" en decoule naturellement de la reutilisation de cette meme
- *  logique, sans code de resolution separe pour les secondaires. Si un slot
- *  secondaire n'a pas d'ennemi disponible (0 ou 1 ennemi trouve — jamais la
- *  meme entite utilisee deux fois), il vise un petit decalage lateral autour
- *  du curseur (MACHINE_GUN_FALLBACK_TARGET_OFFSET) plutot qu'un point
- *  redondant : "dispersion extremement faible", jamais un vrai second point
- *  de visee independant.
- *
- *  Petit decalage lateral egalement applique au point de DEPART des 2
- *  carreaux secondaires (MACHINE_GUN_ORIGIN_OFFSET, perpendiculaire a l'axe
- *  de tir) — purement visuel, pour que les 3 carreaux se lisent comme
- *  partant de la meme arme sans etre parfaitement superposes au depart. */
-function buildBallistaVolleyShots(originX: number, originZ: number, cursorX: number, cursorZ: number): { originX: number; originZ: number; targetX: number; targetZ: number }[] {
-  const primary = { originX, originZ, targetX: cursorX, targetZ: cursorZ };
-  if (playerArrowBoltsPerVolley(metaProgress) === 1) return [primary];
-
-  const dx = cursorX - originX;
-  const dz = cursorZ - originZ;
-  const len = Math.hypot(dx, dz) || 1;
-  const perpX = -dz / len;
-  const perpZ = dx / len;
-  const secondaryOrigins = [
-    { originX: originX + perpX * MACHINE_GUN_ORIGIN_OFFSET, originZ: originZ + perpZ * MACHINE_GUN_ORIGIN_OFFSET },
-    { originX: originX - perpX * MACHINE_GUN_ORIGIN_OFFSET, originZ: originZ - perpZ * MACHINE_GUN_ORIGIN_OFFSET },
-  ];
-  const fallbackTargets = [
-    { targetX: cursorX + perpX * MACHINE_GUN_FALLBACK_TARGET_OFFSET, targetZ: cursorZ + perpZ * MACHINE_GUN_FALLBACK_TARGET_OFFSET },
-    { targetX: cursorX - perpX * MACHINE_GUN_FALLBACK_TARGET_OFFSET, targetZ: cursorZ - perpZ * MACHINE_GUN_FALLBACK_TARGET_OFFSET },
-  ];
-
-  const secondaries = findMachineGunSecondaryTargets(cursorX, cursorZ);
-  const shots = [primary];
-  for (let i = 0; i < 2; i++) {
-    const enemy = secondaries[i];
-    const target = enemy ? { targetX: enemy.x, targetZ: enemy.z } : fallbackTargets[i]!;
-    shots.push({ ...secondaryOrigins[i]!, ...target });
-  }
-  return shots;
+/** Baliste du joueur `id`, vivante et batie, sinon null. */
+function livePlayerBallista(id: number | null): Entity | null {
+  const e = id !== null ? world.getById(id) : undefined;
+  return e && e.alive && e.team === 'player' && e.unitId === 'ballista' && !e.construction ? e : null;
 }
 
-/** Baliste detruite (2026-08-16, architecture BUILDING) : le batiment
- *  gameplay de la bataille en cours est a 0 PV. `ballistaEntityId === null`
- *  (aucune bataille en cours, voir forgetBattleBuildings) : jamais
- *  detruite. Verifie en plus que l'entite est bien la Baliste, par
- *  prudence. */
-function isBallistaDestroyed(): boolean {
-  if (ballistaEntityId === null) return false;
-  const entity = world.getById(ballistaEntityId);
-  return entity !== undefined && entity.isBuilding && entity.unitId === 'ballista' && !entity.alive;
-}
-
-/** Tente un tir vers le point de visee ACTUEL (playerAimX/Z) — SOURCE UNIQUE
- *  de "tirer maintenant", partagee par l'appui sur Q (fireBallistaFromKey)
- *  ET le tir automatique en maintien de Q (voir attemptAutoFire ci-dessous,
- *  2026-08-13). `World.fireArrowVolley` reste la seule autorite
- *  sur "l'arme peut-elle tirer" (cooldown ecoule, aucun carreau d'une volee
- *  precedente deja en vol) — ni l'appui ni la boucle de tir auto ne
- *  dupliquent cette verification, aucun risque de double tir/double volee.
- *  UN SEUL appel a fireArrowVolley par tir (jamais 3 appels independants
- *  a fireArrow) : "Une attaque = un declenchement", un seul cooldown pour
- *  toute la volee, meme avec Mitraillette. */
-function fireArrowIfReady(aimX: number = playerAimX, aimZ: number = playerAimZ): void {
-  // Baliste detruite : verifie AVANT tout calcul de tir.
-  if (isBallistaDestroyed()) return;
-  // Hors de portee (AUTO comme MANUEL) : tir refuse, la recharge n'est ni
-  // consommee ni remise a zero. En AUTO, un point anticipe au-dela de la
-  // portee attend simplement le pas suivant.
-  if (!isBallistaAimInRange(aimX, aimZ)) return;
-  // Meme valeur de degats EFFECTIVE pour les 3 carreaux (talent Tir rapide +
-  // amelioration Baliste deja inclus) — jamais reduite/partagee entre eux
-  // (demande explicite : "chaque carreau = degats normaux de la Baliste").
-  const damage = effectivePlayerArrowDamage(playerProgression());
-  const shots: ArrowShotSpec[] = buildBallistaVolleyShots(playerArrowOrigin.x, playerArrowOrigin.z, aimX, aimZ).map((s) => ({
-    ...s,
-    damage,
-  }));
-  const fired = world.fireArrowVolley(shots, effectivePlayerArrowCooldown(playerProgression()), effectivePlayerArrowSpeed(metaProgress));
-  // Anime le modele de la baliste (2026-08-13, nouveau modele FBX riggé —
-  // voir render/ballista.ts) UNIQUEMENT sur un tir REELLEMENT parti (jamais
-  // sur une tentative bloquee par le cooldown), meme garde-fou que le reste
-  // de ce systeme : World.fireArrowVolley reste la seule autorite. Un seul
-  // declenchement d'animation par VOLEE, jamais un par carreau.
-  if (fired) playBallistaShot(ballista);
+/** TIR de la Baliste `shooter` vers (aimX, aimZ) — SOURCE UNIQUE de « tirer », partagee par Q (Baliste en manuel) et
+ *  le tir automatique de chaque Baliste. TIR BRUTAL (2026-12-01, decisions d'Antoine) : un seul carreau, degats et
+ *  etourdissement du rang (run/ballistaStats.ts). World.fireArrowVolley reste la seule autorite sur « cette Baliste
+ *  peut-elle tirer » (sa recharge, aucun de ses carreaux en vol). Hors de portee : tir refuse, recharge intacte. */
+function fireBallistaAt(shooter: Entity, aimX: number, aimZ: number): boolean {
+  if (!isBallistaAimInRange(shooter, aimX, aimZ)) return false;
+  const progress = playerProgression();
+  const shots: ArrowShotSpec[] = [{ originX: shooter.x, originZ: shooter.z, targetX: aimX, targetZ: aimZ, damage: effectivePlayerArrowDamage(progress), stunSeconds: effectivePlayerArrowStun(progress) }];
+  const fired = world.fireArrowVolley(shots, effectivePlayerArrowCooldown(), effectivePlayerArrowSpeed(), shooter.id);
+  // Anime l'engin UNIQUEMENT sur un tir REELLEMENT parti.
+  const mount = ballistaEngineOf(shooter.id);
+  if (fired && mount) playBallistaShot(mount.engine);
+  return fired;
 }
 
 /** Combat actif, temps en marche : ni pause (menu ou timeScale 0), ni
@@ -6671,91 +6693,70 @@ function canFireBallista(): boolean {
   return isBattleTimeRunning();
 }
 
-/** Q maintenu (2026-08-13, talent "Tir rapide" : "le joueur peut maintenir
- *  [la commande de tir] pour continuer a tirer automatiquement"). L'INTENTION
- *  de tir seulement, jamais un minuteur/compteur de tirs : le RYTHME reel
- *  reste entierement determine par World.fireArrowVolley/
- *  effectivePlayerArrowCooldown (voir attemptAutoFire, appelee depuis le PAS
- *  DE SIMULATION FIXE — jamais depuis le rendu variable, pour qu'aucun tir ne
- *  depende du framerate). Remis a false au relachement de Q, a la perte de
- *  focus, en pause, en fin de bataille et a chaque nouvelle bataille. */
-let fireKeyHeld = false;
+/** Baliste REPRISE EN MAIN (2026-12-01, decision d'Antoine : « Passer en manuel » sur la fiche d'UNE Baliste, une a
+ *  la fois) : elle tire sur Q vers le curseur, les autres restent en automatique. null : toutes en automatique. Remise
+ *  a null au debut de chaque bataille (resetBattleControls). */
+let manualBallistaId: number | null = null;
 
-/** Appui sur Q (hors repetition automatique du clavier, voir le listener
- *  keydown) : tir immediat vers le sol sous le curseur, rayon recalcule a
- *  cet instant (la camera a pu bouger depuis le dernier mousemove). Ne
- *  touche ni a la selection RTS, ni a un rectangle en cours, ni a un objet
- *  arme, qui reste arme. */
+/** Cible AUTO de chaque Baliste (id de Baliste -> id de cible), gardee tant qu'elle reste valide
+ *  (selectBallistaAutoTarget). */
+const ballistaAutoTargets = new Map<number, number>();
+
+function ballistaFireModeOf(id: number): BallistaFireMode {
+  return manualBallistaId === id ? 'manual' : 'auto';
+}
+
+/** Appui sur Q (hors repetition automatique du clavier) : tir de la Baliste en manuel vers le sol sous le curseur,
+ *  rayon recalcule a cet instant. Q est inactif sans Baliste en manuel (decision d'Antoine). Ne touche ni a la
+ *  selection RTS, ni a un rectangle en cours, ni a un objet arme. */
 function fireBallistaFromKey(): void {
-  // Q est inactif en AUTO (decision d'Antoine) : passer en MANUEL depuis la
-  // fiche de la Baliste pour tirer au curseur.
-  if (!canFireBallista() || ballistaFireMode !== 'manual') return;
-  fireKeyHeld = true;
+  const shooter = livePlayerBallista(manualBallistaId);
+  if (!canFireBallista() || !shooter) return;
   aimAtPointer();
-  fireArrowIfReady();
+  fireBallistaAt(shooter, playerAimX, playerAimZ);
 }
 
-/** A appeler UNE FOIS PAR PAS DE SIMULATION (voir la boucle de jeu,
- *  `loop`, callback onStep) — no-op si Tir rapide n'est pas debloque (le
- *  maintien ne doit JAMAIS accorder cet avantage sans le talent, demande
- *  explicite d'Antoine, point 13), si Q n'est pas maintenu, ou si la
- *  Baliste ne peut pas tirer (voir canFireBallista). Pas de double tir avec
- *  l'appui initial : fireArrowVolley refuse tant que la recharge court. */
-function attemptAutoFire(): void {
-  if (!fireKeyHeld || ballistaFireMode !== 'manual' || !isTalentActive('tir_rapide') || !canFireBallista()) return;
-  aimAtPointer();
-  fireArrowIfReady();
-}
-
-/** Mode de tir de la Baliste (voir BallistaFireMode) : remis a `auto` au
- *  debut de chaque bataille (resetBattleControls), quel que soit le mode de
- *  la bataille precedente. */
-let ballistaFireMode: BallistaFireMode = 'auto';
-/** Cible AUTO courante (id d'entite), conservee tant qu'elle reste valide
- *  (voir selectBallistaAutoTarget). null hors bataille ou sans cible. */
-let ballistaAutoTargetId: number | null = null;
-
-/** Bascule AUTO / MANUEL demandee depuis la fiche de la Baliste. Ne touche
- *  JAMAIS a la recharge (World.playerArrow) : basculer ne permet aucun tir
- *  supplementaire. */
-function setBallistaFireMode(mode: BallistaFireMode): void {
-  if (!inBattlePhase() || ballistaFireMode === mode) return;
-  ballistaFireMode = mode;
-  ballistaAutoTargetId = null;
-  fireKeyHeld = false;
+/** Bascule AUTO / MANUEL de la Baliste `id` depuis sa fiche : la passer en manuel rend l'automatique a celle qui
+ *  l'etait. Ne touche jamais aux recharges (World.playerArrow) : basculer ne permet aucun tir supplementaire. */
+function toggleBallistaFireMode(id: number): void {
+  if (!inBattlePhase() || !livePlayerBallista(id)) return;
+  manualBallistaId = manualBallistaId === id ? null : id;
+  ballistaAutoTargets.delete(id);
   entityInfoSelectionKey = '';
 }
 
-/** Tir AUTOMATIQUE, une fois par pas de simulation fixe (comme
- *  attemptAutoFire) : cible = unite ennemie valide la plus proche, conservee
- *  tant qu'elle reste valide ; point vise anticipe (sim/ballistaAuto.ts).
- *  La cadence reste entierement celle de World.fireArrowVolley (recharge et
- *  volee en vol), via le meme fireArrowIfReady que le tir manuel. */
+/** Tir AUTOMATIQUE de chaque Baliste qui n'est pas en manuel, une fois par pas de simulation fixe : cible = unite
+ *  ennemie valide la plus proche de CETTE Baliste, gardee tant qu'elle reste valide ; point vise anticipe
+ *  (sim/ballistaAuto.ts). Cadence : celle de World.fireArrowVolley, par Baliste. Vision gameplay (sim/vision.ts) :
+ *  une cible hors de la vision du joueur n'est ni acquise ni gardee ; un carreau deja tire poursuit sa course. */
 function attemptBallistaAutoFire(dt: number): void {
-  if (ballistaFireMode !== 'auto' || !canFireBallista() || isBallistaDestroyed()) return;
-  const current = ballistaAutoTargetId !== null ? world.getById(ballistaAutoTargetId) : undefined;
-  // Vision gameplay (sim/vision.ts, positions simulees) : une cible hors de
-  // la vision du joueur n'est ni acquise ni gardee ; un carreau deja tire
-  // poursuit sa course.
-  const target = selectBallistaAutoTarget(world.entities, playerArrowOrigin.x, playerArrowOrigin.z, current, PLAYER_ARROW_RANGE, teamVision(world.entities, 'player'));
-  ballistaAutoTargetId = target?.id ?? null;
-  if (!target) return;
-  const arrow = world.playerArrow;
-  if (arrow.cooldown > 0 || arrow.flights.length > 0) return;
-  const aim = predictBallistaAimPoint(playerArrowOrigin.x, playerArrowOrigin.z, target, effectivePlayerArrowSpeed(metaProgress), dt);
-  fireArrowIfReady(aim.x, aim.z);
+  if (!canFireBallista()) return;
+  let vision: ReturnType<typeof teamVision> | null = null;
+  for (const shooter of playerBallistas()) {
+    if (shooter.id === manualBallistaId) continue;
+    const currentId = ballistaAutoTargets.get(shooter.id);
+    const current = currentId !== undefined ? world.getById(currentId) : undefined;
+    vision ??= teamVision(world.entities, 'player');
+    const target = selectBallistaAutoTarget(world.entities, shooter.x, shooter.z, current, PLAYER_ARROW_RANGE, vision);
+    if (!target) {
+      ballistaAutoTargets.delete(shooter.id);
+      continue;
+    }
+    ballistaAutoTargets.set(shooter.id, target.id);
+    if (playerArrowCooldown(world.playerArrow, shooter.id) > 0 || playerArrowInFlight(world.playerArrow, shooter.id)) continue;
+    const aim = predictBallistaAimPoint(shooter.x, shooter.z, target, effectivePlayerArrowSpeed(), dt);
+    fireBallistaAt(shooter, aim.x, aim.z);
+  }
 }
 
-/** Etat affiche par le HUD de la Baliste (voir ui/ballistaIndicator.ts) —
- *  "prete" exactement quand fireArrowVolley accepterait un tir : recharge
- *  terminee et aucune volee precedente encore en vol. La duree totale de la
- *  recharge est la recharge EFFECTIVE (bonus de cadence compris), celle-la
- *  meme qui a ete posee au dernier tir (voir fireArrowIfReady). */
-function currentBallistaStatus(): BallistaStatus {
-  if (isBallistaDestroyed()) return { kind: 'destroyed' };
-  const arrow = world.playerArrow;
-  if (arrow.cooldown > 0) return { kind: 'reloading', cooldownSeconds: arrow.cooldown, totalSeconds: effectivePlayerArrowCooldown(playerProgression()) };
-  if (arrow.flights.length > 0) return { kind: 'inFlight' };
+/** Etat de tir de la Baliste `id` (fiche, HUD de « Tester le scénario ») : « prete » exactement quand
+ *  fireArrowVolley accepterait son tir (recharge terminee, aucun de ses carreaux en vol). */
+function ballistaStatusOf(id: number | null): BallistaStatus {
+  const e = id !== null ? world.getById(id) : undefined;
+  if (!e || !e.alive) return { kind: 'destroyed' };
+  const cooldown = playerArrowCooldown(world.playerArrow, e.id);
+  if (cooldown > 0) return { kind: 'reloading', cooldownSeconds: cooldown, totalSeconds: effectivePlayerArrowCooldown() };
+  if (playerArrowInFlight(world.playerArrow, e.id)) return { kind: 'inFlight' };
   return { kind: 'ready' };
 }
 
@@ -6780,14 +6781,12 @@ function currentEntityInfoBase(): EntityInfoViewModel | null {
   if (battleInspectedEntityId !== null) {
     const inspected = world.getById(battleInspectedEntityId);
     if (!inspected) return null;
-    if (inspected.id === ballistaEntityId) {
-      // Amelioration de la Baliste depuis sa fiche (vraie run seulement).
-      const upgrade = inTestMode ? null : { gold: currentRun.gold, pending: isBallistaUpgradePending(inspected), queueFull: inspected.productionOrders.length >= PRODUCTION_QUEUE_MAX };
-      return battleBallistaInfo(inspected, currentBallistaStatus(), playerProgression(), ballistaFireMode, upgrade);
+    if (inspected.unitId === 'ballista' && inspected.team === 'player' && !inspected.construction) {
+      // Amelioration de la Baliste depuis sa fiche (vraie run seulement) ; rang commun a toutes les Balistes.
+      const upgrade = inTestMode ? null : { gold: currentRun.gold, resources: currentRun.resources, pending: isAnyBallistaUpgradePending(world, 'player'), queueFull: inspected.productionOrders.length >= PRODUCTION_QUEUE_MAX, townLevel: world.town.level };
+      return battleBallistaInfo(inspected, ballistaStatusOf(inspected.id), playerProgression(), ballistaFireModeOf(inspected.id), upgrade);
     }
-    // Prochaine production de la Mine (aucune en « Tester le scénario »).
-    const mineNextIn = inspected.unitId === 'mine' && !inTestMode ? mineProductionIntervalSeconds() - (mineProductionTimers.get(inspected.id) ?? 0) : null;
-    const info = battleBuildingInfo(inspected, battleOwnedBuildingLevel(inspected), mineNextIn);
+    const info = battleBuildingInfo(inspected, battleOwnedBuildingLevel(inspected));
     // Groupe homogene (double-clic, G46) : « Maisons ×4 » ; fiche et actions
     // restent celles du batiment principal.
     return battleInspectedGroupIds.size > 1 ? { ...info, title: `${info.title} ×${battleInspectedGroupIds.size}` } : info;
@@ -7123,7 +7122,7 @@ function syncBattleInspectionGroup(): void {
  *  sinon celui dont l'empreinte au sol contient le point vise. La Baliste
  *  n'est retenue que par son empreinte au sol, jamais par sa silhouette. */
 function pickBattleInspectableBuilding(event: MouseEvent, picked: Entity | null): Entity | null {
-  if (picked !== null && picked.team === 'player' && picked.isBuilding && picked.id !== ballistaEntityId) return picked;
+  if (picked !== null && picked.team === 'player' && picked.isBuilding && picked.unitId !== 'ballista') return picked;
   const point = computeGroundPoint(event);
   if (!point) return null;
   for (const e of world.entities) {
@@ -7154,9 +7153,8 @@ function resetBattleControls(): void {
   cancelCommandDrag();
   lastBattleUnitClickId = null;
   pendingRightClickOrder = false;
-  fireKeyHeld = false;
-  ballistaFireMode = 'auto';
-  ballistaAutoTargetId = null;
+  manualBallistaId = null;
+  ballistaAutoTargets.clear();
   aimAtPointer();
 }
 
@@ -7273,7 +7271,9 @@ function issueRightClickOrder(event: MouseEvent): void {
       return;
     }
     const drop = depot || site || chest ? null : itemDropNear(point.x, point.z);
-    const node = depot || site || chest || drop ? null : resourceNodeAtClick(event.clientX, event.clientY, point);
+    // Maison au champ cultive visee (2026-11-30) : la source de son champ.
+    const farmNode = picked !== null && picked.team === 'player' && picked.alive && !picked.construction ? world.farmNodeOf(picked.id) ?? null : null;
+    const node = depot || site || chest || drop ? null : farmNode ?? resourceNodeAtClick(event.clientX, event.clientY, point);
     // Depot manuel (2026-11-03) : clic droit sur un point de collecte avec
     // une ressource qu'il accepte (BuildingDef.dropOff) ; seules les unites
     // concernees y vont, rien n'est vide en silence.
@@ -7421,7 +7421,9 @@ function resourceNodeNear(x: number, z: number): ResourceNode | null {
   for (const n of world.resourceNodes.values()) {
     // Arbre epuise : plus une source.
     if ((world.resourceNodeAmounts.get(n.id) ?? 1) <= 0) continue;
-    const d = Math.hypot(n.x - x, n.z - z);
+    // Champ de Maison (2026-11-30) : tout son rectangle compte, pas seulement son centre.
+    const inField = n.id >= FARM_NODE_ID_BASE && n.block !== undefined && x >= n.block.minX && x <= n.block.maxX && z >= n.block.minZ && z <= n.block.maxZ;
+    const d = inField ? 0 : Math.hypot(n.x - x, n.z - z);
     if (d < bestD) {
       bestD = d;
       best = n;
@@ -7743,6 +7745,12 @@ function buildingPlacementWorld(): BuildingPlacementWorld {
       ...currentMap.obstacles.filter(isBlockingMapObstacle),
       ...activeBuildingObstacles(),
       ...world.entities.filter((e) => e.alive && !e.wall && e.footprintObstacle).map((e) => e.footprintObstacle!),
+      // Parcelles de champ des Maisons (2026-11-30) : reservees a la pose, cultivees ou non, chantiers compris.
+      ...world.entities.flatMap((e): ObstacleDef[] => {
+        if (!e.alive || !e.isBuilding) return [];
+        const box = fieldPlotBox(e.unitId, e.x, e.z, entityRotationY(e));
+        return box ? [{ kind: 'building', tilesX: box.halfW * 2, tilesZ: box.halfD * 2, x: box.x, z: box.z, footprint: { ...box, navigationPadding: 0 } }] : [];
+      }),
     ],
     // Source debout (arbre, gros gisement de pierre ou d'or, 2026-11-02) : sa
     // case bloque les unites terrestres, donc aussi toute pose — regle unique
@@ -7962,6 +7970,8 @@ function requestPlaceBuilding(buildingId: string): void {
   }
   // Niveau de ville requis (2026-11-21, G63) : regle de la simulation (World.canStartConstruction).
   if (!world.canStartConstruction('player', buildingId)) return;
+  // Rang requis (2026-11-30, ESSAI : Ferme, Maison N2).
+  if (rankGateHint(buildingId) !== null) return;
   // Cout EFFECTIF (voir getEffectiveBuildingCost, SOURCE UNIQUE partagee
   // avec l'affichage du menu Construire ET confirmBuildingPlacement).
   if (currentRun.gold < getEffectiveBuildingCost(buildingId)) return;
@@ -7999,8 +8009,20 @@ function cancelBuildingPlacement(): void {
  *  de l'empreinte reelle. */
 let placementGhost: { key: string; mesh: THREE.Group } | null = null;
 let placementPlate: THREE.Mesh | null = null;
+/** Cercle de PORTEE d'attaque du batiment pose (2026-11-30, demande d'Antoine : Tour, et tout batiment qui tire),
+ *  au style commun des anneaux au sol (render/groundRing.ts : contour allie, drape sur le relief, repere
+ *  prioritaire) ; null pour un batiment sans attaque. Geometrie refaite a chaque deplacement, materiau partage. */
+let placementRangeRing: THREE.Mesh | null = null;
+
+function disposePlacementRangeRing(): void {
+  if (!placementRangeRing) return;
+  buildingPlacementGroup.remove(placementRangeRing);
+  placementRangeRing.geometry.dispose();
+  placementRangeRing = null;
+}
 
 function clearBuildingPreview(): void {
+  disposePlacementRangeRing();
   buildingPlacementGroup.clear();
   placementGhost = null;
   if (placementPlate) {
@@ -8018,14 +8040,22 @@ function updateBuildingPlacementGhost(x: number, z: number): void {
   lastBuildingGhostGroundZ = z;
   const mode = buildingPlacementMode;
   const def = getBuilding(mode.buildingId);
-  if (!def.buildingModel) return;
+  // Batiment d'atelier sans modele achete (Baliste, 2026-12-01) : son fantome vient de son modele d'atelier.
+  if (!def.buildingModel && !atelierModelOf(mode.buildingId)) return;
   const valid = canPlaceBuildingAt(mode.buildingId, x, z, mode.rotationY);
   const obstacle = gameplayBuildingObstacle(mode.buildingId, x, z, mode.rotationY);
-  const key = `${mode.buildingId}:${mode.rotationY}:${environmentAssets.buildingsByName[def.buildingModel] ? 1 : 0}`;
+  const key = `${mode.buildingId}:${mode.rotationY}:${!def.buildingModel || environmentAssets.buildingsByName[def.buildingModel] ? 1 : 0}`;
   if (placementGhost?.key !== key) {
     clearBuildingPreview();
     placementGhost = { key, mesh: buildGhost(obstacle, x, z, environmentAssets) };
     placementGhost.mesh.name = 'building-placement-ghost';
+    // Baliste (2026-12-01, au menu Construire) : son engin sur la plate-forme du rang, translucide comme le fantome.
+    if (mode.buildingId === 'ballista') {
+      const ghostMesh = placementGhost.mesh;
+      void attachBallistaEngine(ghostMesh).then((engine) => {
+        if (engine) makeGhostTransparent(engine);
+      });
+    }
     buildingPlacementGroup.add(placementGhost.mesh);
   } else {
     placeObstacleMesh(placementGhost.mesh, obstacle);
@@ -8035,12 +8065,23 @@ function updateBuildingPlacementGhost(x: number, z: number): void {
     placementPlate.geometry.dispose();
     (placementPlate.material as THREE.Material).dispose();
   }
-  const { width, depth } = buildingFootprint(mode.buildingId);
-  placementPlate = buildFootprintPreview(x, z, width, depth, mode.rotationY, valid);
+  // Zone de pose (2026-11-30) : l'emprise et, pour la Maison, la parcelle de son champ derriere elle.
+  const area = buildingPlacementArea(mode.buildingId);
+  placementPlate = buildFootprintPreview(x + area.offsetZ * Math.sin(mode.rotationY), z + area.offsetZ * Math.cos(mode.rotationY), area.width, area.depth, mode.rotationY, valid);
   placementPlate.name = 'building-placement-plate';
   // Repere prioritaire : vert / rouge rendus apres brouillard et nappes (render/fogOfWar.ts).
   markGameplayOverlay(placementPlate);
   buildingPlacementGroup.add(placementPlate);
+  // Portee d'attaque (Tour : 25 cases) : cercle centre sur le batiment, drape sur le relief.
+  disposePlacementRangeRing();
+  const range = buildingAttackRangeTiles(mode.buildingId);
+  if (range !== null) {
+    const shape = circleShape(range);
+    placementRangeRing = createRingMesh(drapedRingGeometry(shape, 'selected', x, z), ringMaterial('ally', 'selected'), 'selected');
+    placementRangeRing.name = 'building-placement-range';
+    placementRangeRing.position.set(x, surfaceY(x, z) + RING_LIFT, z);
+    buildingPlacementGroup.add(placementRangeRing);
+  }
 }
 
 /** Indication de placement d'un batiment pose a l'unite. */
@@ -8566,10 +8607,8 @@ const loop = new Loop(
       // Visible dans le brouillard (2026-11-20) : repere prioritaire ; terrain inexplore jamais trahi.
       moveOrderFeedback.spawn(result.command.x, result.command.z, result.destinations, owner.team, fogActive() ? (x, z) => fogOfWar!.isExplored(x, z) : null);
     }
-    // Tir automatique en maintien de clic (2026-08-13, "Tir rapide") — DANS
-    // le pas de simulation FIXE, jamais dans le rendu (variable) : le rythme
-    // reel des tirs reste cadence a SIM_STEP pres, jamais au framerate.
-    attemptAutoFire();
+    // Tir automatique des Balistes — DANS le pas de simulation FIXE, jamais dans le rendu (variable) : le rythme reel
+    // des tirs reste cadence a SIM_STEP pres, jamais au framerate.
     attemptBallistaAutoFire(dt);
 
     // Fleches des batiments defensifs (Tour) : flash sur la cible touchee a
@@ -8695,29 +8734,6 @@ const loop = new Loop(
       }
     }
 
-    // Production des Mines : chaque Mine TERMINEE et VIVANTE du joueur
-    // produit, toutes les mineProductionIntervalSeconds() de SIMULATION
-    // (60 s, 2026-11-02), un montant tire dans la tranche de SON niveau
-    // (run/mineUpgradeEffects.ts), affiche au-dessus d'elle comme l'or d'un
-    // ennemi abattu. Aucun plafond ni lien avec les vagues. Jamais pendant
-    // "Tester le scenario". Dans le pas FIXE (dt) : la pause arrete le
-    // minuteur ; un chantier n'avance pas le sien (premier versement 60 s
-    // apres la fin du chantier) ; une Mine detruite s'arrete aussitot.
-    if (inBattlePhase() && !inTestMode) {
-      for (const e of world.entities) {
-        if (e.team !== 'player' || !e.alive || !e.isBuilding || e.unitId !== 'mine' || e.construction) continue;
-        const elapsed = (mineProductionTimers.get(e.id) ?? 0) + dt;
-        if (elapsed < mineProductionIntervalSeconds()) {
-          mineProductionTimers.set(e.id, elapsed);
-          continue;
-        }
-        mineProductionTimers.set(e.id, elapsed - mineProductionIntervalSeconds());
-        const amount = rollMineGold(battleOwnedBuildingLevel(e) ?? 0, () => mineGoldRng.next());
-        currentRun.gold = roundGold(currentRun.gold + amount);
-        combatOverlay.spawnGoldText(e.x, e.z, amount);
-      }
-    }
-
     // Renforts ennemis (mini-vagues) : un groupe entier arrive ce tick.
     if (world.enemyReinforcementSpawns.length > 0) {
       spawnEnemyReinforcements(world.enemyReinforcementSpawns);
@@ -8748,8 +8764,8 @@ const loop = new Loop(
         ? createPlayerHero(event.unitId, event.x, event.z)
         : isPlayer
         ? world.spawn(event.unitId, event.team, event.x, event.z, undefined, ...playerUnitSpawnArgs(event.unitId))
-        : world.spawn(event.unitId, event.team, event.x, event.z, undefined, enemyStatOverrides(event.unitId, currentRun.waveNumber), enemyAbilityDamageBonus(event.unitId, currentRun.waveNumber));
-      if (!isPlayer) rememberEnemyUnitLevel(spawned, currentRun.waveNumber);
+        : world.spawn(event.unitId, event.team, event.x, event.z, undefined, enemyStatOverrides(event.unitId, waveInProgress()), enemyAbilityDamageBonus(event.unitId, currentRun.waveNumber));
+      if (!isPlayer) rememberEnemyUnitLevel(spawned, waveInProgress());
       else {
         rememberPlayerUnitLevel(spawned);
         // Unite produite du joueur : point de ralliement du batiment
@@ -8777,8 +8793,8 @@ const loop = new Loop(
     // les barils ni les gardes de camp).
     if (!battleOver && world.entities.length > 0) {
       const enemyAlive = world.countCombatants('enemy');
-      // Contrat de defaite (2026-11-02, coeur de la base) : BALISTE DETRUITE
-      // = defaite ; le Heros mort revient tant qu'elle tient. 2026-11-04 :
+      // Contrat de defaite (2026-11-02, coeur de la base) : HOTEL DE VILLE DETRUIT = defaite depuis le 2026-12-01
+      // (decision d'Antoine ; la Baliste avant, sim/world.ts isBaseLost) ; le Heros mort revient tant qu'il tient. 2026-11-04 :
       // l'ancien terme « plus aucun combattant joueur » (jeu en manches) a
       // ete retire — la Baliste compte elle-meme pour la defaite, il etait
       // redondant tant qu'elle existe. « Tester le scenario » sans Depart
@@ -8797,9 +8813,6 @@ const loop = new Loop(
       } else if (defeated || waveCleared) {
         battleOver = true;
         loop.timeScale = 0;
-        // Fin de partie : n'importe quel tir automatique en cours doit
-        // s'arreter net, meme si Q est reste enfonce.
-        fireKeyHeld = false;
         if (inTestMode) {
           // Demande d'Antoine : "Tester le scenario" revient a l'editeur des
           // que la derniere unite tombe — raccourci de dev, pas concerne par
@@ -8829,6 +8842,10 @@ const loop = new Loop(
       } else {
         combatOverlay.spawnMissText(event.x, event.z);
       }
+      // Tir brutal (2026-12-01) : impact au sol, touche ou non ; la camera ne tremble que pour la Baliste reprise en
+      // main (plusieurs Balistes en automatique la secoueraient sans cesse).
+      ballistaImpactVfx.spawn(event.x, event.z, event.hit);
+      if (event.hit && event.shooterId === manualBallistaId) renderer.shake(0.14, 0.32);
     }
   },
   (alpha) => {
@@ -8909,7 +8926,7 @@ const loop = new Loop(
     // Survie en temps reel : plus d'encart « AUTO BALISTE — prete »
     // (2026-11-02), la barre d'XP occupe le bas de l'ecran ; reste dans
     // « Tester le scenario ».
-    ballistaIndicator.update(inBattlePhase() && !pauseMenuOpen && inTestMode, currentBallistaStatus(), battleSelection.size, ballistaFireMode);
+    ballistaIndicator.update(inBattlePhase() && !pauseMenuOpen && inTestMode, ballistaStatusOf(ballistaEntityId), battleSelection.size, ballistaEntityId !== null ? ballistaFireModeOf(ballistaEntityId) : 'auto');
     syncBattleInspection();
     syncBattleInspectionGroup();
     updateEntityInfoPanel(now);
@@ -8968,7 +8985,10 @@ const loop = new Loop(
       world.buildingProjectiles.map((p) => {
         const attacker = world.getById(p.attackerId);
         const attack = attacker ? getBuilding(attacker.unitId).attack : undefined;
-        return { ...p, fromY: attack?.launchHeight ?? 0, fromOutset: attack?.launchOutset ?? 0, team: attacker?.team ?? 'player' };
+        // Depart a la plateforme du modele montre (Tour N1 a N10 : la hauteur suit le rang du joueur, 2026-11-30).
+        const shownLevel = attacker && attacker.team === 'player' && BUILDINGS[attacker.unitId]?.modelLevelFollowsRank ? typeRankLevel(currentRun.upgrades, attacker.unitId) : 0;
+        const fromY = attacker ? buildingAttackLaunchHeight(attacker.unitId, shownLevel) : 0;
+        return { ...p, fromY, fromOutset: attack?.launchOutset ?? 0, team: attacker?.team ?? 'player' };
       }),
       alpha,
       (id) => {
@@ -9008,6 +9028,7 @@ const loop = new Loop(
     // elle est bousculee par la separation.
     tauntVfxView.sync(realDt);
     tauntVfxView.syncTauntIndicators(world.entities, (e) => unitViews.getPosition(e.id) ?? { x: e.x, z: e.z });
+    ballistaImpactVfx.tick(realDt, loop.timeScale === 0, world.entities, (e) => unitViews.getPosition(e.id) ?? { x: e.x, z: e.z });
     // Le rendu doit avoir lieu avant la projection ecran de la barre de PV :
     // c'est ce qui met a jour la matrice de la camera pour CE frame. Sinon,
     // pendant qu'on bouge la camera, la barre se projette avec la matrice du
@@ -9051,7 +9072,7 @@ const loop = new Loop(
         // lui est REELLEMENT passee. Filtrer les mortes ICI les excluait de
         // ce garde-fou, laissant leur barre figee a son dernier etat affiche
         // (quasi vide juste avant la mort) pour toujours, jamais masquee.
-        buildings.push({ entity, radius: def.radius, hpBarHeight: def.hpBarHeight });
+        buildings.push({ entity, radius: def.radius, hpBarHeight: entity.unitId === 'ballista' ? ballistaHpBarHeight : def.hpBarHeight });
         // Fumee selon les PV restants, effondrement a la destruction ; figes
         // pendant la pause (render/buildingDamageFx.ts).
         const current = buildingViewsByEntityId.get(entityId) ?? view;
@@ -9064,6 +9085,11 @@ const loop = new Loop(
           current.setDoorOpenness(wallView.openness);
         }
         current.setConstruction(entity.construction ? entity.construction.progress : null);
+        // Baliste construite en chantier (2026-12-01) : son engin n'apparait qu'a la fin des travaux.
+        if (entity.unitId === 'ballista' && entityId !== ballistaEntityId) {
+          const mount = ballistaEngineOf(entityId);
+          if (mount) mount.engine.visible = !entity.construction;
+        }
         // Chantier de mur V2 : ses PV bas sont l'avancement, pas des degats
         // (pas de fumee sur une ligne en construction).
         current.setHealthFraction(!entity.alive ? 0 : entity.wall && entity.construction ? 1 : entity.hp / entity.stats.maxHp);
@@ -9071,6 +9097,8 @@ const loop = new Loop(
         if (!entity.alive) current.playDestroy();
       }
       combatOverlay.syncBuildings(buildings, (e) => ({ x: e.x, z: e.z }), isHealthBarShown);
+      // Champs de Maison cultives (2026-11-30).
+      syncFieldViews();
     }
     // Montee de niveau : effet 3D (temps reel, fige en pause).
     levelUpVfx.tick(realDt, loop.timeScale === 0);
@@ -9084,43 +9112,46 @@ const loop = new Loop(
     // mouvement de souris. Reticule discret pour ne pas gener la selection
     // RTS : plus visible quand la Baliste est prete, presque transparent
     // pendant la recharge, masque si elle est detruite.
-    const aiming = inBattle && !isBallistaDestroyed();
-    // AUTO : pas de reticule (Q inactif), la Baliste regarde sa cible.
-    const manualAiming = aiming && ballistaFireMode === 'manual';
-    aimReticle.visible = manualAiming;
-    if (aiming && !manualAiming) {
-      const target = ballistaAutoTargetId !== null ? world.getById(ballistaAutoTargetId) : undefined;
-      if (target?.alive) {
-        const dx = target.x - playerArrowOrigin.x;
-        const dz = target.z - playerArrowOrigin.z;
-        if (Math.hypot(dx, dz) > 1e-4) ballista.rotation.y = Math.atan2(-dx, -dz);
-      }
-    }
-    if (manualAiming) {
+    // Balistes (2026-12-01, plusieurs Balistes) : chacune regarde sa cible AUTO ; celle reprise en main suit le curseur
+    // (reticule discret : plus visible quand elle est prete, presque transparent pendant sa recharge, rouge hors de
+    // portee). Convention de cap du rendu (UnitViews.computeFacing) : l'avant de l'engin est -Z local, cap monde
+    // atan2(-dx, -dz), moins le cap de sa racine (Baliste construite tournee).
+    const manualShooter = inBattle ? livePlayerBallista(manualBallistaId) : null;
+    aimReticle.visible = manualShooter !== null;
+    if (manualShooter) {
       aimAtPointer();
       aimReticle.position.x = playerAimX;
       aimReticle.position.z = playerAimZ;
       aimReticle.position.y = 0.02 + surfaceY(playerAimX, playerAimZ);
-      const ready = world.playerArrow.cooldown <= 0 && world.playerArrow.flights.length === 0;
+      const ready = playerArrowCooldown(world.playerArrow, manualShooter.id) <= 0 && !playerArrowInFlight(world.playerArrow, manualShooter.id);
       const reticleMaterial = aimReticle.material as THREE.MeshBasicMaterial;
       reticleMaterial.opacity = ready ? 0.55 : 0.15;
-      // Hors de portee : reticule rouge, le tir sera refuse.
-      reticleMaterial.color.setHex(isBallistaAimInRange(playerAimX, playerAimZ) ? COLORS.playerArrowAccent : AIM_RETICLE_OUT_OF_RANGE_COLOR);
-
-      // La baliste suit le curseur en continu pendant la bataille, meme
-      // convention de cap que le reste du rendu (voir UnitViews.computeFacing) :
-      // l'unite locale -Z est "l'avant", donc atan2(-dx, -dz) regarde vers
-      // (playerAimX, playerAimZ).
-      const dx = playerAimX - playerArrowOrigin.x;
-      const dz = playerAimZ - playerArrowOrigin.z;
-      if (Math.hypot(dx, dz) > 1e-4) ballista.rotation.y = Math.atan2(-dx, -dz);
+      reticleMaterial.color.setHex(isBallistaAimInRange(manualShooter, playerAimX, playerAimZ) ? COLORS.playerArrowAccent : AIM_RETICLE_OUT_OF_RANGE_COLOR);
     }
-    // Anime le modele de la baliste (2026-08-13, FBX riggé) — temps REEL,
-    // comme le reste des animations cosmetiques (UnitViews, Projectiles) ;
-    // inconditionnel (pas seulement pendant `aiming`) pour laisser le clip
-    // "apres-tir" se terminer proprement meme si le joueur a cesse de viser
-    // juste apres avoir tire.
+    if (inBattle) {
+      for (const shooter of playerBallistas()) {
+        const mount = ballistaEngineOf(shooter.id);
+        if (!mount) continue;
+        let aim: { x: number; z: number } | null = null;
+        if (shooter === manualShooter) aim = { x: playerAimX, z: playerAimZ };
+        else {
+          const targetId = ballistaAutoTargets.get(shooter.id);
+          const target = targetId !== undefined ? world.getById(targetId) : undefined;
+          if (target?.alive) aim = { x: target.x, z: target.z };
+        }
+        if (!aim) continue;
+        const dx = aim.x - shooter.x;
+        const dz = aim.z - shooter.z;
+        if (Math.hypot(dx, dz) > 1e-4) mount.engine.rotation.y = Math.atan2(-dx, -dz) - mount.parentYaw;
+      }
+    }
+    // Anime les engins (FBX rigge) — temps REEL, comme le reste des animations cosmetiques ; inconditionnel, pour
+    // laisser le clip « apres-tir » se terminer meme hors visee.
     tickBallista(ballista, realDt);
+    for (const v of ownedBuildingViews) {
+      const engine = v.mesh.userData['ballistaEngine'] as THREE.Group | undefined;
+      if (engine) tickBallista(engine, realDt);
+    }
   },
 );
 
@@ -9180,7 +9211,6 @@ function openPauseMenu(): void {
   if (inEditorMode || pauseMenuOpen || !inBattlePhase()) return;
   pauseMenuOpen = true;
   loop.timeScale = 0;
-  fireKeyHeld = false;
   screens.show('pause');
 }
 
@@ -9234,7 +9264,6 @@ function confirmQuitRun(): void {
 function clearBattleWorld(): void {
   world.clear();
   forgetBattleBuildings();
-  mineProductionTimers.clear();
   pendingArrowSpawns.length = 0;
   unitViews.clear();
   combatOverlay.clear();
@@ -9269,10 +9298,10 @@ function hideGameHud(): void {
  *  vague). Un abandon manuel (Echap -> Quitter) ne sauvegarde rien, voir
  *  quitToMenu. */
 function endSurvivalRun(): void {
-  const label = `Vague ${currentRun.waveNumber} — Défaite`;
+  const label = `Vague ${waveInProgress()} — Défaite`;
   waveTransition.play(label, () => {
     const talentPointsBefore = metaProgress.talentPoints;
-    if (registerWaveReached(metaProgress, currentRun.waveNumber)) saveMetaProgress(metaProgress);
+    if (registerWaveReached(metaProgress, waveInProgress())) saveMetaProgress(metaProgress);
     if (grantFirstRunPointIfNeeded(metaProgress)) saveMetaProgress(metaProgress);
     clearBattleWorld();
     talentPointToast.show(metaProgress.talentPoints - talentPointsBefore);
@@ -9284,7 +9313,6 @@ function endSurvivalRun(): void {
 function quitToMenu(): void {
   pauseMenuOpen = false;
   cancelBuildingPlacement();
-  fireKeyHeld = false;
   clearBattleWorld();
   battleOver = false;
   loop.timeScale = 1;
@@ -9626,9 +9654,8 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'q':
     case 'Q':
-      // Tir de la Baliste : jamais dans un champ de saisie (voir KI-19),
-      // jamais sur la repetition automatique du clavier — le maintien de Q
-      // est gere par attemptAutoFire (talent Tir rapide).
+      // Tir de la Baliste en manuel : jamais dans un champ de saisie (voir KI-19), jamais sur la repetition
+      // automatique du clavier (plus de tir maintenu depuis le retrait du talent Tir rapide, 2026-12-01).
       if (!event.repeat && !isTypingInField(event.target)) fireBallistaFromKey();
       break;
     case 's':
@@ -9636,12 +9663,6 @@ window.addEventListener('keydown', (event) => {
       if (!isTypingInField(event.target)) issueStopOrder();
       break;
   }
-});
-
-// Relachement de Q : fin du tir maintenu (Tir rapide). Majuscule ou non
-// selon l'etat de Maj au relachement, d'ou les deux valeurs.
-window.addEventListener('keyup', (event) => {
-  if (event.key === 'q' || event.key === 'Q') fireKeyHeld = false;
 });
 
 // Camera a la souris, trois intentions distinguees par les boutons et Maj au
@@ -9816,11 +9837,9 @@ canvas.addEventListener('mousedown', (event) => {
 // pointercancel/blur : cas ou aucun mouseup/keyup n'arrive du tout (alt-tab,
 // geste tactile interrompu...) — aucun tir maintenu ne doit survivre.
 window.addEventListener('pointercancel', () => {
-  fireKeyHeld = false;
   if (buildingPlacementMode) cancelBuildingPlacement();
 });
 window.addEventListener('blur', () => {
-  fireKeyHeld = false;
   pendingRightClickOrder = false;
   cameraDrag = null;
   cancelCommandDrag();

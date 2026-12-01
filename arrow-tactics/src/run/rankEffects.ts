@@ -10,7 +10,8 @@ import type { RunUpgradeLevels } from './runUpgrades';
  *  - recolte des Villageois du joueur (Hotel de ville, BuildingDef.harvestSpeedPerLevel) ;
  *  - places de population par batiment (Maison, BuildingDef.populationPerLevel) ;
  *  - PV des pieces de mur (rang de la palissade, +15 % par rang : leurs PV dependent de leur longueur, calcules dans
- *    la simulation).
+ *    la simulation) ;
+ *  - vision des batiments termines (rang de la Tour, BuildingDef.buildingVisionPerLevel).
  * Les autres batiments recoivent leurs PV de rang par World.applyBuildingStats (run/productionOrders.ts). A appeler a
  * la fin d'une montee de rang (completeOrders) ; une nouvelle carte remet tout par defaut (World.setMap). Pur de tout
  * DOM.
@@ -41,9 +42,18 @@ export function wallHpFactors(levels: Readonly<RunUpgradeLevels>): { wallType: s
   return out;
 }
 
-/** Donne a la simulation les effets de rang du joueur (Villageois, population, murs). */
+/** Cases de vision ajoutees a tous les batiments termines du joueur (2026-11-30, rangs de la Tour,
+ *  BuildingDef.buildingVisionPerLevel : +2 par rang, N10 : +18). */
+export function buildingVisionBonus(levels: Readonly<RunUpgradeLevels>): number {
+  let cases = 0;
+  for (const def of Object.values(BUILDINGS)) if (def.buildingVisionPerLevel) cases += def.buildingVisionPerLevel * typeRankLevel(levels, def.id);
+  return cases;
+}
+
+/** Donne a la simulation les effets de rang du joueur (Villageois, population, murs, vision des batiments). */
 export function applyRankEffectsToWorld(world: World, levels: Readonly<RunUpgradeLevels>): void {
   world.setWorkerHarvestSpeedFactor('player', workerHarvestSpeedFactor(levels));
   world.setPopulationBonuses(populationBonusOverrides(levels));
   for (const w of wallHpFactors(levels)) world.setWallHpFactor('player', w.wallType, w.factor);
+  world.setBuildingVisionBonus('player', buildingVisionBonus(levels));
 }

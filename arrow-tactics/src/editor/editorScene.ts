@@ -87,7 +87,7 @@ export function createSelectionRingHitArea(): THREE.Mesh {
  * transparents, pas seulement le fantome. Sans risque pour les unites (boites
  * a materiaux neufs, voir buildUnitView) mais cloner ne coute rien de plus.
  */
-function makeGhostTransparent(mesh: THREE.Group): void {
+export function makeGhostTransparent(mesh: THREE.Group): void {
   mesh.traverse((obj) => {
     const m = obj as THREE.Mesh;
     if (!m.isMesh) return;

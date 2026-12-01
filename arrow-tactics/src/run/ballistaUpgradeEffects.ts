@@ -1,7 +1,8 @@
-import { HP_PER_PIP } from '../config/constants';
+import { PLAYER_ARROW_DAMAGE } from '../config/constants';
 import { BALLISTA_UPGRADE } from '../data/ballistaUpgrade';
 import { getBuilding } from '../data/buildings';
 import { runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
+import { stockCost, type StockCost } from './stockCost';
 
 /**
  * Amelioration permanente de la BALISTE (2026-08-13, voir data/ballistaUpgrade.ts) —
@@ -11,76 +12,48 @@ import { runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
  * reutilise le systeme existant tel quel (demande explicite d'Antoine :
  * "ne recree pas un deuxieme systeme").
  *
- * IMPORTANT — 3 notions distinctes, jamais confondues (demande explicite) :
- *  - ATTACK SPEED (cadence) : modifiee ICI, additif depuis la base
- *    (effectiveRate = baseRate * (1 + 0.20*level), JAMAIS baseRate*1.2^level).
- *  - PROJECTILE SPEED (vitesse physique du carreau, PLAYER_ARROW_SPEED) :
- *    JAMAIS touchee par cette amelioration — seul le talent "Tir rapide"
- *    l'affecte (voir main.ts, TALENT_PROJECTILE_SPEED_BONUS).
- *  - DAMAGE : modifiee tous les damageEveryLevels achats seulement.
+ * RANGS N1 a N10 (2026-11-30, decisions d'Antoine) : par rang +10 % des degats de base du carreau et +15 % des PV de
+ * base, prix du bareme des rangs (pierre + or). Le rang ne touche plus la CADENCE (seul le talent « Tir rapide » la
+ * change, run/ballistaStats.ts) ni la vitesse du carreau.
  */
 
 export function ballistaUpgradeLevel(levels: RunUpgradeLevels): number {
   return runUpgradeLevel(levels, BALLISTA_UPGRADE.id);
 }
 
-/** Bonus de cadence, en FRACTION (0.20 = +20 points de %) — ADDITIF depuis
- *  la base, jamais compose d'un niveau a l'autre. */
-export function ballistaAttackSpeedBonus(level: number): number {
-  return level * BALLISTA_UPGRADE.attackSpeedPerLevel;
+/** Bonus de degats du rang, echelle INTERNE (x10), arrondi a l'entier : base x % par rang x niveau (N2 : +24, N10 :
+ *  +216). */
+export function ballistaDamageBonusInternal(level: number): number {
+  return Math.round(PLAYER_ARROW_DAMAGE * (BALLISTA_UPGRADE.damagePercentPerLevel / 100) * level);
 }
 
-/** Bonus de degats AFFICHE (pas l'echelle interne x10) — "tous les N
- *  achats, +1 degat". */
-export function ballistaDamageBonusDisplay(level: number): number {
-  return Math.floor(level / BALLISTA_UPGRADE.damageEveryLevels) * BALLISTA_UPGRADE.damagePerMilestone;
+/** Facteur de PV du rang : 1 + % par rang x niveau (N2 : 1,15, N10 : 2,35). */
+export function ballistaHpFactor(level: number): number {
+  return 1 + (BALLISTA_UPGRADE.hpPercentPerLevel / 100) * level;
 }
 
-/** "Prochain bonus de degats dans X amelioration(s)" — meme formule deja
- *  utilisee pour les unites (voir upgradeRemainingUntilAttackBonus), pas de
- *  cas particulier pour level % damageEveryLevels === 0 (deja couvert : 0 ->
- *  damageEveryLevels - 0 = damageEveryLevels). */
-export function ballistaRemainingUntilDamageBonus(level: number): number {
-  return BALLISTA_UPGRADE.damageEveryLevels - (level % BALLISTA_UPGRADE.damageEveryLevels);
-}
-
-/** Vrai si le PROCHAIN achat (level -> level+1) declenche un palier de
- *  degats — sert a l'UI pour mettre en avant un achat "important". */
-export function ballistaNextPurchaseGrantsDamageBonus(level: number): boolean {
-  return (level + 1) % BALLISTA_UPGRADE.damageEveryLevels === 0;
-}
-
-/** Bonus de PV AFFICHE (pas l'echelle interne x10) de la TOUR — "+10 PV par
- *  achat", chaque niveau (pas un palier tous les N comme les degats du
- *  carreau ci-dessus). Derive du SEUL `level`, jamais stocke separement
- *  (meme principe que le reste de ce fichier — voir CLAUDE.md point 12 de
- *  la demande : "ne stocke pas inutilement ces bonus si on peut les deriver
- *  du level"). */
-export function ballistaHpBonusDisplay(level: number): number {
-  return level * BALLISTA_UPGRADE.hpBonusPerLevel;
-}
-
-/** PV MAX EFFECTIFS de la Baliste du JOUEUR (base + bonus permanent),
+/** PV MAX EFFECTIFS de la Baliste du JOUEUR (base x facteur du rang),
  *  echelle INTERNE (x10) — `getBuilding('ballista').maxHp` reste la valeur
- *  de BASE inchangee (250 interne = 25 affiches), SEULE cette fonction
- *  derive le plafond reellement applique au spawn. Jamais appelee pour un
- *  batiment ENNEMI (aucune Baliste ennemie n'existe actuellement — meme
- *  principe deja etabli pour toutes les autres ameliorations permanentes du
- *  joueur, voir CLAUDE.md point 13 de la demande). */
+ *  de BASE inchangee, SEULE cette fonction derive le plafond reellement
+ *  applique au spawn et a la fin d'une amelioration (600 PV au N1, 690 au N2,
+ *  1 410 au N10). Jamais appelee pour un batiment ENNEMI. */
 export function effectiveBallistaMaxHp(levels: RunUpgradeLevels): number {
-  const level = ballistaUpgradeLevel(levels);
-  return getBuilding('ballista').maxHp + ballistaHpBonusDisplay(level) * HP_PER_PIP;
+  return Math.round(getBuilding('ballista').maxHp * ballistaHpFactor(ballistaUpgradeLevel(levels)));
+}
+
+/** Prix du rang suivant (niveau interne `level` -> `level` + 1) : bareme des rangs, base + pas x niveau par
+ *  ressource (N2 : 100 pierre + 80 or, N10 : 1 060 pierre + 400 or). */
+export function ballistaUpgradeCost(level: number): StockCost {
+  const step = (entry: { base: number; step: number } | undefined): number => (entry ? entry.base + entry.step * level : 0);
+  const ladder = BALLISTA_UPGRADE.costLadder;
+  return stockCost({ gold: step(ladder.gold), food: step(ladder.food), wood: step(ladder.wood), stone: step(ladder.stone) });
 }
 
 export interface BallistaUpgradeEffects {
   level: number;
-  attackSpeedBonus: number;
-  damageBonusDisplay: number;
   /** Bonus de degats a AJOUTER au damage de base de la fleche du joueur,
    *  echelle INTERNE (x10). */
   damageBonusInternal: number;
-  /** Bonus de PV AFFICHE de la tour (voir ballistaHpBonusDisplay). */
-  hpBonusDisplay: number;
   /** PV max EFFECTIFS de la tour, echelle INTERNE — meme valeur que
    *  effectiveBallistaMaxHp, exposee ici pour les appelants qui calculent
    *  deja le reste des effets par ce point d'entree unique. */
@@ -93,14 +66,9 @@ export interface BallistaUpgradeEffects {
  *  autres systemes du jeu, voir CLAUDE.md point 35 de la demande). */
 export function computePlayerBallistaUpgradeEffects(levels: RunUpgradeLevels): BallistaUpgradeEffects {
   const level = ballistaUpgradeLevel(levels);
-  const damageBonusDisplay = ballistaDamageBonusDisplay(level);
-  const hpBonusDisplay = ballistaHpBonusDisplay(level);
   return {
     level,
-    attackSpeedBonus: ballistaAttackSpeedBonus(level),
-    damageBonusDisplay,
-    damageBonusInternal: damageBonusDisplay * HP_PER_PIP,
-    hpBonusDisplay,
+    damageBonusInternal: ballistaDamageBonusInternal(level),
     effectiveMaxHpInternal: effectiveBallistaMaxHp(levels),
   };
 }

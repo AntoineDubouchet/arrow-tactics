@@ -306,7 +306,7 @@ function workStandKey(order: UnitOrder, goal: { box?: ObstacleBounds; target?: E
  *  action au contact (construction, recolte, incantation, attaque a portee),
  *  Provocation, Root, ruee, Tourbillon. */
 function movementGoal(e: Entity, st: NavState, byId: Map<number, Entity>, heroWork: HeroWorkContext, engage: EngageContext): { x: number; z: number } | null {
-  if (e.tauntSourceId !== null || e.rootTimer > 0 || e.dash || e.hero?.whirlwind) return null;
+  if (e.tauntSourceId !== null || e.rootTimer > 0 || e.stunTimer > 0 || e.dash || e.hero?.whirlwind) return null;
   const order = e.order;
   if (order.type === 'move') return { x: order.x, z: order.z };
   // Defense locale (2026-11-08) : point d'alerte tant qu'aucune cible n'est
@@ -492,6 +492,8 @@ export function movementSystem(
   // proprement via Math.max(0, ...) — jamais de blocage definitif possible.
   for (const e of movable) {
     if (e.rootTimer > 0) e.rootTimer = Math.max(0, e.rootTimer - dt);
+    // Etourdissement (2026-12-01, tir brutal de la Baliste) : meme decompte.
+    if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
   }
 
   // Grille de pathfinding (voir sim/pathfinding.ts) : reconstruite une fois
@@ -562,7 +564,7 @@ export function movementSystem(
       // deplace aussi l'unite de facon abrupte). Le combat (combatSystem)
       // n'est jamais concerne : une unite rootee a portee continue
       // d'attaquer normalement.
-      if (e.rootTimer > 0) {
+      if (e.rootTimer > 0 || e.stunTimer > 0) {
         e.path = null;
         continue;
       }
@@ -674,7 +676,7 @@ export function movementSystem(
         // sur une source voisine du meme type ; sinon l'ordre s'arrete, avec un message
         // s'il est manuel (un Villageois autonome se choisit ensuite une autre source).
         if (onSource && order.type === 'harvest' && harvestReservationOf(e) === null && distanceToBox(e, goal.box!) <= HARVEST_RESERVE_RANGE) {
-          const chosen = reserveHarvestStand(e, order.nodeId, goal.box!, movable, here, teamGrid(e), nav.failedStands);
+          const chosen = reserveHarvestStand(e, order.nodeId, goal.box!, movable, here, teamGrid(e), nav.failedStands, heroWork.nodes.get(order.nodeId)?.maxWorkers);
           if (!chosen) {
             const from = order.redirectFrom ?? { x: goal.x, z: goal.z };
             const next = isAutomaticOrder(e) ? null : findRedirectHarvestSource(e, order.nodeId, from, movable, heroWork, here, teamGrid(e));
@@ -1074,8 +1076,8 @@ function updateStuckState(
   for (const e of movable) {
     const obstacles = obstaclesFor(e);
     const grid = gridFor(e);
-    if (e.rootTimer > 0) {
-      // Rootee : ne bouge pas et ne peut rien y faire, inutile d'evaluer un
+    if (e.rootTimer > 0 || e.stunTimer > 0) {
+      // Rootee (ou etourdie) : ne bouge pas et ne peut rien y faire, inutile d'evaluer un
       // blocage — evite aussi qu'une manoeuvre de degagement se retrouve
       // "programmee" pour demarrer pile a l'expiration du Root.
       e.stuckTimer = 0;

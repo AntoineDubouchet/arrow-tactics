@@ -32,6 +32,10 @@ export interface BuildingAttackState {
   cooldownSeconds: number;
   /** Vitesse de la fleche (cases/s). */
   projectileSpeed: number;
+  /** Fleches par salve (2026-11-30, rangs de la Tour : 1 au N1, 10 au N10), chacune sur un ennemi different a
+   *  portee, les plus proches d'abord ; s'il y en a moins que de fleches, les suivantes reprennent les memes cibles
+   *  dans le meme ordre. */
+  arrows: number;
   /** Secondes avant le prochain tir possible. */
   timer: number;
   /** Cible conservee tant qu'elle reste valide et a portee. */
@@ -487,6 +491,10 @@ export interface Entity {
    *  aucune source ne le pose depuis le retrait de la Nova de glace
    *  (2026-11-04), le mecanisme reste pret pour un futur sort. */
   rootTimer: number;
+  /** ETOURDISSEMENT (2026-12-01, carreau de la Baliste « tir brutal ») : secondes restantes pendant lesquelles l'unite
+   *  ne bouge pas, n'attaque pas (un elan en cours est perdu) et ne lance aucune capacite. Decompte par
+   *  movementSystem ; pose par sim/playerArrow.ts (duree resolue par l'orchestration, ArrowShotSpec.stunSeconds). */
+  stunTimer: number;
 
   /** Bonus de degats AJOUTE au `damage` d'une capacite generique (voir
    *  sim/systems/abilities.ts, AreaBlastAbility/ChargeAbility) au moment de
@@ -615,12 +623,27 @@ export interface Entity {
    *  (voir buildingProductionSystem) : affiche par la fiche, jamais lu par
    *  la simulation elle-meme. */
   productionWaitingForPopulation: boolean;
+  /** Vrai tant que le recrutement en tete de file est EN PAUSE faute de place de population (2026-11-30, decision
+   *  d'Antoine : le compte a rebours s'arrete, reprend des qu'une place se libere ; tickProductionOrders) : affiche par
+   *  la fiche. */
+  productionPausedForPopulation: boolean;
   /** Attaque automatique d'un batiment defensif (Tour), null pour toute
    *  autre entite. Distincte de targetId/attackTimer : le ciblage et le
    *  combat generiques des unites ne la lisent jamais. */
   buildingAttack: BuildingAttackState | null;
   /** Piece de mur V2 (segment ou porte), null pour toute autre entite. */
   wall: WallPieceState | null;
+  /** Cases de vision ajoutees a un BATIMENT termine (2026-11-30, rangs de la Tour : +2 par rang a tous les batiments
+   *  du camp), deja resolues (World.setBuildingVisionBonus) ; lues par visionRadiusOf. Absent : 0. */
+  visionBonus?: number;
+}
+
+/** Attaque effective resolue par l'orchestration (2026-11-30, rangs de la Tour) : degats par fleche (interne x10),
+ *  recharge (s) et fleches par salve. Voir World.spawnBuilding et World.applyBuildingStats. */
+export interface BuildingAttackOverride {
+  damage: number;
+  cooldownSeconds: number;
+  arrows: number;
 }
 
 /** Direction d'avance : le joueur part du bas (+z) et monte vers -z. */

@@ -7,6 +7,8 @@ import { buildOrbitingSprites, tickOrbitingSprites, type OrbitingSprite } from '
 import { spawnRadialParticles, tickRadialParticles, type RadialParticle } from './vfx/radialBurst';
 import { createVfxGroundDecal, createVfxSprite, getVfxCoreMaterial, type VfxMaterialSpec } from './vfx/vfxMaterials';
 import { surfaceY } from './terrainSurface';
+import { colorNumber, defaultProjectileStyles, type FireballStyle } from '../data/projectileStyles';
+import { projectileStyles } from './projectileStyles';
 
 /**
  * Rendu de la Boule de feu du Mage (2026-08-16, grosse passe VFX demandée
@@ -107,6 +109,9 @@ const FLAME_SPECS: VfxMaterialSpec[] = [
 
 interface FireballMesh {
   group: THREE.Group;
+  /** Style au depart (2026-12-01, data/projectileStyles.ts) : facteur de taille et hauteur de l'arc. */
+  taille: number;
+  arc: number;
   shell: THREE.Mesh;
   trail: THREE.Mesh[];
   smokeTrail: THREE.Sprite[];
@@ -153,19 +158,19 @@ export class FireballView {
         this.group.add(fx.group);
       }
       const t = Math.min(1, b.elapsed / b.duration);
-      const headPos = positionAt(b, t);
+      const headPos = positionAt(b, t, fx.arc);
       fx.group.position.copy(headPos);
 
       const pulse = 1 + Math.sin(b.elapsed * PULSE_SPEED) * PULSE_AMOUNT;
-      fx.shell.scale.setScalar(pulse);
+      fx.shell.scale.setScalar(pulse * fx.taille);
       if (fx.light) fx.light.intensity = TRAVEL_LIGHT_INTENSITY;
 
       const innerPulse = 1 + Math.sin(b.elapsed * INNER_GLOW_PULSE_SPEED) * INNER_GLOW_PULSE_AMOUNT;
-      fx.innerGlow.scale.setScalar(INNER_GLOW_SCALE * innerPulse);
+      fx.innerGlow.scale.setScalar(INNER_GLOW_SCALE * innerPulse * fx.taille);
       const outerPulse = 1 + Math.sin(b.elapsed * OUTER_GLOW_PULSE_SPEED + OUTER_GLOW_PHASE) * OUTER_GLOW_PULSE_AMOUNT;
-      fx.outerGlow.scale.setScalar(OUTER_GLOW_SCALE * outerPulse);
+      fx.outerGlow.scale.setScalar(OUTER_GLOW_SCALE * outerPulse * fx.taille);
 
-      tickOrbitingSprites(fx.flames, b.elapsed, FLAME_SPRITE_BASE_SCALE, FLAME_FLICKER_SPEED, FLAME_FLICKER_AMOUNT);
+      tickOrbitingSprites(fx.flames, b.elapsed, FLAME_SPRITE_BASE_SCALE * fx.taille, FLAME_FLICKER_SPEED, FLAME_FLICKER_AMOUNT);
       for (let i = 0; i < fx.flames.length; i++) {
         const mat = fx.flames[i]!.sprite.material as THREE.SpriteMaterial;
         mat.rotation = b.elapsed * fx.flameSpin[i]!;
@@ -177,12 +182,12 @@ export class FireballView {
       for (let i = 0; i < fx.trail.length; i++) {
         const trailT = t - ((i + 1) * TRAIL_TIME_STEP) / b.duration;
         fx.trail[i]!.visible = trailT > 0;
-        if (trailT > 0) fx.trail[i]!.position.copy(positionAt(b, trailT).sub(headPos));
+        if (trailT > 0) fx.trail[i]!.position.copy(positionAt(b, trailT, fx.arc).sub(headPos));
       }
       for (let i = 0; i < fx.smokeTrail.length; i++) {
         const smokeT = t - ((i + 1) * SMOKE_TRAIL_TIME_STEP) / b.duration;
         fx.smokeTrail[i]!.visible = smokeT > 0;
-        if (smokeT > 0) fx.smokeTrail[i]!.position.copy(positionAt(b, smokeT).sub(headPos));
+        if (smokeT > 0) fx.smokeTrail[i]!.position.copy(positionAt(b, smokeT, fx.arc).sub(headPos));
       }
     }
 
@@ -336,28 +341,31 @@ export class FireballView {
   }
 
   private buildFireball(): FireballMesh {
-    const { core: coreMat, shell: shellMat, trail: trailMats } = getFireballMaterials();
+    // Apparence (2026-12-01, editeur d'equipement, section « Projectiles ») : couleurs et taille du style.
+    const style = projectileStyles().fireball;
+    const { core: coreMat, shell: shellMat, trail: trailMats } = fireballMaterialsFor(style);
     const group = new THREE.Group();
 
     const core = new THREE.Mesh(new THREE.SphereGeometry(CORE_RADIUS, 10, 8), coreMat);
+    core.scale.setScalar(style.taille);
     group.add(core);
 
     const shell = new THREE.Mesh(new THREE.SphereGeometry(SHELL_RADIUS, 12, 10), shellMat);
     group.add(shell);
 
-    const innerGlow = createVfxSprite({ texture: 'light_01.png', color: COLORS.fireGlow, blending: 'additive', opacity: 0.55 });
-    innerGlow.scale.setScalar(INNER_GLOW_SCALE);
+    const innerGlow = createVfxSprite({ texture: 'light_01.png', color: colorNumber(style.halo), blending: 'additive', opacity: 0.55 });
+    innerGlow.scale.setScalar(INNER_GLOW_SCALE * style.taille);
     group.add(innerGlow);
 
-    const outerGlow = createVfxSprite({ texture: 'light_01.png', color: COLORS.fireOuterGlow, blending: 'additive', opacity: 0.35 });
-    outerGlow.scale.setScalar(OUTER_GLOW_SCALE);
+    const outerGlow = createVfxSprite({ texture: 'light_01.png', color: colorNumber(style.haloExterieur), blending: 'additive', opacity: 0.35 });
+    outerGlow.scale.setScalar(OUTER_GLOW_SCALE * style.taille);
     group.add(outerGlow);
 
     const flames = buildOrbitingSprites(group, {
       specs: FLAME_SPECS,
       count: FLAME_SPRITE_COUNT,
-      baseScale: FLAME_SPRITE_BASE_SCALE,
-      orbitRadius: FLAME_ORBIT_RADIUS,
+      baseScale: FLAME_SPRITE_BASE_SCALE * style.taille,
+      orbitRadius: FLAME_ORBIT_RADIUS * style.taille,
       verticalJitter: 0.45,
     });
     const flameSpin = flames.map(() => (Math.random() < 0.5 ? -1 : 1) * (FLAME_SPIN_SPEED_MIN + Math.random() * (FLAME_SPIN_SPEED_MAX - FLAME_SPIN_SPEED_MIN)));
@@ -365,6 +373,7 @@ export class FireballView {
     const trail: THREE.Mesh[] = [];
     for (let i = 0; i < TRAIL_COUNT; i++) {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(TRAIL_RADII[i]!, 8, 6), trailMats[i]!);
+      mesh.scale.setScalar(style.taille);
       group.add(mesh);
       trail.push(mesh);
     }
@@ -372,7 +381,7 @@ export class FireballView {
     const smokeTrail: THREE.Sprite[] = [];
     for (let i = 0; i < SMOKE_TRAIL_COUNT; i++) {
       const sprite = createVfxSprite({ texture: 'smoke_02.png', color: COLORS.fireSmokeTint, blending: 'normal', opacity: SMOKE_TRAIL_OPACITY });
-      sprite.scale.setScalar(SMOKE_TRAIL_SCALE);
+      sprite.scale.setScalar(SMOKE_TRAIL_SCALE * style.taille);
       group.add(sprite);
       smokeTrail.push(sprite);
     }
@@ -380,18 +389,42 @@ export class FireballView {
     const light = this.lightPool.acquire();
     if (light) light.distance = TRAVEL_LIGHT_DISTANCE;
 
-    return { group, shell, trail, smokeTrail, flames, flameSpin, innerGlow, outerGlow, light };
+    return { group, taille: style.taille, arc: style.arc, shell, trail, smokeTrail, flames, flameSpin, innerGlow, outerGlow, light };
   }
 }
 
-function positionAt(b: BlastProjectile, t: number): THREE.Vector3 {
+function positionAt(b: BlastProjectile, t: number, arc = ARC_HEIGHT): THREE.Vector3 {
   const tt = Math.max(0, Math.min(1, t));
   return new THREE.Vector3(
     lerp(b.fromX, b.targetX, tt),
-    // Relief : au-dessus du sol de depart puis de la cible.
-    HEIGHT + lerp(surfaceY(b.fromX, b.fromZ), surfaceY(b.targetX, b.targetZ), tt) + Math.sin(tt * Math.PI) * ARC_HEIGHT,
+    // Relief : au-dessus du sol de depart puis de la cible ; arc du style (2026-12-01).
+    HEIGHT + lerp(surfaceY(b.fromX, b.fromZ), surfaceY(b.targetX, b.targetZ), tt) + Math.sin(tt * Math.PI) * arc,
     lerp(b.fromZ, b.targetZ, tt),
   );
+}
+
+/** Materiaux d'une boule de feu a ses couleurs (2026-12-01) : ceux d'origine si les couleurs sont celles d'origine,
+ *  sinon des copies recolorees, gardees par jeu de couleurs (meme programme de shader, aucune compilation). */
+const styledMaterials = new Map<string, ReturnType<typeof getFireballMaterials>>();
+function fireballMaterialsFor(style: FireballStyle): ReturnType<typeof getFireballMaterials> {
+  const base = getFireballMaterials();
+  const d = defaultProjectileStyles().fireball;
+  if (style.coeur === d.coeur && style.coque === d.coque && style.traine === d.traine) return base;
+  const key = `${style.coeur}${style.coque}${style.traine}`;
+  let m = styledMaterials.get(key);
+  if (!m) {
+    const near = new THREE.Color(colorNumber(style.traine));
+    const far = new THREE.Color(COLORS.fireEmberDark);
+    m = {
+      core: base.core.clone(),
+      shell: base.shell.clone(),
+      trail: base.trail.map((t, i) => { const c = t.clone(); c.color.copy(near).lerp(far, i / Math.max(1, base.trail.length - 1)); return c; }),
+    };
+    m.core.color.set(colorNumber(style.coeur));
+    m.shell.color.set(colorNumber(style.coque));
+    styledMaterials.set(key, m);
+  }
+  return m;
 }
 
 let coreMaterial: THREE.MeshBasicMaterial | null = null;

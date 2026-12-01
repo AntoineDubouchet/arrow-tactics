@@ -1,7 +1,7 @@
 import { obstacleBounds, type ObstacleBounds, type ObstacleDef } from '../config/constants';
 import { makeOrientedBox, distanceToOrientedBox, orientedBoxBounds, orientedBoxesOverlap, orientedBoxOverlapsRect, segmentInBoxFrame, type OrientedBox } from '../core/orientedBox';
 import { segmentBoxDistance } from '../core/wallLine';
-import { buildingFootprint } from '../data/buildings';
+import { buildingFootprint, buildingPlacementArea } from '../data/buildings';
 
 /**
  * Validation de la pose libre d'un batiment (2026-11-06, G48, decision
@@ -31,10 +31,11 @@ export interface BuildingPlacementWorld {
 
 export type BuildingPlacementIssue = 'terrain' | 'slope' | 'building' | 'source' | 'wall' | 'unit';
 
-/** Empreinte reelle d'un batiment pose en (x, z), tourne de `rotationY`. */
+/** Empreinte reelle d'un batiment pose en (x, z), tourne de `rotationY`, agrandie de sa parcelle de champ derriere
+ *  lui (2026-11-30, Maison : 4 x 4, data/buildings.ts buildingPlacementArea). */
 export function buildingPlacementBox(buildingId: string, x: number, z: number, rotationY: number): OrientedBox {
-  const f = buildingFootprint(buildingId);
-  return makeOrientedBox(x, z, f.width, f.depth, rotationY);
+  const a = buildingPlacementArea(buildingId);
+  return makeOrientedBox(x + a.offsetZ * Math.sin(rotationY), z + a.offsetZ * Math.cos(rotationY), a.width, a.depth, rotationY);
 }
 
 /** Raison du refus de la pose, ou null si elle est valide. */

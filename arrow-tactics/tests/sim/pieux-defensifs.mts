@@ -108,7 +108,7 @@ const run = (w: any, seconds: number, each?: () => void) => { for (let i = 0; i 
     w.step(DT); t += DT;
     if (i === 30 * 10 + 5) { remainingAtKill = townResearchOrder(w, WALL_SPIKES.techId)?.remaining ?? -1; stockAtKill = stock(); }
     if (w.productionSpawnEvents.length > 0) { spawned += w.productionSpawnEvents.length; if (firstVillagerAt < 0) firstVillagerAt = t; for (const ev of w.productionSpawnEvents) w.spawn(ev.unitId, ev.team, ev.x, ev.z); }
-    const c = completeOrders(r, progression, w, ledger, w.productionUpgradeEvents, null, () => undefined);
+    const c = completeOrders(r, progression, w, ledger, w.productionUpgradeEvents, () => undefined);
     if (c.length > 0) { done.push(...c); doneAt = t; }
   }
   check('Hotel de ville : la recherche n occupe aucune place de sa file (' + PRODUCTION_QUEUE_MAX + ' Villageois acceptes pendant la recherche, le suivant refuse par la file pleine) et ne la retarde pas (premier Villageois sorti a sa duree de production, recherche en cours)',
@@ -121,7 +121,7 @@ const run = (w: any, seconds: number, each?: () => void) => { for (let i = 0; i 
   const afterDone = queueTechnologyOrder(r, w, ledger, seg, 0, WALL_SPIKES.techId);
   const cancelAfterDone = cancelTownResearch(r, w, ledger, fromGate);
   // Meme fin presentee une seconde fois a l'orchestration : rien de plus.
-  const replay = completeOrders(r, progression, w, ledger, [{ kind: 'townResearch', orderId: fromGate, techId: WALL_SPIKES.techId }], null, () => undefined);
+  const replay = completeOrders(r, progression, w, ledger, [{ kind: 'townResearch', orderId: fromGate, techId: WALL_SPIKES.techId }], () => undefined);
   check('achevement : acquise au bout de 60 s de simulation (ni avant, ni deux fois), une seule fin de recherche, malgre la piece de lancement detruite ; ensuite ni achat ni annulation (aucun remboursement apres coup) ; PV des autres murs inchanges',
     Math.abs(doneAt - 60) < 0.1 && done.length === 1 && done[0].kind === 'research' && done[0].techId === WALL_SPIKES.techId && acquired && afterDone === null && cancelAfterDone === false && replay.length === 0
     && w.townResearch.length === 0 && r.upgrades[WALL_SPIKES.techId] === 1 && JSON.stringify(stock()) === '[400,300,250]'

@@ -1,19 +1,19 @@
 import { buildingRankId, buildingUpgradeScope } from '../data/buildings';
 import { BUILDING_UPGRADE_SECONDS, producibleUnits } from '../data/production';
 import { getTechnology, isTechnologySite } from '../data/technologies';
-import type { Entity, ProductionOrder, TownResearchOrder } from '../sim/entity';
+import type { Entity, ProductionOrder, Team, TownResearchOrder } from '../sim/entity';
 import type { ProductionUpgradeEvent } from '../sim/systems/buildingProduction';
 import type { World } from '../sim/world';
-import { effectiveBallistaMaxHp } from './ballistaUpgradeEffects';
-import { effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
-import { applyBuildingUpgrade, buildingUpgradeCost, canAffordBuildingUpgrade } from './buildingUpgrades';
+import { ballistaUpgradeCost, effectiveBallistaMaxHp } from './ballistaUpgradeEffects';
+import { effectiveBuildingAttack, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
+import { applyBuildingUpgrade, buildingUpgradeCost, canAffordBuildingUpgrade, upgradeRequiredTownLevel } from './buildingUpgrades';
 import { playerMoveSpeedFactor } from './moveSpeedBonus';
 import { orderSeconds, recruitSeconds } from './orderSpeed';
 import { computePlayerUnitStats } from './playerUnitStats';
 import { applyRankEffectsToWorld } from './rankEffects';
-import { ballistaUpgradeGoldCost, canBallistaLevelUp, grantRunUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
+import { canBallistaLevelUp, displayedUpgradeLevel, grantRunUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
 import type { OwnedBuilding, RunState } from './runState';
-import { canAffordCost, payCost, refundCost, stockCost, unitRecruitCost, type StockCost } from './stockCost';
+import { canAffordCost, payCost, refundCost, unitRecruitCost, type StockCost } from './stockCost';
 import { canAffordTechnology, isTechnologyAcquired, isTechnologyAvailable, technologyCost } from './technologies';
 
 /**
@@ -83,6 +83,8 @@ export function isBuildingUpgradePending(world: World, entity: Entity): boolean 
  *  fois (exemplaire ou type selon la portee). */
 export function queueBuildingUpgradeOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, level: number): number | null {
   if (!canAffordBuildingUpgrade(entity.unitId, level, run) || isBuildingUpgradePending(world, entity)) return null;
+  // Niveau de ville requis (2026-11-30) : le rang N demande la ville au niveau N.
+  if (entity.team === 'player' && world.town.level < upgradeRequiredTownLevel(entity.unitId, level)) return null;
   const cost = buildingUpgradeCost(entity.unitId, level);
   // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), fixee a la commande.
   const orderId = world.queueProduction(entity.id, { kind: 'upgrade' }, orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS));
@@ -96,13 +98,20 @@ export function isBallistaUpgradePending(ballista: Entity): boolean {
   return ballista.productionOrders.some((o) => o.kind === 'upgrade');
 }
 
-/** Niveau suivant de la Baliste (data/ballistaUpgrade.ts) a la file de la
- *  Baliste elle-meme : prix du niveau courant (run/runUpgrades.ts), duree
- *  BUILDING_UPGRADE_SECONDS, un seul a la fois. */
+/** Vrai si une Baliste du camp `team` a deja l'amelioration en file (2026-12-01, plusieurs Balistes : le rang est
+ *  commun a toutes, une seule amelioration a la fois). */
+export function isAnyBallistaUpgradePending(world: World, team: Team): boolean {
+  return world.entities.some((e) => e.alive && e.team === team && e.unitId === 'ballista' && isBallistaUpgradePending(e));
+}
+
+/** Rang suivant de la Baliste (data/ballistaUpgrade.ts) a la file de la
+ *  Baliste elle-meme : prix du bareme des rangs (run/ballistaUpgradeEffects.ts), duree
+ *  BUILDING_UPGRADE_SECONDS, un seul a la fois ; le rang N demande la ville au niveau N (2026-11-30). */
 export function queueBallistaUpgradeOrder(run: RunState, world: World, ledger: OrderLedger, ballista: Entity): number | null {
   const level = runUpgradeLevel(run.upgrades, 'ballista');
-  if (!canBallistaLevelUp(level) || isBallistaUpgradePending(ballista)) return null;
-  const cost = stockCost({ gold: ballistaUpgradeGoldCost(level) });
+  if (!canBallistaLevelUp(level) || isAnyBallistaUpgradePending(world, ballista.team)) return null;
+  if (ballista.team === 'player' && world.town.level < displayedUpgradeLevel(level + 1)) return null;
+  const cost = ballistaUpgradeCost(level);
   if (!canAffordCost(run, cost)) return null;
   const orderId = world.queueProduction(ballista.id, { kind: 'upgrade' }, orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS));
   if (orderId === null) return null;
@@ -178,8 +187,8 @@ export type CompletedOrder =
 /**
  * Applique les ameliorations et recherches TERMINEES pendant ce pas
  * (World.productionUpgradeEvents), deja payees :
- *  - Baliste (`ballistaEntityId`) : niveau de run 'ballista' + 1, PV max
- *    reappliques a son entite ;
+ *  - Baliste (n'importe laquelle, 2026-12-01) : niveau de run 'ballista' + 1, PV max reappliques a TOUTES les
+ *    Balistes vivantes du camp (rang commun) ;
  *  - batiment possede (`ownedOf`) : niveau de l'exemplaire ou du type
  *    (run/buildingUpgrades.ts), PV max et degats reappliques a l'exemplaire,
  *    ou a tous les exemplaires vivants du type ;
@@ -194,7 +203,6 @@ export function completeOrders(
   world: World,
   ledger: OrderLedger,
   events: readonly ProductionUpgradeEvent[],
-  ballistaEntityId: number | null,
   ownedOf: (entityId: number) => OwnedBuilding | undefined,
 ): CompletedOrder[] {
   const completed: CompletedOrder[] = [];
@@ -218,9 +226,9 @@ export function completeOrders(
       unitsChanged = true;
       continue;
     }
-    if (event.entityId === ballistaEntityId) {
+    if (entity.unitId === 'ballista') {
       const level = grantRunUpgradeLevel(run.upgrades, 'ballista');
-      world.applyBuildingStats(entity, effectiveBallistaMaxHp(run.upgrades));
+      for (const e of world.entities) if (e.alive && e.team === entity.team && e.unitId === 'ballista') world.applyBuildingStats(e, effectiveBallistaMaxHp(run.upgrades));
       completed.push({ kind: 'ballistaUpgrade', level });
       continue;
     }
@@ -232,7 +240,7 @@ export function completeOrders(
     // longueur) recoivent le leur par applyRankEffectsToWorld.
     const rankId = buildingRankId(buildingId);
     const targets = scope === 'run' ? world.entities.filter((e) => e.alive && e.team === entity.team && e.isBuilding && !e.wall && buildingRankId(e.unitId) === rankId) : [entity];
-    for (const e of targets) world.applyBuildingStats(e, effectiveBuildingMaxHp(e.unitId, level), effectiveBuildingAttackDamage(e.unitId, level));
+    for (const e of targets) world.applyBuildingStats(e, effectiveBuildingMaxHp(e.unitId, level), effectiveBuildingAttack(e.unitId, level));
     if (scope === 'run') unitsChanged = true;
     completed.push({ kind: 'buildingUpgrade', buildingId, scope, level, entityId: event.entityId });
   }

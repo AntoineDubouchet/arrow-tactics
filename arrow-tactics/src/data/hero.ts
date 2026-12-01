@@ -100,6 +100,11 @@ export function heroStatsForLevel(level: number): { maxHp: number; damage: numbe
  *  Ravageur (100) ne fait plus sauter toute la premiere progression. */
 export const HERO_XP_PER_KILL_MAX = 30;
 
+/** XP de la ville au DEPOT (2026-11-30, demande d'Antoine) : 1 XP par tranche de TOWN_XP_DEPOSIT_UNITS unites de
+ *  ressource deposees par un Villageois du joueur (quantite portee, avant les bonus de depot ; toutes ressources ;
+ *  le reste est garde d'un depot a l'autre ; jamais le Heros). PROVISOIRE. */
+export const TOWN_XP_DEPOSIT_UNITS = 10;
+
 /** XP rapportee par une unite tuee : 4 par piece d'or de son cout, de 4 a
  *  HERO_XP_PER_KILL_MAX. Homme d'armes 8, Archer 12, Mage 30. PROVISOIRE. */
 export function heroXpForKill(unitId: string): number {

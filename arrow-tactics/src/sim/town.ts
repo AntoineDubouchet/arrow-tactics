@@ -1,7 +1,8 @@
 import { buildingRequiredTownLevel } from '../data/buildings';
-import { heroLevelForXp, heroXpForKill } from '../data/hero';
+import { heroLevelForXp, heroXpForKill, TOWN_XP_DEPOSIT_UNITS } from '../data/hero';
 import { normalizeUnitLevel } from '../data/unitLevels';
 import type { Entity } from './entity';
+import type { CargoEvent } from './systems/cargo';
 import { refreshHeroStats, type HeroEvent } from './systems/hero';
 
 /**
@@ -15,7 +16,8 @@ import { refreshHeroStats, type HeroEvent } from './systems/hero';
  *  - niveau = courbe des Heros (HERO_LEVELS, heroLevelForXp) ; tous les Heros du joueur ont le niveau de la
  *    ville : un Heros recrute la rejoint (World.recruitHero), les autres suivent chaque montee de niveau
  *    (syncHeroWithTown : stats du niveau, PV et mana augmentes du meme ecart pour un Heros debout) ;
- *  - aucune autre source d'experience (ni construction, ni recolte, ni fin de vague).
+ *  - depuis le 2026-11-30 (demande d'Antoine), 1 XP par tranche de 10 ressources DEPOSEES par un Villageois du joueur
+ *    (depositTownXpSystem, TOWN_XP_DEPOSIT_UNITS) ; aucune autre source (ni construction, ni fin de vague, ni le Heros).
  * Les points de talent permanents (run/meta) restent distincts.
  */
 export interface TownProgress {
@@ -67,6 +69,24 @@ export function gainTownXp(town: TownProgress, entities: readonly Entity[], amou
     townEvents.push({ type: 'levelUp', level: town.level });
   }
   for (const e of entities) if (e.hero && e.team === 'player') syncHeroWithTown(e, town, heroEvents);
+}
+
+/** Depots du pas (2026-11-30, demande d'Antoine) : chaque Villageois du joueur qui depose des ressources ajoute la
+ *  quantite deposee (evenements `cargoDeposit`) a `remainder` ; la ville gagne 1 XP par tranche de
+ *  TOWN_XP_DEPOSIT_UNITS, le reste attend les depots suivants. Le Heros n'en donne pas. Renvoie le nouveau reste. */
+export function depositTownXpSystem(cargoEvents: readonly CargoEvent[], lookup: (id: number) => Entity | undefined, remainder: number, town: TownProgress, entities: readonly Entity[], heroEvents: HeroEvent[], townEvents: TownEvent[]): number {
+  let rest = remainder;
+  for (const ev of cargoEvents) {
+    if (ev.type !== 'cargoDeposit') continue;
+    const e = lookup(ev.entityId);
+    if (!e || e.team !== 'player' || !e.worker || e.hero) continue;
+    rest += ev.amount;
+    const xp = Math.floor(rest / TOWN_XP_DEPOSIT_UNITS);
+    if (xp <= 0) continue;
+    rest -= xp * TOWN_XP_DEPOSIT_UNITS;
+    gainTownXp(town, entities, xp, null, heroEvents, townEvents);
+  }
+  return rest;
 }
 
 /** Morts du pas (apres deathSystem) : chaque unite ennemie tombee rapporte son experience a la ville, une

@@ -1,6 +1,5 @@
 import { BALLISTA_UPGRADE } from '../data/ballistaUpgrade';
 import type { MetaProgress } from './metaProgress';
-import { roundGold } from './runState';
 
 /**
  * Niveaux d'amelioration de la RUN en cours (2026-11-05, Pass 2) : SEULE
@@ -52,17 +51,11 @@ export interface PlayerProgression {
 
 // --- Baliste ---------------------------------------------------------------
 
-/** Bareme PROVISOIRE du niveau suivant de la Baliste : 1 or au niveau 0 -> 1,
- *  puis x2 a chaque niveau (1, 2, 4, 8, 16...). Seul endroit a modifier. */
-export const BALLISTA_UPGRADE_GOLD_COST_BASE = 1;
-export const BALLISTA_UPGRADE_GOLD_COST_GROWTH = 2;
-
-export function ballistaUpgradeGoldCost(level: number): number {
-  return roundGold(BALLISTA_UPGRADE_GOLD_COST_BASE * BALLISTA_UPGRADE_GOLD_COST_GROWTH ** level);
-}
+// Prix du rang suivant : run/ballistaUpgradeEffects.ts (ballistaUpgradeCost, bareme des rangs en pierre + or depuis
+// le 2026-11-30 ; 1, 2, 4, 8 or avant).
 
 /** Vrai tant que la Baliste n'a pas atteint BALLISTA_UPGRADE.maxLevel
- *  (aucun plafond aujourd'hui). */
+ *  (N10 depuis le 2026-11-30). */
 export function canBallistaLevelUp(level: number): boolean {
   return BALLISTA_UPGRADE.maxLevel === undefined || level < BALLISTA_UPGRADE.maxLevel;
 }

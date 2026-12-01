@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { COLORS } from '../config/constants';
 import { lerp } from '../core/math';
 import type { Team } from '../sim/entity';
 import { surfaceY } from './terrainSurface';
+import { buildArrowMesh, projectileStyles } from './projectileStyles';
 
 const HEIGHT = 0.62;
-const ARC_HEIGHT = 0.3;
 
 /** Fleche SIMULEE d'un batiment defensif (Tour, voir
  *  sim/systems/buildingAttack.ts), telle que le rendu la lit. */
@@ -37,6 +36,8 @@ type Bolt = {
   targetId: number | null;
   elapsed: number;
   duration: number;
+  /** Hauteur de l'arc du style au depart (2026-12-01, data/projectileStyles.ts). */
+  arc: number;
 };
 
 /**
@@ -65,9 +66,11 @@ export class Projectiles {
   private readonly simulatedBolts = new Map<number, THREE.Group>();
 
   spawn(fromX: number, fromZ: number, toX: number, toZ: number, duration: number, team: Team, targetId: number | null = null): void {
-    const mesh = buildBolt(team);
+    // Apparence des fleches des Archers (2026-12-01, editeur d'equipement, section « Projectiles »).
+    const style = projectileStyles().archer;
+    const mesh = buildArrowMesh(style, team);
     this.group.add(mesh);
-    this.bolts.push({ mesh, fromX, fromZ, toX, toZ, targetId, elapsed: 0, duration });
+    this.bolts.push({ mesh, fromX, fromZ, toX, toZ, targetId, elapsed: 0, duration, arc: style.arc });
   }
 
   /** `resolveTargetPosition` optionnel : position ACTUELLE (idealement deja
@@ -89,7 +92,7 @@ export class Projectiles {
       // Relief : hauteur de vol au-dessus du sol de depart puis de la cible.
       b.mesh.position.set(
         lerp(b.fromX, b.toX, t),
-        HEIGHT + lerp(surfaceY(b.fromX, b.fromZ), surfaceY(b.toX, b.toZ), t) + Math.sin(t * Math.PI) * ARC_HEIGHT,
+        HEIGHT + lerp(surfaceY(b.fromX, b.fromZ), surfaceY(b.toX, b.toZ), t) + Math.sin(t * Math.PI) * b.arc,
         lerp(b.fromZ, b.toZ, t),
       );
 
@@ -116,10 +119,14 @@ export class Projectiles {
       alive.add(f.id);
       let mesh = this.simulatedBolts.get(f.id);
       if (!mesh) {
-        mesh = buildBolt(f.team);
+        // Apparence des fleches de la Tour (2026-12-01) ; hauteur de l'arc gardee avec la fleche.
+        const style = projectileStyles().tower;
+        mesh = buildArrowMesh(style, f.team);
+        mesh.userData['arc'] = style.arc;
         this.simulatedBolts.set(f.id, mesh);
         this.group.add(mesh);
       }
+      const arc = (mesh.userData['arc'] as number | undefined) ?? 0;
       const target = resolveTargetPosition(f.targetId);
       const toX = target?.x ?? f.fromX;
       const toZ = target?.z ?? f.fromZ;
@@ -133,10 +140,10 @@ export class Projectiles {
       // sol de la cible.
       const fromY = f.fromY + surfaceY(f.fromX, f.fromZ);
       const toY = HEIGHT + surfaceY(toX, toZ);
-      mesh.position.set(lerp(startX, toX, t), lerp(fromY, toY, t) + Math.sin(t * Math.PI) * ARC_HEIGHT, lerp(startZ, toZ, t));
+      mesh.position.set(lerp(startX, toX, t), lerp(fromY, toY, t) + Math.sin(t * Math.PI) * arc, lerp(startZ, toZ, t));
       const dx = toX - startX;
       const dz = toZ - startZ;
-      const dy = toY - fromY + Math.PI * Math.cos(t * Math.PI) * ARC_HEIGHT;
+      const dy = toY - fromY + Math.PI * Math.cos(t * Math.PI) * arc;
       mesh.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
     }
     for (const [id, mesh] of this.simulatedBolts) {
@@ -152,32 +159,4 @@ export class Projectiles {
     for (const mesh of this.simulatedBolts.values()) this.group.remove(mesh);
     this.simulatedBolts.clear();
   }
-}
-
-function buildBolt(team: Team): THREE.Group {
-  const accent = team === 'player' ? COLORS.playerHead : COLORS.enemyHead;
-  const g = new THREE.Group();
-
-  g.add(box(0.035, 0.035, 0.5, COLORS.blade, 0, 0, 0));
-  g.add(box(0.06, 0.06, 0.08, COLORS.steelDark, 0, 0, -0.28)); // pointe
-  g.add(box(0.14, 0.02, 0.08, accent, 0, 0, 0.22)); // empennage
-
-  return g;
-}
-
-const materials = new Map<number, THREE.Material>();
-
-function mat(color: number): THREE.Material {
-  let m = materials.get(color);
-  if (!m) {
-    m = new THREE.MeshLambertMaterial({ color });
-    materials.set(color, m);
-  }
-  return m;
-}
-
-function box(w: number, h: number, d: number, color: number, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
-  mesh.position.set(x, y, z);
-  return mesh;
 }

@@ -5,8 +5,9 @@
 //    Ecurie Niv. 2 ameliorent leur roster, la Forge porte des technologies, plus d'outil d'or ni d'ecran ;
 //  - Sanctuaire : produit le Mage ; aucune amelioration de parchemin ni d'unite a la Forge ;
 //  - talents : les talents retires sont rembourses au chargement, les talents actifs gardent leur effet ;
-//  - defaite : la Baliste detruite est la seule condition (isBaseLost) ; les gardes de camp, murs et chantiers ne
-//    comptent pas comme combattants ;
+//  - defaite : la Baliste detruite est la seule condition (isBaseLost) d'un camp SANS Hotel de ville (depuis le
+//    2026-12-01, l'Hotel de ville quand il existe : tests/sim/baliste-brutale) ; les gardes de camp, murs et chantiers
+//    ne comptent pas comme combattants ;
 //  - economie : cargo / points de collecte inchanges (capacites, acceptation par batiment).
 // Usage : node --import ../ts-register.mjs modernisation.mts (ou npm run test:sim)
 const SRC = new URL('../../src/', import.meta.url).href;
@@ -15,13 +16,13 @@ const { DEFAULT_MAP } = await import(SRC + 'config/mapDef.ts');
 const { BUILDINGS, getBuilding, buildingUpgradeScope } = await import(SRC + 'data/buildings.ts');
 const { producibleUnits, PRODUCTION_QUEUE_MAX } = await import(SRC + 'data/production.ts');
 const { isUpgradableBuilding } = await import(SRC + 'run/buildingUpgrades.ts');
-const { ballistaUpgradeGoldCost } = await import(SRC + 'run/runUpgrades.ts');
+const { ballistaUpgradeCost } = await import(SRC + 'run/ballistaUpgradeEffects.ts');
 const { technologiesAt, isTechnologyId } = await import(SRC + 'data/technologies.ts');
 const { TALENTS, TALENT_BRANCH_ORDER, listFounderTalents, talentsByTier } = await import(SRC + 'data/talents.ts');
 const { REMOVED_TALENT_REFUNDS, stripRemovedTalents, DEFAULT_META_PROGRESS, canUnlockTalent } = await import(SRC + 'run/metaProgress.ts');
 const { computeStartingGoldBonus } = await import(SRC + 'run/talentEffects.ts');
 const { computePlayerUnitStats } = await import(SRC + 'run/playerUnitStats.ts');
-const { effectivePlayerArrowCooldown, playerArrowBoltsPerVolley } = await import(SRC + 'run/ballistaStats.ts');
+const { effectivePlayerArrowCooldown } = await import(SRC + 'run/ballistaStats.ts');
 const { TALENT_STARTING_GOLD_BONUS, TALENT_FANTASSIN_DODGE_CHANCE } = await import(SRC + 'config/constants.ts');
 const { createNewRun, STARTING_GOLD, applyWaveVictory } = await import(SRC + 'run/runState.ts');
 const { CARGO_CAPACITY } = await import(SRC + 'data/resources.ts');
@@ -82,20 +83,23 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
     technologiesAt('forge').map((t: any) => t.id).join() === 'forge_weapons,forge_armor' && forge.unlocksTools === undefined && forge.runUpgradeSite === undefined);
   check('Eglise : plus de soin de l armee, plus d amelioration (placeholder retire) ; produit Oracle et Vengeur', (getBuilding('church') as any).armyHeal === undefined && !isUpgradableBuilding('church') && getBuilding('church').hpPerLevel === undefined && JSON.stringify(producibleUnits('church', 0)) === '["oracle","vengeur"]');
   const ids = ['heal_scroll_minor', 'ice_nova', 'soins_excedentaires', 'fantassin', 'archer', 'mage', 'sentinel'];
-  check('aucune amelioration de parchemin ni d unite a la Forge ; Baliste : 1 or au niveau 1, puis x2', ids.every((id) => !isTechnologyId(id)) && ballistaUpgradeGoldCost(0) === 1 && ballistaUpgradeGoldCost(3) === 8);
+  // ATTENTE ADAPTEE le 2026-11-30 : rangs de la Baliste au bareme des rangs (pierre + or ; 1 or, puis x2 avant).
+  check('aucune amelioration de parchemin ni d unite a la Forge ; Baliste : rang N2 100 pierre + 80 or, N5 460 + 200', ids.every((id) => !isTechnologyId(id)) && ballistaUpgradeCost(0).stone === 100 && ballistaUpgradeCost(0).gold === 80 && ballistaUpgradeCost(3).stone === 460 && ballistaUpgradeCost(3).gold === 200);
 }
 
 // ---- 3. Talents : retires rembourses, actifs appliques.
 {
   // ATTENTE ADAPTEE le 2026-11-23 (G70, talent « Butin de guerre » retire et rembourse) : Butin de guerre rejoint les talents retires ; la branche
   // Economie reste declaree mais vide (ignoree par listFounderTalents) ; 2 fondateurs au lieu de 3.
-  const removed = ['aux_petits_oignons', 'blizzard', 'soins_excedentaires', 'recyclage', 'butin_de_guerre'];
-  check('talents retires absents de l arbre (Butin de guerre compris) ; branches economie / precision / armee declarees', removed.every((id) => !(id in TALENTS)) && JSON.stringify(TALENT_BRANCH_ORDER) === '["economie","precision","armee"]' && Object.keys(TALENTS).sort().join(',') === 'mitraillette,or_depart,reflexes_fantassin,tir_rapide');
-  check('arbre : 2 fondateurs (Economie vide ignoree), palier 2 = Mitraillette', listFounderTalents().map((t: any) => t.id).join(',') === 'tir_rapide,reflexes_fantassin' && talentsByTier().length === 2 && talentsByTier()[1]!.map((t: any) => t.id).join(',') === 'mitraillette');
+  // ATTENTE ADAPTEE le 2026-12-01 (Baliste « tir brutal », decision d'Antoine) : Tir rapide et Mitraillette rejoignent
+  // les talents retires ; branches Economie et Precision vides (ignorees) ; 1 fondateur, plus de palier 2.
+  const removed = ['aux_petits_oignons', 'blizzard', 'soins_excedentaires', 'recyclage', 'butin_de_guerre', 'tir_rapide', 'mitraillette'];
+  check('talents retires absents de l arbre (Butin de guerre, Tir rapide, Mitraillette compris) ; branches economie / precision / armee declarees', removed.every((id) => !(id in TALENTS)) && JSON.stringify(TALENT_BRANCH_ORDER) === '["economie","precision","armee"]' && Object.keys(TALENTS).sort().join(',') === 'or_depart,reflexes_fantassin');
+  check('arbre : 1 fondateur (Economie et Precision vides ignorees), un seul palier', listFounderTalents().map((t: any) => t.id).join(',') === 'reflexes_fantassin' && talentsByTier().length === 1);
   const saved = ['or_depart', 'butin_de_guerre', 'aux_petits_oignons', 'blizzard', 'soins_excedentaires', 'recyclage', 'tir_rapide'];
   const { unlockedTalents, talentPoints } = stripRemovedTalents(saved, 1);
-  check('sauvegarde ancienne : les 5 talents retires sont enleves et rembourses (1 + 1 + 1 + 1 + 2 + 2 = 8 points), les autres gardes',
-    unlockedTalents.join(',') === 'or_depart,tir_rapide' && talentPoints === 8 && removed.every((id) => REMOVED_TALENT_REFUNDS[id] !== undefined), { unlockedTalents, talentPoints });
+  check('sauvegarde ancienne : les 6 talents retires presents sont enleves et rembourses (1 + 1 + 1 + 1 + 2 + 2 + 1 = 9 points), la racine gardee',
+    unlockedTalents.join(',') === 'or_depart' && talentPoints === 9 && removed.every((id) => REMOVED_TALENT_REFUNDS[id] !== undefined), { unlockedTalents, talentPoints });
   const all = { ...DEFAULT_META_PROGRESS, unlockedTalents: ['or_depart', 'tir_rapide', 'mitraillette', 'reflexes_fantassin'], claimedWaveRewards: [], talentPoints: 5 };
   const none = { ...DEFAULT_META_PROGRESS, unlockedTalents: [], claimedWaveRewards: [], talentPoints: 5 };
   const progAll = { talents: all, upgrades: {} };
@@ -105,8 +109,9 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   check('Or de depart : +5 or', computeStartingGoldBonus(all) === TALENT_STARTING_GOLD_BONUS && computeStartingGoldBonus(none) === 0);
   const ov = (u: string, p: any) => computePlayerUnitStats(u, p).statOverrides ?? {};
   check('Reflexes de veteran : +30 % d esquive pour l Homme d armes seulement', ov('fantassin', progAll).dodgeChance === TALENT_FANTASSIN_DODGE_CHANCE && ov('fantassin', progNone).dodgeChance === undefined && ov('archer', progAll).dodgeChance === undefined);
-  check('Tir rapide + Mitraillette : recharge de la Baliste reduite, 3 carreaux par volee', effectivePlayerArrowCooldown(progAll) < effectivePlayerArrowCooldown(progNone) && playerArrowBoltsPerVolley(all) === 3 && playerArrowBoltsPerVolley(none) === 1, { all: effectivePlayerArrowCooldown(progAll), none: effectivePlayerArrowCooldown(progNone) });
-  check('deblocage : racine puis fondateurs, Mitraillette apres Tir rapide', canUnlockTalent(none, 'or_depart') && !canUnlockTalent(none, 'tir_rapide') && !canUnlockTalent({ ...none, unlockedTalents: ['or_depart'] }, 'mitraillette') && canUnlockTalent({ ...none, unlockedTalents: ['or_depart', 'tir_rapide'] }, 'mitraillette'));
+  // ATTENTE ADAPTEE le 2026-12-01 : plus de talent de Baliste (tir brutal, recharge fixe de 5 s).
+  check('tir brutal : recharge de la Baliste 5 s, sans talent qui la change', effectivePlayerArrowCooldown() === 5 && progAll.talents.unlockedTalents.includes('tir_rapide'), { cooldown: effectivePlayerArrowCooldown() });
+  check('deblocage : racine puis fondateurs ; Tir rapide et Mitraillette plus achetables', canUnlockTalent(none, 'or_depart') && !canUnlockTalent(none, 'reflexes_fantassin') && canUnlockTalent({ ...none, unlockedTalents: ['or_depart'] }, 'reflexes_fantassin') && !canUnlockTalent({ ...none, unlockedTalents: ['or_depart'] }, 'tir_rapide') && !canUnlockTalent({ ...none, unlockedTalents: ['or_depart', 'tir_rapide'] }, 'mitraillette'));
   const r = createNewRun(TALENT_STARTING_GOLD_BONUS);
   // Attente adaptee le 2026-11-21 (G63) : plus de Heros au depart (recrutement a l'Auberge) ; armee de depart vide ici
   // (le camp de depart ajoute ses Villageois au lancement).

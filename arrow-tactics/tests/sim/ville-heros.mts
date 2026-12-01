@@ -80,7 +80,7 @@ const level = (l: number) => HERO_LEVELS.find((h: any) => h.level === l)!;
   queueUnitOrder(r2, w2, new Map(), t2, 0, 'hero');
   const ev2: any[] = [];
   run(w2, 25, () => { ev2.push(...w2.productionSpawnEvents); return false; });
-  check('population pleine (4 / 5, un Heros en demande 2) : le recrutement attend, aucun Heros ne sort', ev2.length === 0 && t2.productionWaitingForPopulation === true, { ev2: ev2.length, waiting: t2.productionWaitingForPopulation });
+  check('population pleine (4 / 5, un Heros en demande 2) : le recrutement est en pause (2026-11-30), aucun Heros ne sort', ev2.length === 0 && t2.productionPausedForPopulation === true && t2.productionOrders.length === 1, { ev2: ev2.length, paused: t2.productionPausedForPopulation, orders: t2.productionOrders.length });
 }
 
 // ---- 3. Experience de la ville sans Heros, combat reel de l'armee.

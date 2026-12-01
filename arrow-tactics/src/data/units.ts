@@ -485,8 +485,9 @@ export const UNITS: Record<string, UnitDef> = {
     id: 'piquier',
     name: 'Piquier',
     cost: 1.5,
-    // Recrue de base de la Caserne : nourriture et bois (hampe), sans or (G64, PROVISOIRE).
-    recruitCost: { food: 60, wood: 20 },
+    // Recrue de base de la Caserne : nourriture et bois (hampe), sans or (G64, PROVISOIRE) ; 50 nourriture depuis le
+    // 2026-11-30 (decision d'Antoine ; 60 avant).
+    recruitCost: { food: 50, wood: 20 },
     populationCost: 1,
     stats: {
       // G65 : 100 PV, 6 degats (4 et 0,8 avant).
@@ -518,8 +519,9 @@ export const UNITS: Record<string, UnitDef> = {
     name: 'Villageois',
     pluralName: 'Villageois',
     cost: 5,
-    // Recrutement (2026-11-22, G64) : valeur de reference d'Antoine, nourriture seule (5 or avant).
-    recruitCost: { food: 50 },
+    // Recrutement (2026-11-22, G64) : valeur de reference d'Antoine, nourriture seule (5 or avant) ; 40 nourriture
+    // depuis le 2026-11-30 (decision d'Antoine ; 50 avant).
+    recruitCost: { food: 40 },
     populationCost: 1,
     // Aucune attaque (2026-11-03, demande d'Antoine : unite economique, pas
     // militaire) : degats 0, aucune acquisition de cible (aggro 0). Reste

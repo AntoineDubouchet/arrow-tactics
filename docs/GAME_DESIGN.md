@@ -93,7 +93,7 @@ viennent frapper le joueur pendant qu'il construit.
    camp. L'armée produite, les murs, la Baliste et le Héros la reçoivent
    automatiquement ; le joueur intervient (ordres, sorts, tir de la
    Baliste) quand c'est utile. Une vague repoussée rapporte un choix d'équipement et
-   laisse le jeu continuer ; la Baliste détruite termine la run.
+   laisse le jeu continuer ; l'Hôtel de ville détruit termine la run (la Baliste jusqu'au 2026-12-01).
 6. Retour à l'exploration et à l'économie, face à une vague suivante plus
    exigeante.
 

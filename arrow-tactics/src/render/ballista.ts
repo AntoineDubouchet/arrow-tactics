@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { BALLISTA_TOWER_FOOTPRINT, RIGGED_ANIM_FADE_SECONDS } from '../config/constants';
 import { cloneScaledToFootprint, type EnvironmentAssets } from './assetLibrary';
-import type { BuildingModel } from '../data/buildingModels';
-import { atelierModelOf, createAtelierInstance } from './buildingAtelier';
+import { viseeAtLevel, type BuildingModel } from '../data/buildingModels';
+import { atelierModelOf, atelierShownLevel, createAtelierInstance, offAtelierLevelChange, onAtelierLevelChange } from './buildingAtelier';
 
 const FBX_DIR = '/models/ballista/fbx';
 const BODY_PATH = `${FBX_DIR}/Ballista.fbx`;
@@ -185,7 +186,22 @@ interface BallistaAnimState {
  *  main.ts n'a besoin d'AUCUN changement pour le placer/l'orienter, seuls
  *  `tickBallista`/`playBallistaShot` (nouveaux) sont a brancher en plus pour
  *  profiter de l'animation. */
-export async function buildBallista(): Promise<THREE.Group> {
+/** Corps, materiau et clips de l'engin, charges UNE fois (2026-12-01, Baliste constructible : plusieurs Balistes,
+ *  chaque engin est un clone SkeletonUtils avec son propre mixeur, comme les unites riggees). */
+interface BallistaEngineParts {
+  body: THREE.Group;
+  shotClip: THREE.AnimationClip;
+  afterShotClip: THREE.AnimationClip;
+  restClip: THREE.AnimationClip;
+}
+let engineParts: Promise<BallistaEngineParts> | null = null;
+
+function loadEngineParts(): Promise<BallistaEngineParts> {
+  engineParts ??= loadEnginePartsOnce();
+  return engineParts;
+}
+
+async function loadEnginePartsOnce(): Promise<BallistaEngineParts> {
   const bodyLoader = new FBXLoader();
   const [body, { map, normalMap, ormMap }, shotClip, afterShotClip] = await Promise.all([
     bodyLoader.loadAsync(BODY_PATH),
@@ -230,7 +246,14 @@ export async function buildBallista(): Promise<THREE.Group> {
   // d'origine apres la sequence tir/apres-tir, quelle que soit l'image sur
   // laquelle le clip "apres-tir" se termine reellement.
   const restClip = collectRestPoseClip(body, [shotClip, afterShotClip], 'rest');
+  return { body, shotClip, afterShotClip, restClip };
+}
 
+/** Une instance de l'engin (clone du corps charge une fois), avec son mixeur et ses clips. */
+export async function buildBallista(): Promise<THREE.Group> {
+  const parts = await loadEngineParts();
+  const { shotClip, afterShotClip, restClip } = parts;
+  const body = cloneSkinned(parts.body) as THREE.Group;
   const mixer = new THREE.AnimationMixer(body);
   const shotAction = mixer.clipAction(shotClip);
   shotAction.loop = THREE.LoopOnce;
@@ -352,6 +375,8 @@ export interface BallistaTowerPlatform {
    *  (voir render/playerArrowView.ts, setLaunchHeight), qui ignorait
    *  jusqu'ici totalement l'elevation de la baliste. */
   mountHeight: number;
+  /** Baliste d'atelier a plateforme montante (2026-11-30) : previent quand `mountHeight` change (nouveau rang). */
+  onMountHeightChange?: (listener: (mountHeight: number) => void) => void;
 }
 
 /** Le sommet de la boite englobante de la tour est celui de ses creneaux :
@@ -368,16 +393,82 @@ const ATELIER_RECOIL = { distance: 0.09, seconds: 0.28 };
 /** BALISTE D'ATELIER (`batiments=atelier`, render/buildingAtelier.ts, 2026-11-28) : socle et tourelle construits par
  *  nos propres pieces. La tourelle (pieces `partie: 'tourelle'`) est posee sur l'ancre `visee` et tourne en lacet
  *  comme l'ancienne Baliste (avant = -Z, main.ts ecrit `ballista.rotation.y`) ; le trait part de l'ancre `tir`. */
-function buildAtelierBallista(model: BuildingModel): BallistaTowerPlatform {
+async function buildAtelierBallista(model: BuildingModel): Promise<BallistaTowerPlatform> {
   const built = createAtelierInstance(model);
   const platform = new THREE.Group();
   platform.add(built.group);
-  const ballista = built.tourelle ?? new THREE.Group();
-  if (!built.tourelle) built.group.add(ballista);
+  // Baliste en dix niveaux (2026-11-30, demande d'Antoine) : sans pieces « tourelle », c'est l'engin du jeu (modele
+  // FBX, buildBallista) qui est pose sur le pivot de visee du niveau montre ; il monte avec la plateforme a chaque
+  // nouveau rang (viseeAtLevel), et `mountHeight` suit. Le kit cree un groupe « tourelle » (vide) des qu'il y a une
+  // ancre de visee : c'est l'absence de PIECES « tourelle » qui decide.
+  if (!built.tourelle || !model.pieces.some((p) => p.partie === 'tourelle')) return mountEngineOnPlatform(model, platform);
+  const ballista = built.tourelle;
   const visee = model.ancres.visee ?? { x: 0, y: 0, z: 0 };
   const tir = model.ancres.tir ?? { x: 0, y: 0.3, z: -0.8 };
   ballista.userData['atelierRecoil'] = { left: 0, mesh: built.tourelleMesh };
   return { platform, ballista, mountHeight: visee.y + tir.y - LAUNCH_ABOVE_MOUNT };
+}
+
+async function mountEngineOnPlatform(model: BuildingModel, platform: THREE.Group): Promise<BallistaTowerPlatform> {
+  const ballista = await buildBallista();
+  platform.add(ballista);
+  const listeners = new Set<(mountHeight: number) => void>();
+  let mount = Number.NaN;
+  const place = (): void => {
+    const v = viseeAtLevel(model, atelierShownLevel(model)) ?? { x: 0, y: 0, z: 0 };
+    ballista.position.set(v.x, v.y, v.z);
+    if (v.y === mount) return;
+    mount = v.y;
+    for (const listener of listeners) listener(mount);
+  };
+  place();
+  onAtelierLevelChange(place);
+  return { platform, ballista, mountHeight: mount, onMountHeightChange: (listener) => { listeners.add(listener); } };
+}
+
+/** ENGIN d'une Baliste CONSTRUITE (2026-12-01, Baliste au menu Construire) : un engin du jeu pose sur le pivot de
+ *  visee du niveau montre par le modele d'atelier de la Baliste, dans `root` (racine du batiment, render/buildings.ts :
+ *  elle porte la rotation du batiment, que l'orchestration compense a la visee). Il monte avec la plateforme a chaque
+ *  nouveau rang tant que `root` reste en scene. null sans modele d'atelier a engin (tourelle en pieces, ancienne tour). */
+export async function attachBallistaEngine(root: THREE.Object3D): Promise<THREE.Group | null> {
+  const model = atelierModelOf('ballista');
+  if (!model || model.pieces.some((p) => p.partie === 'tourelle')) return null;
+  const engine = await buildBallista();
+  root.add(engine);
+  const place = (): void => {
+    const v = viseeAtLevel(model, atelierShownLevel(model)) ?? { x: 0, y: 0, z: 0 };
+    engine.position.set(v.x, v.y, v.z);
+  };
+  place();
+  const follow = (): void => {
+    if (!inScene(root)) offAtelierLevelChange(follow);
+    else place();
+  };
+  onAtelierLevelChange(follow);
+  return engine;
+}
+
+/** Copie de la plate-forme de la Baliste pour une vignette (2026-12-01) : `clone(true)` echouait (donnees d'animation
+ *  de l'engin, circulaires, recopiees en JSON par three.js : vignette jamais produite, erreur avalee par la file des
+ *  vignettes) et laissait l'engin rigge lie aux os de la Baliste en scene. Les donnees sont mises de cote le temps de
+ *  la copie, et le squelette est recopie (SkeletonUtils.clone). */
+export function cloneBallistaForThumbnail(platform: THREE.Object3D): THREE.Object3D {
+  const saved: [THREE.Object3D, Record<string, unknown>][] = [];
+  platform.traverse((o) => {
+    saved.push([o, o.userData]);
+    o.userData = {};
+  });
+  try {
+    return cloneSkinned(platform);
+  } finally {
+    for (const [o, data] of saved) o.userData = data;
+  }
+}
+
+function inScene(o: THREE.Object3D): boolean {
+  let p: THREE.Object3D = o;
+  while (p.parent) p = p.parent;
+  return (p as THREE.Scene).isScene === true;
 }
 
 export async function buildBallistaTowerPlatform(assets: EnvironmentAssets): Promise<BallistaTowerPlatform> {

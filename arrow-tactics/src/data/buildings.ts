@@ -1,6 +1,6 @@
-import { HP_PER_PIP } from '../config/constants';
+import { HP_PER_PIP, PLAYER_ARROW_RANGE } from '../config/constants';
 import { mondeDeLAdresse } from '../config/essaiMonde';
-import { makeOrientedBox, type ContinuousFootprint } from '../core/orientedBox';
+import { makeOrientedBox, type ContinuousFootprint, type OrientedBox } from '../core/orientedBox';
 import type { ResourceKind } from '../config/resourceNodes';
 import type { CargoResource } from './resources';
 import type { UnitBonus } from './unitBonus';
@@ -38,13 +38,17 @@ export interface RecruitmentUnlockConfig {
 }
 
 /** Attaque automatique d'un batiment defensif (Tour) — voir
- *  sim/systems/buildingAttack.ts. Valeurs de NIVEAU 1 ; le gain par niveau
- *  propre au batiment s'ajoute (run/buildingUpgradeEffects.ts). */
+ *  sim/systems/buildingAttack.ts. Valeurs de NIVEAU 1 ; le gain par rang
+ *  s'ajoute (run/buildingUpgradeEffects.ts, effectiveBuildingAttack). */
 export interface BuildingAttackConfig {
   /** Degats par fleche, echelle INTERNE (x10, comme UnitStats.damage). */
   damage: number;
-  /** Degats ajoutes par niveau d'amelioration du batiment, echelle interne. */
-  damagePerLevel: number;
+  /** Rangs (2026-11-30, Tour, decisions d'Antoine, PROVISOIRES) : par niveau interne, % des degats de base ajoutes a
+   *  chaque fleche, % de vitesse de tir ajoutes (recharge = recharge de base / (1 + % x niveau)) et fleches ajoutees
+   *  a chaque salve (1 au N1). Absents : 0. */
+  damagePercentPerLevel?: number;
+  attackSpeedPercentPerLevel?: number;
+  arrowsPerLevel?: number;
   /** Portee (cases), meme convention que UnitStats.attackRange : a portee si
    *  distance <= portee + rayon de la cible. */
   rangeTiles: number;
@@ -58,6 +62,9 @@ export interface BuildingAttackConfig {
    *  ne sorte ni du sol, ni du centre, ni du toit. */
   launchHeight: number;
   launchOutset: number;
+  /** Hauteur de depart VISUELLE par rang affiche (index 0 = N1), pour un modele dont la plateforme de tir monte
+   *  avec le rang (Tour N1 a N10) ; absente ou plus courte : `launchHeight`. Jamais lue par la simulation. */
+  launchHeightByLevel?: readonly number[];
 }
 
 export interface BuildingDef {
@@ -128,6 +135,10 @@ export interface BuildingDef {
    *  'linear' : base x (niveau + 1), soit N2 = base, N3 = 2 x base... N10 = 9 x base (2026-11-29, bareme choisi par
    *  Antoine pour la Scierie et le Camp de mineur, PROVISOIRE). */
   upgradeCostGrowth?: 'double' | 'linear';
+  /** BAREME DES RANGS (2026-11-30, decisions d'Antoine : « une amélioration ça se mérite ») : cout par ressource du
+   *  passage au rang suivant, base + pas x niveau (niveau interne, 0 au N1) ; remplace upgradeGoldCostBase,
+   *  upgradeFoodCostBase et upgradeResourceCostBase pour ce type. Voir rankCostLadder. Absent : ancienne regle. */
+  upgradeCostLadder?: Partial<Record<'gold' | 'food' | 'wood' | 'stone', { base: number; step: number }>>;
   /** Bonus de DEPOT par niveau (2026-11-29, decision d'Antoine) : chaque niveau du TYPE (portee 'run') ajoute
    *  `percent` % a la quantite creditee au stock quand un porteur (Villageois ou Heros) depose l'une des `resources`,
    *  dans n'importe quel point de collecte qui l'accepte (Hotel de ville compris) ; une seule fois, au depot ;
@@ -155,6 +166,21 @@ export interface BuildingDef {
    *  niveau du TYPE ajoute `percent` % de la vitesse de base au geste de recolte des Villageois du joueur (pas le Heros,
    *  pas la marche) ; facteur resolu donne a la simulation (World.setWorkerHarvestSpeedFactor). Absent : aucun. */
   harvestSpeedPerLevel?: { percent: number };
+  /** Cases de VISION ajoutees par niveau du TYPE a tous les batiments termines du joueur (2026-11-30, Tour, decision
+   *  d'Antoine : murs, portes, Hotel de ville, Baliste et la Tour elle-meme compris ; pas les chantiers) ; valeur
+   *  resolue donnee a la simulation (World.setBuildingVisionBonus). Absent : aucune. */
+  buildingVisionPerLevel?: number;
+  /** CHAMP DE LA MAISON (2026-11-30, demande d'Antoine ; remplace l'essai Ferme du meme jour) : parcelle de `width` x
+   *  `depth` cases DERRIERE le batiment (cote -Z de son repere, centree), reservee a la pose des sa construction (zone
+   *  de pose : buildingPlacementArea) et praticable. Le joueur la cultive depuis la fiche (« Cultiver le champ »,
+   *  `resourceCost`) quand le type a atteint le rang `minRankLevel` (interne, 1 = N2). Cultivee : source de nourriture
+   *  SANS LIMITE (World.syncFarmNodes) que `maxWorkers` Villageois au plus recoltent a la fois, une unite toutes les
+   *  `secondsPerUnit` s, depot a l'Hotel de ville comme les baies. Absent : aucune parcelle. */
+  fieldPlot?: { width: number; depth: number; maxWorkers: number; secondsPerUnit: number; resourceCost: { wood?: number; stone?: number; gold?: number; food?: number }; minRankLevel: number };
+  /** Rang d'un autre type requis pour CONSTRUIRE ce batiment (2026-11-30 ; plus aucun type depuis le retrait de la
+   *  Ferme d'essai, le meme jour),
+   *  niveau interne (1 = N2) ; verifie par l'orchestration (menu Construire, pose). Absent : aucun. */
+  requiresRank?: { buildingId: string; level: number };
   /** Places de population ajoutees PAR EXEMPLAIRE et par niveau du TYPE (2026-11-30, Maison, decision d'Antoine du
    *  29/11) : une Maison batie donne populationBonus + populationPerLevel x niveau (N2 : 6, N10 : 14) ; valeurs
    *  resolues donnees a la simulation (World.setPopulationBonuses). Absent : aucune. */
@@ -165,7 +191,7 @@ export interface BuildingDef {
   upgradeRankOf?: string;
   /** Portee du niveau (2026-11-05, Pass 2) :
    *   - 'instance' (defaut) : propre a CHAQUE exemplaire (OwnedBuilding.level :
-   *     Mine, Tour — effet sur le batiment lui-meme) ;
+   *     effet sur le batiment lui-meme ; aucun type ameliorable depuis le 2026-11-30 : Mine retiree, Tour a rang) ;
    *   - 'run' : un seul niveau par TYPE de batiment, global a la run
    *     (RunState.upgrades[buildingId] : producteurs — Caserne, Camp
    *     d'archerie, Sanctuaire, Ecurie) ; tous les exemplaires en profitent,
@@ -241,6 +267,16 @@ const ESSAI_MAISON = ((): boolean => {
   }
 })();
 
+/** Bareme des rangs (2026-11-30, decisions d'Antoine, PROVISOIRE) : la ressource PRINCIPALE coute 100 au N2, puis
+ *  +120 par rang (220 au N3, 1 060 au N10) ; la SECONDE coute 80 au N2, puis +40 par rang (120 au N3, 400 au N10).
+ *  Batiments payes en or et une ressource : la ressource en principale, l'or en seconde (Maison N2 : 100 bois + 80 or) ;
+ *  ceux payes en nourriture avant : 100 bois + 80 pierre, sans or ni nourriture. */
+export const RANK_COST_PRIMARY = { base: 100, step: 120 } as const;
+export const RANK_COST_SECONDARY = { base: 80, step: 40 } as const;
+export function rankCostLadder(primary: 'gold' | 'food' | 'wood' | 'stone', secondary: 'gold' | 'food' | 'wood' | 'stone'): NonNullable<BuildingDef['upgradeCostLadder']> {
+  return { [primary]: { ...RANK_COST_PRIMARY }, [secondary]: { ...RANK_COST_SECONDARY } };
+}
+
 export const BUILDINGS: Record<string, BuildingDef> = {
   /** Baril (2026-11-02) : objet NEUTRE destructible, pas une unite ni un
    *  batiment du joueur. Jamais achete (pas de cout), jamais cible
@@ -264,44 +300,16 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // PV des bâtiments et des murs x24 comme ceux des unités (360 ici), pour que
   // les défenses tiennent face aux attaquants autant de temps RELATIF qu'avant ;
   // seul le Baril (40) garde son repère « deux coups du Paladin ».
-  mine: {
-    id: 'mine',
-    displayName: 'Mine',
-    requiredTownLevel: 1,
-    maxHp: 360 * HP_PER_PIP,
-    // Comparable au footprint 3x3 de son ObstacleDef (voir
-    // ownedBuildingObstacle, main.ts) sans être identique — juste le
-    // reach d'attaque adverse, pas la hitbox de collision physique (gérée
-    // séparément par l'obstacle). Valeur choisie par Claude, non donnée par
-    // Antoine. 1,5 depuis l'emprise 3 x 3 (2026-11-02).
-    radius: 1.5,
-    targetable: true,
-    countsForDefeat: true,
-    hpBarHeight: 1.6,
-    // Prix de base en Or (20 ; 100 avant la refonte economique autour de
-    // la Forge). Remplace l'ancienne acquisition automatique
-    // via le talent "Le temps, c'est de l'argent" (retiré, voir
-    // data/talents.ts).
-    // G45 (2026-11-05) : une Mine passive ne coute pas moins de matiere qu'une
-    // Maison. 20 or, 5 bois avant.
-    cost: 20,
-    resourceCost: { wood: 10, stone: 5 },
-    buildTime: 6,
-    buildingModel: 'blue_mine',
-    // 3 x 3 cases (2026-11-02, demande d'Antoine : la Mine paraissait trop
-    // petite) ; le modele suit l'emprise (cloneScaledToFootprint).
-    footprintTilesX: 3,
-    footprintTilesZ: 3,
-    upgradeGoldCostBase: 25,
-  },
+  // Mine (production d'or passive) : retiree du jeu le 2026-11-30, demande d'Antoine (« un vieux batiment qui
+  // n'a plus trop de sens »). Les cartes qui en posaient la perdent au chargement (config/mapDef.ts, dropLegacyWalls).
   // "25 HP" (Antoine) -> 250 interne.
   ballista: {
     id: 'ballista',
     displayName: 'Baliste',
     requiredTownLevel: 1,
     // Plus un point de collecte depuis le 2026-11-08 (decision d'Antoine) :
-    // le depot universel du camp de depart est l'Hotel de ville ; la Baliste
-    // reste la condition de defaite et le point de resurrection du Heros.
+    // le depot universel du camp de depart est l'Hotel de ville. Condition de
+    // defaite et retour du Heros : l'Hotel de ville depuis le 2026-12-01.
     // (2026-11-03 -> 2026-11-08 : `dropOff: ['wood', 'stone', 'minedGold']`.)
     maxHp: 600 * HP_PER_PIP,
     // Légèrement plus grand que la Mine — la baliste+tour est visuellement
@@ -311,9 +319,18 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     targetable: true,
     countsForDefeat: true,
     hpBarHeight: 2.2,
-    // Pas de `cost` : jamais achetable/replaçable, toujours présente une
-    // fois pour toutes (voir main.ts, startSurvivalWorld) — inchangé par ce
-    // chantier.
+    // Batiment CONSTRUCTIBLE (2026-12-01, decisions d'Antoine) : plus la condition de defaite (l'Hotel de ville), au
+    // menu Construire pour 30 or, 20 bois et 50 pierre (2 x la Tour), ville niveau 1, sans limite ; le camp de depart
+    // garde la sienne. Emprise de la Baliste (2,4 cases, BALLISTA_TOWER_FOOTPRINT). Valeurs PROVISOIRES.
+    cost: 30,
+    resourceCost: { wood: 20, stone: 50 },
+    buildTime: 12,
+    footprintTilesX: 2.4,
+    footprintTilesZ: 2.4,
+    description: 'Tir brutal : un carreau toutes les 5 s, gros dégâts sur une cible, qu’il étourdit. Passe en manuel depuis sa fiche pour viser avec Q.',
+    // Rangs N1 a N10 (2026-11-30, decision d'Antoine) : le modele de la Baliste montre son rang (niveau de run
+    // 'ballista', data/ballistaUpgrade.ts) ; la barre de vie suit la hauteur de l'engin (main.ts).
+    modelLevelFollowsRank: true,
   },
   // Caserne : produit le Piquier, puis l'Homme d'armes au Niv. 2 (file
   // temps reel). PV V1 choisis par Claude
@@ -345,11 +362,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // Une seule amelioration : Niv. 1 -> Niv. 2 pour 20 or, globale a la run
     // (toutes les Casernes). L'ancien bonus de Forge de l'Homme d'armes est
     // une technologie de la Caserne (data/technologies.ts, barracks_training).
-    upgradeGoldCostBase: 20,
-    // G64 : Niv. 2 (debloque l'Homme d'armes) : 60 nourriture en plus de l'or. PROVISOIRE.
-    upgradeFoodCostBase: 60,
+    // G64 : Niv. 2 (debloque l'Homme d'armes) : 60 nourriture et 20 or ; depuis le 2026-11-30 (decision d'Antoine) :
+    // bareme des rangs, 100 bois + 80 pierre. PROVISOIRE.
+    upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
+    // Rang visuel (2026-12-01, demande d'Antoine : l'apercu du menu Construire au niveau du batiment) : son modele
+    // d'atelier (10 niveaux) montre le rang de la Caserne, en scene, au menu et au fantome de pose.
+    modelLevelFollowsRank: true,
     // Piquier = recrue de base, Homme d'armes a la Caserne Niv. 2 (decision
     // d'Antoine, 2026-11-01).
     recruitmentUnlock: { unitIds: ['piquier', 'fantassin'], minLevels: { fantassin: 1 } },
@@ -378,8 +398,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_archeryrange',
     footprintTilesX: 4,
     footprintTilesZ: 4,
-    upgradeGoldCostBase: 20,
-    upgradeFoodCostBase: 50,
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
     // G85 (2026-11-29, demande d'Antoine) : le modele d'atelier montre le rang du camp (N1, puis N2 apres l'achat).
@@ -396,7 +416,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // G85 (2026-11-29, demande d'Antoine) : son modele valide (atelier, 2 x 2, dix niveaux) et un RANG N1 -> N10
   // partage par toutes les Forges ; chaque rang apres le N1 ajoute 35 % de la vitesse de base aux montees de rang des
   // batiments et a toutes les recherches (orderSpeedPerLevel). Prix d'essai PROVISOIRE, repris du Camp de mineur
-  // faute de tarif fixe : rang r = 10 x (r - 1) or + 20 x (r - 1) pierre.
+  // faute de tarif fixe : rang r = 10 x (r - 1) or + 20 x (r - 1) pierre (jusqu'au 2026-11-30, bareme des rangs ensuite).
   forge: {
     id: 'forge',
     displayName: 'Forge',
@@ -416,9 +436,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_blacksmith',
     footprintTilesX: 2,
     footprintTilesZ: 2,
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { stone: 20 },
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 pierre + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('stone', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -455,10 +474,9 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // 2026-11-30 (decision d'Antoine) : RANG du type, de N1 a N10, montre par le forum : +10 % de vitesse de
     // recrutement des Villageois et +10 % de vitesse de recolte des Villageois par rang, +15 % de PV par rang
     // (regle commune, BUILDING_RANK_HP_PERCENT). Distinct du niveau de la VILLE (experience, sim/town.ts). Prix lineaire
-    // rang r : 10 x (r - 1) or + 20 x (r - 1) pierre, 20 s, PROVISOIRE.
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { stone: 20 },
-    upgradeCostGrowth: 'linear',
+    // (jusqu'au 2026-11-30, bareme des rangs ensuite) rang r : 10 x (r - 1) or + 20 x (r - 1) pierre, 20 s, PROVISOIRE.
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 pierre + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('stone', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -496,20 +514,22 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     populationBonus: 5,
     // 2026-11-30 (decision d'Antoine du 29/11, appliquee a sa demande du 30/11) : RANG du type, de N1 a N10, montre
     // par toutes les Maisons : +1 place par Maison batie et par rang (N2 : 6, N10 : 14), +15 % de PV par rang. Prix
-    // lineaire rang r : 10 x (r - 1) or + 20 x (r - 1) bois, 20 s, PROVISOIRE.
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { wood: 20 },
-    upgradeCostGrowth: 'linear',
+    // lineaire (jusqu'au 2026-11-30, bareme des rangs ensuite) rang r : 10 x (r - 1) or + 20 x (r - 1) bois, 20 s, PROVISOIRE.
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
     populationPerLevel: 1,
+    // Champ de la Maison (2026-11-30, demande d'Antoine, valeurs PROVISOIRES reprises de l'essai Ferme) : parcelle de
+    // 4 x 2 derriere la Maison (zone de pose 4 x 4), cultivee pour 60 bois au rang N2 ; 2 Villageois, 3 s par unite.
+    fieldPlot: { width: 4, depth: 2, maxWorkers: 2, secondsPerUnit: 3, resourceCost: { wood: 60 }, minRankLevel: 1 },
   },
   // Tour defensive : tire automatiquement des fleches sur l'unite ennemie la
   // plus proche a portee (sim/systems/buildingAttack.ts). Valeurs de
   // PLAYTEST, a reequilibrer :
-  //  - portee 12 (8 a l'origine, +50 %) : defense de moyenne portee, au-dela
-  //    des Archers (6) mais en deca de la Baliste (22,6, PLAYER_ARROW_RANGE) ;
+  //  - portee 25 depuis le 2026-11-30, comme la Baliste (12 avant, 8 a l'origine) : defense de longue portee,
+  //    bien au-dela des Archers (6) ;
   //  - 1 tir / 2,5 s : plus lent qu'un Archer (2,0 s) et que la Baliste
   //    (2,31 s), compense par des degats eleves (4, contre 1,2 et 2) ;
   //  - fleche a 18 cases/s : ~0,7 s de vol a portee max.
@@ -532,21 +552,31 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // Ajuste a l'emprise 2 × 2, le modele ferait 3,8 de haut, plus haut que
     // la Caserne (3,14) et la tour de la Baliste (3,24) : ramene a ~3,0.
     modelScale: 0.8,
-    upgradeGoldCostBase: 5,
-    // G65 : +120 PV par niveau, 30 degats (+15 par niveau) ; 5, 4 et 2 avant.
-    // 30 contre 120 PV : 4 fleches pour un Maraudeur (2 avant), meme duree
-    // RELATIVE aux combats d'unites, 3 fois plus longs.
-    hpPerLevel: 120 * HP_PER_PIP,
+    // RANGS N1 a N10 (2026-11-30, decisions d'Antoine, PROVISOIRES) : un rang commun a toutes les Tours, comme les
+    // autres batiments (bareme des rangs en pierre + or, rang N = ville au niveau N, +15 % de PV par rang) ; par
+    // rang : +5 % de degats, +5 % de vitesse de tir, +1 fleche par salve (N10 : 10 fleches) et +2 cases de vision a
+    // tous les batiments termines du joueur. Remplace le niveau propre a chaque Tour (5 or doubles, +120 PV et
+    // +15 degats par niveau, G65). Modele d'atelier N1 a N10 valide (public/batiments/tour.json), qui suit le rang.
+    upgradeCostLadder: rankCostLadder('stone', 'gold'),
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
+    buildingVisionPerLevel: 2,
     attack: {
       damage: 30 * HP_PER_PIP,
-      damagePerLevel: 15 * HP_PER_PIP,
-      rangeTiles: 12,
+      damagePercentPerLevel: 5,
+      attackSpeedPercentPerLevel: 5,
+      arrowsPerLevel: 1,
+      // 25 depuis le 2026-11-30 (decision d'Antoine, meme portee que la Baliste ; 12 avant). PROVISOIRE.
+      rangeTiles: 25,
       cooldownSeconds: 2.5,
       projectileSpeed: 18,
-      // Modele a l'echelle 0,8 : fut jusqu'a ~2,3, avant-toit vers 2,4-2,5,
-      // pointe du toit vers 3,0 ; fut d'environ 1,2 de large.
+      // Ancien modele achete (echelle 0,8) : fut jusqu'a ~2,3, avant-toit vers 2,4-2,5 ; fut d'environ 1,2 de large.
       launchHeight: 2.15,
       launchOutset: 0.65,
+      // Modele d'atelier (taille reelle) : plancher de guet a 1,6 du N1 au N6, terrasse crenelee a 2,47 aux N7 et
+      // N8, chemin de ronde a 3,51 aux N9 et N10 ; depart a hauteur de tireur au-dessus.
+      launchHeightByLevel: [1.9, 1.9, 1.9, 1.9, 1.9, 1.9, 2.75, 2.75, 3.8, 3.8],
     },
   },
   // Eglise : produit l'Oracle et le Vengeur. Le Mage est au Sanctuaire depuis
@@ -598,8 +628,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_shrine',
     footprintTilesX: 2,
     footprintTilesZ: 2,
-    upgradeGoldCostBase: 15,
-    upgradeFoodCostBase: 50,
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
     rosterBonusPerLevel: { mage: { hp: 70, attack: 14 } },
@@ -636,11 +666,10 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     recruitmentUnlock: { unitIds: ['hero'] },
     description: 'Recrute les Héros (Paladin)',
     // 2026-11-30 (decision d'Antoine) : RANG du type, de N1 a N10, montre par toutes les Auberges : +20 % de vitesse de
-    // recrutement de TOUTES les unites du joueur par rang (Heros compris), +15 % de PV par rang. Prix lineaire rang r :
+    // recrutement de TOUTES les unites du joueur par rang (Heros compris), +15 % de PV par rang. Prix lineaire (jusqu'au 2026-11-30, bareme des rangs ensuite) rang r :
     // 10 x (r - 1) or + 30 x (r - 1) nourriture, 20 s, PROVISOIRE.
-    upgradeGoldCostBase: 10,
-    upgradeFoodCostBase: 30,
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -660,7 +689,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // modele KayKit `blue_stables` (cle d'equipe et repli ; modelScale ne vaut plus que pour ce repli) ; RANG du type,
   // de N1 a N10, partage par toutes les Ecuries et montre par leur modele : +5 % de la vitesse de deplacement de base
   // par rang a toutes les unites mobiles du joueur (run/moveSpeedBonus.ts) ; l'ancien Niv. 2 propre aux Cavaliers
-  // (+120 PV, +5 % de vitesse) est retire. Prix lineaire (rang r : 20 x (r - 1) or + 60 x (r - 1) nourriture, 20 s :
+  // (+120 PV, +5 % de vitesse) est retire. Prix lineaire (jusqu'au 2026-11-30, bareme des rangs ensuite ; rang r : 20 x (r - 1) or + 60 x (r - 1) nourriture, 20 s :
   // le N2 d'avant prolonge, PROVISOIRE). Barre de PV au-dessus de la girouette du N10 (2,96).
   stables: {
     id: 'stables',
@@ -679,9 +708,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     footprintTilesX: 4,
     footprintTilesZ: 4,
     modelScale: 0.9,
-    upgradeGoldCostBase: 20,
-    upgradeFoodCostBase: 60,
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -694,7 +722,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // pierre ni l'or). Emprise 3 x 3. Valeurs PROVISOIRES.
   // 2026-11-29 (demande d'Antoine) : sa Scierie validee (public/batiments/scierie.json, dix niveaux) remplace le
   // modele KayKit `blue_lumbermill` (cle d'equipe et repli) ; RANG du type, de N1 a N10, partage par toutes les
-  // Scieries et montre par leur modele : +20 % par rang aux depots de BOIS, dans toute la ville ; prix lineaire
+  // Scieries et montre par leur modele : +20 % par rang aux depots de BOIS, dans toute la ville ; prix lineaire jusqu'au 2026-11-30, bareme des rangs ensuite
   // (rang r : 10 x (r - 1) or + 20 x (r - 1) bois, 20 s ; bareme choisi par Antoine, PROVISOIRE).
   sawmill: {
     id: 'sawmill',
@@ -713,9 +741,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_lumbermill',
     footprintTilesX: 3,
     footprintTilesZ: 3,
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { wood: 20 },
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -726,7 +753,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // 2026-11-03 (jamais le bois). Distinct de la Mine (or toutes les 60 s).
   // Valeurs PROVISOIRES.
   // 2026-11-29 (decision d'Antoine) : RANG du type, de N1 a N10, partage par tous les Camps de mineur : +20 % par
-  // rang aux depots de PIERRE et d'OR EXTRAIT, dans toute la ville ; prix lineaire (rang r : 10 x (r - 1) or
+  // rang aux depots de PIERRE et d'OR EXTRAIT, dans toute la ville ; prix lineaire jusqu'au 2026-11-30, bareme des rangs ensuite (rang r : 10 x (r - 1) or
   // + 20 x (r - 1) pierre, 20 s, PROVISOIRE). Son Camp de mineurs valide (public/batiments/camp-de-mineurs.json, dix
   // niveaux, meme jour) remplace le modele KayKit `blue_workshop` (cle d'equipe et repli) et montre ce rang.
   miner_camp: {
@@ -746,9 +773,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_workshop',
     footprintTilesX: 3,
     footprintTilesZ: 3,
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { stone: 20 },
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 pierre + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('stone', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -775,11 +801,10 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     editorGroup: 'Murs',
     // 2026-11-30 (decision d'Antoine) : RANG des murs de palissade, de N1 a N10, partage par toutes les pieces
     // (segments et portes, porte : upgradeRankOf) et montre par leurs modeles : +15 % de PV par rang (regle commune ;
-    // PV des pieces selon leur longueur, World.setWallHpFactor). Prix lineaire rang r : 10 x (r - 1) or
+    // PV des pieces selon leur longueur, World.setWallHpFactor). Prix lineaire (jusqu'au 2026-11-30, bareme des rangs ensuite) rang r : 10 x (r - 1) or
     // + 20 x (r - 1) bois, 20 s, PROVISOIRE. Achete depuis la fiche de n'importe quelle piece batie.
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { wood: 20 },
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -797,9 +822,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     wallPiece: { wallType: 'palisade', role: 'gate' },
     editorGroup: 'Murs',
     // 2026-11-30 : meme rang que la palissade (prix et plafond copies, rang lu sur `palisade`).
-    upgradeGoldCostBase: 10,
-    upgradeResourceCostBase: { wood: 20 },
-    upgradeCostGrowth: 'linear',
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 or, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
@@ -847,6 +871,25 @@ export function buildingFootprint(buildingId: string): BuildingFootprint {
 export function buildingContinuousFootprint(buildingId: string, x: number, z: number, rotationY: number): ContinuousFootprint {
   const f = buildingFootprint(buildingId);
   return { ...makeOrientedBox(x, z, f.width, f.depth, rotationY), navigationPadding: f.navigationPadding };
+}
+
+/** ZONE DE POSE d'un batiment (2026-11-30, champ de la Maison) : son emprise, agrandie de sa parcelle
+ *  (BuildingDef.fieldPlot) derriere lui ; `offsetZ` : centre de la zone dans le repere du batiment (entree vers +Z).
+ *  Maison : 4 x 4, centre une case en arriere. Sans parcelle : l'emprise. */
+export function buildingPlacementArea(buildingId: string): { width: number; depth: number; offsetZ: number } {
+  const { tilesX, tilesZ } = buildingFootprintTiles(buildingId);
+  const plot = getBuilding(buildingId).fieldPlot;
+  if (!plot) return { width: tilesX, depth: tilesZ, offsetZ: 0 };
+  return { width: Math.max(tilesX, plot.width), depth: tilesZ + plot.depth, offsetZ: -plot.depth / 2 };
+}
+
+/** Rectangle oriente (monde) de la parcelle d'un batiment pose en (x, z), tourne de `rotationY` : derriere lui, bord
+ *  contre bord (Maison : centre a 2 cases en arriere). null sans parcelle. */
+export function fieldPlotBox(buildingId: string, x: number, z: number, rotationY: number): OrientedBox | null {
+  const plot = getBuilding(buildingId).fieldPlot;
+  if (!plot) return null;
+  const lz = -(buildingFootprintTiles(buildingId).tilesZ / 2 + plot.depth / 2);
+  return makeOrientedBox(x + lz * Math.sin(rotationY), z + lz * Math.cos(rotationY), plot.width, plot.depth, rotationY);
 }
 
 /** Duree de construction d'un chantier sans BuildingDef.buildTime. */
@@ -898,6 +941,13 @@ export function rosterBonusSourcesOf(unitId: string): { buildingId: string; perL
 /** Niveau de ville requis pour commencer `buildingId` (BuildingDef.requiredTownLevel). */
 export function buildingRequiredTownLevel(buildingId: string): number {
   return getBuilding(buildingId).requiredTownLevel;
+}
+
+/** Portee d'attaque d'un batiment (cases, depuis son centre), ou null s'il ne tire pas (2026-11-30, cercle de portee
+ *  montre a la pose) : BuildingAttackConfig.rangeTiles (Tour), PLAYER_ARROW_RANGE pour la Baliste. */
+export function buildingAttackRangeTiles(buildingId: string): number | null {
+  if (buildingId === 'ballista') return PLAYER_ARROW_RANGE;
+  return BUILDINGS[buildingId]?.attack?.rangeTiles ?? null;
 }
 
 export function getBuilding(id: string): BuildingDef {

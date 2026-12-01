@@ -97,6 +97,8 @@ export interface HarvestSourceLike {
   resource: HarvestResource;
   size?: 'small';
   amount?: number;
+  /** Nom propre (champ d'une Ferme, 2026-11-30) ; absent : nom du type. */
+  name?: string;
 }
 
 /** Reserve INITIALE d'une source : quantite personnalisee de la carte, sinon celle de sa taille (petit gisement),
@@ -109,6 +111,7 @@ export function harvestNodeCapacity(source: HarvestSourceLike): number {
 
 /** Nom affiche d'une source (« Gisement d’or », « Petit gisement d’or »). */
 export function harvestNodeName(source: HarvestSourceLike): string {
+  if (source.name) return source.name;
   const name = HARVEST_NODE_KINDS[source.resource].name;
   return source.size === 'small' && (source.resource === 'stone' || source.resource === 'gold') ? `Petit ${name.charAt(0).toLowerCase()}${name.slice(1)}` : name;
 }

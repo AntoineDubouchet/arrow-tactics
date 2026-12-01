@@ -73,55 +73,14 @@ export const TALENTS: Record<string, TalentDef> = {
     branch: null,
     cost: 1,
   },
-  tir_rapide: {
-    id: 'tir_rapide',
-    // 2026-08-13 : vitesse de projectile 50% -> 100%, + nouveau volet degats
-    // (+2, voir config/constants.ts TALENT_PROJECTILE_DAMAGE_BONUS), demande
-    // explicite d'Antoine.
-    name: 'Tir rapide',
-    description:
-      'Augmente la vitesse de tir de la flèche du joueur de 60 %, la vitesse du projectile de 100 %, et ajoute 24 points de dégâts.',
-    branch: 'precision',
-    cost: 1,
-  },
+  // « Tir rapide » et « Mitraillette » (branche Precision) retires le 2026-12-01 : Baliste « tir brutal », decision
+  // d'Antoine ; points rendus (run/metaProgress.ts, REMOVED_TALENT_REFUNDS).
   reflexes_fantassin: {
     id: 'reflexes_fantassin',
     name: 'Réflexes de vétéran',
     description: 'Vos hommes d’armes ont 30 % de chances supplémentaires d’esquiver une attaque.',
     branch: 'armee',
     cost: 1,
-  },
-  // Palier 2 de la branche Precision (2026-08-14, demande d'Antoine) — SEUL
-  // talent avec `requires: 'tir_rapide'` pour l'instant, donc aucune
-  // exclusivite de fratrie ne s'applique (voir le commentaire generique
-  // sur `requires` en tete de fichier) : achetable des que Tir rapide est
-  // debloque, independamment de tout le reste. Cout NON precise par
-  // Antoine, choisi par Claude (2, meme convention que l'ancien palier 2
-  // Economie, Recyclage, retire le 2026-11-04) — a ajuster si besoin.
-  mitraillette: {
-    id: 'mitraillette',
-    name: 'Mitraillette',
-    // Effet implante dans main.ts :
-    //  1. totalBallistaAttackSpeedBonus() reste la SEULE source de verite
-    //     pour le total des bonus de vitesse d'attaque (Tir rapide +
-    //     amelioration boutique + tout futur bonus) ; ce talent MULTIPLIE
-    //     CE TOTAL par TALENT_MACHINE_GUN_ATTACK_SPEED_MULTIPLIER (3),
-    //     jamais la cadence de base elle-meme (voir
-    //     effectivePlayerArrowCooldown) — a 0 bonus actif, 0 x 3 = 0,
-    //     aucune regression.
-    //  2. buildBallistaVolleyShots() fait tirer 3 carreaux au lieu d'1 sous
-    //     un seul cooldown partage (voir sim/playerArrow.ts,
-    //     fireArrowVolley) : le principal vise toujours le curseur
-    //     (inchange), les 2 secondaires visent les 2 ennemis vivants les
-    //     plus proches du curseur (MACHINE_GUN_SECONDARY_TARGET_RADIUS),
-    //     position VERROUILLEE au moment du tir (pas de tracking) — meme
-    //     logique de resolution "ennemi le plus proche du point vise a
-    //     l'arrivee" que le carreau principal, juste appliquee par vol.
-    description:
-      'Multiplie par 3 tous les bonus de vitesse d’attaque de votre Baliste. Elle tire désormais 3 carreaux à la fois : les deux carreaux supplémentaires visent les deux ennemis les plus proches de votre curseur.',
-    branch: 'precision',
-    cost: 2,
-    requires: 'tir_rapide',
   },
 };
 

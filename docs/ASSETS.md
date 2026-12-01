@@ -67,7 +67,8 @@ de l'éditeur de maps, voir `EDITOR.md`. Pour les problèmes connus, voir
 | `textures/` (racine) | 1 | ~1,5 Mo | .png | `sky_background.png` |
 | `textures/vfx/` | 18 | ~1 Mo | .png | Textures d'effets |
 | `textures/ui/battle-spells/` | 2 | ~0,04 Mo | .png | Icônes des parchemins |
-| `batiments/` | 13 | ~1,08 Mo | .json | Modèles des bâtiments d'atelier (G85, 2026-11-28) : `index.json` (tous les modèles, et `jeu` : ceux validés, qui remplacent les modèles achetés de leur type en survie normale) et un fichier par bâtiment (validés : l'Hôtel de ville, forum de 255 pièces, la Maison, 307 pièces, et depuis le 2026-11-29 l'Auberge, 344 pièces, la Palissade, 136 pièces, et la Porte de palissade, 215 pièces (231 depuis la correction du raccord de ses battants), ces deux dernières en modules de rempart habillant toutes les pièces de mur, puis la Caserne, 454 pièces, emprise 4 × 4, le Camp d'archerie, le Guet du Chêne, 512 pièces, emprise 4 × 4, la Scierie, 493 pièces, emprise 3 × 3, le Camp de mineurs, 585 pièces, emprise 3 × 3, et depuis le 2026-11-29 la Forge, 454 pièces, emprise 2 × 2, et l'Écurie, 847 pièces, emprise 4 × 4 ; brouillon : Baliste). **Données**, aucun asset tiers : les formes sont générées par le code (§3.8) |
+| `projectiles.json` | 1 | ~1 Ko | .json | Apparence des projectiles (2026-12-01, exporté par l'éditeur d'équipement, section « Projectiles » ; format `data/projectileStyles.ts`). **Données**, à nous |
+| `batiments/` | 15 | ~1,08 Mo | .json | Modèles des bâtiments d'atelier (G85, 2026-11-28) : `index.json` (tous les modèles, et `jeu` : ceux validés, qui remplacent les modèles achetés de leur type en survie normale) et un fichier par bâtiment (validés : l'Hôtel de ville, forum de 255 pièces, la Maison, 307 pièces, et depuis le 2026-11-29 l'Auberge, 344 pièces, la Palissade, 136 pièces, et la Porte de palissade, 215 pièces (231 depuis la correction du raccord de ses battants), ces deux dernières en modules de rempart habillant toutes les pièces de mur, puis la Caserne, 454 pièces, emprise 4 × 4, le Camp d'archerie, le Guet du Chêne, 512 pièces, emprise 4 × 4, la Scierie, 493 pièces, emprise 3 × 3, le Camp de mineurs, 585 pièces, emprise 3 × 3, et depuis le 2026-11-29 la Forge, 454 pièces, emprise 2 × 2, et l'Écurie, 847 pièces, emprise 4 × 4 ; et depuis le 2026-11-30 la Baliste, 814 pièces, emprise 2,4 × 2,4, dix niveaux générés et validés, et le Champ de la Maison, 91 pièces, 4 × 2, premier jet généré, posé derrière les Maisons cultivées ; plus de brouillon). **Données**, aucun asset tiers : les formes sont générées par le code (§3.8) |
 
 Les chemins sont servis depuis la racine du site (`/models/...`,
 `/textures/...`, `/batiments/...`).
@@ -308,8 +309,9 @@ Ces éléments n'ont aucun fichier d'asset :
 - la palissade en rondins bruts (`render/palisade.ts`) ;
 - les **bâtiments d'atelier** (G85 : modèles validés dans le jeu ordinaire,
   brouillons avec `batiments=atelier`) : chaque
-  pièce (quinze formes : rondin, pieu, demi-rondin, poutre, planche,
-  contrefiche, trois pans de toiture, quatre pierres, tonneau, toile) est
+  pièce (seize formes : rondin, pieu, demi-rondin, poutre, planche,
+  contrefiche, trois pans de toiture, quatre pierres, tonneau, toile, et depuis le 2026-12-01 la torche à vrai feu,
+  dont le jeu pose la torche des portes de palissade, `render/fireProps.ts`) est
   une forme générée par `render/buildingKit.ts`, colorée par
   sommet, sans texture ni modèle importé. Les fichiers de
   `public/batiments/` ne contiennent que la liste des pièces d'un bâtiment

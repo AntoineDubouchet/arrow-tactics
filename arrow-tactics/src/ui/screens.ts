@@ -426,13 +426,14 @@ export class Screens {
     this.settings.classList.remove('screen-overlay--visible');
   }
 
-  /** Baliste detruite (2026-11-02, coeur de la base) : la run s'arrete net —
+  /** Hotel de ville detruit (coeur de la base : la Baliste du 2026-11-02 au 2026-12-01, decision d'Antoine) : la
+   *  run s'arrete net —
    *  retour au menu principal (meme handler que "Quitter" en pause).
    *  `highestWaveReached` (refonte 2026-08-10) : la progression permanente
    *  est un record de vague — cet ecran confirme juste qu'il a bien ete
    *  sauvegarde (voir main.ts, registerWaveReached). */
   showGameOver(highestWaveReached: number): void {
-    this.gameOverReason.textContent = 'La Baliste est tombée. La run se termine ici.';
+    this.gameOverReason.textContent = 'L’Hôtel de ville est tombé. La run se termine ici.';
     this.gameOverProgress.textContent = `Meilleure vague atteinte : ${highestWaveReached}.`;
     this.show('gameOver');
   }

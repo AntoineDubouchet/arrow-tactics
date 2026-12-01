@@ -36,7 +36,8 @@ const stagesOf = (log) => {
 const workers = (p) => p.evaluate(() => (window.__genWorkers ?? []).length);
 
 /** Temps de partie au lancement (releves de la page : __atHide, __atFirstFrame). La partie demarre au retrait :
- *  tick 0, « dans 120 s », stock et unites de depart. A la premiere image jouable, seuls les pas du temps ecoule
+ *  tick 0, « dans 300 s » (120 s avant le 2026-11-30 : ATTENTE ADAPTEE, premiere vague reculee de 3 minutes a la
+ *  demande d'Antoine), stock et unites de depart. A la premiere image jouable, seuls les pas du temps ecoule
  *  depuis le retrait sont admis : floor(ecoule / pas) + 1 (reste de l'accumulateur de la boucle) ; tout pas de
  *  plus est du temps de chargement compte (defaut corrige le 2026-11-19 : jusqu'a 7 pas). Puis rythme reel, a
  *  2 pas pres au-dessus (aucun rattrapage) ; au moins 80 % du rythme reel (partie qui avance ; marge pour une
@@ -51,7 +52,7 @@ async function checkGameStart(p, label, loadS) {
   const loadingSteps = Math.max(0, counted - normalSteps);
   const seconds = (t.now.t - t.first.t) / 1000;
   check(`temps de partie, ${label} (chargement de ${loadS.toFixed(1)} s, derniere image de chargement allongee de 300 ms) : au retrait tick ${t.hide.tick}, « ${t.hide.vague} », stock « ${t.hide.stock} » ; premiere image jouable ${elapsedMs.toFixed(1)} ms apres le retrait, ${counted} pas pour ${normalSteps} admis (temps de chargement compte : ${loadingSteps} pas), « ${t.first.vague} », unites deplacees de ${moved(t.hide, t.first).toFixed(2)} case ; ensuite ${t.now.tick - t.first.tick} pas en ${seconds.toFixed(1)} s`,
-    loadS > 5 && t.hide.tick === 0 && /dans 120 s/.test(t.hide.vague ?? '') && loadingSteps === 0 && /dans 120 s/.test(t.first.vague ?? '') && t.first.stock === t.hide.stock && t.hide.units.length > 0 && moved(t.hide, t.first) < 0.2 && t.now.tick - t.first.tick <= seconds * 30 + 2 && t.now.tick - t.first.tick >= seconds * 30 * 0.8,
+    loadS > 5 && t.hide.tick === 0 && /dans 300 s/.test(t.hide.vague ?? '') && loadingSteps === 0 && /dans 300 s/.test(t.first.vague ?? '') && t.first.stock === t.hide.stock && t.hide.units.length > 0 && moved(t.hide, t.first) < 0.2 && t.now.tick - t.first.tick <= seconds * 30 + 2 && t.now.tick - t.first.tick >= seconds * 30 * 0.8,
     { hide: { ...t.hide, units: t.hide.units.length }, first: { ...t.first, units: t.first.units.length }, now: t.now, elapsedMs, normalSteps, counted });
   return { stock: t.hide.stock, counted, normalSteps, elapsedMs };
 }

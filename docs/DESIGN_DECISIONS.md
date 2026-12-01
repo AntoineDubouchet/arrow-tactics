@@ -127,7 +127,7 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G57 | Cohésion souple des déplacements communs : les unités qui reçoivent ensemble un ordre de déplacement voyagent à l'allure de la plus lente, referment les trous de la colonne et n'attendent pas indéfiniment un retardataire | Active (2026-11-19), demandée par Antoine ; **règles et valeurs PROVISOIRES, ressenti à valider** ; regroupement en bloc après un passage étroit : **Ouverte** |
 | G58 | Retours de jeu du 2026-11-20 : vision du Paladin × 1,30 (11,7 cases), touche B pour Construire, surbrillance du survol pour les touches tenues et les sorts actifs, carte du Paladin allégée | Active (2026-11-20), demandée par Antoine ; ressenti à valider |
 | G59 | Vagues créées seulement sur des cases jamais explorées ; minimap (première version) ; plus aucun gain de fin de vague ; Espace centre sur l'Hôtel de ville | Active (2026-11-20), demandée par Antoine ; choix de la passe PROVISOIRES ; **Ouverte** : vagues quand toute la carte est explorée, points de talent au record de vague, cadrage de la minimap |
-| G85 | Bâtiments d'atelier, **en aperçu** : premiers bâtiments faits de nos propres pièces générées, dans l'esprit de la palissade (Hôtel de ville bâti autour du feu, Maison aux niveaux 1 et 2, Auberge, Baliste) ; camp de départ `village` (Hôtel de ville au centre, sur le foyer) ; Atelier de bâtiments (pièces de départ, poignées, grille aimantée, annuler / rétablir, niveaux visuels 1 à 10, ancres, import / export JSON versionné, essai dans le camp) ; **reprise du même jour** : niveau 1 « rudimentaire, solide, déjà habitable » (épaisseurs de la palissade, Maison couverte de planches, halle à auvent bas, raccords de l'Auberge, socle de la Baliste), kit porté à quinze formes ; **le soir, forum de l'Hôtel de ville validé par Antoine** (son modèle 7 × 7 en U, dix niveaux) intégré : emprise réelle 7 × 7, cour praticable entre trois murs de collision, dépôt et sortie des recrues dans la cour, chemins raccordés à l'ancre d'entrée, matière « Toile de faction » (format en version 3) ; **puis le forum et sa Maison validée (307 pièces) dans le jeu ordinaire**, modèle choisi par type de bâtiment, camp `village` dans le monde de référence ; **la nuit suivante, son Auberge validée (344 pièces, 3 × 3) aussi, puis la palissade et sa porte validées (dix niveaux chacune) sur toutes les pièces de mur** (enceinte, lignes et portes du joueur ; adaptation à la longueur, onglets, battants articulés ; gonds du N1 corrigés : les battants ouverts s'appuient sur leurs poteaux), **puis sa Caserne validée (454 pièces), passée de 3 × 3 à 4 × 4, recrues sorties par l'entrée du modèle** | **Demandé par Antoine** (2026-11-28, passe autonome, puis reprise l'après-midi après son essai de l'outil, puis intégration de son forum le soir, puis passage du forum et de la Maison en survie normale, puis de l'Auberge la nuit suivante, puis de la palissade et de sa porte, puis de la Caserne en 4 × 4) ; **règle d'Antoine** : un modèle validé remplace l'ancien de son type en survie normale dans la même livraison (`CLAUDE.md` §9) ; brouillon (Baliste) **derrière `batiments=atelier`** ; silhouettes, matières, camp `village` et Hôtel de ville au centre : **à juger** ; forum : dessin **validé par Antoine**, collisions, points de dépôt et de sortie, feu sans collision : **à juger** ; Auberge : orientation à la caméra de départ (comptoir caché sur la graine 5 en prairie) **à juger** (KI-129) ; palissade et porte : limites de l'adaptation **à juger** (KI-130) ; Caserne : emprise 4 × 4 **décidée par Antoine**, fantôme et sortie en rotation **à juger** (KI-131) ; Camp d'archerie (le Guet du Chêne) : emprise 4 × 4 **décidée par Antoine**, rayon 2,0, visuel relié au rang N1 → N2 du type (**demandé**) ; Scierie et Camp de mineurs validés (3 × 3) et rangs N1 → N10 de la Scierie et du Camp de mineur, +20 % par rang aux dépôts de leurs ressources, prix linéaire (**décidés par Antoine**, valeurs PROVISOIRES) ; Forge validée (2 × 2) et son rang N1 → N10, +35 % de vitesse des améliorations et des recherches par rang (**décidés par Antoine**, 29/11), tarif d'essai repris du Camp de mineur (PROVISOIRE) ; Écurie validée (4 × 4) et son rang N1 → N10, +5 % de vitesse de déplacement par rang pour toutes les unités du joueur, ancien bonus des Cavaliers retiré (**décidés par Antoine**, 29/11), tarif prolongeant le N2 (PROVISOIRE) ; rangs N1 → N10 de la Maison, de l'Hôtel de ville, de l'Auberge et des murs, +15 % de PV par rang pour tous les bâtiments à rang, sections « Amélioration du bâtiment » et « Recherches » (**décidés par Antoine**, 30/11), tarifs PROVISOIRES ; lien entre niveau visuel et niveau de jeu, valeurs, coûts, règles de progression : **Ouverts** (Antoine les définira) ; niveaux des unités : **proposition** seulement (`ROADMAP.md`) |
+| G85 | Bâtiments d'atelier, **en aperçu** : premiers bâtiments faits de nos propres pièces générées, dans l'esprit de la palissade (Hôtel de ville bâti autour du feu, Maison aux niveaux 1 et 2, Auberge, Baliste) ; camp de départ `village` (Hôtel de ville au centre, sur le foyer) ; Atelier de bâtiments (pièces de départ, poignées, grille aimantée, annuler / rétablir, niveaux visuels 1 à 10, ancres, import / export JSON versionné, essai dans le camp) ; **reprise du même jour** : niveau 1 « rudimentaire, solide, déjà habitable » (épaisseurs de la palissade, Maison couverte de planches, halle à auvent bas, raccords de l'Auberge, socle de la Baliste), kit porté à quinze formes ; **le soir, forum de l'Hôtel de ville validé par Antoine** (son modèle 7 × 7 en U, dix niveaux) intégré : emprise réelle 7 × 7, cour praticable entre trois murs de collision, dépôt et sortie des recrues dans la cour, chemins raccordés à l'ancre d'entrée, matière « Toile de faction » (format en version 3) ; **puis le forum et sa Maison validée (307 pièces) dans le jeu ordinaire**, modèle choisi par type de bâtiment, camp `village` dans le monde de référence ; **la nuit suivante, son Auberge validée (344 pièces, 3 × 3) aussi, puis la palissade et sa porte validées (dix niveaux chacune) sur toutes les pièces de mur** (enceinte, lignes et portes du joueur ; adaptation à la longueur, onglets, battants articulés ; gonds du N1 corrigés : les battants ouverts s'appuient sur leurs poteaux), **puis sa Caserne validée (454 pièces), passée de 3 × 3 à 4 × 4, recrues sorties par l'entrée du modèle** | **Demandé par Antoine** (2026-11-28, passe autonome, puis reprise l'après-midi après son essai de l'outil, puis intégration de son forum le soir, puis passage du forum et de la Maison en survie normale, puis de l'Auberge la nuit suivante, puis de la palissade et de sa porte, puis de la Caserne en 4 × 4) ; **règle d'Antoine** : un modèle validé remplace l'ancien de son type en survie normale dans la même livraison (`CLAUDE.md` §9) ; Baliste en dix niveaux **validée par Antoine** et passée en survie normale (2026-11-30, KI-146) ; silhouettes, matières, camp `village` et Hôtel de ville au centre : **à juger** ; forum : dessin **validé par Antoine**, collisions, points de dépôt et de sortie, feu sans collision : **à juger** ; Auberge : orientation à la caméra de départ (comptoir caché sur la graine 5 en prairie) **à juger** (KI-129) ; palissade et porte : limites de l'adaptation **à juger** (KI-130) ; Caserne : emprise 4 × 4 **décidée par Antoine**, fantôme et sortie en rotation **à juger** (KI-131) ; Camp d'archerie (le Guet du Chêne) : emprise 4 × 4 **décidée par Antoine**, rayon 2,0, visuel relié au rang N1 → N2 du type (**demandé**) ; Scierie et Camp de mineurs validés (3 × 3) et rangs N1 → N10 de la Scierie et du Camp de mineur, +20 % par rang aux dépôts de leurs ressources, prix linéaire (**décidés par Antoine**, valeurs PROVISOIRES) ; Forge validée (2 × 2) et son rang N1 → N10, +35 % de vitesse des améliorations et des recherches par rang (**décidés par Antoine**, 29/11), tarif d'essai repris du Camp de mineur (PROVISOIRE) ; Écurie validée (4 × 4) et son rang N1 → N10, +5 % de vitesse de déplacement par rang pour toutes les unités du joueur, ancien bonus des Cavaliers retiré (**décidés par Antoine**, 29/11), tarif prolongeant le N2 (PROVISOIRE) ; rangs N1 → N10 de la Maison, de l'Hôtel de ville, de l'Auberge et des murs, +15 % de PV par rang pour tous les bâtiments à rang, sections « Amélioration du bâtiment » et « Recherches » (**décidés par Antoine**, 30/11), tarifs PROVISOIRES ; lien entre niveau visuel et niveau de jeu, valeurs, coûts, règles de progression : **Ouverts** (Antoine les définira) ; niveaux des unités : **proposition** seulement (`ROADMAP.md`) |
 | G84 | Chantier graphique intégré dans le jeu : monde de référence (relief selon la graine, grandes parois rehaussées, grand camp et place du village, transitions de biomes, cascade), hauteur du relief × 2,2, préréglage de rendu « Référence » du build 4197 (eau, sols, herbe × 10, feu, palissades, pieux inclinés), chemins de terre battue ocre, écume de la cascade bornée à l'eau ; anciennes variantes à l'historique d'essai (`?essai`), monde d'avant par `?monde=` | **Intégration décidée par Antoine** (2026-11-27, passe autonome) ; conséquences de jeu du grand camp **à juger** (Baliste et portes, vision, enceinte de 60 pièces) ; chemins repris trois fois le 2026-11-27 (au matin : terre lisse, touffes de bord ; l'après-midi : rapprochés d'une maquette d'Antoine, cœur clair, liseré, contour lisse, **contours appréciés** ; le soir : teinte brun beige **choisie par Antoine** posée partout, lignes de passage **à confirmer**) : **à juger** ; brume dans le camp **tranchée par Antoine** le 2026-11-28 (air clair dans l'enceinte, courte bande claire puis retour progressif sur le tracé du mur ; valeurs provisoires, **à juger**) ; couronne sombre du lancement élargie à 43 cases, à l'affichage seulement (2026-11-28, **demandée par Antoine**, provisoire) ; place ronde et herbe, écarts restants avec cette maquette : **ouverts** ; portée des pieux, gués et rivières près des parois **laissés inchangés, ouverts** |
 | G83 | Éditeur de terrain (22 matières en quatre familles, cartes et aperçu agrandi, pinceau de 1 à 16 cases à bord net ou naturel, récentes, pipette, gué) ; sol G79 officiel de la Survie ; biomes (cinq, choix manuel ou automatique par graine) ; refonte de la génération de l'eau (lacs, rivières, fleuves, gués, connexité) ; nouveau rendu de l'eau ; panneau d'essai G83 | Demandé par Antoine (2026-11-24, passe autonome) ; 22 matières **validées** ; G79 officiel **décidé par Antoine** ; tout le reste **PROVISOIRE, à juger ensemble** (liste des réglages dans la section G83) |
 | G82 | Les 18 sols G80 et l'herbe d'essai G79 dans l'outil Surface (sections Herbe, Terre et herbe, Sable et herbe), rendus avec leur propre texture ; carte de contrôle ; sol G79 prolongé autour du camp ; famille « Motif G79 » (M1 à M3) dans l'essai ; biomes par graine : proposition | Demandé par Antoine (2026-11-24) ; palette **validée** (les 18 sols) ; bande G79 et motif : **à juger** (PROVISOIRES) ; motifs à ajouter à l'éditeur : **choix d'Antoine** ; biomes : **à décider** (rien d'implémenté) |
@@ -3406,7 +3406,8 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   vise. Un carré tourné de 45° occupe un losange : collision et navigation le suivent, c'est voulu.
 - **Décision provisoire confirmée par Antoine** : la Baliste reste l'unique bâtiment dont la destruction
   provoque la défaite. **Décision ouverte pour plus tard** : **Hôtel de ville ou Baliste comme bâtiment
-  principal à défendre ?** L'Hôtel de ville n'a encore ni production, ni technologie, ni dépôt, ni fonction
+  principal à défendre ?** **Tranché par Antoine le 2026-12-01** : l'Hôtel de ville (voir G85, « Baliste
+  constructible »). L'Hôtel de ville n'a encore ni production, ni technologie, ni dépôt, ni fonction
   économique, ni capacité défensive.
 - **Choix de la passe** (à valider ou corriger) :
   - noyau en tourniquet, voir `CURRENT_STATE.md` §6 duodecies : Baliste au nord-ouest, le côté qui
@@ -4395,6 +4396,165 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
     niveau propre) ; Caserne, Camp d'archerie et Sanctuaire laissés au N2 (effets N3 → N10 non définis).
   - **Simulation isolée** : elle reçoit des paramètres déjà résolus (`World.setWorkerHarvestSpeedFactor`,
     `setPopulationBonuses`, `setWallHpFactor`, `run/rankEffects.ts`) et les durées de recrutement déjà calculées.
+- **Première vague reculée (30/11, demande d'Antoine : « la vague 1 arrive très tôt, ne nous permettant pas de nous
+  établir, nous allons reculer son arrivée d'au moins 3 minutes »)** : `SURVIVAL_FIRST_WAVE_DELAY_SECONDS` passe de
+  120 à **300 s** (+3 minutes, le minimum demandé) ; les vagues suivantes gardent 90 s après la fin de la précédente.
+  **Conséquence de jeu** : 3 minutes de plus pour récolter, construire et explorer avant le premier combat ; la ville
+  arrive plus développée face à une vague 1 inchangée. Les vagues naissent sur des cases jamais explorées (G59) : plus
+  d'exploration avant la vague 1 les fait naître plus loin. À juger en partie.
+- **Barème des rangs, niveau de ville requis, recrutements moins chers (30/11, demandes d'Antoine)** :
+  - « Augmenter le coût de chaque amélioration de bâtiment, un départ coûtant 100 et 80 de ressources, puis 220 et 120 ;
+    une amélioration ça se mérite » ; « les améliorations à nourriture ne font pas très amélioration de bâtiment :
+    bois et pierre » ; « l'amélioration 3 de palissade demande le niveau 3 de la ville ». **Choix d'Antoine** aux
+    questions de la passe : la ressource vaut 100 et l'or 80 (Maison N2 : 100 bois + 80 or) ; anciens bâtiments à
+    nourriture : 100 bois + 80 pierre, sans or ; progression **linéaire** (+120 et +40 par rang, N10 : 1 060 + 400) ;
+    rang N = ville au niveau N.
+  - Recrutements : Piquier **50 nourriture + 20 bois** (60 avant), Villageois **40 nourriture** (50 avant).
+  - **Conséquences de jeu** : les rangs deviennent un investissement important (le N2 vaut environ dix allers-retours
+    de récolte) et attendent les premiers combats (XP de la ville) ; Villageois et Piquiers 20 % moins chers en
+    nourriture. Tour, Mine, Baliste et recherches inchangées : **à décider par Antoine** (KI-138).
+- **Tour N1 à N10 (30/11, demande d'Antoine)** : « intégrer la Tour comme les autres bâtiments, 10 niveaux ; chaque
+  niveau augmente ses dégâts, sa vitesse de tir et le nombre de flèches tirées de 1 (petite salve à terme) ; son
+  amélioration procure 2 cases de vision max en plus à chaque bâtiment ». Modèle joint `Tour-N1-N10.json` (1 234 pièces,
+  version 3, identifiant `tour`, type `tower`, emprise 2 × 2) installé octet pour octet dans `public/batiments/tour.json`
+  et ajouté à `modeles` et `jeu` (règle du modèle validé). **Choix d'Antoine** aux questions de la passe (toutes les
+  recommandations) : +5 % de dégâts et +5 % de vitesse de tir par rang ; flèches d'une salve sur des ennemis
+  différents ; +2 cases par rang à tous les bâtiments terminés, murs compris ; rangs en pierre + or, rang commun au
+  type, rang N = ville au niveau N, +15 % de PV par rang (à la place de +120 PV et +15 dégâts par niveau d'exemplaire).
+  **Conséquences de jeu** : la Tour monte fort (N10 : 10 flèches, environ 252 dégâts/s au total contre 12 au N1) et la
+  vision des bâtiments lève une grande part du brouillard autour du camp (Maison à 22 cases au N10). Valeurs
+  PROVISOIRES, **à juger en partie par Antoine** (KI-139).
+- **Mine retirée du jeu (30/11, demande d'Antoine)** : « La mine est toujours visible dans le menu construction. C'est
+  un vieux bâtiment qui n'a plus trop de sens aujourd'hui : nous voulons le supprimer définitivement du jeu et retirer
+  son bouton dans le menu de construction. » Retirés : la définition, le bouton du menu Construire, la production
+  d'or passive (3 à 7 or par minute et par Mine, +2 par niveau), la fiche et l'amélioration. Les cartes qui posaient
+  une Mine la perdent au chargement. Gardés : les gisements d'or, le geste de minage, le Camp de mineurs, et les décors
+  KayKit « Mine » de l'éditeur (simples décors, **à confirmer par Antoine**). **Conséquence de jeu** : plus aucun revenu
+  d'or passif ; l'or vient des gisements récoltés, des barils et de l'or de départ (KI-141).
+- **Palissade mise à jour (30/11, modèle d'Antoine)** : « petite mise à jour sur la palissade, visible principalement en
+  rang 3 et 4 » ; son `palissade.json` (137 pièces, version 3) remplace l'ancien (136, version 2) octet pour octet :
+  écharpe du rang 3 ramenée dans le plan des pieux et deuxième écharpe croisée (`p137`) ; rien d'autre ne change.
+  Le même soir (« une toute petite modif des palissades »), son fichier suivant (138 pièces) ajoute `p138`, planche à
+  la couleur de faction à 0,8 de haut à travers les pieux dès le rang 1 (cachée par le parement de pierre à partir
+  du rang 5), et passe à la couleur de faction la rangée de briques du rang 5 à 0,91 de haut ; les pièces de mur
+  prennent la couleur du joueur local (`render/wallModels.ts`, faction par défaut de `buildingKit`).
+  Plus tard le même soir (« nouvelle version de la palissade », 21 h 55), son troisième fichier (toujours 138 pièces)
+  passe onze pièces de l'écorce au bois brut (pieux 0, 1, 4, 5 et 8 du rang 1, les deux poteaux du rang 2, les deux
+  perches hautes et la rehausse 2 du rang 3 : bois brut et écorce alternent désormais), rapproche des pieux la
+  traverse extérieure du rang 2 (de 0,126 à 0,1), et descend `p138` de 0,8 à 0,25 de haut, 5 cm vers l'extérieur :
+  la planche de faction est cachée par le soubassement de pierre dès le rang 4 (au rang 5 avant). La porte de
+  palissade n'a pas changé : ses pieux des rangs 1 et 3 restent en écorce.
+- **Nouvel Hôtel de ville (30/11, modèle d'Antoine)** : « voici notre nouvel hôtel de ville ». Son fichier
+  `hotel-de-ville-tour-de-guet-N1-N10.json` (3 610 pièces, version 3, même identifiant `hotel-de-ville`) remplace le
+  forum en U (255 pièces) octet pour octet (`CLAUDE.md` §9) : halle et tour de guet, de bois au N1 à un donjon
+  couronné au N10 (8 de haut). Le **plan au sol est tiré du modèle** au chargement (`config/buildingPlans.ts`) :
+  le jeu prend donc aussi ses sept rectangles de collision, son dépôt, l'apparition des recrues et l'entrée, qui
+  passent de la cour du forum à un parvis devant la porte ; le feu du camp suit l'ancre `foyer` (avant gauche).
+  **Conséquence de jeu** : trajets autour de l'Hôtel de ville et points de dépôt et de sortie différents ;
+  mesuré sur une minute au départ (graine 5) : même récolte déposée qu'avec le forum, aucun Villageois dans un
+  mur (KI-145).
+- **Caserne, Camp d'archerie et Maison mis à jour (30/11, modèles d'Antoine)** : « petite update pour la caserne,
+  modif de drapeau », « pareil, petite mise à jour sur le camp d'archerie », « mise à jour de la maison ». Ses trois
+  fichiers remplacent les anciens octet pour octet (`CLAUDE.md` §9). **Caserne** (454 → 452 pièces) : fanion de la
+  cour (N1) déplacé au coin arrière gauche sur une hampe de 3,5 (1,34 avant), ses deux liens retirés ; enseigne de
+  l'instructeur (N9) relevée sur une hampe de 3 (1,6 avant). La Caserne garde en jeu le niveau visuel commun (N1,
+  KI-132) : l'enseigne N9 ne se voit qu'avec `niveauBatiments=9` ou dans l'atelier. **Camp d'archerie** (512 pièces) :
+  grand cercle de la cible ronde en écorce (bois sombre avant) et rentré de 8 cm dans le paillon, deux bouts de branche
+  abaissés de 2 à 3 cm ; le reste n'est qu'un arrondi des cotes au millimètre. **Maison** (307 → 308 pièces, version 2
+  → 3) : bannière de faction ajoutée sur le mur gauche (N1) ; sablières, traverses des pignons (N4) et coiffe de la
+  cheminée (N5) à la couleur de faction. Les deux hampes de la Caserne descendent sous le sol (pièces centrées) :
+  invisible, mais la boîte du modèle, qui place les fumées d'un bâtiment endommagé et la poussière de son
+  effondrement (`render/buildingDamageFx.ts`), s'étend de −1,05 à +2,45 au lieu de 0 à 1,6 (non observé).
+- **Auberge mise à jour (30/11, modèle d'Antoine)** : « mise à jour de l'auberge ». Son `auberge.json` (351 pièces,
+  version 3) remplace l'ancien (344, version 2) octet pour octet. Ajouts : toile de faction sous le tonnelet de
+  l'enseigne et rondin de 2 au niveau 1, trois tonneaux au fond à gauche au niveau 3, poutres aux niveaux 6 et 9.
+  Changements : dosses du toit du niveau 1 toutes à 1,2 de haut (1,14 à 1,16 avant), mât de l'enseigne de 2 (1,71
+  avant, même centre), deux briques du niveau 6 déplacées, cloisons du niveau 7, plancher, balustres et main courante
+  du niveau 8, cadre du grenier du niveau 10 en bois clair ou en écorce.
+- **Portée 25 et cercle de portée à la pose (30/11, demande d'Antoine)** : « Lorsqu'un bâtiment a une range d'attaque
+  comme la tour ou la baliste, il faut afficher avant construction au moment de la pose son radius d'attaque. Au
+  passage on passe la tour et la baliste à 25 de portée. » Tour 12 → 25, Baliste 22,6 → 25. **Conséquence de jeu** : la
+  Tour couvre presque tout le camp et tire au-delà de sa vision au N1 (18 cases) ; à juger (KI-142).
+- **Vagues en file d'attente (30/11, demande d'Antoine)** : « on doit avoir fini la vague pour que la suivante lance son
+  compte à rebours ; on peut garder un soldat en vie pour gagner du temps. Nous passons à un système où la vague
+  suivante est directement en file d'attente ; on rajoute 20 secondes entre chaque vague. » Lecture retenue : la
+  vague suivante part 110 s (90 + 20) après le LANCEMENT de la précédente ; les paliers de talents comptent une vague
+  comme passée quand la suivante part (KI-142).
+- **XP de la ville au dépôt (30/11, demande d'Antoine)** : « chaque fois qu'un villageois pose 10 de ressource au dépôt,
+  la ville prend 1 xp. » Lecture retenue : 1 XP par tranche de 10 unités déposées (le reste est gardé d'un dépôt à
+  l'autre), quantité portée avant les bonus de dépôt, toutes ressources, Villageois seulement (pas le Héros).
+  **Conséquence de jeu** : l'économie fait monter la ville ; les rangs N2 et suivants arrivent sans combat (KI-143).
+- **ESSAI Ferme (30/11)** : idée d'Antoine (« augmenter la taille des maisons pour leur permettre au rang 2 d'acquérir
+  une ferme, un champ cultivable ; stock sans limite ; une autre source de nourriture »). Avis donné : une source
+  renouvelable manque (baies finies, ROADMAP), mais lier le champ à chaque Maison ferait suivre la nourriture au nombre
+  de Maisons (rang commun au type), toucherait son modèle validé et le camp de départ, et un stock sans frein
+  supprimerait la tension qui fait sortir du camp. **Recommandation retenue par Antoine** (« Oui fais un premier
+  essai ») : bâtiment Ferme à part, débloqué par la Maison N2, champ 3 × 3 payé en bois (60), sans limite mais plus
+  lent que les baies (3 s par unité contre 2), 2 Villageois au plus, dépôt à l'Hôtel de ville. Valeurs **à juger en
+  partie** (KI-144).
+  **Remplacé le même soir par le champ de la Maison, décidé par Antoine** : plus de Ferme au menu Construire ; chaque
+  Maison a une parcelle de 4 × 2 derrière elle (zone de pose 4 × 4, maison 2 × 2 devant au centre ; camp de départ
+  compris) ; bouton « Cultiver le champ » sur chaque Maison, **60 bois** (« prix du bouton : 60 bois »), quand la
+  Maison est au rang N2 ; même source sans limite (2 Villageois, 3 s par unité) ; champ rectangulaire aux fruits
+  façon buissons à baies, **premier jet généré** avec les pièces d'atelier (« yes »), à retoucher par Antoine dans
+  l'atelier (type « Champ de la Maison ») sans toucher au modèle de la Maison. Choix faits ici, **à juger** : champ
+  praticable (récolteurs sur son pourtour), culture immédiate au clic, deux matières ajoutées au kit (« Terre »,
+  « Feuillage »), Maisons du camp de départ rapprochées du centre de 2 cases. **Conséquence de jeu** : la nourriture
+  suit le nombre de Maisons cultivées (environ 20 à 40 par minute et par champ, trajets compris) ; la ville devient
+  plus serrée (zone 4 × 4 par Maison au lieu de 2 × 2).
+- **Baliste constructible, défaite à l'Hôtel de ville, aperçu au rang (01/12, demande d'Antoine)** : « je te
+  laisse faire le tir brutal de la baliste et réajuster ses dégâts […] la baliste n'est plus notre condition de
+  défaite en survie, ce rôle est désormais attribué à l'hôtel de ville. La baliste elle devient un bâtiment
+  disponible dans le menu construction […] il faut que la prévisualisation de ce dernier soit raccord avec le
+  niveau du bâtiment ». **Décidé par Antoine** (réponses du 01/12) : le camp de départ **garde une Baliste
+  déjà bâtie** ; **automatique + reprise en main** (chaque Baliste tire seule ; « Passer en manuel » sur une
+  Baliste la fait tirer sur Q, une à la fois) ; prix **deux fois la Tour** (30 or, 20 bois, 50 pierre), ville
+  niveau 1, **sans limite** (provisoire). **Fait** : tir brutal (5 s, 60 dégâts, étourdissement 0,5 s + 0,05 s
+  par rang, impact visuel), talents retirés et remboursés ; défaite, retour du Héros et marche des vagues vers
+  l'Hôtel de ville (la Baliste pour un camp sans Hôtel de ville) ; recharge, cible et engin par Baliste ; rang
+  commun. **Choix faits ici, à juger** (KI-149) : secousse de caméra sur les seuls coups de la Baliste reprise
+  en main ; Héros de retour au point d'apparition des recrues de la cour ; 12 s de chantier ; plus de tir
+  maintenu sur Q. **Aperçu au rang** : la Maison et les autres bâtiments à rang le montraient déjà au rang
+  (vérifié en jeu) ; corrigés : vignettes de la palissade et de la porte (figées au N1), Caserne (son modèle en
+  dix niveaux suit désormais son rang), vignette et fantôme de la Baliste.
+- **Projectiles dans l'éditeur d'équipement (01/12, demande d'Antoine)** : « dans l'éditeur d'équipement rajoute-moi
+  une section projectile que je puisse modifier les flèches et projectiles de chaque unité ou bâtiment ». **Décidé
+  par Antoine** (réponses du 01/12) : **apparence seulement** ; **flèche réglable** (curseurs, pas de pièces
+  d'atelier) ; quatre familles : flèches des Archers, flèches de la Tour, carreau de la Baliste, boules de feu des
+  sorts. Circuit des fichiers comme les bâtiments : l'éditeur exporte `projectiles.json`, Antoine l'envoie, il va
+  dans `public/`. Choix faits ici, **à juger** : une apparence par famille (tous les Archers, toutes les Tours) ;
+  carreau de la Baliste au modèle d'origine par défaut ; flammes tournantes et explosion de la boule de feu non
+  réglables (KI-148).
+- **Torche à vrai feu dans l'atelier de bâtiments (01/12, demande d'Antoine)** : « sur les palissades nous avons des
+  torches avec du vrai feu, donne-moi la possibilité de les placer dans l'éditeur de bâtiments ». Nouveau type de
+  pièce **Torche (feu réel)** (famille *Divers*) : le jeu pose à sa place la torche des portes de palissade (flamme
+  animée), à la position, à la rotation et à la taille de la pièce, en suivant ses niveaux, en jeu comme dans
+  l'atelier. Choix faits ici, **à juger** : **aucune lumière** (comme le foyer de la Forge : une lumière de plus
+  recompile les shaders éclairés ; les portes ont un réservoir de quatre lumières partagées) ; la matière n'est pas
+  lue ; les torches ne sont pas encore prises en charge dans les pièces de mur (palissade, porte), qui ont leurs
+  propres torches.
+- **Baliste « tir brutal » en dix niveaux (30/11, demande d'Antoine)** : « On va refaire la baliste exclusivement
+  ensemble. On garde le modèle […] de la baliste, […] une baliste qui commence au sol sur pilotis et qui finit en haut
+  d'une tour […] une cadence de tir réduite mais un tir avec beaucoup d'impact qui va infliger de gros dégâts à une
+  cible. Un tir brutal », puis « fais comme pour les autres bâtiments : génère les dix niveaux de la baliste ».
+  **Décidé par Antoine** (réponses du 30/11) :
+  - rangs N1 à N10 comme les autres bâtiments, le modèle suit le rang ; rang N exige la ville au niveau N ;
+  - tir de base : un tir toutes les 5 s, 60 dégâts ;
+  - impact : gros effet visuel et étourdissement de la cible (0,5 s), sans recul ;
+  - talents « Tir rapide » et « Mitraillette » retirés (points rendus) ;
+  - par rang : +10 % de dégâts et +0,05 s d'étourdissement (N10 : 114 dégâts, 0,95 s), en plus des +15 % de PV de
+    tous les bâtiments à rang ;
+  - prix en pierre et en or (barème des rangs).
+  **Fait** : le modèle des dix niveaux, **validé par Antoine** le même soir (« pour la baliste c'est validé, on la
+  passe en mode survie ») et passé en survie normale (`index.json`, `jeu`) : il remplace l'ancienne tour achetée, au
+  N1 tant que les rangs n'existent pas (KI-146). **Conséquence visible** : au départ, la Baliste est une plate-forme
+  sur pilotis (engin à 0,96 de haut) au lieu d'une tour de pierre (engin à 3,04). **Fait aussi** (même soir, « tu peux
+  ajouter son bouton d'amélioration et ses différents visuels ») : les **rangs N1 → N10** remplacent l'ancienne
+  amélioration (Niv. 5 au plus) : barème des rangs en pierre + or, rang N = ville au niveau N, +10 % de dégâts et +15 %
+  de PV par rang, modèle qui suit le rang (KI-147). **Fait le 2026-12-01** : le tir brutal (cadence 5 s et 60
+  dégâts, étourdissement dans la simulation et +0,05 s par rang, effet d'impact, retrait des talents). **Conséquence de jeu attendue** : la Baliste passe d'environ 24 dégâts toutes les 2,3 s
+  (≈ 10 par seconde) à 60 toutes les 5 s (12 par seconde au N1) ; elle cesse de nettoyer les petits groupes et
+  devient une arme contre les grosses cibles.
 
 ### G84 — Chantier graphique du 2026-11-25 au 2026-11-27, intégré dans le jeu le 2026-11-27
 

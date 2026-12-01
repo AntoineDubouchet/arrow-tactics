@@ -13,12 +13,15 @@ import {
   parseBuildingModel,
   piecesAtLevel,
   serializeBuildingModel,
+  viseeAtLevel,
   type BuildingModel,
   type BuildingPiece,
   type PieceKind,
   type PieceMatter,
   type Vec3,
 } from '../data/buildingModels';
+import { buildBallista } from '../render/ballista';
+import { tickFlames } from '../render/fireProps';
 import { buildBuildingModel, buildingFingerprint, DEFAULT_BUILDING_FACTION, type BuiltBuilding } from '../render/buildingKit';
 import { ATELIER_TRIAL_KEY, fetchRepositoryIndex, fetchRepositoryModels, readTrialModels } from '../render/buildingAtelier';
 import { FACTION_PALETTES, type FactionColor } from '../config/factions';
@@ -56,7 +59,7 @@ const GAME_FACE_BIAS_DEG = 27;
 const DEG = Math.PI / 180;
 const MOVE_SNAPS = [0, 0.05, 0.1, 0.25, 0.5] as const;
 const TURN_SNAPS = [0, 5, 15, 45, 90] as const;
-const GAME_BUILDINGS: readonly [string, string][] = [['', 'Aucun (modèle libre)'], ['townhall', 'Hôtel de ville'], ['house', 'Maison'], ['tavern', 'Auberge'], ['ballista', 'Baliste'], ['palisade', 'Palissade (segment)'], ['palisade_gate', 'Porte de palissade'], ['barracks', 'Caserne'], ['archery', 'Camp d’archerie'], ['sawmill', 'Scierie'], ['miner_camp', 'Camp de mineur'], ['forge', 'Forge'], ['stables', 'Écurie']];
+const GAME_BUILDINGS: readonly [string, string][] = [['', 'Aucun (modèle libre)'], ['townhall', 'Hôtel de ville'], ['house', 'Maison'], ['tavern', 'Auberge'], ['ballista', 'Baliste'], ['palisade', 'Palissade (segment)'], ['palisade_gate', 'Porte de palissade'], ['barracks', 'Caserne'], ['archery', 'Camp d’archerie'], ['sawmill', 'Scierie'], ['miner_camp', 'Camp de mineur'], ['forge', 'Forge'], ['stables', 'Écurie'], ['house_field', 'Champ de la Maison']];
 type AnchorKey = 'entree' | 'foyer' | 'visee' | 'tir' | 'depot' | 'recrues';
 type Selection = { kind: 'piece'; id: string } | { kind: 'ancre'; key: AnchorKey } | null;
 const ANCHOR_NAMES: Readonly<Record<AnchorKey, string>> = { entree: 'entrée', foyer: 'foyer', visee: 'pivot de visée', tir: 'départ du tir', depot: 'dépôt de la récolte', recrues: 'apparition des recrues' };
@@ -284,9 +287,16 @@ export class BuildingWorkshop {
     this.renderPanel();
   }
 
+  /** Horloge de l'image precedente (flammes des torches, 2026-12-01). */
+  private lastFrameMs = 0;
+
   private loop = (): void => {
     if (!this.open_ || !this.renderer) return;
     this.frame = requestAnimationFrame(this.loop);
+    // Flammes des torches a vrai feu : horloge partagee des flammes (render/fireProps.ts), avancee ici aussi.
+    const now = performance.now();
+    if (this.lastFrameMs > 0) tickFlames(Math.min(0.1, (now - this.lastFrameMs) / 1000));
+    this.lastFrameMs = now;
     this.orbit?.update();
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     const ratio = this.renderer.getPixelRatio();
@@ -341,7 +351,8 @@ export class BuildingWorkshop {
     if (this.built) {
       this.modelRoot.remove(this.built.group);
       const materials = new Set<THREE.Material>();
-      this.built.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); materials.add(m.material as THREE.Material); } });
+      // Torches a vrai feu (2026-12-01) : leurs materiaux sont partages avec le jeu (render/fireProps.ts), gardes.
+      this.built.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); if (!m.userData['sharedMaterial']) materials.add(m.material as THREE.Material); } });
       for (const material of materials) material.dispose();
     }
     this.built = buildBuildingModel(this.model, this.level, { separe: true, faction: this.previewFaction });
@@ -352,10 +363,29 @@ export class BuildingWorkshop {
     this.stats.textContent = `${this.model.nom} — niveau ${this.level} : ${shown} pièce${shown > 1 ? 's' : ''} visible${shown > 1 ? 's' : ''} sur ${this.model.pieces.length}`;
   }
 
+  /** Engin de la Baliste (modele FBX du jeu, render/ballista.ts), charge une fois. */
+  private ballistaEngine: Promise<THREE.Group> | null = null;
+
+  /** Baliste sans pieces « tourelle » (2026-11-30, Baliste en dix niveaux) : pose l'engin du jeu sur le pivot de visee
+   *  du niveau montre, pour juger la plateforme. Il ne se selectionne pas (aucun lancer de rayon). */
+  private async showBallistaEngine(at: { x: number; y: number; z: number }): Promise<void> {
+    this.ballistaEngine ??= buildBallista().then((engine) => {
+      engine.userData['garder'] = true;
+      engine.traverse((o) => { o.raycast = () => {}; });
+      return engine;
+    });
+    const engine = await this.ballistaEngine;
+    const v = viseeAtLevel(this.model, this.level);
+    if (!v || this.model.pieces.some((p) => p.partie === 'tourelle') || v.x !== at.x || v.y !== at.y || v.z !== at.z) return;
+    engine.position.set(v.x, v.y, v.z);
+    this.helpers.add(engine);
+  }
+
   private rebuildHelpers(): void {
     for (const child of [...this.helpers.children]) {
       this.helpers.remove(child);
-      child.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+      // L'engin de la Baliste (showBallistaEngine) est charge une fois et reutilise : jamais libere ici.
+      if (!child.userData['garder']) child.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
     }
     this.anchorHandles.clear();
     const { largeur, profondeur } = this.model.emprise;
@@ -397,7 +427,7 @@ export class BuildingWorkshop {
       handle('foyer', foyer);
     }
     // Baliste : pivot de visee (dans le modele) et depart du tir (dans la tourelle).
-    const v = this.model.ancres.visee;
+    const v = viseeAtLevel(this.model, this.level);
     if (v) {
       const pivot = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 6, 20), new THREE.MeshBasicMaterial({ color: 0x7ec8ff }));
       pivot.rotation.x = Math.PI / 2;
@@ -405,6 +435,9 @@ export class BuildingWorkshop {
       holder.add(pivot);
       holder.position.set(v.x, v.y, v.z);
       handle('visee', holder);
+      // Baliste sans pieces « tourelle » (2026-11-30) : l'engin du jeu (modele FBX) pose sur le pivot, pour juger la
+      // plateforme ; il ne se selectionne pas.
+      if (!this.model.pieces.some((p) => p.partie === 'tourelle')) void this.showBallistaEngine(v);
     }
     const t = this.model.ancres.tir;
     if (t && this.built?.tourelle) {
@@ -489,6 +522,13 @@ export class BuildingWorkshop {
       const p = object.position;
       if (this.selection.key === 'entree') { a.entree.x = round3(p.x); a.entree.z = round3(p.z); }
       else if (this.selection.key === 'depot' || this.selection.key === 'recrues') { if (a[this.selection.key]) a[this.selection.key] = { x: round3(p.x), y: 0, z: round3(p.z) }; }
+      else if (this.selection.key === 'visee' && a.visee?.hauteurs) {
+        // Hauteur par niveau : le deplacement regle la hauteur du niveau montre, X et Z restent communs.
+        const hauteurs = [...a.visee.hauteurs];
+        while (hauteurs.length < this.level) hauteurs.push(a.visee.y);
+        hauteurs[this.level - 1] = round3(p.y);
+        a.visee = { x: round3(p.x), y: a.visee.y, z: round3(p.z), hauteurs };
+      }
       else if (a[this.selection.key]) a[this.selection.key] = { x: round3(p.x), y: round3(p.y), z: round3(p.z) };
     }
     this.pushHistory(before);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FACTION_PALETTES, LOCAL_PLAYER_COLOR, type FactionColor } from '../config/factions';
-import { piecesAtLevel, type BuildingModel, type BuildingPiece, type PieceMatter } from '../data/buildingModels';
+import { piecesAtLevel, viseeAtLevel, type BuildingModel, type BuildingPiece, type PieceMatter } from '../data/buildingModels';
+import { buildTorch, disposeFireProp } from './fireProps';
 
 /**
  * CONSTRUCTEUR DES BATIMENTS D'ATELIER (2026-11-28, demande d'Antoine ; data/buildingModels.ts) : le meme pour le
@@ -50,6 +51,10 @@ const PALETTES: Record<PieceMatter, Palette> = {
   'toile-faction': factionClothPalette(LOCAL_PLAYER_COLOR),
   fer: { corps: [0x3a3d42, 0x4a4e55, 0x2e3035, 0x42454b], coupe: [0x5a5e66, 0x26282c] },
   corde: { corps: [0x8a7550, 0x7a6644, 0x94805a, 0x6e5c3e], coupe: [0x5e4f34, 0x6a5a3c] },
+  // Champ de la Maison (2026-11-30) : terre labouree (brun chaud, plus sombre que les chemins) et plants (vert des
+  // buissons a baies, un peu eteint).
+  terre: { corps: [0x5c4130, 0x684a36, 0x523a2a, 0x6e5038], coupe: [0x43301f, 0x4b3624] },
+  feuillage: { corps: [0x45632f, 0x4f7036, 0x3c5729, 0x58793c], coupe: [0x324a22, 0x3a5427] },
 };
 
 /** Faction des toiles de faction quand aucune n'est donnee : le joueur local (Bleu). */
@@ -546,8 +551,41 @@ function pieceFacettes(piece: BuildingPiece, faction: FactionColor = DEFAULT_BUI
     case 'pierre-ronde': pierreRonde(out, t, pal, r); break;
     case 'tonneau': tonneau(out, t, pal, r); break;
     case 'toile': toile(out, t, pal, r); break;
+    // Torche a vrai feu (2026-12-01) : aucune geometrie fusionnee, la torche du jeu est posee a sa place (torchOf).
+    case 'torche': break;
   }
   return out;
+}
+
+/** Taille de depart d'une torche (data/buildingModels.ts PIECE_KINDS.torche) : celle de la torche des portes. */
+const TORCH_SIZE: readonly [number, number, number] = [0.14, 1.05, 0.14];
+
+/** Torche a vrai feu d'une piece `torche` (2026-12-01) : la torche des portes de palissade (render/fireProps.ts,
+ *  flammes animees dans le shader), a l'echelle de la piece, centree sur l'origine de la piece (le manche descend
+ *  d'une demi-hauteur). Chaque maillage porte `pieceId` (selection dans l'atelier). A poser dans le repere de la piece. */
+function torchOf(piece: BuildingPiece): THREE.Group {
+  const holder = new THREE.Group();
+  holder.name = 'atelier_torche';
+  const torch = buildTorch().group;
+  torch.scale.set(piece.taille[0] / TORCH_SIZE[0], piece.taille[1] / TORCH_SIZE[1], piece.taille[2] / TORCH_SIZE[2]);
+  torch.position.y = -piece.taille[1] / 2;
+  holder.add(torch);
+  holder.traverse((o) => { o.userData['pieceId'] = piece.id; });
+  return holder;
+}
+
+/** Torches a vrai feu du modele au niveau `level`, chacune a la position et a la rotation de sa piece, rangees sous
+ *  `torches` (vide d'abord). */
+function placeTorches(torches: THREE.Group, tourelle: THREE.Group | null, model: BuildingModel, level: number): void {
+  for (const child of [...torches.children]) { torches.remove(child); disposeFireProp(child); }
+  if (tourelle) for (const child of [...tourelle.children]) if (child.name === 'atelier_torche') { tourelle.remove(child); disposeFireProp(child); }
+  for (const piece of piecesAtLevel(model, level)) {
+    if (piece.type !== 'torche') continue;
+    const t = torchOf(piece);
+    t.position.set(piece.position[0], piece.position[1], piece.position[2]);
+    t.rotation.set(piece.rotation[0] * DEG, piece.rotation[1] * DEG, piece.rotation[2] * DEG, 'XYZ');
+    (piece.partie === 'tourelle' && tourelle ? tourelle : torches).add(t);
+  }
 }
 
 /** Geometrie d'une piece dans son repere (atelier : un maillage par piece). */
@@ -583,6 +621,8 @@ export interface BuiltBuilding {
   tourelleMesh: THREE.Mesh | null;
   /** Atelier : un maillage par piece presente (userData.pieceId). */
   pieces: Map<string, THREE.Mesh>;
+  /** Jeu : torches a vrai feu des pieces `torche` (2026-12-01), refaites a chaque niveau ; null dans l'atelier. */
+  torches: THREE.Group | null;
   /** Couleur des toiles de faction de cette construction (gardee pour les reconstructions). */
   faction: FactionColor;
 }
@@ -643,16 +683,18 @@ export function buildBuildingModel(model: BuildingModel, level: number, options:
   if (hasTurret) {
     tourelle = new THREE.Group();
     tourelle.name = 'atelier_tourelle';
-    const v = model.ancres.visee ?? { x: 0, y: 0, z: 0 };
+    const v = viseeAtLevel(model, level) ?? { x: 0, y: 0, z: 0 };
     tourelle.position.set(v.x, v.y, v.z);
     group.add(tourelle);
   }
   const shadow = (mesh: THREE.Mesh): THREE.Mesh => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
-  const built: BuiltBuilding = { group, corps: null, tourelle, tourelleMesh: null, pieces: new Map(), faction };
+  const built: BuiltBuilding = { group, corps: null, tourelle, tourelleMesh: null, pieces: new Map(), torches: null, faction };
   if (options.separe) {
     for (const piece of piecesAtLevel(model, level)) {
       const mesh = shadow(new THREE.Mesh(pieceGeometry(piece, faction), material));
       mesh.userData['pieceId'] = piece.id;
+      // Torche a vrai feu (2026-12-01) : maillage vide, la torche du jeu en enfant (selectionnable).
+      if (piece.type === 'torche') mesh.add(torchOf(piece));
       mesh.position.set(piece.position[0], piece.position[1], piece.position[2]);
       mesh.rotation.set(piece.rotation[0] * DEG, piece.rotation[1] * DEG, piece.rotation[2] * DEG, 'XYZ');
       (piece.partie === 'tourelle' && tourelle ? tourelle : group).add(mesh);
@@ -669,6 +711,11 @@ export function buildBuildingModel(model: BuildingModel, level: number, options:
     built.tourelleMesh.name = 'atelier_tourelle_corps';
     tourelle.add(built.tourelleMesh);
   } else g.tourelle.dispose();
+  // Torches a vrai feu (2026-12-01) : posees a la place de leurs pieces.
+  built.torches = new THREE.Group();
+  built.torches.name = 'atelier_torches';
+  group.add(built.torches);
+  placeTorches(built.torches, tourelle, model, level);
   return built;
 }
 
@@ -683,6 +730,8 @@ export function rebuildBuildingModel(built: BuiltBuilding, model: BuildingModel,
     built.tourelleMesh.geometry.dispose();
     built.tourelleMesh.geometry = g.tourelle;
   } else g.tourelle.dispose();
-  const v = model.ancres.visee;
+  const v = viseeAtLevel(model, level);
   if (built.tourelle && v) built.tourelle.position.set(v.x, v.y, v.z);
+  // Torches a vrai feu du nouveau niveau (2026-12-01).
+  if (built.torches) placeTorches(built.torches, built.tourelle, model, level);
 }

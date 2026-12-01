@@ -16,7 +16,7 @@ const { DEFAULT_META_PROGRESS } = await import(SRC + 'run/metaProgress.ts');
 const { computePlayerUnitStats, playerUnitMaxHp } = await import(SRC + 'run/playerUnitStats.ts');
 const { buildingLevelOf } = await import(SRC + 'run/buildingUpgrades.ts');
 const { technologyStatusesAt, isTechnologyAcquired } = await import(SRC + 'run/technologies.ts');
-const { runUpgradeLevel, ballistaUpgradeGoldCost, canBallistaLevelUp } = await import(SRC + 'run/runUpgrades.ts');
+const { runUpgradeLevel } = await import(SRC + 'run/runUpgrades.ts');
 const { effectiveBallistaMaxHp } = await import(SRC + 'run/ballistaUpgradeEffects.ts');
 const PO = await import(SRC + 'run/productionOrders.ts');
 const SC = await import(SRC + 'run/stockCost.ts');
@@ -45,7 +45,7 @@ function mk(gold = 200, wood = 100, stone = 100, food = 1000) {
   const spawnUnit = (unitId: string, x: number, z: number) => { const s = computePlayerUnitStats(unitId, progress); const e = w.spawn(unitId, 'player', x, z, undefined, s.statOverrides, s.abilityDamageBonus, s.tauntShieldBonus); e.order = { type: 'guard' }; return e; };
   /** Un pas : simulation puis fin des commandes (comme main.ts). Les unites sorties sont creees aux stats effectives. */
   const spawned: any[] = [];
-  const step = () => { w.step(DT); completed.push(...PO.completeOrders(run, progress, w, ledger, w.productionUpgradeEvents, ballistaId, (id: number) => owned.get(id))); for (const ev of w.productionSpawnEvents) spawned.push(spawnUnit(ev.unitId, ev.x, ev.z)); };
+  const step = () => { w.step(DT); completed.push(...PO.completeOrders(run, progress, w, ledger, w.productionUpgradeEvents, (id: number) => owned.get(id))); for (const ev of w.productionSpawnEvents) spawned.push(spawnUnit(ev.unitId, ev.x, ev.z)); };
   const runFor = (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += DT) step(); };
   return { w, run, progress, ledger, owned, completed, spawned, spawnBuilding, spawnUnit, step, runFor, get ballistaId() { return ballistaId; } };
 }
@@ -100,7 +100,8 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   // sans or) ; les technologies ne le changent pas, la valeur `cost` (XP) non plus.
   const piquierCost = SC.unitRecruitCost('piquier');
   const before = { gold: T.run.gold, wood: T.run.resources.wood, food: T.run.resources.food };
-  check('cout de recrutement inchange par les technologies (Piquier 60 nourriture + 20 bois ; valeurs Archer 3, Homme d armes 2)', getUnit('archer').cost === 3 && getUnit('fantassin').cost === 2 && piquierCost.food === 60 && piquierCost.wood === 20 && piquierCost.gold === 0 && PO.queueUnitOrder(T.run, T.w, T.ledger, barracks, 0, 'piquier') !== null && T.run.gold === before.gold && T.run.resources.wood === before.wood - 20 && T.run.resources.food === before.food - 60, { before, after: { gold: T.run.gold, wood: T.run.resources.wood, food: T.run.resources.food } });
+  // ATTENTE ADAPTEE le 2026-11-30 (decision d'Antoine) : Piquier 50 nourriture + 20 bois (60 avant).
+  check('cout de recrutement inchange par les technologies (Piquier 50 nourriture + 20 bois ; valeurs Archer 3, Homme d armes 2)', getUnit('archer').cost === 3 && getUnit('fantassin').cost === 2 && piquierCost.food === 50 && piquierCost.wood === 20 && piquierCost.gold === 0 && PO.queueUnitOrder(T.run, T.w, T.ledger, barracks, 0, 'piquier') !== null && T.run.gold === before.gold && T.run.resources.wood === before.wood - 20 && T.run.resources.food === before.food - 50, { before, after: { gold: T.run.gold, wood: T.run.resources.wood, food: T.run.resources.food } });
 }
 
 // ---- 3. Destruction pendant une recherche ; annulation ; technologie acquise conservee.
@@ -123,8 +124,11 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
 }
 
 // ---- 4. Producteurs : Camp d'archerie, Sanctuaire, Ecurie, Caserne (niveau de run, retroactif, futur) ; deux Camps.
+// PREPARATION ADAPTEE le 2026-11-30 (decisions d'Antoine) : les rangs se paient au bareme (N2 : 100 bois + 80 pierre
+// pour les producteurs) et demandent la ville au niveau du rang (N2 : niveau 2, 50 XP) ; bois et pierre fournis.
 {
-  const T = mk(500);
+  const T = mk(500, 1000, 1000);
+  T.w.addTownXp(50);
   const archery = T.spawnBuilding('archery', 0.5, -2.5);
   const archery2 = T.spawnBuilding('archery', 5.5, -2.5);
   const a1 = T.spawnUnit('archer', 4.5, 4.5);
@@ -133,7 +137,7 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   a1.hp = base.maxHp / 2;
   check('Camp d archerie Niv. 1 : Archer aux stats de base', a1.stats.maxHp === base.maxHp && a1.stats.damage === base.damage);
   const id = PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery, 0);
-  check('amelioration Niv. 2 en file (20 or, 20 s) ; le 2e Camp d archerie ne peut pas la commander aussi (meme type, en file)', typeof id === 'number' && T.run.gold === 480 && archery.productionOrders[0]?.kind === 'upgrade' && archery.productionOrders[0]?.total === BUILDING_UPGRADE_SECONDS && PO.isBuildingUpgradePending(T.w, archery2) && PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery2, 0) === null);
+  check('amelioration Niv. 2 en file (100 bois + 80 pierre, 20 s ; bareme du 2026-11-30) ; le 2e Camp d archerie ne peut pas la commander aussi (meme type, en file)', typeof id === 'number' && T.run.gold === 500 && T.run.resources.wood === 900 && T.run.resources.stone === 920 && archery.productionOrders[0]?.kind === 'upgrade' && archery.productionOrders[0]?.total === BUILDING_UPGRADE_SECONDS && PO.isBuildingUpgradePending(T.w, archery2) && PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery2, 0) === null);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
   const lvl = (b: any) => buildingLevelOf(T.run.upgrades, T.owned.get(b.id));
   check('Niv. 2 termine : niveau de RUN (les deux Camps Niv. 2) ; Archer PRESENT : +50 PV (70 -> 120, PV actuels 35 -> 60), +8 degats (9 -> 17) ; futur Archer idem',
@@ -170,21 +174,22 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
 }
 
 // ---- 5. Baliste depuis sa fiche ; file unique (ordre) ; Forge + producteurs cumules.
+// PREPARATION ADAPTEE le 2026-11-30 : bois et pierre du rang du Sanctuaire fournis ; ville au niveau 2 (rang N2).
 {
-  const T = mk(500);
+  const T = mk(500, 1000, 1000);
+  T.w.addTownXp(50);
   const ballista = T.spawnBuilding('ballista', 0.5, 0.5);
   // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : 80 % des PV (200 sur 250 avant).
   ballista.hp = 4800;
+  // ATTENTE ADAPTEE le 2026-11-30 (rangs N1 a N10 de la Baliste, decisions d'Antoine) : bareme des rangs en pierre +
+  // or (N2 : 100 pierre + 80 or ; 1 or avant), +15 % de PV par rang (+240 avant), rang N = ville au niveau N ; la suite
+  // de l'echelle (N3 a N10, plafond) : tests/sim/baliste-rangs.mts.
   const b1 = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
   const dup = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
-  check('Baliste : amelioration a SA file (1 or, 20 s), une seule a la fois', typeof b1 === 'number' && dup === null && T.run.gold === 499 && ballista.productionOrders[0]?.kind === 'upgrade' && PO.isBallistaUpgradePending(ballista));
+  check('Baliste : rang a SA file (100 pierre + 80 or, 20 s), un seul a la fois', typeof b1 === 'number' && dup === null && T.run.gold === 420 && T.run.resources.stone === 900 && ballista.productionOrders[0]?.kind === 'upgrade' && PO.isBallistaUpgradePending(ballista), { gold: T.run.gold, stone: T.run.resources.stone });
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
-  check('Baliste Niv. 2 : niveau de run, PV max +240 (600 -> 840) et PV actuels du meme ecart (480 -> 720) ; prochain niveau 2 or', runUpgradeLevel(T.run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === effectiveBallistaMaxHp(T.run.upgrades) && ballista.stats.maxHp === 8400 && ballista.hp === 7200 && ballistaUpgradeGoldCost(1) === 2 && T.completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), hpPts(ballista));
-  // Plafond provisoire : Niv. 5 au total (interne 4). Niveaux 3, 4, 5 (2 + 4 + 8 or), puis refus.
-  const ids = [];
-  for (let i = 0; i < 3; i++) { ids.push(PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista)); T.runFor(BUILDING_UPGRADE_SECONDS + 0.1); }
-  const sixth = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
-  check('Baliste : Niv. 3, 4, 5 acceptes (2 + 4 + 8 or), Niv. 5 = plafond (interne 4) : une 6e commande est REFUSEE, rien n est debite, file vide ; PV max 1 560', ids.every((id) => typeof id === 'number') && runUpgradeLevel(T.run.upgrades, 'ballista') === 4 && !canBallistaLevelUp(4) && sixth === null && T.run.gold === 499 - 2 - 4 - 8 && ballista.productionOrders.length === 0 && ballista.stats.maxHp === 15600, { ids, sixth, gold: T.run.gold, level: T.run.upgrades.ballista });
+  const b3 = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
+  check('Baliste Niv. 2 : niveau de run, PV max +15 % (600 -> 690) et PV actuels du meme ecart (480 -> 570) ; Niv. 3 refuse tant que la ville est au niveau 2 (rien n est debite)', runUpgradeLevel(T.run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === effectiveBallistaMaxHp(T.run.upgrades) && ballista.stats.maxHp === 6900 && ballista.hp === 5700 && b3 === null && T.run.gold === 420 && T.run.resources.stone === 900 && T.completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), { ...hpPts(ballista), b3, town: T.w.town.level });
   // File unique : Forge Armes -> Armures ; Sanctuaire Mage -> Niv. 2 -> Mage.
   const forge = T.spawnBuilding('forge', 6, -2);
   PO.queueTechnologyOrder(T.run, T.w, T.ledger, forge, 0, 'forge_weapons');

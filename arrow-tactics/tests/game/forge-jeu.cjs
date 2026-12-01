@@ -101,6 +101,9 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     done && f3.rows.some((r) => /Armes forgées I.*Terminé/.test(r)) && !f3.actions.some((a) => /Armes forgées/.test(a.t)) && after.dmg === Math.round(archer.dmg * 1.1) && after.max === archer.max && after.hero === 200 && after.heroMax === 7200, { after, archer, rows: f3.rows });
 
   // 5. Baliste : amelioration depuis sa fiche, par sa file ; le jeu continue.
+  // PREPARATION ADAPTEE le 2026-11-30 (rangs N1 a N10 de la Baliste) : pierre et or du bareme des rangs fournis, ville au
+  // niveau 2 (le rang N2 la demande).
+  await p.evaluate(() => { window.arrowEconomy.set({ gold: 200, stone: 200 }); if (window.__world.town.level < 2) window.arrowTown.grantXp(50); });
   await clickEntity(b);
   const bf = await fiche();
   const up = bf.actions.find((a) => a.a === 'upgradeBallista');
@@ -109,14 +112,14 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const sb2 = await stock();
   const tb0 = await tick(); await L.wait(p, 700); const tb1 = await tick();
   const bq = await p.evaluate(() => window.__world.entities.find((e) => e.unitId === 'ballista').productionOrders.map((o) => o.kind));
-  check('fiche de la Baliste : « Améliorer Niv. 2 — 1 or · 20 s » (ligne Niv. 2 : +240 PV, +20 % cadence ; grille G65) ; clic : 1 or debite, commande « upgrade » en file, simulation en marche',
-    /Baliste/.test(bf.title ?? '') && !!up && /Améliorer Niv\. 2 — 1 or · 20 s/.test(up.t) && bf.rows.some((r) => /Niv\. 2.*\+240 PV, \+20 % cadence/.test(r)) && sb2.gold === sb.gold - 1 && J(bq) === J(['upgrade']) && tb1 > tb0, { up, rows: bf.rows, sb, sb2, bq });
+  check('fiche de la Baliste : « Améliorer Niv. 2 — 100 pierre, 80 or · 20 s » (ligne Niv. 2 : +10 % dégâts, +15 % PV ; rangs du 2026-11-30) ; clic : 100 pierre et 80 or debites, commande « upgrade » en file, simulation en marche',
+    /Baliste/.test(bf.title ?? '') && !!up && /Améliorer Niv\. 2 — 100 pierre, 80 or · 20 s/.test(up.t) && bf.rows.some((r) => /Niv\. 2.*\+10 % dégâts, \+15 % PV/.test(r)) && sb2.gold === sb.gold - 80 && sb2.stone === sb.stone - 100 && J(bq) === J(['upgrade']) && tb1 > tb0, { up, rows: bf.rows, sb, sb2, bq });
   let bdone = false;
   for (let i = 0; i < 70 && !bdone; i++) { await L.wait(p, 400); bdone = await p.evaluate(() => window.__world.entities.find((e) => e.unitId === 'ballista').productionOrders.length === 0); }
   await clickEntity(b);
   const bf2 = await fiche();
   const bal = await p.evaluate(() => { const e = window.__world.entities.find((x) => x.unitId === 'ballista'); return { max: e.stats.maxHp, hp: e.hp }; });
-  check('20 s plus tard : « Baliste — Niv. 2 », PV max 840 (600 + 240), prochain niveau « 2 or »', bdone && /Baliste — Niv\. 2/.test(bf2.title ?? '') && bal.max === 8400 && bal.hp === 8400 && bf2.actions.some((a) => a.a === 'upgradeBallista' && /Niv\. 3 — 2 or/.test(a.t)), { bf2: bf2.title, bal, actions: bf2.actions });
+  check('20 s plus tard : « Baliste — Niv. 2 », PV max 690 (600 + 15 %), prochain rang « Niv. 3 — 220 pierre, 120 or »', bdone && /Baliste — Niv\. 2/.test(bf2.title ?? '') && bal.max === 6900 && bal.hp === 6900 && bf2.actions.some((a) => a.a === 'upgradeBallista' && /Niv\. 3 — 220 pierre, 120 or/.test(a.t)), { bf2: bf2.title, bal, actions: bf2.actions });
 
   // 6. Camp d'archerie : fiche du Niv. 2 et amelioration par la file (retroactive sur l'Archer present).
   await p.evaluate(() => window.arrowEconomy.set({ gold: 200, wood: 100, stone: 100 }));

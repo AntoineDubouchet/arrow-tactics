@@ -1,8 +1,11 @@
-// Test EN JEU de la condition de defaite (passe de modernisation 1, 2026-11-04) : Heros tue, Baliste vivante -> la run
-// continue (resurrection a la Baliste, aucun ecran de fin) ; Baliste detruite -> banniere « Vague 1 — Défaite », ecran
-// « Partie terminée » (raison : la Baliste), HUD de jeu masque ; « Retour au menu principal » -> menu, run videe.
+// Test EN JEU de la condition de defaite (passe de modernisation 1, 2026-11-04) : Heros tue, Hotel de ville debout -> la
+// run continue (resurrection a l'Hotel de ville, aucun ecran de fin) ; Baliste detruite -> la run continue ; Hotel de
+// ville detruit -> banniere « Vague 1 — Défaite », ecran « Partie terminée » (raison : l'Hotel de ville), HUD de jeu
+// masque ; « Retour au menu principal » -> menu, run videe.
 // ADAPTE le 2026-11-21 (G63) : la partie commence sans Heros ; PREPARATION : un Paladin cree pour ce test (L.addTestHero),
 // pour verifier que sa mort ne termine pas la partie.
+// ADAPTE le 2026-12-01 (decision d'Antoine) : la condition de defaite et le retour du Heros passent a l'Hotel de ville ;
+// la Baliste detruite ne termine plus la partie.
 // Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/defaite-jeu.cjs)
 const L = require('./lib.cjs');
 const OUT = L.OUT;
@@ -26,18 +29,18 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const noEnd = !(await overlay('game-over'));
   await p.evaluate(() => { window.__hero().hero.respawnTimer = 0.2; });
   await L.wait(p, 800);
-  const back = await p.evaluate(() => { const h = window.__hero(); const b = window.__world.entities.find((e) => e.unitId === 'ballista'); return { alive: h.alive, hp: h.hp, max: h.stats.maxHp, dist: +Math.hypot(h.x - b.x, h.z - b.z).toFixed(1), tick: window.__world.tick }; });
-  check('Heros tue, Baliste vivante : aucun ecran de fin, le Heros revient a pleins PV pres de la Baliste, la simulation continue',
-    !dead.alive && dead.respawn > 0 && noEnd && back.alive && back.hp === back.max && back.dist < 6 && back.tick > dead.tick, { dead, back });
+  const back = await p.evaluate(() => { const h = window.__hero(); const b = window.__world.entities.find((e) => e.unitId === 'townhall'); return { alive: h.alive, hp: h.hp, max: h.stats.maxHp, dist: +Math.hypot(h.x - b.x, h.z - b.z).toFixed(1), tick: window.__world.tick }; });
+  check('Heros tue, Hotel de ville debout : aucun ecran de fin, le Heros revient a pleins PV pres de l Hotel de ville, la simulation continue',
+    !dead.alive && dead.respawn > 0 && noEnd && back.alive && back.hp === back.max && back.dist < 8 && back.tick > dead.tick, { dead, back });
 
-  // 1 bis. Hotel de ville detruit (G50) : pas la defaite, la condition reste la Baliste.
-  const tickHall = await p.evaluate(() => { const h = window.__world.entities.find((e) => e.unitId === 'townhall'); h.hp = 0; return window.__world.tick; });
+  // 1 bis. Baliste detruite (2026-12-01) : plus la defaite, l'Hotel de ville tient.
+  const tickBallista = await p.evaluate(() => { const b = window.__world.entities.find((e) => e.unitId === 'ballista'); b.hp = 0; return window.__world.tick; });
   await L.wait(p, 800);
-  const hallGone = await p.evaluate(() => ({ alive: window.__world.entities.find((e) => e.unitId === 'townhall')?.alive ?? false, tick: window.__world.tick, ballista: window.__world.entities.find((e) => e.unitId === 'ballista').alive }));
-  check('Hotel de ville detruit, Baliste vivante : aucun ecran de fin, la simulation continue', !hallGone.alive && hallGone.ballista && !(await overlay('game-over')) && hallGone.tick > tickHall, hallGone);
+  const ballistaGone = await p.evaluate(() => ({ alive: window.__world.entities.find((e) => e.unitId === 'ballista')?.alive ?? false, tick: window.__world.tick, hall: window.__world.entities.find((e) => e.unitId === 'townhall').alive }));
+  check('Baliste detruite, Hotel de ville debout : aucun ecran de fin, la simulation continue', !ballistaGone.alive && ballistaGone.hall && !(await overlay('game-over')) && ballistaGone.tick > tickBallista, ballistaGone);
 
-  // 2. Baliste detruite : defaite.
-  await p.evaluate(() => { const b = window.__world.entities.find((e) => e.unitId === 'ballista'); b.hp = 0; });
+  // 2. Hotel de ville detruit : defaite.
+  await p.evaluate(() => { const h = window.__world.entities.find((e) => e.unitId === 'townhall'); h.hp = 0; });
   let ended = false;
   for (let i = 0; i < 30 && !ended; i++) { await L.wait(p, 300); ended = await overlay('game-over'); }
   const end = await p.evaluate(() => ({
@@ -49,8 +52,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   await L.wait(p, 500);
   const tickLater = await p.evaluate(() => window.__world.tick);
   await p.screenshot({ path: OUT + 'defaite-ecran.png' });
-  check('Baliste detruite : ecran « Partie terminée » (la Baliste est tombee), HUD economique masque, simulation figee',
-    ended && /Baliste est tombée/.test(end.reason) && end.hudHidden && tickLater === end.tick, { end, tickLater });
+  check('Hotel de ville detruit : ecran « Partie terminée » (l Hotel de ville est tombe), HUD economique masque, simulation figee',
+    ended && /Hôtel de ville est tombé/.test(end.reason) && end.hudHidden && tickLater === end.tick, { end, tickLater });
 
   // 3. Retour au menu : run videe.
   await p.getByRole('button', { name: 'Retour au menu principal' }).click(); await L.wait(p, 500);

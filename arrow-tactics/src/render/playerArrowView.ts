@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { COLORS, PLAYER_ARROW_ARC_HEIGHT } from '../config/constants';
+import { COLORS } from '../config/constants';
+import { colorNumber, type ArrowStyle } from '../data/projectileStyles';
+import { buildArrowMesh, onProjectileStylesChange, projectileStyles } from './projectileStyles';
 import { clamp, lerp } from '../core/math';
 import type { ArrowFlight } from '../sim/playerArrow';
 import { surfaceY } from './terrainSurface';
@@ -92,7 +94,9 @@ export class PlayerArrowView {
     // l'impact.
     const groundFrom = surfaceY(flight.fromX, flight.fromZ);
     const groundTo = surfaceY(flight.toX, flight.toZ);
-    const height = lerp(this.launchHeight + groundFrom, groundTo, t) + Math.sin(t * Math.PI) * PLAYER_ARROW_ARC_HEIGHT;
+    // Hauteur de l'arc : celle du style du carreau (2026-12-01, editeur d'equipement ; 3,5 d'origine).
+    const arc = projectileStyles().ballista.arc;
+    const height = lerp(this.launchHeight + groundFrom, groundTo, t) + Math.sin(t * Math.PI) * arc;
     mesh.position.set(lerp(flight.fromX, flight.toX, t), height, lerp(flight.fromZ, flight.toZ, t));
 
     // Inclinaison selon la tangente de la trajectoire — plafond VARIABLE
@@ -106,7 +110,7 @@ export class PlayerArrowView {
     const dz = flight.toZ - flight.fromZ;
     const yaw = Math.atan2(-dx, -dz);
     const horizontal = Math.max(0.001, Math.hypot(dx, dz));
-    const climbSlope = (groundTo - groundFrom - this.launchHeight + Math.PI * PLAYER_ARROW_ARC_HEIGHT * Math.cos(t * Math.PI)) / horizontal;
+    const climbSlope = (groundTo - groundFrom - this.launchHeight + Math.PI * arc * Math.cos(t * Math.PI)) / horizontal;
     const MAX_PITCH_EARLY = 0.2; // ~11 degres
     const MAX_PITCH_LANDING = 1.1; // ~63 degres
     const maxPitch = lerp(MAX_PITCH_EARLY, MAX_PITCH_LANDING, t);
@@ -226,12 +230,13 @@ const ARROW_FLETCHING_Z_THRESHOLD = -0.47;
  *  au prechargement, sur la geometrie PARTAGEE avant tout clonage — chaque
  *  instance tiree ensuite (buildArrow) herite de la meme coloration sans
  *  recalcul. */
-function applyArrowZoneColors(mesh: THREE.Mesh): void {
+function applyArrowZoneColors(mesh: THREE.Mesh, style: Pick<ArrowStyle, 'pointeCouleur' | 'futCouleur' | 'empennageCouleur'> = { pointeCouleur: `#${COLORS.steel.toString(16)}`, futCouleur: `#${COLORS.arrowWood.toString(16)}`, empennageCouleur: `#${COLORS.playerZone.toString(16)}` }): void {
   const position = mesh.geometry.getAttribute('position');
   if (!position) return;
-  const tip = new THREE.Color(COLORS.steel);
-  const wood = new THREE.Color(COLORS.arrowWood);
-  const fletching = new THREE.Color(COLORS.playerZone);
+  // Couleurs des trois zones : celles du style du carreau (2026-12-01, editeur d'equipement).
+  const tip = new THREE.Color(colorNumber(style.pointeCouleur));
+  const wood = new THREE.Color(colorNumber(style.futCouleur));
+  const fletching = new THREE.Color(colorNumber(style.empennageCouleur));
   const colors = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i++) {
     const z = position.getZ(i);
@@ -264,22 +269,48 @@ export async function preloadPlayerArrowModel(): Promise<void> {
     model.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
-      applyArrowZoneColors(mesh);
+      applyArrowZoneColors(mesh, projectileStyles().ballista);
       mesh.material = material;
     });
     model.scale.setScalar(ARROW_MODEL_SCALE);
     arrowPrototype = model;
+    prototypeColorsKey = zoneColorsKey(projectileStyles().ballista);
   } catch (err) {
     console.error('Impossible de charger le modele de fleche du joueur :', err);
   }
 }
 
+/** Couleurs de zones appliquees au modele importe (cle), pour ne le recolorer qu'au changement de style. */
+let prototypeColorsKey = '';
+const zoneColorsKey = (s: ArrowStyle): string => `${s.pointeCouleur}${s.futCouleur}${s.empennageCouleur}`;
+/** Styles changes (editeur) : modele importe recolore (geometrie partagee : les carreaux deja tires suivent). */
+onProjectileStylesChange(() => {
+  const style = projectileStyles().ballista;
+  if (!arrowPrototype || zoneColorsKey(style) === prototypeColorsKey) return;
+  arrowPrototype.traverse((child) => { const mesh = child as THREE.Mesh; if (mesh.isMesh) applyArrowZoneColors(mesh, style); });
+  prototypeColorsKey = zoneColorsKey(style);
+});
+
+/** Carreau de la Baliste selon son style (2026-12-01, editeur d'equipement) : modele importe d'origine (couleurs de
+ *  zones, echelle) ou fleche reglable ; pointe vers -Z local dans les deux cas. */
 function buildArrow(): THREE.Group {
+  const style = projectileStyles().ballista;
+  if (style.modele === 'reglable') {
+    const g = new THREE.Group();
+    g.add(buildArrowMesh(style, null));
+    return g;
+  }
   const g = new THREE.Group();
   if (arrowPrototype) {
     const model = arrowPrototype.clone(true);
     model.rotation.y = Math.PI; // facingFix — voir commentaire ci-dessus.
+    model.scale.setScalar(ARROW_MODEL_SCALE * style.echelle);
     g.add(model);
   }
   return g;
+}
+
+/** Apercu du carreau (editeur d'equipement) : le meme que les tirs. */
+export function buildBallistaBoltPreview(): THREE.Group {
+  return buildArrow();
 }

@@ -57,10 +57,19 @@ export type ProductionUpgradeEvent =
  *  productionQueue, que buildingProductionSystem fait apparaitre au meme pas
  *  (place de population et case libre requises) ; une amelioration ou une
  *  recherche terminee est renvoyee. Un chantier ne produit pas ; un batiment
- *  mort perd sa file (aucun remboursement : regle de l'orchestration). */
-export function tickProductionOrders(entities: Entity[], dt: number): ProductionUpgradeEvent[] {
+ *  mort perd sa file (aucun remboursement : regle de l'orchestration).
+ *  POPULATION (2026-11-30, decision d'Antoine) : un recrutement du joueur n'avance que s'il reste une place pour son
+ *  unite, sinon il est EN PAUSE (productionPausedForPopulation) et reprend des qu'une place se libere ; les places
+ *  sont reservees d'abord par les unites deja terminees qui attendent, puis par les recrutements en cours, dans
+ *  l'ordre des batiments : les unites sortent une a une, a leur rythme, jamais en groupe apres une attente.
+ *  `populationBonuses` : places par batiment deja resolues (World.populationBonuses) ; null : regle des donnees. */
+export function tickProductionOrders(entities: Entity[], dt: number, populationBonuses: Readonly<Record<string, number>> | null = null): ProductionUpgradeEvent[] {
   const done: ProductionUpgradeEvent[] = [];
+  const population = populationOfEntities(entities, populationBonuses);
+  let room = population.max - population.used;
+  for (const e of entities) if (e.alive && e.team === 'player') for (const unitId of e.productionQueue) room -= unitPopulationCost(unitId);
   for (const e of entities) {
+    e.productionPausedForPopulation = false;
     const order = e.productionOrders[0];
     if (!order) continue;
     if (!e.alive) {
@@ -68,6 +77,14 @@ export function tickProductionOrders(entities: Entity[], dt: number): Production
       continue;
     }
     if (e.construction) continue;
+    if (order.kind === 'unit' && e.team === 'player') {
+      const cost = unitPopulationCost(order.unitId);
+      if (cost > room) {
+        e.productionPausedForPopulation = true;
+        continue;
+      }
+      room -= cost;
+    }
     order.remaining -= dt;
     if (order.remaining > 1e-9) continue;
     e.productionOrders.shift();

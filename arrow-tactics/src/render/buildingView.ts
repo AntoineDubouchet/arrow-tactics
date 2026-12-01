@@ -142,6 +142,11 @@ export class BuildingView {
     for (const leaf of this.doorLeaves) leaf.node.rotation.y = leaf.baseY + leaf.sign * angle;
   }
 
+  /** Le modele a change (nouveau niveau visuel, 2026-11-30, Baliste a rang) : la fumee de degats relira sa taille. */
+  modelChanged(): void {
+    this.damageFx.forgetBounds();
+  }
+
   /** Remet le bâtiment à son état visuel de départ — à appeler à chaque
    *  nouvelle bataille (le mesh unique est réutilisé d'une bataille à
    *  l'autre, jamais reconstruit). */

@@ -239,7 +239,9 @@ export function cargoWork(e: Entity, goal: { reached: boolean; target: Entity | 
   w.workTimer += dt;
   let lostTool = false;
   // Villageois : geste accelere par le rang de l'Hotel de ville (2026-11-30, facteur resolu) ; Heros : son facteur propre.
-  const interval = e.hero ? HARVEST_NODE_KINDS[node.resource].seconds * HERO_HARVEST_FACTOR : HARVEST_NODE_KINDS[node.resource].seconds / work.workerHarvestSpeed(e.team);
+  // Champ d'une Ferme (2026-11-30, ESSAI) : son propre rythme (ResourceNode.secondsPerUnit).
+  const seconds = node.secondsPerUnit ?? HARVEST_NODE_KINDS[node.resource].seconds;
+  const interval = e.hero ? seconds * HERO_HARVEST_FACTOR : seconds / work.workerHarvestSpeed(e.team);
   while (w.workTimer >= interval && cargoRoom(c) > 0 && (work.nodeAmounts.get(node.id) ?? 1) > 0) {
     w.workTimer -= interval;
     const left = work.nodeAmounts.get(node.id);

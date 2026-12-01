@@ -21,8 +21,8 @@ export function getEffectiveBuildingCost(buildingId: string): number {
   return getBuilding(buildingId).cost ?? 0;
 }
 
-/** PV max d'un batiment possede a son niveau EFFECTIF (interne x10) : base + niveau x BuildingDef.hpPerLevel (Tour :
- *  niveau propre a l'exemplaire), puis, pour un batiment a RANG de type (portee 'run'), x (1 + 15 % par rang)
+/** PV max d'un batiment possede a son niveau EFFECTIF (interne x10) : base + niveau x BuildingDef.hpPerLevel (aucun
+ *  type aujourd'hui ; la Tour jusqu'au 2026-11-30), puis, pour un batiment a RANG de type (portee 'run'), x (1 + 15 % par rang)
  *  (2026-11-30, decision d'Antoine, buildingRankHpFactor). Egal a la base au N1. */
 export function effectiveBuildingMaxHp(buildingId: string, level: number): number {
   const def = getBuilding(buildingId);
@@ -30,16 +30,38 @@ export function effectiveBuildingMaxHp(buildingId: string, level: number): numbe
 }
 
 /** Facteur de PV du RANG (2026-11-30) : 1 + BUILDING_RANK_HP_PERCENT / 100 x niveau pour un batiment a rang de type
- *  (portee 'run', pieces de mur comprises), 1 sinon (Tour, Mine : niveau propre a l'exemplaire). `level` : niveau
+ *  (portee 'run', pieces de mur et Tour comprises), 1 sinon (Mine : niveau propre a l'exemplaire). `level` : niveau
  *  interne (0 au N1). */
 export function buildingRankHpFactor(buildingId: string, level: number): number {
   const def = getBuilding(buildingId);
-  return def.upgradeGoldCostBase !== undefined && buildingUpgradeScope(buildingId) === 'run' ? 1 + (BUILDING_RANK_HP_PERCENT / 100) * level : 1;
+  return (def.upgradeGoldCostBase !== undefined || def.upgradeCostLadder !== undefined) && buildingUpgradeScope(buildingId) === 'run' ? 1 + (BUILDING_RANK_HP_PERCENT / 100) * level : 1;
 }
 
-/** Degats par tir d'un batiment defensif a son niveau PROPRE (interne x10) :
- *  base + niveau x gain (Tour : 4, 6, 8... points). 0 sans attaque. */
+/** Degats par fleche d'un batiment defensif a son niveau `level` (interne x10, arrondis a l'entier) : base x (1 +
+ *  % par rang x niveau) (2026-11-30, Tour : 30 au N1, 31,5 au N2, 43,5 au N10). 0 sans attaque. */
 export function effectiveBuildingAttackDamage(buildingId: string, level: number): number {
   const attack = getBuilding(buildingId).attack;
-  return attack ? attack.damage + level * attack.damagePerLevel : 0;
+  return attack ? Math.round(attack.damage * (1 + ((attack.damagePercentPerLevel ?? 0) / 100) * level)) : 0;
+}
+
+/** Attaque EFFECTIVE d'un batiment defensif a son niveau `level` (2026-11-30, rangs de la Tour) : degats par fleche,
+ *  recharge (recharge de base / (1 + % de vitesse x niveau) : 2,5 s au N1, 1,72 s au N10) et fleches par salve (1 +
+ *  gain x niveau). null sans attaque. Valeurs resolues donnees a la simulation (World.spawnBuilding,
+ *  World.applyBuildingStats). */
+export function effectiveBuildingAttack(buildingId: string, level: number): { damage: number; cooldownSeconds: number; arrows: number } | null {
+  const attack = getBuilding(buildingId).attack;
+  if (!attack) return null;
+  return {
+    damage: effectiveBuildingAttackDamage(buildingId, level),
+    cooldownSeconds: attack.cooldownSeconds / (1 + ((attack.attackSpeedPercentPerLevel ?? 0) / 100) * level),
+    arrows: 1 + (attack.arrowsPerLevel ?? 0) * level,
+  };
+}
+
+/** Hauteur VISUELLE de depart des fleches d'un batiment defensif dont le modele montre le niveau `level` (interne) :
+ *  BuildingAttackConfig.launchHeightByLevel, sinon launchHeight. 0 sans attaque. Rendu seulement. */
+export function buildingAttackLaunchHeight(buildingId: string, level: number): number {
+  const attack = getBuilding(buildingId).attack;
+  if (!attack) return 0;
+  return attack.launchHeightByLevel?.[level] ?? attack.launchHeight;
 }

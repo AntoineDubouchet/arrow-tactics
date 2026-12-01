@@ -10,22 +10,21 @@ import {
   BALLISTA_STATUS_LABELS,
   effectivePlayerArrowCooldown,
   effectivePlayerArrowDamage,
+  effectivePlayerArrowStun,
   formatBallistaCooldownSeconds,
-  playerArrowBoltsPerVolley,
   type BallistaFireMode,
   type BallistaStatus,
 } from './ballistaStats';
-import { buildingRankHpFactor, effectiveBuildingAttackDamage, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
-import { mineGoldRange, mineProductionIntervalSeconds } from './mineUpgradeEffects';
-import { buildingUpgradeCost, isBuildingAtMaxLevel, isUpgradableBuilding } from './buildingUpgrades';
-import { canAffordCost, formatCost, formatMissingFor, unitRecruitCost } from './stockCost';
+import { buildingRankHpFactor, effectiveBuildingAttack, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
+import { buildingUpgradeCost, isBuildingAtMaxLevel, isUpgradableBuilding, upgradeRequiredTownLevel } from './buildingUpgrades';
+import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './stockCost';
 import { BODY_LAYOUT, EQUIPMENT_ARCHETYPES, EQUIPMENT_SLOTS, EQUIPMENT_TYPES, getEquipment, RARITIES, statsAtLevel, type EquipmentSlot } from '../data/equipment';
 import { CARGO_LABELS, CARGO_RESOURCES, cargoTotal, type ResourceCargo } from '../data/resources';
 import { describeEquipment } from './heroEquipment';
 import { equippedLevel, freeSlotCount, type HeroInventory } from '../sim/inventory';
 import { canHeroEquipItem } from '../data/heroes';
-import { ballistaUpgradeGoldCost, canBallistaLevelUp, displayedUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
-import { ballistaNextPurchaseGrantsDamageBonus } from './ballistaUpgradeEffects';
+import { canBallistaLevelUp, displayedUpgradeLevel, runUpgradeLevel, type PlayerProgression } from './runUpgrades';
+import { ballistaUpgradeCost } from './ballistaUpgradeEffects';
 import { BALLISTA_UPGRADE } from '../data/ballistaUpgrade';
 import { technologyCost, technologyStatusesAt } from './technologies';
 import { orderSeconds } from './orderSpeed';
@@ -76,7 +75,7 @@ export interface EntityInfoAction {
    *  file. `toggleBallistaMode` : bascule la Baliste AUTO / MANUEL. */
   /** `lockGate` / `unlockGate` (2026-11-08) : porte de mur verrouillee fermee /
    *  remise en mode automatique (World.setDoorLocked). */
-  id: 'upgradeBuilding' | 'research' | 'upgradeBallista' | 'toggleBallistaMode' | 'buildStructure' | 'produceUnit' | 'cancelProduction' | 'setRally' | 'clearRally' | 'repairBuilding' | 'lockGate' | 'unlockGate';
+  id: 'upgradeBuilding' | 'research' | 'upgradeBallista' | 'toggleBallistaMode' | 'buildStructure' | 'produceUnit' | 'cancelProduction' | 'setRally' | 'clearRally' | 'repairBuilding' | 'lockGate' | 'unlockGate' | 'cultivateField';
   /** `buildStructure` : batiment a poser ; `produceUnit` : unite a produire
    *  (fiche d'un batiment) ; `research` : technologie. */
   payload?: string;
@@ -536,20 +535,7 @@ export function battleGroupInfo(entities: readonly Entity[]): GroupInfo {
   );
 }
 
-// --- Batiments possedes (Mine, producteurs, Tour, Eglise...) ---------------
-
-/** Niveau interne propre au batiment (Mine). `nextIn` : secondes avant la
- *  prochaine tranche d'une Mine en jeu, null hors jeu (« Tester le
- *  scénario »). */
-function mineRows(level: number, nextIn: number | null = null): EntityInfoRow[] {
-  const { min, max } = mineGoldRange(level);
-  const rows: EntityInfoRow[] = [
-    { label: 'Production', value: `${min} à ${max} or` },
-    { label: 'Fréquence', value: `toutes les ${formatSeconds(mineProductionIntervalSeconds())}` },
-  ];
-  if (nextIn !== null) rows.push({ label: 'Prochaine tranche', value: `dans ${formatSeconds(Math.ceil(nextIn))}` });
-  return rows;
-}
+// --- Batiments possedes (producteurs, Tour, Eglise...) ----------------------
 
 /** Unites que le batiment produit par sa file (Caserne, Camp d'archerie,
  *  Eglise, Sanctuaire, Hotel de ville, Ecurie) : « Produit : Piquiers, Hommes
@@ -578,13 +564,42 @@ export function courtFootprintTiles(footprint: { court?: unknown; footprint?: { 
   return footprint?.court && footprint.footprint ? { tilesX: +(footprint.footprint.halfW * 2).toFixed(2), tilesZ: +(footprint.footprint.halfD * 2).toFixed(2) } : undefined;
 }
 
-/** Attaque d'un batiment defensif (Tour) : degats (points), portee, cadence. */
-function attackRows(damage: number, rangeTiles: number, cooldownSeconds: number): EntityInfoRow[] {
+/** Attaque d'un batiment defensif (Tour) : degats par fleche (points), portee, cadence, fleches par salve (2026-11-30,
+ *  rangs de la Tour : chacune sur un ennemi different). */
+function attackRows(damage: number, rangeTiles: number, cooldownSeconds: number, arrows = 1): EntityInfoRow[] {
   return [
-    { label: 'Dégâts', value: formatPoints(damage) },
+    { label: arrows > 1 ? 'Dégâts par flèche' : 'Dégâts', value: formatPoints(damage) },
     { label: 'Portée', value: formatRange(rangeTiles) },
-    { label: 'Cadence', value: `1 tir / ${formatSeconds(cooldownSeconds)}` },
+    { label: 'Cadence', value: `1 ${arrows > 1 ? 'salve' : 'tir'} / ${formatSeconds(cooldownSeconds)}` },
+    ...(arrows > 1 ? [{ label: 'Salve', value: `${arrows} flèches, ennemis différents` }] : []),
   ];
+}
+
+/** Champ de la Maison (2026-11-30, demande d'Antoine ; BuildingDef.fieldPlot) : etat de la parcelle et bouton
+ *  « Cultiver le champ — 60 bois » (section « Amélioration du bâtiment »), actif quand le type a atteint le rang voulu
+ *  (`rankLevel`, interne) et que le stock suffit ; cultive : nourriture sans limite, recolteurs au plus, rythme. Vide
+ *  pour un batiment sans parcelle. */
+export function houseFieldRowsAndAction(buildingId: string, cultivated: boolean, rankLevel: number, run: Pick<RunState, 'gold' | 'resources'>): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
+  const plot = getBuilding(buildingId).fieldPlot;
+  if (!plot) return { rows: [], actions: [] };
+  if (cultivated) {
+    return {
+      rows: [
+        { label: 'Champ', value: 'Cultivé — nourriture sans limite' },
+        { label: 'Récolteurs', value: `${plot.maxWorkers} Villageois au plus` },
+        { label: 'Rythme', value: `1 nourriture / ${formatSeconds(plot.secondsPerUnit)}` },
+      ],
+      actions: [],
+    };
+  }
+  const cost = stockCost({ ...plot.resourceCost });
+  const rankOk = rankLevel >= plot.minRankLevel;
+  const affordable = canAffordCost(run, cost);
+  const hint = !rankOk ? `Requiert ${getBuilding(buildingId).displayName === 'Maison' ? 'la Maison' : getBuilding(buildingId).displayName} au rang N${plot.minRankLevel + 1}` : affordable ? undefined : formatMissingFor(run, cost);
+  return {
+    rows: [{ label: 'Champ', value: 'En friche' }],
+    actions: [{ id: 'cultivateField', label: `Cultiver le champ — ${formatCost(cost)}`, enabled: rankOk && affordable, hint }],
+  };
 }
 
 /** Population maximale apportee par le batiment (Maison) a son rang `level` (2026-11-30 : +1 par rang). */
@@ -606,8 +621,10 @@ function dropOffRows(buildingId: string): EntityInfoRow[] {
 /** Lignes de production d'un batiment possede selon SON niveau. */
 function ownedBuildingRows(buildingId: string, level: number): EntityInfoRow[] {
   const def = getBuilding(buildingId);
-  if (def.id === 'mine') return mineRows(level);
-  if (def.attack) return attackRows(effectiveBuildingAttackDamage(def.id, level), def.attack.rangeTiles, def.attack.cooldownSeconds);
+  if (def.attack) {
+    const attack = effectiveBuildingAttack(def.id, level)!;
+    return attackRows(attack.damage, def.attack.rangeTiles, attack.cooldownSeconds, attack.arrows);
+  }
   // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
   return [...productionRows(def.id), ...populationBonusRows(def.id, level), ...dropOffRows(def.id), ...depositBonusRows(def.id, level), ...orderSpeedRows(def.id, level), ...moveSpeedRows(def.id, level), ...recruitSpeedRows(def.id, level), ...harvestSpeedRows(def.id, level)];
 }
@@ -681,17 +698,22 @@ function rosterBonusParts(buildingId: string): string[] {
 function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   const label = `Niv. ${displayedUpgradeLevel(level + 1)}`;
   const def = getBuilding(buildingId);
-  if (buildingId === 'mine') {
-    const { min, max } = mineGoldRange(level + 1);
-    return { label, value: `${min} à ${max} or` };
-  }
   const parts: string[] = [];
   // Rang de type (2026-11-30) : +15 % de PV par rang, en total au rang suivant ; niveau propre (Tour) : en points.
   const rankHp = buildingUpgradeScope(buildingId) === 'run' ? Math.round((buildingRankHpFactor(buildingId, level + 1) - 1) * 100) : 0;
   const hpGain = effectiveBuildingMaxHp(buildingId, level + 1) - effectiveBuildingMaxHp(buildingId, level);
   if (rankHp > 0) parts.push(`PV +${rankHp} %`);
   else if (hpGain > 0) parts.push(`+${formatPoints(hpGain)} PV`);
-  if (def.attack) parts.push(`+${formatPoints(effectiveBuildingAttackDamage(buildingId, level + 1) - effectiveBuildingAttackDamage(buildingId, level))} dégâts`);
+  if (def.attack) {
+    // Tour (2026-11-30) : totaux du rang suivant (degats et vitesse de tir en %, fleches par salve).
+    const next = effectiveBuildingAttack(buildingId, level + 1)!;
+    const damagePercent = (def.attack.damagePercentPerLevel ?? 0) * (level + 1);
+    const speedPercent = (def.attack.attackSpeedPercentPerLevel ?? 0) * (level + 1);
+    if (damagePercent > 0) parts.push(`dégâts +${damagePercent} %`);
+    if (speedPercent > 0) parts.push(`vitesse de tir +${speedPercent} %`);
+    if (next.arrows > 1) parts.push(`${next.arrows} flèches par salve`);
+  }
+  if (def.buildingVisionPerLevel) parts.push(`vision de tous tes bâtiments +${def.buildingVisionPerLevel * (level + 1)} cases`);
   // Unites que seul le niveau suivant produit (Caserne Niv. 2 : Homme d'armes).
   const current = new Set(producibleUnits(buildingId, level));
   const unlocked = producibleUnits(buildingId, level + 1).filter((unitId) => !current.has(unitId));
@@ -710,7 +732,6 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   return { label, value: parts.join(' · ') };
 }
 
-const UPGRADE_LABELS: Readonly<Record<string, string>> = { mine: 'Améliorer la mine' };
 
 /** Etat de la file du batiment inspecte, fourni par l'orchestration
  *  (run/productionOrders.ts) : amelioration deja en file (exemplaire ou
@@ -718,22 +739,28 @@ const UPGRADE_LABELS: Readonly<Record<string, string>> = { mine: 'Améliorer la 
 export interface BuildingQueueState {
   upgradePending: boolean;
   queueFull: boolean;
+  /** Niveau de la VILLE (World.town.level, 2026-11-30) : un rang au-dessus est grise ; absent : aucun controle
+   *  (outils, tests ; la commande, run/productionOrders.ts, le verifie toujours). */
+  townLevel?: number;
   technologyPending: (techId: string) => boolean;
 }
 
 /** Amelioration du batiment (2026-11-30, extraite pour les pieces de mur) : ligne du rang suivant ou « Niveau
  *  maximum », et le bouton « Améliorer Niv. N » (cout et duree de la commande ; stock insuffisant : grise, manque en
  *  note). Vide pour un batiment sans amelioration. */
-export function buildingUpgradeRowsAndAction(buildingId: string, level: number, run: Pick<RunState, 'gold' | 'resources' | 'upgrades'>, queue: Pick<BuildingQueueState, 'upgradePending' | 'queueFull'>): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
+export function buildingUpgradeRowsAndAction(buildingId: string, level: number, run: Pick<RunState, 'gold' | 'resources' | 'upgrades'>, queue: Pick<BuildingQueueState, 'upgradePending' | 'queueFull' | 'townLevel'>): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
   if (!isUpgradableBuilding(buildingId)) return { rows: [], actions: [] };
   if (isBuildingAtMaxLevel(buildingId, level)) return { rows: [{ label: 'Amélioration du bâtiment', value: 'Niveau maximum' }], actions: [] };
   // Or et nourriture (G64) : meme cout que la commande (run/buildingUpgrades.ts, buildingUpgradeCost).
   const cost = buildingUpgradeCost(buildingId, level);
   const affordable = canAffordCost(run, cost);
-  const enabled = affordable && !queue.upgradePending && !queue.queueFull;
-  const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : affordable ? undefined : formatMissingFor(run, cost);
+  // Niveau de ville requis (2026-11-30) : bouton visible, grise, niveau demande en note.
+  const town = upgradeRequiredTownLevel(buildingId, level);
+  const townOk = queue.townLevel === undefined || queue.townLevel >= town;
+  const enabled = affordable && townOk && !queue.upgradePending && !queue.queueFull;
+  const hint = queue.upgradePending ? 'Amélioration déjà en file' : queue.queueFull ? 'File pleine' : !townOk ? `Requiert le niveau ${town} de la ville` : affordable ? undefined : formatMissingFor(run, cost);
   // Duree acceleree par le rang de la Forge (run/orderSpeed.ts), comme la commande.
-  const label = `${UPGRADE_LABELS[buildingId] ?? `Améliorer Niv. ${displayedUpgradeLevel(level + 1)}`} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS))}`;
+  const label = `Améliorer Niv. ${displayedUpgradeLevel(level + 1)} — ${formatCost(cost)} · ${formatOrderSeconds(orderSeconds(run.upgrades, BUILDING_UPGRADE_SECONDS))}`;
   return { rows: [nextLevelRow(buildingId, level)], actions: [{ id: 'upgradeBuilding', label, enabled, hint }] };
 }
 
@@ -796,18 +823,15 @@ function chantierInfo(buildingId: string, hp: number, maxHp: number, progress: n
 
 /** Bâtiment en jeu : PV et production lus sur l'entite. `ownedLevel` :
  *  niveau propre d'un batiment possede (0 pour un batiment de scenario,
- *  null sinon) ; le revenu de la Mine n'est pas une donnee de simulation
- *  (verse par main.ts tant que la Mine est vivante), il se deduit de ce
- *  niveau. Les actions (produire, ameliorer, soigner...) sont ajoutees par
+ *  null sinon). Les actions (produire, ameliorer, soigner...) sont ajoutees par
  *  main.ts (withRealtimeActions, ownedBuildingInfo). */
-export function battleBuildingInfo(entity: Entity, ownedLevel: number | null = null, mineNextIn: number | null = null): BuildingInfo {
+export function battleBuildingInfo(entity: Entity, ownedLevel: number | null = null): BuildingInfo {
   const def = getBuilding(entity.unitId);
   if (entity.construction) return chantierInfo(def.id, entity.hp, entity.stats.maxHp, entity.construction.progress, entity.team);
   let rows: EntityInfoRow[] = [];
-  if (def.id === 'mine') rows = mineRows(ownedLevel ?? 0, mineNextIn);
-  else if (entity.buildingAttack) {
+  if (entity.buildingAttack) {
     const attack = entity.buildingAttack;
-    rows = attackRows(attack.damage, attack.rangeTiles, attack.cooldownSeconds);
+    rows = attackRows(attack.damage, attack.rangeTiles, attack.cooldownSeconds, attack.arrows);
   } else {
     // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
     rows = [...productionRows(def.id), ...populationBonusRows(def.id, ownedLevel ?? 0), ...dropOffRows(def.id)];
@@ -832,8 +856,9 @@ function ballistaRows(progress: PlayerProgression): EntityInfoRow[] {
   return [
     { label: 'Dégâts / carreau', value: formatPoints(effectivePlayerArrowDamage(progress)) },
     { label: 'Portée', value: formatRange(PLAYER_ARROW_RANGE) },
-    { label: 'Recharge', value: formatSeconds(effectivePlayerArrowCooldown(progress)) },
-    { label: 'Carreaux / volée', value: String(playerArrowBoltsPerVolley(progress.talents)) },
+    { label: 'Recharge', value: formatSeconds(effectivePlayerArrowCooldown()) },
+    // Tir brutal (2026-12-01) : la cible touchee est etourdie.
+    { label: 'Étourdissement', value: formatOrderSeconds(effectivePlayerArrowStun(progress)) },
     ...dropOffRows('ballista'),
   ];
 }
@@ -849,24 +874,30 @@ function ballistaModeRows(mode: BallistaFireMode): EntityInfoRow[] {
  *  (« Tester le scénario »). */
 export interface BallistaUpgradeState {
   gold: number;
+  /** Stock de la run (pierre du bareme des rangs, 2026-11-30). */
+  resources: RunState['resources'];
   pending: boolean;
   queueFull: boolean;
+  /** Niveau de la ville : le rang N demande la ville au niveau N (2026-11-30). Absent : pas de condition. */
+  townLevel?: number;
 }
 
-/** Ligne et action du niveau suivant de la Baliste (data/ballistaUpgrade.ts :
- *  +PV, +cadence a chaque niveau, +1 degat tous les 3) : a sa propre file,
- *  BUILDING_UPGRADE_SECONDS, prix 1, 2, 4, 8... (run/runUpgrades.ts). */
+/** Ligne et action du rang suivant de la Baliste (data/ballistaUpgrade.ts, rangs N1 a N10 depuis le 2026-11-30 :
+ *  +10 % de degats et +15 % de PV par rang) : a sa propre file, BUILDING_UPGRADE_SECONDS, prix du bareme des rangs
+ *  (pierre + or, run/ballistaUpgradeEffects.ts) ; le rang N demande la ville au niveau N (bouton grise, niveau en
+ *  note, comme les autres batiments). */
 function ballistaUpgradeRowsAndActions(level: number, upgrade: BallistaUpgradeState, seconds: number): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
   if (!canBallistaLevelUp(level)) return { rows: [{ label: 'Amélioration', value: 'Niveau maximum atteint' }], actions: [] };
-  const parts = [`+${BALLISTA_UPGRADE.hpBonusPerLevel} PV`, `+${Math.round(BALLISTA_UPGRADE.attackSpeedPerLevel * 100)} % cadence`];
-  if (ballistaNextPurchaseGrantsDamageBonus(level)) parts.push(`+${BALLISTA_UPGRADE.damagePerMilestone} dégâts`);
-  const cost = ballistaUpgradeGoldCost(level);
-  const affordable = upgrade.gold >= cost;
-  const enabled = affordable && !upgrade.pending && !upgrade.queueFull;
-  const hint = upgrade.pending ? 'Amélioration déjà en file' : upgrade.queueFull ? 'File pleine' : affordable ? undefined : 'Or insuffisant';
+  const next = displayedUpgradeLevel(level + 1);
+  const parts = [`+${BALLISTA_UPGRADE.damagePercentPerLevel} % dégâts`, `+${BALLISTA_UPGRADE.hpPercentPerLevel} % PV`, `+${formatOrderSeconds(BALLISTA_UPGRADE.stunSecondsPerLevel)} d’étourdissement`];
+  const cost = ballistaUpgradeCost(level);
+  const affordable = canAffordCost(upgrade, cost);
+  const townOk = upgrade.townLevel === undefined || upgrade.townLevel >= next;
+  const enabled = affordable && townOk && !upgrade.pending && !upgrade.queueFull;
+  const hint = upgrade.pending ? 'Amélioration déjà en file' : upgrade.queueFull ? 'File pleine' : !townOk ? `Requiert le niveau ${next} de la ville` : affordable ? undefined : formatMissingFor(upgrade, cost);
   return {
-    rows: [{ label: `Niv. ${displayedUpgradeLevel(level + 1)}`, value: parts.join(', ') }],
-    actions: [{ id: 'upgradeBallista', label: `Améliorer Niv. ${displayedUpgradeLevel(level + 1)} — ${formatNumber(cost)} or · ${formatOrderSeconds(seconds)}`, enabled, hint }],
+    rows: [{ label: `Niv. ${next}`, value: parts.join(', ') }],
+    actions: [{ id: 'upgradeBallista', label: `Améliorer Niv. ${next} — ${formatCost(cost)} · ${formatOrderSeconds(seconds)}`, enabled, hint }],
   };
 }
 

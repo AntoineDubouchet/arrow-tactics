@@ -86,6 +86,9 @@ export interface CameraViewState {
 export class Renderer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera();
+  /** Secousse de la camera (2026-12-01, impact du tir brutal de la Baliste) : decalage bref dans le plan de l'ecran,
+   *  pose avant le rendu de l'image et retire juste apres (la visee et la selection lisent la camera sans secousse). */
+  private shakeState = { amplitude: 0, seconds: 0, left: 0, last: 0 };
   readonly renderer: THREE.WebGLRenderer;
   private fog: FogOfWar | null = null;
   private fogPass: FogOfWarPass | null = null;
@@ -647,8 +650,38 @@ export class Renderer {
     return ready.then(() => undefined);
   }
 
+  /** Secoue la camera `seconds` secondes, d'au plus `amplitude` (unites du monde) ; une secousse plus forte remplace
+   *  la courante, jamais d'addition. */
+  shake(amplitude: number, seconds: number): void {
+    const s = this.shakeState;
+    const current = s.left > 0 ? s.amplitude * (s.left / s.seconds) : 0;
+    if (amplitude < current) return;
+    s.amplitude = amplitude;
+    s.seconds = seconds;
+    s.left = seconds;
+  }
+
   render(): void {
     this.fitShadow();
+    // Secousse : decalage pose pour cette image seulement.
+    const s = this.shakeState;
+    const now = performance.now();
+    const dt = s.last > 0 ? Math.min(0.1, (now - s.last) / 1000) : 0;
+    s.last = now;
+    let shakeX = 0, shakeY = 0;
+    if (s.left > 0) {
+      s.left = Math.max(0, s.left - dt);
+      const k = s.amplitude * (s.left / s.seconds);
+      shakeX = Math.sin(now * 0.091) * k;
+      shakeY = Math.cos(now * 0.077) * k;
+    }
+    const offset = shakeX !== 0 || shakeY !== 0
+      ? new THREE.Vector3(shakeX, shakeY, 0).applyQuaternion(this.camera.quaternion)
+      : null;
+    if (offset) {
+      this.camera.position.add(offset);
+      this.camera.updateMatrixWorld();
+    }
     // Une seule mise a jour des matrices par image (scene.matrixWorldAutoUpdate est faux), APRES fitShadow
     // qui deplace le soleil et sa cible : meme instant qu'avant (debut du premier rendu WebGL), la carte
     // d'ombre et les deux rendus de la scene lisent les transformations de cette image. Sol et decors
@@ -656,5 +689,9 @@ export class Renderer {
     this.scene.updateMatrixWorld();
     if (this.fog && this.fogPass) this.fogPass.render(this.renderer, this.scene, this.camera, this.fog, this.atmosphereActive);
     else this.renderer.render(this.scene, this.camera);
+    if (offset) {
+      this.camera.position.sub(offset);
+      this.camera.updateMatrixWorld();
+    }
   }
 }

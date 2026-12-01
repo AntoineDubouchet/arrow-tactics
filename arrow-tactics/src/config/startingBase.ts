@@ -239,8 +239,10 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
     name: 'Place du village (essai)',
     buildings: [
       { buildingId: 'townhall', dx: -4.476, dz: -5.141, faceX: 0, faceZ: 1, faceCamera: true, worldFixed: true },
-      { buildingId: 'house', dx: -11, dz: 8, faceX: -1, faceZ: 0, modelVariant: 0 },
-      { buildingId: 'house', dx: -15, dz: 9.5, faceX: 1, faceZ: 0, modelVariant: 1 },
+      // Champ de la Maison (2026-11-30) : les deux Maisons rapprochees du centre de 2 cases (-11 et -15 avant), meme
+      // orientation et meme ecart entre leurs facades, pour que le champ de la seconde, derriere elle, quitte la palissade.
+      { buildingId: 'house', dx: -9, dz: 8, faceX: -1, faceZ: 0, modelVariant: 0 },
+      { buildingId: 'house', dx: -13, dz: 9.5, faceX: 1, faceZ: 0, modelVariant: 1 },
       { buildingId: 'tavern', dx: 11, dz: 9, faceX: 0, faceZ: 1 },
     ],
     ballista: { dx: 3, dz: -9, worldFixed: true },
@@ -284,8 +286,10 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
     name: 'Village autour du foyer (aperçu)',
     buildings: [
       { buildingId: 'townhall', dx: 0, dz: 0, faceX: 0, faceZ: 1, faceCamera: true, worldFixed: true },
-      { buildingId: 'house', dx: -11, dz: 8, faceX: -1, faceZ: 0, modelVariant: 0 },
-      { buildingId: 'house', dx: -15, dz: 9.5, faceX: 1, faceZ: 0, modelVariant: 1 },
+      // Champ de la Maison (2026-11-30) : les deux Maisons rapprochees du centre de 2 cases (-11 et -15 avant), meme
+      // orientation et meme ecart entre leurs facades, pour que le champ de la seconde, derriere elle, quitte la palissade.
+      { buildingId: 'house', dx: -9, dz: 8, faceX: -1, faceZ: 0, modelVariant: 0 },
+      { buildingId: 'house', dx: -13, dz: 9.5, faceX: 1, faceZ: 0, modelVariant: 1 },
       { buildingId: 'tavern', dx: 11, dz: 9, faceX: 0, faceZ: 1 },
     ],
     ballista: { dx: 3, dz: -9, worldFixed: true },

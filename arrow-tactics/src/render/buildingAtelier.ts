@@ -238,6 +238,10 @@ const levelListeners = new Set<(level: number) => void>();
 export function onAtelierLevelChange(listener: (level: number) => void): void {
   levelListeners.add(listener);
 }
+/** Desabonne `listener` (2026-12-01 : engins des Balistes construites, render/ballista.ts). */
+export function offAtelierLevelChange(listener: (level: number) => void): void {
+  levelListeners.delete(listener);
+}
 
 /** Controle (lecture seule) : nombre de sommets du corps EN SCENE du modele `modelId` (premiere instance trouvee) dans
  *  la boite [min, max] de son repere, a 0,0001 pres ; null si le modele n'a aucune instance en scene. La tourelle

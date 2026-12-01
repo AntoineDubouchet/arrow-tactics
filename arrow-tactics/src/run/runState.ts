@@ -97,6 +97,9 @@ export interface OwnedBuilding {
    *  BuildingDef.modelVariants, 2026-11-03), conservee telle quelle :
    *  absente = premiere variante. */
   modelVariant?: number;
+  /** Champ de la Maison cultive (2026-11-30, BuildingDef.fieldPlot) : rendu a la simulation quand la partie recree
+   *  ses batiments. Absent = parcelle en friche. */
+  fieldCultivated?: boolean;
   /** Niveau d'amelioration PROPRE a ce batiment (Mine, Caserne), interne :
    *  0 = aucune amelioration, affiche « Niv. 1 ». Achete depuis sa fiche,
    *  voir run/buildingUpgrades.ts. Absent = 0. */

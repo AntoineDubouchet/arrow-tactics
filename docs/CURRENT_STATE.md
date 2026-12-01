@@ -29,7 +29,7 @@ la rédaction.
 3. Unités
 4. Déblocage des unités
 5. La Baliste (tour du joueur)
-6. Bâtiments gameplay : Mine, Caserne, Camp d'archerie, Forge, Tour et Église
+6. Bâtiments gameplay : Caserne, Camp d'archerie, Forge, Tour et Église (Mine retirée le 2026-11-30)
 6 bis. Héros, ressources, carte procédurale
 6 ter. Équipement, items et butin du Héros
 6 quater. Camps neutres et coffres
@@ -262,13 +262,16 @@ Fonctions concernées dans `main.ts` : `startNewRun`, `createFreshRun`,
    agrandissement de la carte, aucun bilan de manche (retirés le
    2026-11-04, `DESIGN_DECISIONS.md` G40).
 6. **Défaite** (`endSurvivalRun`) : immédiate dès que la base du joueur
-   est perdue, c'est-à-dire la **Baliste détruite** (`World.isBaseLost`,
-   décision du 2026-11-02 ; `countsForDefeat` et `countCombatants` ne
-   servent plus qu'à l'information). La mort du Héros ne termine rien : il
-   revient à la Baliste (§6 bis) ; l'armée et les autres bâtiments peuvent
-   tomber entièrement. Bannière « Vague N — Défaite », record et premier
-   point de talent sauvegardés, monde vidé, HUD masqué, écran « Partie
-   terminée » (« La Baliste est tombée ») puis « Retour au menu principal ».
+   est perdue, c'est-à-dire l'**Hôtel de ville détruit** depuis le 2026-12-01
+   (décision d'Antoine ; la Baliste du 2026-11-02 au 2026-12-01 ; un camp sans
+   Hôtel de ville, « Tester le scénario », garde la Baliste ; `World.isBaseLost` ;
+   `countsForDefeat` et `countCombatants` ne servent plus qu'à l'information).
+   La mort du Héros ne termine rien : il revient à l'Hôtel de ville, au point
+   d'apparition des recrues de sa cour (§6 bis) ; l'armée, les Balistes et les
+   autres bâtiments peuvent tomber entièrement. Bannière « Vague N — Défaite »,
+   record et premier point de talent sauvegardés, monde vidé, HUD masqué, écran
+   « Partie terminée » (« L'Hôtel de ville est tombé ») puis « Retour au menu
+   principal ». Les vagues marchent sur l'Hôtel de ville.
 7. **Abandon** (Échap → Quitter → confirmation) : retour au menu. Les gains de
    méta-progression déjà obtenus pendant la run restent acquis (ils sont
    sauvegardés à chaque vague repoussée), mais **aucune récompense
@@ -369,13 +372,14 @@ sélectionnés : le bâtiment principal seulement, comme le bouton (limite).
     emprise ; plus d'amélioration (placeholder retiré le 2026-11-05) ni de
     soin de l'armée (G41) ; le bouton « Améliorations de l'Église »
     (parchemins) n'existe plus (§9) ;
-  - **Baliste** : PV, dégâts par carreau, portée (« 22,6 cases »), recharge,
+  - **Baliste** : PV, dégâts par carreau, portée (« 25 cases » depuis le 2026-11-30), recharge,
     carreaux par volée. En préparation : PV max / max,
     « Mode : Automatique au début de la bataille » et « Prête pour la
     bataille ». En bataille : PV de l'entité, mode de tir (« Automatique ·
     Cible : Ennemi le plus proche » ou « Manuel · Tir : Q vers le
-    curseur »), ligne « Niv. N+1 | +240 PV, +20 % cadence[, +12 dégâts] » et
-    bouton **« Améliorer Niv. N+1 — N or · 20 s »** (§14, 2026-11-05 ; ses
+    curseur »), ligne « Niv. N+1 | +10 % dégâts, +15 % PV » et
+    bouton **« Améliorer Niv. N+1 — pierre, or · 20 s »** (§14, 2026-11-05 ; rangs N1 → N10 depuis le
+    2026-11-30 : grisé avec « Requiert le niveau N+1 de la ville » tant que la ville n'y est pas ; ses
     ordres en file s'annulent comme ceux d'un producteur), bouton
     **« Passer en manuel » / « Passer en
     automatique »** (désactivé si elle est détruite), et état dynamique
@@ -540,13 +544,19 @@ retiré (G41).
 
 ## 5. La Baliste (tour du joueur)
 
-Sources : `config/constants.ts` (`PLAYER_ARROW_*`, `TALENT_*`,
-`MACHINE_GUN_*`), `data/buildings.ts`, `run/ballistaStats.ts` (valeurs
-effectives du tir), `sim/playerArrow.ts`, `sim/ballistaAuto.ts` (mode
-AUTO), `main.ts`.
+Sources : `config/constants.ts` (`PLAYER_ARROW_*`), `data/buildings.ts`, `data/ballistaUpgrade.ts`,
+`run/ballistaStats.ts` (valeurs effectives du tir), `sim/playerArrow.ts`, `sim/ballistaAuto.ts` (mode
+AUTO), `render/ballista.ts`, `render/ballistaImpactVfx.ts`, `main.ts`.
 
-- **Bâtiment** : 600 PV de base (25 avant G65). La Baliste compte pour la survie du camp
-  joueur. Une fois détruite, elle ne tire plus.
+- **Bâtiment** : 600 PV de base (25 avant G65). Une fois détruite, elle ne tire plus. Depuis le 2026-12-01
+  (décisions d'Antoine), elle n'est **plus la condition de défaite** (l'Hôtel de ville, §2) et elle est
+  **au menu Construire** : 30 or, 20 bois, 50 pierre (deux fois la Tour), ville niveau 1, sans limite de
+  nombre, 12 s de chantier, emprise 2,4 × 2,4 (valeurs provisoires). Le camp de départ garde la sienne,
+  déjà bâtie. Chaque Baliste construite porte son propre engin (clone de l'engin du jeu), sur la
+  plate-forme de son rang, caché pendant le chantier ; son fantôme de pose aussi.
+- **Plusieurs Balistes** (2026-12-01) : chacune tire **seule** (mode AUTO), avec **sa** cible et **sa**
+  recharge (`PlayerArrowState.cooldowns`, par id de Baliste). Le rang est commun à toutes (une seule
+  amélioration à la fois, commandée depuis n'importe laquelle ; PV de toutes mis à jour).
 - **Position** : celle de la carte (`MapDef.ballista`, sinon le repli
   historique du coin), dans le Mode survie comme dans l'éditeur et « Tester
   le scénario ». Pour l'arène du Mode survie : (0.5, 15.5). Le joueur ne la
@@ -555,27 +565,34 @@ AUTO), `main.ts`.
   Voir `EDITOR.md` §16 pour l'éditeur.
 - **Tir** : un carreau en arc vers un point du sol, résolu à l'arrivée
   (ennemi le plus proche du point visé dans le rayon d'impact).
-  - Valeurs de base : 24 dégâts (2 avant G65), recharge d'environ 2,31 s
-    (`PLAYER_ARROW_COOLDOWN = 3 / 1.3`).
+  - **Tir brutal** (2026-12-01, décisions d'Antoine, valeurs provisoires) : **60 dégâts** toutes les
+    **5 s** (`PLAYER_ARROW_DAMAGE`, `PLAYER_ARROW_COOLDOWN` ; 24 dégâts toutes les 2,31 s avant), un
+    seul carreau, +10 % de dégâts par rang (N10 : 114).
+  - **Étourdissement** : la cible touchée qui survit est étourdie **0,5 s, +0,05 s par rang** (N10 :
+    0,95 s ; `Entity.stunTimer`) : elle ne bouge plus, n'attaque plus (un élan en cours est perdu) et ne
+    lance aucune capacité. Pas de recul.
+  - **Impact** (rendu seulement) : onde au sol, éclats de terre et de pierre, nuage de poussière, étoiles
+    jaunes qui tournent au-dessus des unités étourdies ; légère secousse de la caméra sur les coups de la
+    Baliste **reprise en main** seulement (plusieurs Balistes en automatique la secoueraient sans cesse).
   - Vitesse 13,5 cases/s, rayon d'impact 0,63.
-  - **Portée maximale fixe de 22,6 cases** (`PLAYER_ARROW_RANGE`, 18 avant le
-    2026-11-06), la même en AUTO et en MANUEL, mesurée du centre de la Baliste au
+  - **Portée maximale fixe de 25 cases** depuis le 2026-11-30 (décision d'Antoine, comme la Tour ; 22,6 avant,
+    `PLAYER_ARROW_RANGE`, 18 avant le 2026-11-06), la même en AUTO et en MANUEL, mesurée du centre de la Baliste au
     point visé. Depuis sa place dans le noyau, elle atteint toute l'enceinte : ennemi
     devant les 4 portes à 11,4, 12,7, 20,3 et 21,1 cases, contre le bout de palissade
     le plus lointain à 22,58 cases, dans les 4 rotations. Un tir hors de portée est refusé sans toucher à la
     recharge.
-  - Le tir est refusé pendant la recharge et tant que la volée précédente
-    est encore en vol.
+  - Le tir d'une Baliste est refusé pendant **sa** recharge et tant que son carreau précédent est
+    encore en vol.
   - La Baliste ne tire jamais hors bataille, en pause ni pendant la
     transition de fin de vague.
-- **Modes de tir** : chaque bataille commence en **AUTO** (y compris
-  « Tester le scénario »), quel que soit le mode de la bataille précédente.
-  Le joueur bascule entre AUTO et **MANUEL** depuis la fiche de la Baliste
-  (clic sur sa base). Les deux modes utilisent la **même fonction de tir**
-  et la **même recharge** de la simulation : changer de mode ne modifie
-  jamais la recharge et ne donne aucun tir supplémentaire.
+- **Modes de tir** : chaque bataille commence en **AUTO** pour toutes les Balistes (y compris
+  « Tester le scénario »). « Passer en manuel » sur la fiche d'**une** Baliste (clic sur sa base) la
+  reprend en main : elle seule tire sur Q, les autres restent en AUTO ; passer une autre Baliste en
+  manuel rend l'automatique à la première (décision d'Antoine du 2026-12-01). Les deux modes utilisent
+  la **même fonction de tir** et la **même recharge** : changer de mode ne modifie jamais la recharge et
+  ne donne aucun tir supplémentaire.
 - **Mode AUTO** (`sim/ballistaAuto.ts`, décidé à chaque pas fixe) :
-  - cible l'unité ennemie vivante valide la plus proche de la Baliste **dans
+  - chaque Baliste cible l'unité ennemie vivante valide la plus proche d'**elle** **dans
     sa portée** (jamais un bâtiment ; égalité tranchée par l'id) ; personne
     à portée : aucun tir ;
   - une cible acquise est conservée tant qu'elle reste valide et à portée ;
@@ -601,15 +618,8 @@ AUTO), `main.ts`.
     répétition automatique du clavier ne déclenche pas de tir.
   - Tirer ne modifie ni la sélection des unités, ni un rectangle de
     sélection en cours, et n'émet aucun ordre.
-- **Avec le talent Tir rapide** :
-  - cadence +60 %, vitesse du projectile +100 %, +24 dégâts ;
-  - en MANUEL, maintenir Q tire en continu à la cadence effective. Sans
-    le talent, maintenir Q ne tire qu'une fois.
-- **Avec le talent Mitraillette** :
-  - le total des bonus de cadence est multiplié par 3 ;
-  - chaque tir envoie 3 carreaux sous une seule recharge. Les deux
-    supplémentaires visent les deux ennemis les plus proches du point visé
-    (le curseur en MANUEL, le point anticipé en AUTO), dans un rayon de 3.
+- **Talents « Tir rapide » et « Mitraillette »** : retirés le 2026-12-01 avec le tir brutal (points
+  rendus, §12). Maintenir Q ne tire qu'une fois.
 - **Amélioration de Forge « Baliste »** : voir §14.
 - **Réticule** (MANUEL seulement) : un anneau doré discret suit le sol sous
   le curseur pendant la bataille, plus visible quand la Baliste est prête,
@@ -627,10 +637,9 @@ AUTO), `main.ts`.
   - en petit, le nombre d'unités sélectionnées (ligne masquée quand rien
     n'est sélectionné).
 
-## 6. Bâtiments gameplay : Mine, Caserne, Camp d'archerie, Forge, Tour et Église
+## 6. Bâtiments gameplay : Caserne, Camp d'archerie, Forge, Tour et Église (Mine retirée le 2026-11-30)
 
-Sources : `data/buildings.ts`, `data/mineUpgrade.ts`, `run/buildingUpgrades.ts`,
-`run/mineUpgradeEffects.ts`, `data/production.ts`,
+Sources : `data/buildings.ts`, `run/buildingUpgrades.ts`, `data/production.ts`,
 `run/buildingUpgradeEffects.ts`, `sim/systems/buildingProduction.ts`,
 `sim/systems/buildingAttack.ts` (tir de la Tour), `render/projectiles.ts`,
 `run/productionOrders.ts` (commandes de la file : unités, améliorations,
@@ -719,8 +728,8 @@ réel (§6 bis) ; la Boutique et son onglet « Bâtiments » n'existent plus
 - **Persistance** : les bâtiments restent toute la run, avec leurs PV ; un
   bâtiment détruit disparaît de la run. Plusieurs exemplaires de chaque
   bâtiment sont possibles.
-- **Survie du camp** : seule la **Baliste** compte pour la défaite (§2) ;
-  `countsForDefeat` ne sert plus qu'au décompte des combattants.
+- **Survie du camp** : seul l'**Hôtel de ville** compte pour la défaite depuis le 2026-12-01 (la Baliste
+  avant ; §2) ; `countsForDefeat` ne sert plus qu'au décompte des combattants.
 
 **Murs** : le **Wall V1** (muraille case par case, porte KayKit, virages,
 tracé sur grille) est **supprimé** depuis le 2026-11-02. Le seul mur jouable
@@ -749,7 +758,8 @@ coûte toujours 20, une Caserne toujours 15).
 **Amélioration des bâtiments** (règle du 2026-11-05, G41) :
 
 - deux **portées** (`BuildingDef.upgradeScope`, `run/buildingUpgrades.ts`) :
-  - **par exemplaire** (`OwnedBuilding.level`) : Mine, Tour — l'effet
+  - **par exemplaire** (`OwnedBuilding.level`) : Mine (et la Tour jusqu'au 2026-11-30 ; rang de type depuis, voir
+    « Tir de la Tour ») — l'effet
     porte sur le bâtiment lui-même ; deux Mines peuvent avoir des
     niveaux différents ; le niveau disparaît avec le bâtiment ;
   - **par type, global à la run** (`RunState.upgrades[buildingId]`) :
@@ -781,7 +791,15 @@ coûte toujours 20, une Caserne toujours 15).
   actuels du même écart : les PV manquants restent les mêmes ; une file
   perdue avec son bâtiment n'est pas remboursée.
 
-Production de la Mine (Survie en temps réel, 2026-11-02) :
+**Mine retirée du jeu le 2026-11-30** (décision d'Antoine : « un vieux bâtiment qui n'a plus trop de sens ») : plus
+de bouton dans le menu Construire, plus de définition (`BUILDINGS.mine`), plus de production d'or passive
+(`data/mineUpgrade.ts` et `run/mineUpgradeEffects.ts` supprimés), plus de fiche ni d'amélioration. Une carte qui posait
+une Mine la perd au chargement, avec un message dans le journal (`dropLegacyWalls`, `REMOVED_BUILDING_IDS`). L'or
+vient désormais des gisements d'or (or extrait déposé, +20 % par rang du Camp de mineurs), des barils et de l'or de
+départ. Les décors KayKit « Mine (bleu) » et « Mine (rouge) » de l'éditeur restent posables comme simples décors.
+Ce qui suit décrit la Mine d'avant, pour mémoire.
+
+Production de la Mine (Survie en temps réel, 2026-11-02, jusqu'au 2026-11-30) :
 
 - toutes les **60 s de simulation**, chaque Mine **terminée** et vivante
   produit un montant entier tiré dans la tranche de son niveau : 3 à 7 or au
@@ -837,18 +855,35 @@ recrutement (Sanctuaire, Église, Écurie, Hôtel de ville depuis le
   emprise, restent les modèles de repli). Aucun des deux n'est posé
   automatiquement sur la carte du Mode survie.
 
-Tir de la Tour (modèle `blue_tower_A`, affiché à 0,8 de son emprise
-pour rester à la hauteur de la Caserne et de la tour de la Baliste) :
+Tir de la Tour (depuis le 2026-11-30 : modèle d'atelier validé d'Antoine, `tour.json`, 1 234 pièces, dix
+niveaux, emprise 2 × 2, qui suit le rang ; `blue_tower_A` à 0,8 de son emprise reste le modèle de repli) :
 
-- **Valeurs** (provisoires, playtest), centralisées dans
-  `BuildingDef.attack` : 30 dégâts au niveau 1, +15 et +120 PV par niveau
-  (360 PV · 30 dégâts, puis 480 · 45, 600 · 60, 720 · 75… ; grille G65) ; portée 12 cases,
-  que les niveaux ne changent pas (Archer : 6 ; Baliste : 18) ; 1 tir
-  toutes les 2,5 s (Archer :
-  2,0 s ; Baliste : 2,31 s).
+- **Rangs N1 à N10** (2026-11-30, décisions d'Antoine, PROVISOIRES) : un **rang commun à toutes les Tours**
+  (`upgradeScope` `run`, `maxUpgradeLevel` 9), barème des rangs en **pierre + or** (N2 : 100 pierre + 80 or,
+  N10 : 1 060 + 400 ; 5 220 pierre + 2 160 or du N2 au N10), rang N = ville au niveau N, +15 % de PV par rang
+  (360 → 846 PV). Par rang : **+5 % de dégâts** par flèche, **+5 % de vitesse de tir**, **+1 flèche par salve**
+  et **+2 cases de vision à tous les bâtiments terminés du joueur** (murs, portes, Hôtel de ville, Baliste et
+  Tour compris ; pas les chantiers). N1 : 30 dégâts, 1 tir / 2,5 s, 1 flèche (12 dégâts/s) ; N2 : 31,5, 2,38 s,
+  2 flèches ; N10 : 43,5, 1,72 s, **10 flèches** (environ 252 dégâts/s si toutes touchent, 21 fois le N1) et
+  +18 cases de vision (une Maison voit à 22 cases, la Tour à 36). Remplace le niveau propre à chaque Tour
+  (5 or doublés, +120 PV et +15 dégâts par niveau, G65). Données : `BuildingAttackConfig.damagePercentPerLevel`,
+  `attackSpeedPercentPerLevel`, `arrowsPerLevel`, `BuildingDef.buildingVisionPerLevel` ; attaque résolue par
+  `effectiveBuildingAttack` ; vision par `buildingVisionBonus` et `World.setBuildingVisionBonus`. **Portée 25 cases**
+  depuis le 2026-11-30 (décision d'Antoine, comme la Baliste ; 12 avant), que les rangs ne changent pas (Archer : 6).
+  La Tour tire sur tout ennemi à portée, vu ou non : au N1, elle voit à 18 cases et tire à 25 (KI-142).
+- **Cercle de portée à la pose** (2026-11-30, demande d'Antoine) : pendant la pose d'un bâtiment qui tire (Tour ;
+  la Baliste, toujours présente, n'est jamais posée en partie), un cercle de sa portée entoure le fantôme, au style
+  des anneaux de sélection (contour allié bleu, drapé sur le relief, repère prioritaire : `buildingAttackRangeTiles`,
+  `placementRangeRing` dans `main.ts`). Il suit le curseur et disparaît avec la pose.
 - **Ciblage** : l'unité ennemie vivante la plus proche à portée (jamais un
   bâtiment ; égalité tranchée par l'id), conservée tant qu'elle reste
   vivante et à portée ; sinon la plus proche suivante. Aucun mode manuel.
+- **Salve** (2026-11-30) : une flèche sur la cible suivie, puis une sur chacun des autres ennemis à portée, les
+  plus proches d'abord ; s'il y a moins d'ennemis que de flèches, les flèches restantes reprennent les mêmes
+  cibles dans le même ordre (10 flèches sur 3 ennemis : 4, 3 et 3). Fiche : « Dégâts par flèche », « 1 salve /
+  N s », « Salve : N flèches, ennemis différents » ; rang suivant : « dégâts +N % · vitesse de tir +N % · N
+  flèches par salve · vision de tous tes bâtiments +N cases ». Départ visuel des flèches à la plateforme du
+  modèle montré (1,9 du N1 au N6, 2,75 aux N7 et N8, 3,8 aux N9 et N10, `launchHeightByLevel`).
 - **Flèche** : vrai projectile simulé (18 cases/s), qui part sous
   l'avant-toit, du côté de la cible, et suit sa cible comme une flèche
   d'Archer. Les dégâts s'appliquent **à l'impact**, si la cible vit encore ;
@@ -901,9 +936,10 @@ Palissade, 4 portes posées fermées, automatiques).
 Aucun Homme d'armes, stock **0 bois, 0 pierre**, 20 or, Pop. 2 / 15. Depuis le
 2026-11-08 (G53), l'**Hôtel de ville** est le point de dépôt universel et
 produit le Villageois ; la Baliste n'est plus un dépôt mais reste un point de
-vision, le point de résurrection du Héros et le **cœur de la base** : sa
-destruction est une défaite immédiate (2026-11-02) ; Hôtel de ville, Maisons,
-Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md` G50).
+vision. Depuis le 2026-12-01 (décision d'Antoine, `DESIGN_DECISIONS.md` G50), le
+**cœur de la base** est l'**Hôtel de ville** : sa destruction est une défaite
+immédiate et le Héros y revient ; la Baliste détruite ne termine plus rien
+(cœur de la base du 2026-11-02 au 2026-12-01).
 
 **Héros** (`hero`) :
 
@@ -944,14 +980,34 @@ Auberge et palissade n'y changent rien (décision ouverte, `DESIGN_DECISIONS.md`
   `death` de la simulation : rien pendant l'attente, rien au retour. Aucune
   cinématique, caméra libre, jeu jamais bloqué ; message « Le Héros est tombé —
   retour dans N s · la partie continue ». Règles de retour inchangées ;
+- **Champ de la Maison (2026-11-30, demande d'Antoine, valeurs PROVISOIRES ; remplace l'essai Ferme du même jour,
+  retiré du menu Construire)** : chaque Maison a une **parcelle de 4 × 2 derrière elle** (`BuildingDef.fieldPlot`).
+  Sa **zone de pose** fait donc 4 × 4 (`buildingPlacementArea` : la maison 2 × 2 devant, au centre, la parcelle
+  derrière, plaque verte ou rouge de l'aperçu comprise) ; l'emprise et la collision de la Maison restent 2 × 2, la
+  parcelle est réservée à la pose (aucun bâtiment dessus) mais **praticable**. Fiche de la Maison : « Champ : En
+  friche » et bouton **« Cultiver le champ — 60 bois »** (section « Amélioration du bâtiment »), grisé avec
+  « Requiert la Maison au rang N2 » tant que les Maisons sont au N1. Cultivé (aussitôt, `World.cultivateField`,
+  noté dans la run : `OwnedBuilding.fieldCultivated`) : le modèle d'atelier du champ (`champ.json`, type
+  `house_field`, premier jet généré : sillons, plants à baies, bordure) apparaît sur la parcelle, tourné comme la
+  Maison, et la parcelle devient une **source de nourriture sans limite** (`World.syncFarmNodes`, id
+  `FARM_NODE_ID_BASE` + id de la Maison, aucune quantité enregistrée) : **2 Villageois au plus** à la fois
+  (`ResourceNode.maxWorkers`), **1 nourriture toutes les 3 s** (2 s pour les baies), dépôt à l'Hôtel de ville ; les
+  récolteurs se tiennent sur son pourtour. Clic droit sur la Maison ou n'importe où sur le champ avec des Villageois :
+  récolte ; les Villageois autonomes peuvent aussi le choisir. Maison détruite : la source disparaît. Fiche :
+  « Champ : Cultivé — nourriture sans limite », « Récolteurs : 2 Villageois au plus », « Rythme : 1 nourriture /
+  3 s ». Les deux Maisons du camp de départ sont rapprochées du centre de 2 cases pour que leurs champs tiennent dans
+  l'enceinte ;
 - **XP de la VILLE** (2026-11-21, G63 ; avant : XP de chaque Héros vivant à
   12 cases au plus de la mort, `HERO_XP_RANGE`, retiré) : chaque unité ennemie
   (vague ou garde de camp ; ni bâtiment ni baril) qui meurt donne **une fois**
   max(4, coût × 4) XP, **30 au plus par mort**, à la ville (`World.town`,
   `sim/town.ts`), à toute distance, qui que soit le tueur (armée, Baliste,
   Héros) et quel que soit le nombre de Héros (Maraudeur 8, Traqueur 12,
-  Féticheur, Colosse, Ravageur et Razzieur 30). La ville en gagne sans aucun
-  Héros. Courbe et gains de niveau ci-dessus : niveau de la ville ; **tous les
+  Féticheur, Colosse, Ravageur et Razzieur 30). **Depuis le 2026-11-30** (demande d'Antoine), la ville gagne aussi
+  **1 XP par tranche de 10 ressources déposées par un Villageois** du joueur : quantité portée, avant les bonus de
+  dépôt, toutes ressources, reste gardé d'un dépôt à l'autre, jamais le Héros (`depositTownXpSystem`,
+  `TOWN_XP_DEPOSIT_UNITS`). Mesuré en partie : 2 Villageois de départ, environ 3,7 XP par minute. La ville en gagne
+  sans aucun Héros. Courbe et gains de niveau ci-dessus : niveau de la ville ; **tous les
   Héros ont le niveau de la ville**, suivent chaque montée (PV et mana d'un
   Héros debout augmentés du même écart ; un Héros à terre revient à pleins
   PV du nouveau niveau) et un Héros recruté arrive à ce niveau. Une nouvelle
@@ -1123,17 +1179,24 @@ finale) :
 | Maison | 0 | 10 | — | 5 s |
 | Scierie (3 × 3, 360 PV ; point de collecte : bois ; rang N1 → N10 depuis le 2026-11-29) | 5 | 15 | — | 8 s |
 | Camp de mineur (3 × 3, 360 PV ; point de collecte : pierre, or extrait ; rang N1 → N10 depuis le 2026-11-29) | 5 | 10 | 10 | 8 s |
-| Mine | 20 | 10 | 5 | 6 s |
+| Mine (retirée le 2026-11-30 ; 20 or, 10 bois, 5 pierre, 6 s avant) | — | — | — | — |
 | Auberge (recrute le Paladin depuis le 2026-11-21, G63 ; sans production du 2026-11-08 au 2026-11-21) | 10 | 20 | — | 8 s |
 | Caserne (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 20 | 10 | 8 s |
 | Camp d'archerie (4 × 4 depuis le 2026-11-29, 3 × 3 avant ; 600 PV) | 15 | 25 | 5 | 8 s |
 | Forge (2 × 2, 360 PV ; rang N1 → N10 depuis le 2026-11-29 : vitesse des améliorations et des recherches) | 10 | 15 | 20 | 8 s |
 | Tour | 15 | 10 | 25 | 10 s |
+| Baliste (2,4 × 2,4, 600 PV ; au menu depuis le 2026-12-01, sans limite ; rang N1 → N10 commun à toutes) | 30 | 20 | 50 | 12 s |
 | Sanctuaire (2 × 2, 480 PV) | 25 | 15 | 20 | 10 s |
 | Écurie (4 × 4 depuis le 2026-11-21, 3 × 3 avant ; 600 PV ; rang N1 → N10 depuis le 2026-11-29 : vitesse de déplacement de toutes les unités du joueur) | 20 | 25 | 15 | 10 s |
 | Église | 35 | 15 | 25 | 12 s |
 | Palissade (par case de longueur) | — | 0,5 | — | 1,5 s |
 | Porte de palissade | 4 | — | 4 s |
+
+**Aperçu au rang** (2026-12-01, demande d'Antoine : « si j'ai la Maison rang 3, je dois voir la Maison rang 3 ») :
+la vignette du menu Construire et le fantôme de pose montrent le modèle du **rang actuel** du type (une
+vignette par rang). Déjà vrai pour les bâtiments dont le modèle suit le rang ; corrigé le même jour pour la
+**palissade et la porte** (vignette figée au N1) et la **Caserne** (son modèle en dix niveaux suit désormais son
+rang, N1 ou N2, en scène aussi).
 
 **Chantiers** : posés en temps réel depuis le bouton **Construire** (ci-dessous),
 25 % de leurs PV, semi-transparents, sans aucune fonction tant que le Héros
@@ -1318,7 +1381,7 @@ peuvent choisir le même chantier, sans bonus nouveau.
   long d'environ 1 s, cache de shaders vide). **Temps de partie** (2026-11-19) : la partie mise en place
   reste en pause (`loop.timeScale = 0`, comme le menu Pause) pendant ses premières images, puis
   démarre au retrait de l'écran, quand les commandes deviennent disponibles : tick 0, compte à
-  rebours de la première vague complet (« dans 120 s »), unités et stock de départ ; l'horloge de la
+  rebours de la première vague complet (« dans 300 s » depuis le 2026-11-30, 120 s avant), unités et stock de départ ; l'horloge de la
   boucle repart de cet instant (`Loop.start`), et la boucle plafonne de toute façon l'écart entre
   deux images (0,25 s) : aucun rattrapage du temps de chargement. Mesuré (×20, cache froid, deux
   parties de suite depuis le menu, dernière image de chargement allongée de 300 ms par le test) :
@@ -1354,7 +1417,8 @@ lu par la simulation) :
   bâtiments inchangés : **Baliste 21** (18 le 2026-11-02, 36 à la
   passe précédente ; 21 depuis le 2026-11-05, G46), **Hôtel de ville 21**
   (G50), **Tour terminée 18** (portées d'attaque inchangées), autre
-  bâtiment 4, chantier 3 (`data/vision.ts`). Portées d'attaque, de sorts et
+  bâtiment 4, chantier 3 (`data/vision.ts`) ; depuis le 2026-11-30, +2 cases par rang de la Tour à tous les
+  bâtiments terminés du joueur (N10 : +18, `Entity.visionBonus`). Portées d'attaque, de sorts et
   d'aggro inchangées ; simulation, exploration, brouillard et minimap
   lisent les mêmes rayons (`sim/vision.ts`). En
   préparation : Baliste, emplacements de l'armée, bâtiments ;
@@ -1490,11 +1554,16 @@ horizon) derrière la carte ronde ; même rendu dans l'éditeur.
   simulation tourne aussitôt, **sans Héros** ; aucun écran de préparation ni
   de Boutique. On peut tout de suite récolter, construire, recruter le premier
   Paladin à l'Auberge (150 nourriture et 50 or depuis G64, §6 quattuordecies), explorer, combattre ;
-- **vagues** : la première arrive **120 s** de simulation après le
-  lancement, puis **90 s** après la fin de chaque vague (indicateur
-  « Vague N · dans X s » ; la pause fige le compte). Une vague repoussée
-  donne son bonus d'or (5), passe à la suivante et enregistre le record,
-  sans rien arrêter. Seule la défaite termine la run ;
+- **vagues** : la première arrive **300 s** de simulation après le
+  lancement (120 s avant le 2026-11-30, reculée de 3 minutes à la demande d'Antoine). **File d'attente** depuis le
+  2026-11-30 (demande d'Antoine : garder un ennemi en vie ne doit plus faire gagner de temps) : chaque vague suivante
+  part **110 s après le lancement de la précédente** (90 s après sa fin avant, + 20 s), sans attendre qu'elle soit
+  repoussée ; deux vagues peuvent donc être en jeu ensemble, chaque groupe gardant les stats de sa vague (étiquette
+  de vague des renforts, `EnemyReinforcementPlan.tag`, plusieurs renforts suivis par la simulation). Indicateur
+  toujours « Vague N · dans X s », suivi de « · renforts : k groupes » tant que des groupes doivent encore entrer
+  (la pause fige le compte). Une vague compte comme passée quand la suivante part (paliers de talents,
+  `registerWaveReached`) ; « Vague N repoussée ! » s'affiche quand le terrain est vidé, sans autre effet ; la défaite
+  affiche la dernière vague lancée. Seule la défaite termine la run ;
 - **construction** (2026-11-02) : bouton **Construire** en bas à droite (à
   la place de l'ancien bloc Boutique / Vendre), actif quand le Héros est
   sélectionné ; il ouvre un petit panneau des bâtiments (nom, coût or /
@@ -1975,7 +2044,8 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G16) :
   du point (poursuite) ; le watchdog de navigation l'arrête sans message si
   elle n'avance plus. Le Héros participe s'il est libre. Aucune révélation
   du brouillard, aucun événement d'ordre ;
-- **défaite** : Baliste détruite = défaite immédiate.
+- **défaite** : Hôtel de ville détruit = défaite immédiate (Baliste détruite jusqu'au 2026-12-01 ; un
+  camp sans Hôtel de ville garde cette règle).
 
 ## 6 septies. Niveau d'unité, cartes de survie, sol du village
 
@@ -2645,12 +2715,13 @@ dégâts et soins : passe suivante.
   proche, sources visibles seulement). Cargo de nourriture perdu à la mort, comme le reste. Sac porté :
   quelques baies rouges sur le sac.
 - **Coûts de recrutement** (`UnitDef.recruitCost`, payés en **une** opération, `run/stockCost.ts`) :
-  Villageois **50 nourriture** ; Homme d'armes **80 nourriture + 30 or** ; Piquier 60 + 20 bois ; Archer
+  Villageois **40 nourriture** (50 avant le 2026-11-30) ; Homme d'armes **80 nourriture + 30 or** ; Piquier 50 + 20 bois (60 avant le
+  2026-11-30) ; Archer
   60 + 40 bois ; Mage 100 + 60 or ; Oracle 80 + 60 or ; Vengeur 120 + 80 or ; Cavalier léger 120 + 60 or ;
   **Paladin 150 nourriture + 50 or** (30 or avant). Temps de recrutement, population et stats inchangés.
   `UnitDef.cost` (ancien prix en or) ne sert plus qu'à la **valeur** d'une unité (XP de la ville à la mort
   d'un ennemi) : l'XP des vagues est inchangée.
-- **Améliorations à nourriture** (or inchangé) : Caserne Niv. 2 (+60), Camp d'archerie Niv. 2 (+50),
+- **Améliorations à nourriture** (jusqu'au 2026-11-30 ; depuis, barème des rangs en bois et pierre, §14) : Caserne Niv. 2 (+60), Camp d'archerie Niv. 2 (+50),
   Sanctuaire Niv. 2 (+50), Écurie Niv. 2 (+60 ; depuis le 2026-11-29, rang r : 60 × (r − 1)) (`BuildingDef.upgradeFoodCostBase`) ; technologie
   « Entraînement des hommes d'armes » (+40). Forge, Mine, Tour, Baliste : sans nourriture.
 - **Affichage des coûts** : un seul format partout (recrutements, améliorations, recherches, menu
@@ -4224,14 +4295,10 @@ Palier I (coût 1 chacun, débloquables indépendamment les uns des autres) :
 
 | Branche | Talent | Effet |
 |---|---|---|
-| Précision | Tir rapide | Voir §5 |
 | Armée | Réflexes de vétéran | +30 % de chance d'esquive pour les Hommes d'armes du joueur |
 
-Palier II (coût 2, prérequis = le talent de Palier I de la même branche) :
-
-| Talent | Prérequis | Effet |
-|---|---|---|
-| Mitraillette | Tir rapide | Voir §5 |
+Palier II : aucun talent depuis le 2026-12-01 (« Mitraillette », sous « Tir rapide », retiré avec lui ;
+la branche Précision est vide et ignorée).
 
 - **Talents retirés**, remboursés au chargement d'une ancienne sauvegarde
   (`REMOVED_TALENT_REFUNDS`, appliqué par `stripRemovedTalents` dans
@@ -4342,7 +4409,8 @@ valeurs **PROVISOIRES** :
   du jeu propose son amélioration. La Maison, l'Hôtel de ville, l'Auberge, la palissade et sa porte ont désormais
   un rang N1 → N10 partagé par tous leurs exemplaires et montré par leur modèle (la porte suit le rang de la
   palissade : `BuildingDef.upgradeRankOf`, un seul rang pour toutes les pièces de mur, acheté depuis n'importe
-  laquelle, `buildingRankId`). Tarifs PROVISOIRES, rang r, 20 s de base :
+  laquelle, `buildingRankId`). Tarifs PROVISOIRES du matin, rang r, 20 s de base (remplacés le même jour par le barème
+  des rangs, ci-dessous) :
   - Maison : 10 × (r − 1) or + 20 × (r − 1) bois ; +1 place par Maison bâtie et par rang (N2 : 6, N10 : 14 ;
     `populationPerLevel`, valeurs résolues données à la simulation : `World.setPopulationBonuses`) ;
   - Hôtel de ville : 10 × (r − 1) or + 20 × (r − 1) pierre ; +10 % de vitesse de recrutement des Villageois et
@@ -4361,6 +4429,19 @@ valeurs **PROVISOIRES** :
   « Recherches » (technologies, Pieux défensifs) ; en file : « Amélioration du bâtiment — Niv. N ». PV max affichés
   au même arrondi que les PV actuels (une pièce de mur affichait « 738 / 737.5 »). La Caserne, le Camp d'archerie
   et le Sanctuaire restent plafonnés au N2.
+- **Barème des rangs et niveau de ville** (2026-11-30, décisions d'Antoine : « une amélioration ça se mérite ») :
+  chaque rang de bâtiment coûte une ressource **principale** et une **seconde** ; N2 : 100 + 80, puis +120 et +40 par
+  rang (N3 : 220 + 120 ; N10 : 1 060 + 400 ; du N2 au N10 : 5 220 + 2 160). Maison, Scierie, palissade et porte :
+  bois + or ; Forge, Camp de mineur, Hôtel de ville : pierre + or ; Caserne, Camp d'archerie, Sanctuaire, Écurie,
+  Auberge : bois + pierre, plus de nourriture ni d'or (`BuildingDef.upgradeCostLadder`, `rankCostLadder`,
+  `RANK_COST_PRIMARY` et `RANK_COST_SECONDARY`, PROVISOIRES). **Niveau de ville requis** : le rang N demande la ville au
+  niveau N (N2 : niveau 2, 50 XP ; N10 : niveau 10, 2 250 XP ; `upgradeRequiredTownLevel`) ; bouton visible, grisé,
+  « Requiert le niveau N de la ville » ; la commande est refusée sans rien prélever. L'XP de la ville vient
+  des ennemis tués et, depuis la passe suivante du 2026-11-30, des dépôts des Villageois (1 XP par 10 ressources) :
+  le N2 (50 XP) devient possible avant les premiers combats. La Mine et la
+  Baliste gardent leurs prix et ne demandent aucun niveau de ville ; la Tour (niveau propre ce soir-là) suit le
+  barème en pierre + or depuis la passe suivante du 2026-11-30 (« Tir de la Tour »). Les recherches ne changent
+  pas (Entraînement des hommes d'armes : 40 nourriture + 10 bois + 5 pierre + 7 or).
 - **Une seule hiérarchie de stats** (`run/playerUnitStats.ts`,
   `computePlayerUnitStats`) : base `UnitDef` + talents + bonus du
   producteur × son niveau + technologies acquises ; bonus fixes d'abord,
@@ -4374,12 +4455,16 @@ valeurs **PROVISOIRES** :
   Les bâtiments gardent la convention « même écart » (PV manquants
   inchangés).
 - **Baliste** : son amélioration se commande depuis **sa propre fiche**
-  (« Améliorer Niv. N+1 — N or · 20 s »), par sa file, plus depuis la
-  Forge ; effets : +240 PV, +20 % de cadence (additif) par niveau,
-  +12 dégâts tous les 3 niveaux (+10 PV et +1 dégât avant G65) ; prix 1 / 2 / 4 / 8 ; **plafond Niv. 5**
-  (`BALLISTA_UPGRADE.maxLevel` = 4, provisoire, 2026-11-05) : la fiche
-  affiche alors « Niveau maximum atteint », sans bouton, et la file refuse
-  toute commande de plus.
+  (« Améliorer Niv. N+1 — pierre, or · 20 s »), par sa file, plus depuis la
+  Forge. Depuis le 2026-11-30, ce sont ses **rangs N1 → N10** (décisions d'Antoine, valeurs provisoires) : prix du
+  barème des rangs en pierre + or (N2 : 100 pierre + 80 or ; N10 : 1 060 + 400), le rang N demande la ville au
+  niveau N (bouton grisé, niveau en note), +10 % de dégâts du carreau, +15 % de PV et +0,05 s d'étourdissement par
+  rang (N10 : 114 dégâts depuis le tir brutal du 2026-12-01, 1 410 PV, 0,95 s) ; le rang ne touche plus la cadence.
+  Commun à toutes les Balistes : une seule amélioration à la fois, PV de toutes mis à jour. Au N10, la fiche affiche « Niveau maximum atteint », sans
+  bouton, et la file refuse toute commande de plus. Le **modèle suit le rang** (pilotis au N1, tour couronnée au
+  N10) ; l'engin, le départ du trait, la barre de vie et la fumée de dégâts suivent sa hauteur ; la vignette de la
+  fiche montre le rang. Avant : +240 PV et +20 % de cadence par niveau, +12 dégâts tous les 3 niveaux, prix
+  1 / 2 / 4 / 8 or, plafond Niv. 5 (KI-147).
 - **Retiré** : l'écran de la Forge (`unitUpgradeShop`, jeu figé), les
   niveaux de production par unité (`data/unitUpgrades.ts`,
   `OwnedUnit.productionLevel`, surcoût de recrutement), la Pioche de
@@ -4701,6 +4786,19 @@ du menu principal, écran distinct de l'Atelier et de l'éditeur de maps :
   ancien `effects.onHit.fireDamage` importé devient
   `{ every: 1, repeat: 1, effect: 'fireDamage', amount }` ; l'export n'écrit
   que le nouveau format.
+- **Section « Projectiles »** (2026-12-01, demande d'Antoine) : boutons « Équipement / Projectiles » en tête du
+  panneau. **Apparence seulement** (décision d'Antoine : dégâts, portée, cadence et vitesse du vol inchangés) de
+  quatre familles, choisies par « Tireur » : **flèches des Archers** (unités à arc, joueur et ennemis), **flèches de
+  la Tour**, **carreau de la Baliste** (« Modèle » : modèle d'origine importé, recoloré et à l'échelle, ou flèche
+  réglable) et **boule de feu** des sorts. Flèche réglable : longueur, épaisseur du fût, pointe, empennage, échelle,
+  hauteur de l'arc, couleurs de la pointe, du fût et de l'empennage, « Empennage du camp » (bleu clair du joueur,
+  rouge des ennemis, comme avant). Boule de feu : taille, hauteur de l'arc, couleurs du cœur, de la coque, du halo,
+  du halo extérieur et de la traînée (les flammes qui tournent et l'explosion gardent les leurs). Aperçu : le
+  projectile agrandi qui tourne et un exemplaire à sa taille en vol, en boucle ; le Paladin et la carte sont cachés.
+  « Apparence d'origine », « Tout d'origine », **Copier**, **Exporter projectiles.json**, **Charger** (texte collé,
+  validé). Les réglages s'appliquent aussitôt aux projectiles de la page (partie lancée ensuite depuis le menu) ; le
+  jeu lit `public/projectiles.json` au démarrage (`data/projectileStyles.ts`, `render/projectileStyles.ts`), livré à
+  l'apparence d'origine.
 
 ## 16 quater. Bâtiments d'atelier et Atelier de bâtiments (2026-11-28, G85)
 
@@ -4715,18 +4813,17 @@ camp, les lignes et les portes posées par le joueur ; puis la **Caserne**
 Guet du Chêne, 29/11), passé lui aussi de 3 × 3 à 4 × 4 ; puis la **Scierie**
 (29/11), en 3 × 3, avec le rang N1 → N10 de son type ; puis le **Camp de
 mineurs** (29/11), en 3 × 3, avec le même rang ; puis la **Forge** (29/11), en 2 × 2, avec son rang
-N1 → N10. La Baliste reste un
-**brouillon** : on ne la voit qu'avec
-`batiments=atelier` (aperçu), le jeu ordinaire garde pour elle son modèle
-acheté.
+N1 → N10 ; enfin la **Baliste** (30/11, ses dix niveaux validés par Antoine) : la
+survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 → N10
+(KI-146).
 
 - **Modèles** : `arrow-tactics/public/batiments/` — `hotel-de-ville.json`,
   `maison.json`, `auberge.json`, `baliste.json`, `palissade.json`,
   `porte-de-palissade.json`, `caserne.json`,
-  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, `forge.json`, `ecurie.json`, et `index.json` qui les
+  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, `forge.json`, `ecurie.json`, `tour.json`, et `index.json` qui les
   liste : `modeles` (tous) et `jeu` (les modèles validés, ceux du jeu
   ordinaire : `hotel-de-ville`, `maison`, `auberge`, `palissade`,
-  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`, `forge`, `ecurie`). Un modèle habille le
+  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`, `forge`, `ecurie`, `tour`). Un modèle habille le
   **type** de bâtiment nommé par son champ `batiment` (`townhall`, `house`,
   `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`, `sawmill`, `miner_camp`, `forge`) : toute Maison, Auberge, Caserne, Camp d'archerie, Scierie, Camp de mineur ou Forge, celle du camp de départ
   comme celle bâtie depuis le menu Construire (fantôme de pose, chantier,
@@ -4738,12 +4835,28 @@ acheté.
   faction », collisions et ancres de dépôt et de recrues ; version 2 à la
   reprise de l'après-midi : sept formes de pièces et une matière de plus) ;
   un fichier de version 1 ou 2 s'ouvre toujours et se réécrit en version 3 à
-  l'export. La Baliste est le brouillon de la reprise (sur cage de rondins) ;
-  l'**Hôtel de ville** est le **forum en U validé par Antoine** (255 pièces,
-  emprise 7 × 7, dix niveaux : deux ailes et une halle autour de la cour, feu
-  au centre, comptoir de recrutement au fond, pierre dans les soubassements
-  au niveau 4, forum fortifié à halle à fronton au niveau 10) ; la **Maison**
-  est celle **validée par Antoine** le même soir (307 pièces, emprise 2 × 2,
+  l'export. La **Baliste** a, depuis le 2026-11-30, **dix niveaux** générés et **validés par Antoine** (814 pièces, emprise
+  2,4 × 2,4), des pilotis au N1 (plancher à 0,96) à une tour de pierre crénelée au N10 (plate-forme à 3,66) :
+  échafaudage aux N3 et N4, tour de bois bardée aux N5 et N6, base de pierre et étage de bois au N7, tour de pierre
+  aux N8 à N10 (mâchicoulis et torches au N9, couronne, grandes bannières et étendard au N10). Elle n'a pas de
+  pièces « tourelle » : l'**engin du jeu** (le modèle FBX de la Baliste, le seul gardé de l'ancienne tour) est posé
+  sur le pivot de visée, dont la hauteur suit le niveau montré (`ancres.visee.hauteurs`), et le trait part de sa
+  hauteur. Elle est dans le **jeu ordinaire** depuis le même soir (liste `jeu`) : elle remplace l'ancienne tour
+  achetée (`blue_tower_base`, engin à 3,04 de haut), et l'engin est à 0,96 au N1. Ses **rangs N1 → N10** (même soir)
+  font suivre le rang au modèle (`modelLevelFollowsRank`) ; la barre de vie reste à 1,25 au-dessus de l'engin
+  (KI-146, KI-147). L'ancien brouillon (52 pièces, sur cage de rondins) est gardé dans le dossier de livraison ;
+  l'**Hôtel de ville** est, depuis le 2026-11-30, la **halle à tour de guet d'Antoine** (3 610 pièces, dont 1 724
+  limitées à un niveau maximal `jusqu` ; emprise 7 × 7 ; dix niveaux : halle de planches et tour de guet ouverte en
+  bois au niveau 1, guet fermé au 3, soubassement de pierre de la tour au 4, torches au 5, halle et tour de pierre
+  avec salle de garde au 6, hourd au 7, pavillons, aile et chambre haute au 8, donjon couronné au 9, salle du
+  conseil, grande couronne et parvis aux pennons au 10 ; 5,1 de haut au niveau 1, 8,0 au niveau 10). Son plan au sol
+  remplace la cour du forum par un **parvis** : sept rectangles de collision (halle, tour, galerie, foyer…), entrée
+  (0,5 ; 3,22), feu dans sa margelle à l'avant gauche (−1,32 ; 2,51), dépôt à l'avant droit (1,32 ; 2,41),
+  apparition des recrues devant la porte (0,5 ; 2,08). Avant : le **forum en U** (255 pièces, deux ailes et une
+  halle autour d'une cour, feu au centre, 3,9 de haut au N10), gardé dans le dossier de livraison ; la **Maison**
+  est celle **validée par Antoine** le même soir (308 pièces depuis le 2026-11-30, son modèle mis à jour : bannière de
+  faction sur le mur gauche dès le niveau 1, sablières et traverses des pignons du niveau 4 et coiffe de la cheminée
+  du niveau 5 à la couleur de faction ; 307 avant ; emprise 2 × 2,
   dix niveaux : cabane de pieux un peu de travers à toit d'un seul pan et
   entrée ouverte au niveau 1, premier battant au niveau 2, volet et banc au
   niveau 3, toit à pignon et soubassement de pierre au niveau 4, cheminée au
@@ -4751,7 +4864,9 @@ acheté.
   fenêtres à croisillons au niveau 7, débord de toit et tonneau à droite du
   banc au niveau 8, entrée abritée au niveau 9, lucarne au niveau 10 ; bois
   des toits de la matière des galeries du forum) ; l'**Auberge** est celle
-  **validée par Antoine** la nuit du 28 au 29 (344 pièces, emprise 3 × 3,
+  **validée par Antoine** la nuit du 28 au 29 (351 pièces depuis le 2026-11-30, son modèle mis à jour : toile de
+  faction sous l'enseigne et rondin au niveau 1, toit de dosses régularisé, mât d'enseigne de 2, trois tonneaux au
+  niveau 3, poutres aux niveaux 6 et 9, bois clair et écorce aux niveaux 7, 8 et 10 ; 344 avant ; emprise 3 × 3,
   façade vers +Z, dix niveaux : relais de pieux au niveau 1, avec comptoir
   ouvert sur le chemin, toit de planches sur pieux de travers et tonnelet
   suspendu à sa potence pour enseigne ; banc et battant au niveau 2, auvent
@@ -4759,7 +4874,10 @@ acheté.
   niveau 5, salle en pierre au niveau 6, étage des chambres au niveau 7,
   galerie sur rue au niveau 8, couverte au niveau 9, chambre à pignon au
   niveau 10 ; toitures dans le même bois que la Maison et le forum) ; la
-  **Palissade** (136 pièces, module de 2 cases) et la **Porte de palissade**
+  **Palissade** (138 pièces depuis le 2026-11-30 : son modèle mis à jour trois fois, deuxième écharpe croisée en X au
+  rang 3, puis planche à la couleur de faction dès le rang 1 et rangée de briques à la couleur de faction au rang 5,
+  enfin onze pieux, poteaux et perches des rangs 1 à 3 en bois brut au lieu d'écorce et planche de faction descendue à
+  0,25 de haut, cachée par le soubassement de pierre dès le rang 4 ; 136 avant ; module de 2 cases) et la **Porte de palissade**
   (215 pièces validées, 231 depuis la correction du raccord de ses battants,
   module de 2,4 cases), **validées par Antoine** la même nuit,
   dix niveaux chacune : rondins épointés au niveau 1, traverses et écharpes
@@ -4771,7 +4889,8 @@ acheté.
   longueur de référence, face extérieure, battants avec le préfixe de leurs
   pièces, leur gond et leur ouverture), lu par le jeu et gardé à l'export de
   l'atelier : `DESIGN_DECISIONS.md` G85. La **Caserne** est celle
-  **validée par Antoine** la même nuit (454 pièces, version 3, emprise
+  **validée par Antoine** la même nuit (452 pièces depuis le 2026-11-30, son modèle mis à jour : fanion du niveau 1
+  sur une haute hampe au coin arrière gauche, enseigne du niveau 9 relevée ; 454 avant ; version 3, emprise
   4 × 4, entrée au milieu du seuil sur rue, x = 0, z = 1,892, façade vers
   +Z ; dix niveaux : cour des recrues au niveau 1, avec deux mannequins,
   une cible sur chevalet, un râtelier et un abri maçonné à toit de planches
@@ -4789,7 +4908,8 @@ acheté.
   banc ; ligne de tir planchéiée au 2, cible en losange au 3, assises de
   pierre au 4, coursive au 5, toit en pavillon sur le guet au 6, table de
   marque au 7, atelier des cibles au 8, parvis aux fanions au 9, galerie du
-  guet au 10 ; cibles géométriques, aucun animal ; dix toiles de faction).
+  guet au 10 ; cibles géométriques, aucun animal ; dix toiles de faction ; mis à jour par Antoine le 2026-11-30 :
+  grand cercle de la cible ronde en écorce et rentré dans le paillon, deux bouts de branche abaissés).
   L'arbre, les cibles et la tour font partie du modèle : l'arbre ne se
   récolte pas, la tour ne tire pas et ne donne pas de vision. La **Scierie**
   est celle **validée par Antoine** le 29/11 (493 pièces, version 3, emprise
@@ -4889,8 +5009,8 @@ acheté.
   (2,6 avant ; girouette du N10 à 2,96).
 - **Maison, Hôtel de ville, Auberge et murs au rang** (depuis le 2026-11-30) : leurs modèles validés suivent le rang
   de leur type (`modelLevelFollowsRank`) ; les pièces de mur d'atelier (`render/wallModels.ts`) lisent le niveau
-  de leur type (`atelierShownLevel`) et se refont à chaque nouveau rang des murs. Plan au sol du forum (collisions,
-  cour) inchangé d'un niveau à l'autre. Effets : §14.
+  de leur type (`atelierShownLevel`) et se refont à chaque nouveau rang des murs. Plan au sol de l'Hôtel de ville
+  (collisions, dépôt, recrues, entrée) inchangé d'un niveau à l'autre. Effets : §14.
 - **Remparts d'atelier en partie** (depuis le 2026-11-29, `render/wallModels.ts`) :
   chaque pièce de mur (segment ou porte, ligne A → B) prend le modèle de son
   type, au niveau visuel 1 en survie normale : enceinte du camp, lignes et
@@ -4965,7 +5085,9 @@ acheté.
     (aperçu)** : couleur des pièces en « Toile de faction » dans l'atelier
     (Bleu présélectionné, Rouge, Vert, Jaune, Neutre), jamais enregistrée
     (en jeu, la toile prend la couleur du propriétaire).
-  - **Pièces de départ**, quinze formes rangées par familles ; la pièce est
+  - **Pièces de départ**, seize formes rangées par familles (depuis le 2026-12-01, la **Torche (feu réel)**, famille
+    *Divers* : la torche des portes de palissade, à vraie flamme animée, que le jeu pose à la place de la pièce, au
+    niveau de la pièce, en jeu comme dans l'atelier ; sans lumière ; sa matière ne compte pas) ; la pièce est
     posée au centre, au niveau affiché, et le survol d'un bouton dit comment
     elle est orientée :
     - *Bois rond* : Rondin, Pieu taillé, **Demi-rondin** (rondin fendu, face
@@ -4991,9 +5113,9 @@ acheté.
     libre ; angle de 5 / 15 / 45 / 90 degrés ou libre. La taille tirée à la
     poignée est écrite dans la pièce (sa géométrie est regénérée à la
     nouvelle taille).
-  - **Fiche de la pièce** : nom, **type** (liste des quinze formes : la
+  - **Fiche de la pièce** : nom, **type** (liste des seize formes : la
     pièce change de forme en gardant place, rotation, taille et matière),
-    matière (douze matières, dont le bois vieilli aux planches de tons
+    matière (quatorze matières, dont la **Terre** et le **Feuillage** depuis le 2026-11-30, le bois vieilli aux planches de tons
     inégaux et la **Toile de faction**), position, rotation et taille saisissables (Tab passe au champ
     suivant, Entrée valide), **variante** (graine des irrégularités de la
     pièce : écorce, bouts de planches, éclats d'une pierre ; « Autre tirage »
@@ -5005,7 +5127,8 @@ acheté.
   - **Niveau visuel** : dix boutons ; un point marque un niveau où
     l'apparence change.
   - **Ancres** : entrée (flèche jaune : seuil et angle de sortie), repère de
-    foyer (anneau orange, Hôtel de ville), pivot de visée (anneau bleu) et
+    foyer (anneau orange, Hôtel de ville), pivot de visée (anneau bleu ; sur une Baliste sans pièces « tourelle »,
+    l'engin du jeu y est posé, et sa hauteur se règle niveau par niveau depuis le 2026-11-30) et
     départ du tir (pointe rouge) pour la Baliste, **dépôt de la récolte**
     (disque vert) et **apparition des recrues** (disque bleu) pour un
     bâtiment à cour. Elles se sélectionnent et se déplacent comme des

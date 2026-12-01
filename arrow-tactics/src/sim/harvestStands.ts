@@ -165,8 +165,10 @@ export function findRedirectHarvestSource(e: Entity, nodeId: number, from: { x: 
  * reste un emplacement libre). Egalite : a vol d'oiseau, puis le rang. null : rien
  * de libre ou de joignable. Deterministe.
  */
-export function reserveHarvestStand(e: Entity, nodeId: number, box: ObstacleBounds, entities: readonly Entity[], obstacles: ObstacleDef[], grid: PathGrid, avoid: readonly { x: number; z: number }[] = []): ChosenHarvestStand | null {
+export function reserveHarvestStand(e: Entity, nodeId: number, box: ObstacleBounds, entities: readonly Entity[], obstacles: ObstacleDef[], grid: PathGrid, avoid: readonly { x: number; z: number }[] = [], maxWorkers = Infinity): ChosenHarvestStand | null {
   const r = e.stats.radius;
+  // Plafond de recolteurs de la source (champ d'une Ferme, 2026-11-30, ESSAI) : places deja reservees par d'autres.
+  if (Number.isFinite(maxWorkers) && entities.filter((o) => o !== e && o.alive && reservations.get(o)?.resourceNodeId === nodeId).length >= maxWorkers) return null;
   const free = freeStands(e, box, entities, obstacles, grid, avoid);
   if (free.length === 0) return null;
   const start = freeTileNear(grid, obstacles, e.x, e.z) ?? nearestFreeTileAt(grid, e.x, e.z);

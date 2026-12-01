@@ -1,5 +1,5 @@
 import { buildingRankId, buildingUpgradeScope, getBuilding } from '../data/buildings';
-import { grantRunUpgradeLevel, runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
+import { displayedUpgradeLevel, grantRunUpgradeLevel, runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
 import { roundGold, type OwnedBuilding, type RunState } from './runState';
 import { canAffordCost, stockCost, type StockCost } from './stockCost';
 
@@ -21,18 +21,26 @@ import { canAffordCost, stockCost, type StockCost } from './stockCost';
  * Prix : BuildingDef.upgradeGoldCostBase x 2^niveau, ou x (niveau + 1) pour une croissance lineaire
  * (BuildingDef.upgradeCostGrowth, 2026-11-29 : Scierie, Camp de mineur, rangs N1 a N10 ; bois et pierre :
  * upgradeResourceCostBase). Effets :
- * run/buildingUpgradeEffects.ts (PV, degats), run/mineUpgradeEffects.ts,
+ * run/buildingUpgradeEffects.ts (PV, degats),
  * data/production.ts (unites debloquees), run/playerUnitStats.ts (roster).
  */
 
 /** Croissance du prix : x2 a chaque niveau. Le prix du premier niveau est
- *  propre a chaque batiment (BuildingDef.upgradeGoldCostBase : Mine 25,
- *  Caserne 20, Camp d'archerie 20, Sanctuaire 15, Ecurie 20, Tour 5 ;
+ *  propre a chaque batiment (BuildingDef.upgradeGoldCostBase : Mine 25 jusqu'a
+ *  son retrait le 2026-11-30, Caserne 20, Camp d'archerie 20, Sanctuaire 15, Ecurie 20, Tour 5 ;
  *  l'Eglise n'est plus ameliorable depuis le 2026-11-05). */
 const BUILDING_UPGRADE_GOLD_COST_GROWTH = 2;
 
 export function isUpgradableBuilding(buildingId: string): boolean {
-  return getBuilding(buildingId).upgradeGoldCostBase !== undefined;
+  const def = getBuilding(buildingId);
+  return def.upgradeGoldCostBase !== undefined || def.upgradeCostLadder !== undefined;
+}
+
+/** NIVEAU DE VILLE REQUIS pour passer au rang suivant (2026-11-30, decision d'Antoine : « si je veux l'amélioration 3
+ *  de palissade, il me faut passer le niveau 3 de ma ville ») : le rang affiche N demande la ville au niveau N, pour
+ *  tout rang de type (portee 'run'). Niveau propre a l'exemplaire (Tour, Mine) : aucun. `level` : niveau interne. */
+export function upgradeRequiredTownLevel(buildingId: string, level: number): number {
+  return buildingUpgradeScope(buildingId) === 'run' ? displayedUpgradeLevel(level + 1) : 1;
 }
 
 /** Vrai quand le batiment a atteint BuildingDef.maxUpgradeLevel (Caserne,
@@ -63,7 +71,14 @@ export function typeRankLevel(levels: Readonly<RunUpgradeLevels>, buildingId: st
 /** Prix de la prochaine amelioration d'un batiment `buildingId` de niveau
  *  `level` : base x 2^niveau (Tour : 5, 10, 20, 40...). */
 export function buildingUpgradeGoldCost(buildingId: string, level: number): number {
+  const ladder = getBuilding(buildingId).upgradeCostLadder;
+  if (ladder) return ladderCost(ladder.gold, level);
   return roundGold((getBuilding(buildingId).upgradeGoldCostBase ?? 0) * upgradeCostFactor(buildingId, level));
+}
+
+/** Cout d'une ressource du bareme des rangs au niveau interne `level` : base + pas x niveau (0 sans cette ressource). */
+function ladderCost(entry: { base: number; step: number } | undefined, level: number): number {
+  return entry ? entry.base + entry.step * level : 0;
 }
 
 /** Facteur du prix au niveau `level` : 2^niveau (defaut), ou niveau + 1 pour une croissance lineaire
@@ -74,11 +89,16 @@ function upgradeCostFactor(buildingId: string, level: number): number {
 
 /** Nourriture de la prochaine amelioration (2026-11-22, G64) : BuildingDef.upgradeFoodCostBase x 2^niveau. */
 export function buildingUpgradeFoodCost(buildingId: string, level: number): number {
+  const ladder = getBuilding(buildingId).upgradeCostLadder;
+  if (ladder) return ladderCost(ladder.food, level);
   return (getBuilding(buildingId).upgradeFoodCostBase ?? 0) * upgradeCostFactor(buildingId, level);
 }
 
 /** Cout complet (or, nourriture, bois et pierre) de la prochaine amelioration de `buildingId` au niveau `level`. */
 export function buildingUpgradeCost(buildingId: string, level: number): StockCost {
+  // Bareme des rangs (2026-11-30) : chaque ressource selon sa base et son pas.
+  const ladder = getBuilding(buildingId).upgradeCostLadder;
+  if (ladder) return stockCost({ gold: ladderCost(ladder.gold, level), food: ladderCost(ladder.food, level), wood: ladderCost(ladder.wood, level), stone: ladderCost(ladder.stone, level) });
   const resources = getBuilding(buildingId).upgradeResourceCostBase ?? {};
   const factor = upgradeCostFactor(buildingId, level);
   return stockCost({

@@ -29,23 +29,25 @@ const old = {
   claimedWaveRewards: [5, 10],
 };
 store.set(KEY, JSON.stringify(old));
+// ATTENTES ADAPTEES le 2026-12-01 (Baliste « tir brutal », decision d'Antoine) : Tir rapide (1 point) et Mitraillette
+// (2 points) sont retires et rembourses de la meme facon ; il reste la racine et Reflexes de veteran.
 
 {
   const a = loadMetaProgress();
   const b = loadMetaProgress();
-  check('chargement : Butin de guerre retire et rembourse (3 + 1 = 4 points) ; Tir rapide, Mitraillette, Reflexes et la racine gardes, dans leur ordre ; records gardes (vague 14, paliers 5 et 10, premier point) ; pas de remise a zero',
-    a.unlockedTalents.join(',') === 'or_depart,tir_rapide,mitraillette,reflexes_fantassin' && a.talentPoints === 4 && a.highestWaveReached === 14 && JSON.stringify(a.claimedWaveRewards) === '[5,10]' && a.firstRunPointGranted === true && a.talentTreeVersion === TALENT_TREE_VERSION, a);
-  check('deux chargements SANS sauvegarde entre eux : meme resultat (4 points), aucun remboursement cumule', JSON.stringify(b) === JSON.stringify(a), b);
+  check('chargement : Butin de guerre, Tir rapide et Mitraillette retires et rembourses (3 + 1 + 1 + 2 = 7 points) ; Reflexes et la racine gardes, dans leur ordre ; records gardes (vague 14, paliers 5 et 10, premier point) ; pas de remise a zero',
+    a.unlockedTalents.join(',') === 'or_depart,reflexes_fantassin' && a.talentPoints === 7 && a.highestWaveReached === 14 && JSON.stringify(a.claimedWaveRewards) === '[5,10]' && a.firstRunPointGranted === true && a.talentTreeVersion === TALENT_TREE_VERSION, a);
+  check('deux chargements SANS sauvegarde entre eux : meme resultat (7 points), aucun remboursement cumule', JSON.stringify(b) === JSON.stringify(a), b);
   saveMetaProgress(a);
   const saved = JSON.parse(store.get(KEY)!);
   const c = loadMetaProgress(); const d = loadMetaProgress();
-  check('apres une sauvegarde : le JSON ne contient plus Butin de guerre ; chargements suivants : toujours 4 points (remboursement unique)',
-    !saved.unlockedTalents.includes('butin_de_guerre') && saved.talentPoints === 4 && c.talentPoints === 4 && d.talentPoints === 4 && c.unlockedTalents.join(',') === a.unlockedTalents.join(','), { saved, c: c.talentPoints, d: d.talentPoints });
+  check('apres une sauvegarde : le JSON ne contient plus les talents retires ; chargements suivants : toujours 7 points (remboursement unique)',
+    !saved.unlockedTalents.includes('butin_de_guerre') && !saved.unlockedTalents.includes('tir_rapide') && saved.talentPoints === 7 && c.talentPoints === 7 && d.talentPoints === 7 && c.unlockedTalents.join(',') === a.unlockedTalents.join(','), { saved, c: c.talentPoints, d: d.talentPoints });
   // Acces aux talents : les descendants achetes restent utilisables et l'arbre reste coherent.
-  check('arbre : Butin de guerre absent, 4 talents ; fondateurs Tir rapide et Reflexes (branche Economie vide ignoree), palier 2 Mitraillette sous Tir rapide',
-    !('butin_de_guerre' in TALENTS) && Object.keys(TALENTS).length === 4 && listFounderTalents().map((t: any) => t.id).join(',') === 'tir_rapide,reflexes_fantassin' && talentsByTier()[1]!.map((t: any) => t.id).join(',') === 'mitraillette' && TALENTS.mitraillette.requires === 'tir_rapide');
-  check('talents achetes : aucun ne redevient achetable (deja possedes) ; le talent retire n est plus achetable ; reinitialisation : rembourse 1 + 1 + 2 + 1 = 5 points, sans erreur',
-    ['or_depart', 'tir_rapide', 'mitraillette', 'reflexes_fantassin'].every((id) => !canUnlockTalent(c, id)) && !canUnlockTalent(c, 'butin_de_guerre') && !unlockTalent(c, 'butin_de_guerre') && c.talentPoints === 4
+  check('arbre : Butin de guerre, Tir rapide et Mitraillette absents, 2 talents ; fondateur Reflexes (branches Economie et Precision vides ignorees), un seul palier',
+    !('butin_de_guerre' in TALENTS) && !('tir_rapide' in TALENTS) && !('mitraillette' in TALENTS) && Object.keys(TALENTS).length === 2 && listFounderTalents().map((t: any) => t.id).join(',') === 'reflexes_fantassin' && talentsByTier().length === 1);
+  check('talents achetes : aucun ne redevient achetable (deja possedes) ; les talents retires ne sont plus achetables ; reinitialisation : rembourse 1 + 1 = 2 points, sans erreur',
+    ['or_depart', 'reflexes_fantassin'].every((id) => !canUnlockTalent(c, id)) && ['butin_de_guerre', 'tir_rapide', 'mitraillette'].every((id) => !canUnlockTalent(c, id)) && !unlockTalent(c, 'butin_de_guerre') && c.talentPoints === 7
       && (() => { const r = { ...c, unlockedTalents: [...c.unlockedTalents] }; resetTalentPoints(r); return r.talentPoints === 9 && r.unlockedTalents.length === 0; })());
 }
 
@@ -54,9 +56,9 @@ store.set(KEY, JSON.stringify(old));
   store.set(KEY, JSON.stringify({ ...old, unlockedTalents: ['or_depart', 'butin_de_guerre'], talentPoints: 0 }));
   const p = loadMetaProgress();
   const before = p.talentPoints;
-  const t1 = unlockTalent(p, 'tir_rapide'); const t2 = !canUnlockTalent(p, 'mitraillette'); // 0 point restant apres Tir rapide
-  check('sauvegarde avec racine + Butin de guerre seulement, 0 point : 1 point rembourse, Tir rapide achetable aussitot (branche accessible), Mitraillette ensuite faute de points',
-    before === 1 && p.unlockedTalents.join(',') === 'or_depart,tir_rapide' && t1 && t2 && p.talentPoints === 0, { before, p });
+  const t1 = unlockTalent(p, 'reflexes_fantassin'); const t2 = !canUnlockTalent(p, 'tir_rapide');
+  check('sauvegarde avec racine + Butin de guerre seulement, 0 point : 1 point rembourse, Reflexes achetable aussitot (branche accessible), Tir rapide plus achetable',
+    before === 1 && p.unlockedTalents.join(',') === 'or_depart,reflexes_fantassin' && t1 && t2 && p.talentPoints === 0, { before, p });
 }
 
 // Sauvegarde sans Butin de guerre : inchangee.
@@ -64,7 +66,7 @@ store.set(KEY, JSON.stringify(old));
   const plain = { ...old, unlockedTalents: ['or_depart', 'tir_rapide'], talentPoints: 2 };
   store.set(KEY, JSON.stringify(plain));
   const p = loadMetaProgress();
-  check('sauvegarde sans Butin de guerre : chargee telle quelle (2 points, 2 talents, records)', p.talentPoints === 2 && p.unlockedTalents.join(',') === 'or_depart,tir_rapide' && p.highestWaveReached === 14, p);
+  check('sauvegarde sans Butin de guerre, avec Tir rapide : Tir rapide rembourse (2 + 1 = 3 points), racine et records gardes', p.talentPoints === 3 && p.unlockedTalents.join(',') === 'or_depart' && p.highestWaveReached === 14, p);
 }
 
 console.log(failures ? failures + ' ECHEC(S)' : 'tout OK');

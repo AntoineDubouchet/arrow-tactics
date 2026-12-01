@@ -28,11 +28,16 @@ export interface ArrowFlight {
    *  doit jamais modifier un tir deja parti, meme principe que
    *  CastState.damage (Boule de feu du Mage). */
   damage: number;
+  /** Etourdissement de la cible touchee (secondes ; 0 : aucun), copie au depart (2026-12-01). */
+  stunSeconds: number;
+  /** Baliste qui a tire (id d'entite ; 0 : tireur unique d'avant) (2026-12-01, plusieurs Balistes). */
+  shooterId: number;
 }
 
 export interface PlayerArrowState {
-  /** Secondes avant le prochain tir possible. */
-  cooldown: number;
+  /** Secondes avant le prochain tir possible, PAR Baliste (id d'entite du tireur ; 2026-12-01, plusieurs Balistes :
+   *  chacune sa recharge). Absente : prete. */
+  cooldowns: Map<number, number>;
   /** Vols en cours (2026-08-14, generalise de "flight: ArrowFlight | null" a
    *  un tableau — voir fireArrowVolley : talent "Mitraillette" peut faire
    *  partir plusieurs carreaux sous UN SEUL cooldown partage). Vide = rien
@@ -43,7 +48,7 @@ export interface PlayerArrowState {
 }
 
 export function createPlayerArrowState(): PlayerArrowState {
-  return { cooldown: 0, flights: [] };
+  return { cooldowns: new Map(), flights: [] };
 }
 
 /** Un carreau a tirer dans une volee — origine ET cible INDIVIDUELLES (la
@@ -57,6 +62,8 @@ export interface ArrowShotSpec {
   targetX: number;
   targetZ: number;
   damage: number;
+  /** Etourdissement de la cible touchee (secondes), absent : aucun (2026-12-01, tir brutal). */
+  stunSeconds?: number;
 }
 
 /**
@@ -79,8 +86,10 @@ export function fireArrowVolley(
   shots: ArrowShotSpec[],
   cooldown: number = PLAYER_ARROW_COOLDOWN,
   speed: number = PLAYER_ARROW_SPEED,
+  shooterId = 0,
 ): boolean {
-  if (state.cooldown > 0 || state.flights.length > 0) return false;
+  // Une volee a la fois PAR Baliste : sa recharge, et aucun de ses carreaux encore en vol.
+  if ((state.cooldowns.get(shooterId) ?? 0) > 0 || state.flights.some((f) => f.shooterId === shooterId)) return false;
 
   for (const shot of shots) {
     const distance = dist(shot.originX, shot.originZ, shot.targetX, shot.targetZ);
@@ -93,13 +102,25 @@ export function fireArrowVolley(
       elapsed: 0,
       duration: Math.max(0.05, distance / speed),
       damage: shot.damage,
+      stunSeconds: shot.stunSeconds ?? 0,
+      shooterId,
     });
   }
-  state.cooldown = cooldown;
+  state.cooldowns.set(shooterId, cooldown);
   return true;
 }
 
-export type PlayerArrowEvent = { hit: true; targetId: number; x: number; z: number; damageType: DamageType } | { hit: false; x: number; z: number };
+/** Secondes avant le prochain tir de la Baliste `shooterId` (0 : prete). */
+export function playerArrowCooldown(state: PlayerArrowState, shooterId: number): number {
+  return state.cooldowns.get(shooterId) ?? 0;
+}
+
+/** Vrai si un carreau de la Baliste `shooterId` est encore en vol. */
+export function playerArrowInFlight(state: PlayerArrowState, shooterId: number): boolean {
+  return state.flights.some((f) => f.shooterId === shooterId);
+}
+
+export type PlayerArrowEvent = { hit: true; targetId: number; x: number; z: number; damageType: DamageType; shooterId: number; stunSeconds: number } | { hit: false; x: number; z: number; shooterId: number };
 
 /**
  * Avance le cooldown et TOUS les vols en cours d'un tick de simulation.
@@ -118,7 +139,10 @@ export type PlayerArrowEvent = { hit: true; targetId: number; x: number; z: numb
  * retour par carreau.
  */
 export function stepPlayerArrow(state: PlayerArrowState, dt: number, entities: Entity[]): PlayerArrowEvent[] {
-  if (state.cooldown > 0) state.cooldown = Math.max(0, state.cooldown - dt);
+  for (const [id, left] of state.cooldowns) {
+    if (left - dt <= 0) state.cooldowns.delete(id);
+    else state.cooldowns.set(id, left - dt);
+  }
 
   if (state.flights.length === 0) return [];
 
@@ -132,7 +156,7 @@ export function stepPlayerArrow(state: PlayerArrowState, dt: number, entities: E
       continue;
     }
 
-    const { toX, toZ, damage } = flight;
+    const { toX, toZ, damage, stunSeconds, shooterId } = flight;
     let closest: Entity | null = null;
     let closestDist = PLAYER_ARROW_HIT_RADIUS;
     for (const e of entities) {
@@ -146,9 +170,13 @@ export function stepPlayerArrow(state: PlayerArrowState, dt: number, entities: E
 
     if (closest) {
       applyDamageToEntity(closest, damage, 'physical');
-      events.push({ hit: true, targetId: closest.id, x: toX, z: toZ, damageType: 'physical' });
+      // Tir brutal (2026-12-01) : la cible qui survit est etourdie (le plus long des etourdissements en cours).
+      // (La mort est constatee plus loin dans le pas : PV a 0 ici.)
+      const survives = closest.hp > 0;
+      if (survives && stunSeconds > 0) closest.stunTimer = Math.max(closest.stunTimer, stunSeconds);
+      events.push({ hit: true, targetId: closest.id, x: toX, z: toZ, damageType: 'physical', shooterId, stunSeconds: survives ? stunSeconds : 0 });
     } else {
-      events.push({ hit: false, x: toX, z: toZ });
+      events.push({ hit: false, x: toX, z: toZ, shooterId });
     }
   }
   state.flights = remaining;

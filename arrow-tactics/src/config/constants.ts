@@ -109,10 +109,15 @@ export const ENEMY_GROUP_MAX_SIZE = 5;
 
 /** Survie en temps reel continu (2026-11-01, choix d'Antoine) : premiere
  *  vague apres SURVIVAL_FIRST_WAVE_DELAY_SECONDS de simulation, puis
- *  SURVIVAL_NEXT_WAVE_DELAY_SECONDS apres la fin de chaque vague (la pause
- *  fige le compte a rebours). PROVISOIRE. */
-export const SURVIVAL_FIRST_WAVE_DELAY_SECONDS = 120;
-export const SURVIVAL_NEXT_WAVE_DELAY_SECONDS = 90;
+ *  SURVIVAL_NEXT_WAVE_DELAY_SECONDS apres le lancement de la precedente (depuis le 2026-11-30 ; apres sa fin avant) (la pause
+ *  fige le compte a rebours). PROVISOIRE.
+ *  2026-11-30 (demande d'Antoine : « la vague 1 arrive très tôt, ne nous permettant pas de nous établir ») : premiere
+ *  vague reculee de 3 minutes, 300 s (120 avant). Les vagues suivantes gardent leur delai. */
+export const SURVIVAL_FIRST_WAVE_DELAY_SECONDS = 300;
+/** Vagues en FILE D'ATTENTE (2026-11-30, demande d'Antoine) : la vague suivante part SURVIVAL_NEXT_WAVE_DELAY_SECONDS
+ *  apres le LANCEMENT de la precedente, sans attendre qu'elle soit repoussee (garder un ennemi en vie ne gagne plus de
+ *  temps) ; 110 s = les 90 s d'avant + 20 s. PROVISOIRE. */
+export const SURVIVAL_NEXT_WAVE_DELAY_SECONDS = 110;
 export const ENEMY_GROUP_DELAY_BASE_SECONDS = 5.8;
 export const ENEMY_GROUP_DELAY_LOG_FACTOR = 1.05;
 export const ENEMY_GROUP_DELAY_MIN_SECONDS = 1.3;
@@ -180,20 +185,8 @@ export const SENTINEL_INITIAL_TAUNT_LOCKOUT = 7.0;
 /** or_depart : bonus applique a STARTING_GOLD (5 depuis la passe
  *  economique d'avant playtest ; 3 auparavant). */
 export const TALENT_STARTING_GOLD_BONUS = 5;
-/** tir_rapide : +60% de vitesse de tir = cooldown divise par (1 + ce taux).
- *  Monte de 50% a 60% (2026-08-10, demande d'Antoine). */
-export const TALENT_FIRE_RATE_BONUS = 0.6;
-/** tir_rapide : +100% de vitesse de projectile (fleche du joueur, voir
- *  main.ts effectivePlayerArrowSpeed) = vitesse multipliee par (1 + ce
- *  taux). Monte de 30% a 50% (2026-08-10) puis de 50% a 100% (2026-08-13,
- *  demande d'Antoine : "il passera desormais 50% à 100%"). */
-export const TALENT_PROJECTILE_SPEED_BONUS = 1.0;
-/** tir_rapide : +2 degats affiches (+20 internes) AJOUTES au degat de la
- *  fleche du joueur (2026-08-13, demande d'Antoine : "ajoute 2 point de
- *  degats d'attaque sur le projectile") — nouveau volet du talent, en plus
- *  de la cadence/vitesse ci-dessus. Voir main.ts, effectivePlayerArrowDamage.
- *  G65 : +24 affiches (240 internes), toujours +100 % du carreau de base. */
-export const TALENT_PROJECTILE_DAMAGE_BONUS = 24 * HP_PER_PIP;
+// Talents « Tir rapide » et « Mitraillette » retires le 2026-12-01 (Baliste « tir brutal », decision d'Antoine) : leurs
+// constantes aussi (points rendus, run/metaProgress.ts REMOVED_TALENT_REFUNDS).
 /** reflexes_fantassin : ajoute a UnitStats.dodgeChance (base 0) des
  *  fantassins DU JOUEUR uniquement, voir main.ts. */
 export const TALENT_FANTASSIN_DODGE_CHANCE = 0.3;
@@ -970,14 +963,18 @@ export const ARCHER_ATTACK_RELEASE_FRACTION = 0.6;
  *  reste un multiplicateur RELATIF a cette base, donc s'ajuste automatiquement
  *  sans changement de code — exactement ce qu'Antoine a demande.
  */
-export const PLAYER_ARROW_COOLDOWN = 3 / 1.3;
+export const PLAYER_ARROW_COOLDOWN = 5;
+// ^ TIR BRUTAL (2026-12-01, decision d'Antoine : « cadence de tir reduite mais un tir avec beaucoup d'impact qui va
+//   infliger de gros degats a une cible ») : un tir toutes les 5 s (3 / 1,3 = 2,31 s avant).
 /** Degats internes (x10) : 2 degats affiches, cible ~20 % des degats d'une
  *  vague — assez pour compter, pas assez pour rendre l'armee decorative.
  *  G65 : 24 affiches (x12, pas x8 comme les unites) : x8 demanderait 8
  *  carreaux vises a la main par Maraudeur (3 avant) ; 24 en demande 5, et la
  *  part de la Baliste dans les degats d'une vague passe d'environ 20 % a
  *  environ 27 %, les combats d'unites durant 3 fois plus longtemps. PROVISOIRE. */
-export const PLAYER_ARROW_DAMAGE = 24 * HP_PER_PIP;
+export const PLAYER_ARROW_DAMAGE = 60 * HP_PER_PIP;
+// ^ TIR BRUTAL (2026-12-01, decision d'Antoine) : 60 degats affiches (24 avant), +10 % par rang de la Baliste
+//   (data/ballistaUpgrade.ts) ; la cible touchee est etourdie (BALLISTA_UPGRADE.stunSeconds*). PROVISOIRE.
 /** Vitesse de vol, en cases/seconde. Beaucoup plus lente qu'une fleche
  *  d'archer (quasi instantanee) : le trait doit rester visible et suivable
  *  a l'oeil tout au long de sa trajectoire, pas juste un flash.
@@ -1004,8 +1001,9 @@ export const PLAYER_ARROW_HIT_RADIUS = 0.63;
  *  6,5 cases de la zone de depart ennemie. 22,6 depuis le 2026-11-06 (18 avant,
  *  decision d'Antoine : 22,5 a 23 au plus, la plus petite valeur suffisante,
  *  PROVISOIRE) : depuis sa place dans le noyau du camp, a 6,4 cases du centre, elle
- *  atteint un ennemi contre le bout de palissade le plus lointain (22,58 cases). */
-export const PLAYER_ARROW_RANGE = 22.6;
+ *  atteint un ennemi contre le bout de palissade le plus lointain (22,58 cases). 25 depuis le 2026-11-30 (decision
+ *  d'Antoine, meme portee que la Tour, PROVISOIRE). */
+export const PLAYER_ARROW_RANGE = 25;
 /** Distance (en cases) entre la baliste du joueur et le coin (+X, +Z) du
  *  plateau — la position elle-meme est calculee depuis la taille REELLE du
  *  plateau (voir config/mapDef.ts, computePlayerArrowOrigin), pas une
@@ -1030,36 +1028,4 @@ export const PLAYER_ARROW_CORNER_INSET = 1.6;
  *  computePlayerArrowOrigin. */
 export const BALLISTA_TOWER_FOOTPRINT = 2.4;
 
-// --- Talent "Mitraillette" (2026-08-14, Précision, palier 2) -----------
-// Voir data/talents.ts (mitraillette) et main.ts (totalBallistaAttackSpeedBonus/
-// buildBallistaVolleyShots) pour l'implementation complete.
-
-/** Multiplicateur applique au TOTAL des bonus de vitesse d'attaque de la
- *  Baliste (Tir rapide + amelioration boutique + tout futur bonus) —
- *  JAMAIS a la cadence de base elle-meme (demande explicite d'Antoine :
- *  "je ne veux pas cadence de base x3, je veux BONUS DE VITESSE D'ATTAQUE
- *  x3"). Avec 0 bonus actif, 0 x 3 = 0 : la cadence de base reste inchangee. */
-export const TALENT_MACHINE_GUN_ATTACK_SPEED_MULTIPLIER = 3;
-
-/** Rayon de recherche (cases) autour du CURSEUR pour les 2 cibles
- *  secondaires de Mitraillette — volontairement "proche du curseur", pas
- *  toute la carte. Choisi entre HEAL_TARGET_RADIUS (2, une seule cible
- *  alliee precise) et l'aggroRange de l'archer (6, portee d'engagement
- *  normale) : assez genereux pour trouver un petit groupe d'ennemis proche
- *  du point vise, sans jamais aller chercher a l'autre bout du plateau. A
- *  ajuster si trop restrictif/permissif une fois vu en jeu. */
-export const MACHINE_GUN_SECONDARY_TARGET_RADIUS = 3;
-
-/** Petit decalage lateral (cases) applique au point de DEPART visuel des 2
- *  carreaux secondaires (gauche/droite de l'axe de tir principal) — purement
- *  cosmetique, pour que les 3 carreaux se lisent comme partant de la meme
- *  arme sans etre parfaitement superposes au depart (demande explicite,
- *  "ils doivent clairement sembler provenir de la meme arme"). */
-export const MACHINE_GUN_ORIGIN_OFFSET = 0.12;
-
-/** Decalage lateral (cases) applique au point VISE des carreaux secondaires
- *  quand aucun ennemi valide n'est trouve pour cette cible (0 ou 1 ennemi a
- *  portee, voir buildBallistaVolleyShots) — une "dispersion extremement
- *  faible" autour du curseur (demande explicite), jamais un vrai deuxieme
- *  point de visee independant. */
-export const MACHINE_GUN_FALLBACK_TARGET_OFFSET = 0.35;
+// Talent « Mitraillette » (2026-08-14) retire le 2026-12-01 avec ses constantes (Baliste « tir brutal »).

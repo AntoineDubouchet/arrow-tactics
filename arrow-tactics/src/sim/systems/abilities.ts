@@ -110,6 +110,11 @@ export function abilitySystem(
     // JAMAIS appelee, cassant le combat du Mage des qu'un batiment gameplay
     // existait dans la bataille.
     if (e.isBuilding) continue;
+    // Etourdie (2026-12-01, tir brutal de la Baliste) : aucune capacite ; une incantation en cours est perdue.
+    if (e.stunTimer > 0) {
+      e.cast = null;
+      continue;
+    }
 
     for (const key of Object.keys(e.abilityCooldowns) as (keyof typeof e.abilityCooldowns)[]) {
       const remaining = e.abilityCooldowns[key];

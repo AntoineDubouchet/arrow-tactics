@@ -6,9 +6,10 @@ import { waterCellKeys } from '../config/groundSurfaces';
 import { depositEndCaps, isBlockingResourceNode, resourceNodeCellKeys, resourceNodeCells, resourceNodesOf, type ResourceNode } from '../config/resourceNodes';
 import { computeCliffObstacles, resolveMapHeightField } from '../config/terrainElevation';
 import { Rng, randomSeed } from '../core/rng';
-import { getBuilding, type BuildingDef } from '../data/buildings';
+import { BUILDINGS, fieldPlotBox, getBuilding, type BuildingDef } from '../data/buildings';
+import { orientedBoxBounds } from '../core/orientedBox';
 import { getUnit, withEffectiveMoveSpeed, type UnitStats } from '../data/units';
-import { NO_EQUIPMENT_BONUS, type ConstructionState, type Entity, type HeroEquipmentBonus, type ProductionOrder, type RallyPoint, type Team, type TownResearchOrder } from './entity';
+import { NO_EQUIPMENT_BONUS, type BuildingAttackOverride, type ConstructionState, type Entity, type HeroEquipmentBonus, type ProductionOrder, type RallyPoint, type Team, type TownResearchOrder } from './entity';
 import { CONSTRUCTION_START_HP_FRACTION, heroStatsForLevel } from '../data/hero';
 import { areAllied } from './relations';
 import { ENEMY_LOOT_TABLES, LOOT_TABLES, rollLoot } from '../data/loot';
@@ -19,7 +20,7 @@ import { campClearSystem, campSystem, isChestLocked, type CampEvent, type CampSp
 import { canReachSite, heroDeathSystem, heroRespawnSystem, heroSpellSystem, heroWhirlwindSystem, heroWorkSystem, interruptHeroSpells, refreshHeroStats, type HeroEvent, type HeroWorkContext, type ItemDrop } from './systems/hero';
 import { loseCargoOnDeath, type CargoEvent } from './systems/cargo';
 import { rallyHarvestNode, workerSystem } from './systems/workers';
-import { createTownProgress, gainTownXp, isBuildingUnlocked, townXpSystem, type TownEvent, type TownProgress } from './town';
+import { createTownProgress, depositTownXpSystem, gainTownXp, isBuildingUnlocked, townXpSystem, type TownEvent, type TownProgress } from './town';
 import { DEFAULT_HERO_ID, heroKit, type HeroKit } from '../data/heroes';
 import { DEFAULT_UNIT_LEVEL, normalizeUnitLevel } from '../data/unitLevels';
 import { canHarvestResource, harvestNodeCapacity } from '../data/resources';
@@ -147,6 +148,10 @@ function computeResourceObstacles(obstacles: readonly ObstacleDef[], water: Read
  * ne doit jamais apparaitre dans ce dossier. C'est cette frontiere qui nous
  * permettra plus tard de simuler des batailles sans affichage.
  */
+/** Ids des sources de champ des Fermes (2026-11-30, ESSAI) : FARM_NODE_ID_BASE + id du batiment, hors des ids des
+ *  sources de la carte (indices de ses obstacles). */
+export const FARM_NODE_ID_BASE = 1_000_000;
+
 export class World {
   entities: Entity[] = [];
   tick = 0;
@@ -205,11 +210,15 @@ export class World {
   /** Progression de la ville du joueur pour la partie (2026-11-21, G63, sim/town.ts) : experience et
    *  niveau, partages par tous ses Heros ; remise a zero par clear() (nouvelle partie). */
   town: TownProgress = createTownProgress();
+  /** Unites deposees par les Villageois pas encore converties en XP de ville (2026-11-30, depositTownXpSystem). */
+  private depositXpRemainder = 0;
   /** Evenements de la ville du dernier step (experience gagnee, montees de niveau). */
   townEvents: TownEvent[] = [];
   /** Sources de ressources de la carte (decors exploitables par le Heros,
    *  config/resourceNodes.ts), par id. */
   resourceNodes: ReadonlyMap<number, ResourceNode> = new Map();
+  /** Champs de Maison cultives (2026-11-30, BuildingDef.fieldPlot) : ids des batiments. */
+  private readonly cultivatedFields = new Set<number>();
   /** Quantite restante de chaque source (id -> quantite) : bois d'un arbre,
    *  pierre d'un gros gisement (data/resources.ts, HARVEST_NODE_KINDS) au
    *  chargement de la carte, decomptee par la recolte (2026-11-02). */
@@ -268,6 +277,10 @@ export class World {
   /** Facteur de PV des pieces de mur, par camp et famille de murs (`team:wallType`, 2026-11-30, rang de la
    *  palissade) : deja resolu (setWallHpFactor) ; absent = 1. Remis a zero a chaque carte. */
   private wallHpFactors = new Map<string, number>();
+  /** Cases de vision ajoutees aux batiments de chaque camp (2026-11-30, rangs de la Tour) : deja resolues
+   *  (setBuildingVisionBonus) ; absent = 0. Donnees aux batiments presents et a ceux qui apparaissent ensuite. Remis
+   *  a zero a chaque carte. */
+  private buildingVisionBonuses = new Map<Team, number>();
   /** Items tombes au sol au dernier pas (coffre, ennemi abattu). */
   lootEvents: LootDropEvent[] = [];
   /** Outils de recolte deja RESOLUS par l'orchestration (run/
@@ -285,6 +298,10 @@ export class World {
    *  null hors Mode survie (« Tester le scénario ») — voir
    *  sim/systems/enemyReinforcements.ts. */
   enemyReinforcements: EnemyReinforcementState | null = null;
+  /** Renforts des vagues PRECEDENTES qui ont encore des groupes a faire entrer (2026-11-30 : vagues en file
+   *  d'attente, la suivante peut partir avant la fin de la precedente) ; avances au meme pas que la vague en
+   *  cours, retires une fois tous leurs groupes apparus. */
+  private earlierReinforcements: EnemyReinforcementState[] = [];
   /** Ennemis a faire apparaitre au dernier step (un groupe entier), vide
    *  sinon. Consomme par main.ts, qui appelle World.spawn avec les stats de
    *  la vague. */
@@ -430,6 +447,7 @@ export class World {
     this.workerHarvestSpeedFactors.clear();
     this.populationBonuses = null;
     this.wallHpFactors.clear();
+    this.buildingVisionBonuses.clear();
     // Petits tas d'une ancienne carte (MapDef.resourcePiles) : obsoletes, ignores (2026-11-23, G69).
     this.itemDrops = [];
     this.camps = [];
@@ -567,6 +585,7 @@ export class World {
       rally: null,
       abilityDamageBonus,
       rootTimer: 0,
+      stunTimer: 0,
       tauntTimer: 0,
       tauntSourceId: null,
       spikeCooldown: 0,
@@ -592,6 +611,7 @@ export class World {
       productionQueue: [],
       productionOrders: [],
       productionWaitingForPopulation: false,
+      productionPausedForPopulation: false,
       buildingAttack: null,
       wall: null,
     };
@@ -647,7 +667,8 @@ export class World {
     footprint?: ObstacleDef,
     hp?: number,
     maxHpOverride?: number,
-    attackDamageOverride?: number,
+    /** Attaque effective (Tour : rang du type), deja resolue ; absente : valeurs de base des donnees. */
+    attackOverride?: BuildingAttackOverride,
     /** Chantier (Entity.construction) : avancement et duree, ou absent
      *  (batiment construit). */
     construction?: ConstructionState,
@@ -728,6 +749,7 @@ export class World {
       rally: null,
       abilityDamageBonus: 0,
       rootTimer: 0,
+      stunTimer: 0,
       tauntTimer: 0,
       tauntSourceId: null,
       spikeCooldown: 0,
@@ -753,21 +775,25 @@ export class World {
       productionQueue: [],
       productionOrders: [],
       productionWaitingForPopulation: false,
-      // Batiment defensif (Tour) : degats EFFECTIFS du niveau propre du
-      // batiment (attackDamageOverride), base sinon. Premier tir des qu'une
-      // cible est a portee.
+      productionPausedForPopulation: false,
+      // Batiment defensif (Tour) : attaque EFFECTIVE du rang du type
+      // (attackOverride : degats, recharge, fleches par salve), base sinon.
+      // Premier tir des qu'une cible est a portee.
       buildingAttack: def.attack
         ? {
-            damage: attackDamageOverride ?? def.attack.damage,
+            damage: attackOverride?.damage ?? def.attack.damage,
             rangeTiles: def.attack.rangeTiles,
-            cooldownSeconds: def.attack.cooldownSeconds,
+            cooldownSeconds: attackOverride?.cooldownSeconds ?? def.attack.cooldownSeconds,
             projectileSpeed: def.attack.projectileSpeed,
+            arrows: attackOverride?.arrows ?? 1,
             timer: 0,
             targetId: null,
           }
         : null,
       // Piece de mur V2 : renseignee par spawnWallPiece.
       wall: null,
+      // Vision des batiments du camp (rangs de la Tour), deja resolue.
+      visionBonus: this.buildingVisionBonuses.get(team) ?? 0,
     };
     this.entities.push(entity);
     this.entityById.set(entity.id, entity);
@@ -1178,12 +1204,21 @@ export class World {
    *  (niveau du batiment, Baliste amelioree). PV actuels augmentes du MEME
    *  ECART que le maximum : les PV manquants restent les memes (convention
    *  des batiments), jamais au-dessus du nouveau maximum. */
-  applyBuildingStats(entity: Entity, maxHp: number, attackDamage?: number): void {
+  applyBuildingStats(entity: Entity, maxHp: number, attack?: BuildingAttackOverride | null): void {
     if (!entity.isBuilding) return;
     const delta = maxHp - entity.stats.maxHp;
     entity.stats = { ...entity.stats, maxHp };
     entity.hp = Math.min(maxHp, entity.hp + Math.max(0, delta));
-    if (attackDamage !== undefined && entity.buildingAttack) entity.buildingAttack = { ...entity.buildingAttack, damage: attackDamage };
+    // Attaque du nouveau rang (Tour) : degats, recharge et fleches ; le tir en cours garde son delai restant.
+    if (attack && entity.buildingAttack) entity.buildingAttack = { ...entity.buildingAttack, damage: attack.damage, cooldownSeconds: attack.cooldownSeconds, arrows: attack.arrows };
+  }
+
+  /** Cases de vision ajoutees aux batiments du camp `team` (2026-11-30, rangs de la Tour : +2 par rang), deja
+   *  resolues : retenues pour les batiments a venir et appliquees aux batiments presents (murs, chantiers compris :
+   *  un chantier garde sa vision propre tant qu'il n'est pas termine, voir visionRadiusOf). */
+  setBuildingVisionBonus(team: Team, cases: number): void {
+    this.buildingVisionBonuses.set(team, cases);
+    for (const e of this.entities) if (e.isBuilding && e.team === team && !e.destructible) e.visionBonus = cases;
   }
 
   /** Recherche de la ville (World.townResearch) : `techId` pendant `seconds` s de simulation. Renvoie l'id de la
@@ -1211,6 +1246,60 @@ export class World {
     return e.productionOrders.splice(index, 1)[0]!;
   }
 
+  /** Source de nourriture du champ cultive d'une Maison (2026-11-30), ou undefined. */
+  farmNodeOf(buildingId: number): ResourceNode | undefined {
+    return this.resourceNodes.get(FARM_NODE_ID_BASE + buildingId);
+  }
+
+  /** Cultive la parcelle du batiment `entityId` (2026-11-30, champ de la Maison, BuildingDef.fieldPlot) : bati et
+   *  vivant ; sa source de nourriture apparait au pas suivant (syncFarmNodes). Prix et rang : verifies par
+   *  l'orchestration. false sans parcelle, chantier, batiment mort ou champ deja cultive. */
+  cultivateField(entityId: number): boolean {
+    const e = this.entityById.get(entityId);
+    if (!e || !e.alive || !e.isBuilding || e.construction || !BUILDINGS[e.unitId]?.fieldPlot || this.cultivatedFields.has(entityId)) return false;
+    this.cultivatedFields.add(entityId);
+    return true;
+  }
+
+  /** Vrai si le champ du batiment `entityId` est cultive. */
+  isFieldCultivated(entityId: number): boolean {
+    return this.cultivatedFields.has(entityId);
+  }
+
+  /** Champs des Maisons (2026-11-30 ; essai Ferme avant) : une source de nourriture SANS LIMITE (aucune quantite
+   *  enregistree : inepuisable, voir cargo.ts) par champ cultive d'un batiment bati et vivant, d'id FARM_NODE_ID_BASE +
+   *  id du batiment, sur sa parcelle (derriere lui, praticable : les recolteurs se tiennent sur son pourtour) ;
+   *  retiree quand le batiment disparait. */
+  private syncFarmNodes(): void {
+    const add: ResourceNode[] = [];
+    const remove: number[] = [];
+    for (const id of this.resourceNodes.keys()) {
+      if (id < FARM_NODE_ID_BASE) continue;
+      const b = this.entityById.get(id - FARM_NODE_ID_BASE);
+      if (!b || !b.alive) remove.push(id);
+    }
+    for (const e of this.entities) {
+      if (!e.alive || !e.isBuilding || e.construction || !this.cultivatedFields.has(e.id)) continue;
+      const plot = BUILDINGS[e.unitId]?.fieldPlot;
+      if (!plot || this.resourceNodes.has(FARM_NODE_ID_BASE + e.id)) continue;
+      // Orientation du batiment : celle de son emprise (rectangle oriente).
+      const fp = e.footprintObstacle?.footprint;
+      const rotationY = fp && !Array.isArray(fp) && 'cos' in fp ? Math.atan2(fp.sin, fp.cos) : 0;
+      const box = fieldPlotBox(e.unitId, e.x, e.z, rotationY);
+      if (!box) continue;
+      const b = orientedBoxBounds(box);
+      add.push({ id: FARM_NODE_ID_BASE + e.id, x: box.x, z: box.z, resource: 'food', block: { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ }, maxWorkers: plot.maxWorkers, secondsPerUnit: plot.secondsPerUnit, name: 'Champ de la Maison' });
+    }
+    if (add.length === 0 && remove.length === 0) return;
+    const next = new Map(this.resourceNodes);
+    for (const id of remove) {
+      next.delete(id);
+      this.resourceNodeAmounts.delete(id);
+    }
+    for (const n of add) next.set(n.id, n);
+    this.resourceNodes = next;
+  }
+
   /** Contexte du travail du Heros (sources et tas). */
   private heroWork(): HeroWorkContext {
     return {
@@ -1226,10 +1315,13 @@ export class World {
       canReachSite: (e, site) => canReachSite(e, site, obstaclesForUnit(this.obstacles, e, e.stats.canTraverseWater === true), this.boardWidth, this.boardHeight),
       workerHarvestSpeed: (team) => this.workerHarvestSpeedFactors.get(team) ?? 1,
       harvestStandCapacity: (e, nodeId) => {
-        const box = this.resourceNodes.get(nodeId)?.block;
-        if (!box) return Infinity;
+        const node = this.resourceNodes.get(nodeId);
+        const box = node?.block;
+        if (!box) return node?.maxWorkers ?? Infinity;
         const obstacles = obstaclesForUnit(this.obstacles, e, e.stats.canTraverseWater === true);
-        return harvestStandCapacity(box, e.stats.radius, obstacles, cachedPathGrid(obstacles, this.boardWidth, this.boardHeight));
+        const places = harvestStandCapacity(box, e.stats.radius, obstacles, cachedPathGrid(obstacles, this.boardWidth, this.boardHeight));
+        // Champ d'une Ferme : plafond de recolteurs (ResourceNode.maxWorkers).
+        return Math.min(places, node.maxWorkers ?? Infinity);
       },
     };
   }
@@ -1239,9 +1331,12 @@ export class World {
    *  (plusieurs Heros), de tout autre Heros debout ; ordre fixe), ou null si
    *  elle est detruite. */
   private heroSpawnPoint(hero: Entity): { x: number; z: number } | null {
-    const ballista = this.entities.find((e) => e.alive && e.team === hero.team && e.unitId === 'ballista');
-    if (!ballista) return null;
-    const d = ballista.stats.radius + hero.stats.radius + 0.4;
+    // Point de retour (2026-12-01, decision d'Antoine : l'Hotel de ville est desormais le coeur du camp) : l'Hotel de
+    // ville debout ; a defaut (camp sans Hotel de ville, « Tester le scénario »), la Baliste.
+    const heart = this.entities.find((e) => e.alive && e.team === hero.team && e.unitId === 'townhall' && !e.construction)
+      ?? this.entities.find((e) => e.alive && e.team === hero.team && e.unitId === 'ballista');
+    if (!heart) return null;
+    const d = heart.stats.radius + hero.stats.radius + 0.4;
     const halfW = (this.boardWidth * TILE) / 2 - hero.stats.radius;
     const halfH = (this.boardHeight * TILE) / 2 - hero.stats.radius;
     const free = (x: number, z: number): boolean =>
@@ -1249,24 +1344,30 @@ export class World {
         const b = obstacleBounds(o);
         return x > b.minX - hero.stats.radius && x < b.maxX + hero.stats.radius && z > b.minZ - hero.stats.radius && z < b.maxZ + hero.stats.radius;
       }) && !this.entities.some((o) => o !== hero && o.alive && o.hero !== null && Math.hypot(o.x - x, o.z - z) < o.stats.radius + hero.stats.radius);
+    // Batiment a cour (Hotel de ville du camp, G85) : le Heros reparait au point d'apparition des recrues, dans la cour.
+    const courtSpawn = heart.footprintObstacle?.court?.spawn;
+    if (courtSpawn && free(courtSpawn.x, courtSpawn.z)) return { x: courtSpawn.x, z: courtSpawn.z };
     for (const ring of [1, 1.6, 2.4]) {
       for (const [dx, dz] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
         const len = Math.hypot(dx, dz);
-        const x = ballista.x + (dx / len) * d * ring;
-        const z = ballista.z + (dz / len) * d * ring;
+        const x = heart.x + (dx / len) * d * ring;
+        const z = heart.z + (dz / len) * d * ring;
         if (free(x, z)) return { x, z };
       }
     }
-    return { x: ballista.x, z: ballista.z + d };
+    return { x: heart.x, z: heart.z + d };
   }
 
   /** Defaite (2026-11-02, decision d'Antoine) : la Baliste du camp, coeur de
    *  la base, est detruite — que le Heros soit vivant ou mort (il ne revient
    *  que tant qu'elle tient, heroSpawnPoint). Faux pour un camp sans Baliste. */
   isBaseLost(team: Team): boolean {
+    // CONDITION DE DEFAITE (2026-12-01, decision d'Antoine) : l'Hotel de ville (la Baliste avant, qui devient un
+    // batiment constructible) ; un camp sans Hotel de ville (« Tester le scénario ») garde l'ancienne regle.
+    const heart = this.entities.some((e) => e.team === team && e.unitId === 'townhall') ? 'townhall' : 'ballista';
     let had = false;
     for (const e of this.entities) {
-      if (e.team !== team || e.unitId !== 'ballista') continue;
+      if (e.team !== team || e.unitId !== heart) continue;
       if (e.alive) return false;
       had = true;
     }
@@ -1284,6 +1385,8 @@ export class World {
    *  les creer avant le premier step ; les suivants arrivent pendant les
    *  steps (enemyReinforcementSpawns). */
   startEnemyReinforcements(plan: EnemyReinforcementPlan): EnemyReinforcementSpawn[] {
+    // Vague precedente pas encore entree en entier : ses groupes restants arrivent quand meme (file d'attente).
+    if (this.enemyReinforcements && pendingEnemyGroupCount(this.enemyReinforcements) > 0) this.earlierReinforcements.push(this.enemyReinforcements);
     this.enemyReinforcements = createEnemyReinforcementState(plan, this.tick);
     return stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal(), this.neverExplored);
   }
@@ -1312,7 +1415,9 @@ export class World {
 
   /** Groupes ennemis pas encore apparus (0 sans renforts). */
   pendingEnemyGroups(): number {
-    return this.enemyReinforcements ? pendingEnemyGroupCount(this.enemyReinforcements) : 0;
+    let pending = this.enemyReinforcements ? pendingEnemyGroupCount(this.enemyReinforcements) : 0;
+    for (const s of this.earlierReinforcements) pending += pendingEnemyGroupCount(s);
+    return pending;
   }
 
   /** Vrai quand tous les ennemis prevus ont ete crees : condition de la
@@ -1340,6 +1445,7 @@ export class World {
     this.townResearch = [];
     this.resourceDepletedEvents = [];
     this.enemyReinforcements = null;
+    this.earlierReinforcements = [];
     this.enemyReinforcementSpawns = [];
     this.assaultGoal = null;
     this.pathFailures = [];
@@ -1362,6 +1468,7 @@ export class World {
     this.buildingFootprints.clear();
     // Nouvelle partie : la ville repart du niveau 1 (G63).
     this.town = createTownProgress();
+    this.depositXpRemainder = 0;
     this.townEvents = [];
     this.seed = seed;
     this.rng = new Rng(seed);
@@ -1377,8 +1484,8 @@ export class World {
    *  avant. `cooldown`/`speed` optionnels : valeurs EFFECTIVES (deja
    *  modifiees par d'eventuels talents, voir main.ts) — fireArrowVolley()
    *  retombe sur les constantes de base si omis. */
-  fireArrowVolley(shots: ArrowShotSpec[], cooldown?: number, speed?: number): boolean {
-    return fireArrowVolley(this.playerArrow, shots, cooldown, speed);
+  fireArrowVolley(shots: ArrowShotSpec[], cooldown?: number, speed?: number, shooterId = 0): boolean {
+    return fireArrowVolley(this.playerArrow, shots, cooldown, speed, shooterId);
   }
 
   /** Met une commande du joueur en file (voir sim/orders.ts). Elle n'est pas
@@ -1394,6 +1501,8 @@ export class World {
       e.prevX = e.x;
       e.prevZ = e.z;
     }
+    // Champs des Fermes (2026-11-30, ESSAI) : source creee a la fin du chantier, retiree avec le batiment.
+    this.syncFarmNodes();
     const hasHero = this.entities.some((e) => e.hero);
     // Vivants au debut du pas : morts du pas (experience de la ville, mort des Heros, cargo perdu).
     const aliveBefore = new Set(this.entities.filter((e) => e.alive).map((e) => e.id));
@@ -1521,7 +1630,7 @@ export class World {
     this.damageEvents = [];
     for (const e of this.entities) if (e.damageTaken > 0) this.damageEvents.push({ entityId: e.id, amount: e.damageTaken });
     localDefenseSystem(this.entities, this.defenseAlerts, this.time, dt, this.orderEvents);
-    this.productionUpgradeEvents = tickProductionOrders(this.entities, dt);
+    this.productionUpgradeEvents = tickProductionOrders(this.entities, dt, this.populationBonuses);
     for (const done of tickTownResearch(this.townResearch, dt)) this.productionUpgradeEvents.push(done);
     this.productionSpawnEvents = buildingProductionSystem(this.entities, this.obstacles, this.populationBonuses);
     deathSystem(this.entities);
@@ -1531,6 +1640,8 @@ export class World {
     this.rollDeathLoot();
     // Experience de la ville (2026-11-21, G63) : chaque unite ennemie tombee ce pas, une fois, avec ou sans Heros.
     townXpSystem(this.entities, aliveBefore, this.town, this.heroEvents, this.townEvents);
+    // Et chaque tranche de 10 ressources deposees par un Villageois (2026-11-30).
+    this.depositXpRemainder = depositTownXpSystem(this.cargoEvents, (id) => this.entityById.get(id), this.depositXpRemainder, this.town, this.entities, this.heroEvents, this.townEvents);
     if (hasHero) {
       heroDeathSystem(this.entities, aliveBefore, this.heroEvents);
       heroRespawnSystem(this.entities, dt, (hero) => this.heroSpawnPoint(hero), this.heroEvents);
@@ -1540,10 +1651,20 @@ export class World {
     // admissible pour un renfort.
     this.updateExploration();
     // Apres les morts du tick : un terrain vide se constate ici.
-    this.enemyReinforcementSpawns = this.enemyReinforcements
-      ? stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal(), this.neverExplored)
-      : [];
-    this.blockedReinforcementGroup = this.enemyReinforcements?.blockedGroupIndex ?? null;
+    // Vagues precedentes d'abord (leurs groupes etaient dus avant), puis la vague en cours.
+    const spawns: EnemyReinforcementSpawn[] = [];
+    let blocked: number | null = null;
+    for (const s of this.earlierReinforcements) {
+      spawns.push(...stepEnemyReinforcements(s, this.tick, this.entities, this.obstacles, this.reachableFromGoal(), this.neverExplored));
+      blocked ??= s.blockedGroupIndex;
+    }
+    this.earlierReinforcements = this.earlierReinforcements.filter((s) => pendingEnemyGroupCount(s) > 0);
+    if (this.enemyReinforcements) {
+      spawns.push(...stepEnemyReinforcements(this.enemyReinforcements, this.tick, this.entities, this.obstacles, this.reachableFromGoal(), this.neverExplored));
+      blocked ??= this.enemyReinforcements.blockedGroupIndex;
+    }
+    this.enemyReinforcementSpawns = spawns;
+    this.blockedReinforcementGroup = blocked;
 
     this.tick++;
     this.time += dt;

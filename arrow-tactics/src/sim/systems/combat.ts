@@ -56,7 +56,8 @@ export function combatSystem(entities: Entity[], dt: number, rng: Rng, obstacles
 
   for (const e of entities) {
     // Tourbillon (2026-11-03) : aucune attaque de base pendant l'effet.
-    if (!e.alive || e.hero?.whirlwind) {
+    // Etourdie (2026-12-01, tir brutal de la Baliste) : aucune attaque, l'elan en cours est perdu.
+    if (!e.alive || e.hero?.whirlwind || e.stunTimer > 0) {
       e.pendingAttack = null;
       continue;
     }

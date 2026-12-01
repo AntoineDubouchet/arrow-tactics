@@ -20,12 +20,15 @@ const deg = (d: number) => (d * Math.PI) / 180;
 const placed = (id: string, x: number, z: number, rotationY = 0, def = getBuilding(id)) => ({ kind: 'building' as const, tilesX: def.footprintTilesX ?? 1, tilesZ: def.footprintTilesZ ?? 1, x, z, rotationY, footprint: buildingContinuousFootprint(id, x, z, rotationY) });
 const emptyWorld = (over: any = {}) => ({ isBuildableCell: () => true, flatLevelOver: () => 0, blockers: [], sources: [], walls: [], bodies: [], ...over });
 
+// ATTENTE ADAPTEE le 2026-11-30 (champ de la Maison) : la Maison a desormais une zone de pose 4 x 4 (sa parcelle de
+// champ derriere elle, tests/sim/champ-maison.mts) ; les controles de geometrie de pose portent sur la Forge, 2 x 2 sans
+// parcelle, comme la Maison avant. Les obstacles poses restent des Maisons (emprise 2 x 2 inchangee).
 // ---- 1. Pas de grille obligatoire : positions flottantes, distinctes.
 {
   const w = emptyWorld();
-  const issues = [[3.27, 8.63], [3.31, 8.63], [3.5, 8.5]].map(([x, z]) => checkBuildingPlacement('house', x, z, 0, w));
-  const a = buildingPlacementBox('house', 3.27, 8.63, 0);
-  const b = buildingPlacementBox('house', 3.31, 8.63, 0);
+  const issues = [[3.27, 8.63], [3.31, 8.63], [3.5, 8.5]].map(([x, z]) => checkBuildingPlacement('forge', x, z, 0, w));
+  const a = buildingPlacementBox('forge', 3.27, 8.63, 0);
+  const b = buildingPlacementBox('forge', 3.31, 8.63, 0);
   check('deux positions que l ancien arrondi a la grille confondait (3.27 et 3.31) : acceptees et distinctes, centre exact conserve', issues.every((i) => i === null) && a.x === 3.27 && a.z === 8.63 && b.x === 3.31 && Math.round(3.27 - 1) === Math.round(3.31 - 1), issues);
 }
 
@@ -34,13 +37,13 @@ const emptyWorld = (over: any = {}) => ({ isBuildableCell: () => true, flatLevel
   const h = placed('house', 0.37, 0.71);
   const w = emptyWorld({ blockers: [h] });
   const pad = BUILDING_PLACEMENT_PADDING;
-  check(`marge de pose ${pad} : ecart de ${pad + 0.01} accepte, ${pad - 0.01} refuse, chevauchement refuse`, checkBuildingPlacement('house', 0.37 + 2 + pad + 0.01, 0.71, 0, w) === null && checkBuildingPlacement('house', 0.37 + 2 + pad - 0.01, 0.71, 0, w) === 'building' && checkBuildingPlacement('house', 1.2, 0.9, 0, w) === 'building');
-  check('deux Maisons a coordonnees non entieres, proches sans se chevaucher : ecart reel de 0,21 case (l ancienne grille imposait un multiple d une case)', checkBuildingPlacement('house', 0.37 + 2.21, 1.13, 0, w) === null);
+  check(`marge de pose ${pad} : ecart de ${pad + 0.01} accepte, ${pad - 0.01} refuse, chevauchement refuse`, checkBuildingPlacement('forge', 0.37 + 2 + pad + 0.01, 0.71, 0, w) === null && checkBuildingPlacement('forge', 0.37 + 2 + pad - 0.01, 0.71, 0, w) === 'building' && checkBuildingPlacement('forge', 1.2, 0.9, 0, w) === 'building');
+  check('deux Maisons a coordonnees non entieres, proches sans se chevaucher : ecart reel de 0,21 case (l ancienne grille imposait un multiple d une case)', checkBuildingPlacement('forge', 0.37 + 2.21, 1.13, 0, w) === null);
   // Rotation : a 45°, une Maison deborde en coin (demi-diagonale 1,41) ; a 15° un peu moins.
   const gap = 2 + pad + 0.05;
-  const r45 = checkBuildingPlacement('house', 0.37 + gap, 0.71, deg(45), w);
-  const r0 = checkBuildingPlacement('house', 0.37 + gap, 0.71, 0, w);
-  const r15 = checkBuildingPlacement('house', 0.37 + gap, 0.71, BUILDING_ROTATION_STEP, w);
+  const r45 = checkBuildingPlacement('forge', 0.37 + gap, 0.71, deg(45), w);
+  const r0 = checkBuildingPlacement('forge', 0.37 + gap, 0.71, 0, w);
+  const r15 = checkBuildingPlacement('forge', 0.37 + gap, 0.71, BUILDING_ROTATION_STEP, w);
   check('rotation prise en compte : meme position valide a 0°, refusee a 15° et a 45° (le coin avance)', r0 === null && r15 === 'building' && r45 === 'building', { r0, r15, r45 });
   // Empreinte tournee : cote a cote une fois alignes, deux Maisons tournees de 15° passent la ou un AABB refuserait.
   const t = placed('house', 5.11, 5.23, deg(15));
@@ -49,20 +52,20 @@ const emptyWorld = (over: any = {}) => ({ isBuildableCell: () => true, flatLevel
   const along = 2 + pad + 0.02;
   const nx = 5.11 + along * Math.cos(deg(15));
   const nz = 5.23 - along * Math.sin(deg(15));
-  check('deux Maisons tournees de 15°, l une a cote de l autre le long de leur axe : acceptee, bien qu elle chevauche la boite englobante', checkBuildingPlacement('house', nx, nz, deg(15), w2) === null && nx - 1.3 < box.maxX, { nx, nz, box });
+  check('deux Maisons tournees de 15°, l une a cote de l autre le long de leur axe : acceptee, bien qu elle chevauche la boite englobante', checkBuildingPlacement('forge', nx, nz, deg(15), w2) === null && nx - 1.3 < box.maxX, { nx, nz, box });
 }
 
 // ---- 3. Ce qui refuse une pose.
 {
   const q = (id: string, over: any) => checkBuildingPlacement(id, 3.27, 8.63, 0, emptyWorld(over));
-  check('source debout (rectangle) : refusee ; a 0,3 case : acceptee', q('house', { sources: [{ minX: 3, maxX: 4, minZ: 9, maxZ: 10 }] }) === 'source' && q('house', { sources: [{ minX: 4.57, maxX: 5.57, minZ: 8, maxZ: 9 }] }) === null);
+  check('source debout (rectangle) : refusee ; a 0,3 case : acceptee', q('forge', { sources: [{ minX: 3, maxX: 4, minZ: 9, maxZ: 10 }] }) === 'source' && q('forge', { sources: [{ minX: 4.57, maxX: 5.57, minZ: 8, maxZ: 9 }] }) === null);
   const wall = { segment: { ax: 0, az: 9, bx: 9, bz: 9 }, clearance: 0.3 };
-  check('mur ou porte : refuse pres de la ligne, accepte a distance', q('house', { walls: [wall] }) === 'wall' && q('house', { walls: [{ ...wall, segment: { ax: 0, az: 12, bx: 9, bz: 12 } }] }) === null);
-  check('unite vivante sous l empreinte : refuse ; a distance de son rayon : accepte', q('house', { bodies: [{ x: 3.3, z: 8.6, radius: 0.5 }] }) === 'unit' && q('house', { bodies: [{ x: 5, z: 8.63, radius: 0.5 }] }) === null);
-  check('case absente ou d eau sous l empreinte reelle : refuse ; pente : refuse', q('house', { isBuildableCell: (x: number, z: number) => !(x === 3 && z === 8) }) === 'terrain' && q('house', { flatLevelOver: () => null }) === 'slope');
+  check('mur ou porte : refuse pres de la ligne, accepte a distance', q('forge', { walls: [wall] }) === 'wall' && q('forge', { walls: [{ ...wall, segment: { ax: 0, az: 12, bx: 9, bz: 12 } }] }) === null);
+  check('unite vivante sous l empreinte : refuse ; a distance de son rayon : accepte', q('forge', { bodies: [{ x: 3.3, z: 8.6, radius: 0.5 }] }) === 'unit' && q('forge', { bodies: [{ x: 5, z: 8.63, radius: 0.5 }] }) === null);
+  check('case absente ou d eau sous l empreinte reelle : refuse ; pente : refuse', q('forge', { isBuildableCell: (x: number, z: number) => !(x === 3 && z === 8) }) === 'terrain' && q('forge', { flatLevelOver: () => null }) === 'slope');
   // Coin d'une Maison tournee de 45° : une case que l'emprise droite ne touche pas la bloque ; et inversement.
   const onlyCorner = (x: number, z: number) => !(x === 6 && z === 5);
-  check('terrain lu sur l empreinte reelle : a 0° la Maison (4 ; 5) ne touche pas la case (6, 5) invalide, a 45° son coin la touche', checkBuildingPlacement('house', 4, 5, 0, emptyWorld({ isBuildableCell: onlyCorner })) === null && checkBuildingPlacement('house', 4.6, 5.5, deg(45), emptyWorld({ isBuildableCell: onlyCorner })) === 'terrain');
+  check('terrain lu sur l empreinte reelle : a 0° la Maison (4 ; 5) ne touche pas la case (6, 5) invalide, a 45° son coin la touche', checkBuildingPlacement('forge', 4, 5, 0, emptyWorld({ isBuildableCell: onlyCorner })) === null && checkBuildingPlacement('forge', 4.6, 5.5, deg(45), emptyWorld({ isBuildableCell: onlyCorner })) === 'terrain');
 }
 
 // ---- 4. Geometrie orientee.
@@ -182,7 +185,7 @@ function walk(w: any, unit: any, x: number, z: number, seconds = 25) {
   // Tous les batiments standards constructibles, une position flottante et une rotation.
   const ids = listBuyableBuildingIds().filter((b: string) => b !== 'palisade' && b !== 'palisade_gate');
   const results = ids.map((id: string) => { const issue = checkBuildingPlacement(id, 6.31, 7.77, deg(30), emptyWorld()); const r = scenario('villageois', id, 6.31, 7.77, deg(30)); return { id, issue, done: r.done, w: buildingFootprint(id).width, d: buildingFootprint(id).depth }; });
-  check(`tous les batiments standards (${ids.length}) : pose libre acceptee, chantier bati par un Villageois, emprises issues de BuildingDef`, ids.length >= 12 && results.every((r: any) => r.issue === null && r.done && r.w === getBuilding(r.id).footprintTilesX && r.d === getBuilding(r.id).footprintTilesZ), results);
+  check(`tous les batiments standards (${ids.length}) : pose libre acceptee, chantier bati par un Villageois, emprises issues de BuildingDef`, ids.length >= 11 && !ids.includes('mine') && results.every((r: any) => r.issue === null && r.done && r.w === getBuilding(r.id).footprintTilesX && r.d === getBuilding(r.id).footprintTilesZ), results);
   // Production : sortie d'un batiment tourne, unite hors du modele.
   const w = new World(11); w.setMap(walkMap);
   const bar = w.spawnBuilding(getBuilding('barracks'), 'player', 2.31, 3.17, placed('barracks', 2.31, 3.17, deg(30)));

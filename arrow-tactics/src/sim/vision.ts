@@ -11,11 +11,13 @@ import type { Entity, Team } from './entity';
 export function visionRadiusOf(e: Entity): number {
   // Heros : rayon resolu de son kit (Paladin 16,38 depuis le 2026-11-21, data/heroes.ts).
   if (e.hero) return e.hero.visionRadius;
-  if (e.unitId === 'ballista') return campVisionRadius(VISION_RADIUS.ballista);
-  if (e.unitId === 'townhall') return campVisionRadius(VISION_RADIUS.townhall);
+  // Rangs de la Tour (2026-11-30) : cases ajoutees a tout batiment termine du camp (Entity.visionBonus), chantiers exclus.
+  const bonus = e.isBuilding ? (e.visionBonus ?? 0) : 0;
+  if (e.unitId === 'ballista') return campVisionRadius(VISION_RADIUS.ballista) + bonus;
+  if (e.unitId === 'townhall') return campVisionRadius(VISION_RADIUS.townhall) + bonus;
   if (e.isBuilding && e.construction) return VISION_RADIUS.site;
-  if (e.unitId === 'tower') return VISION_RADIUS.tower;
-  if (e.isBuilding) return VISION_RADIUS.building;
+  if (e.unitId === 'tower') return VISION_RADIUS.tower + bonus;
+  if (e.isBuilding) return VISION_RADIUS.building + bonus;
   return VISION_RADIUS.unit;
 }
 

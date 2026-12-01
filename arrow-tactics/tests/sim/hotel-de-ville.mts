@@ -29,7 +29,8 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
     JSON.stringify(producibleUnits('townhall', 0)) === '["villageois"]' && productionHotkey('townhall', 'villageois') === 'A' && JSON.stringify(producibleUnits('tavern', 0)) === '["hero"]' && !producibleUnits('tavern', 0).includes('villageois')
     && getUnit('villageois').cost === 5 && unitProductionSeconds('villageois') === 8 && unitPopulationCost('villageois') === 1,
     { th: th.recruitmentUnlock, tavern: tavern.recruitmentUnlock, cost: getUnit('villageois').cost, s: unitProductionSeconds('villageois') });
-  check('donnees : Baliste inchangee par ailleurs (600 PV, grille G65, compte pour la defaite, jamais achetable) ; Hotel de ville 720 PV, 4 x 4', ballista.maxHp === 6000 && ballista.countsForDefeat && ballista.cost === undefined && th.maxHp === 7200 && th.footprintTilesX === 4 && th.footprintTilesZ === 4);
+  // ATTENTE ADAPTEE le 2026-12-01 (decision d'Antoine) : la Baliste est au menu Construire (30 or, 20 bois, 50 pierre).
+  check('donnees : Baliste 600 PV (grille G65), compte parmi les combattants, constructible (30 or, 20 bois, 50 pierre) ; Hotel de ville 720 PV, 4 x 4', ballista.maxHp === 6000 && ballista.countsForDefeat && ballista.cost === 30 && ballista.resourceCost?.wood === 20 && ballista.resourceCost?.stone === 50 && th.maxHp === 7200 && th.footprintTilesX === 4 && th.footprintTilesZ === 4);
 }
 
 // ---- Depot : Villageois en recolte, Baliste PLUS PROCHE que l'Hotel de ville.

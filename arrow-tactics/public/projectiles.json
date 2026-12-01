@@ -1,0 +1,58 @@
+{
+  "format": "arrow-tactics-projectiles",
+  "version": 1,
+  "projectiles": {
+    "archer": {
+      "forme": "fleche",
+      "modele": "reglable",
+      "longueur": 0.5,
+      "epaisseur": 0.035,
+      "pointe": 0.06,
+      "empennage": 0.14,
+      "echelle": 1,
+      "arc": 0.3,
+      "pointeCouleur": "#565e6d",
+      "futCouleur": "#c9d1de",
+      "empennageCouleur": "#7fb2e6",
+      "empennageCamp": true
+    },
+    "tower": {
+      "forme": "fleche",
+      "modele": "reglable",
+      "longueur": 0.5,
+      "epaisseur": 0.035,
+      "pointe": 0.06,
+      "empennage": 0.14,
+      "echelle": 1,
+      "arc": 0.3,
+      "pointeCouleur": "#565e6d",
+      "futCouleur": "#c9d1de",
+      "empennageCouleur": "#7fb2e6",
+      "empennageCamp": true
+    },
+    "ballista": {
+      "forme": "fleche",
+      "modele": "origine",
+      "longueur": 1,
+      "epaisseur": 0.06,
+      "pointe": 0.12,
+      "empennage": 0.26,
+      "echelle": 1,
+      "arc": 3.5,
+      "pointeCouleur": "#9aa3b2",
+      "futCouleur": "#c19a6b",
+      "empennageCouleur": "#4a90d9",
+      "empennageCamp": false
+    },
+    "fireball": {
+      "forme": "boule",
+      "taille": 1,
+      "arc": 0.9,
+      "coeur": "#fff6d2",
+      "coque": "#ff8c3c",
+      "halo": "#ff8c3c",
+      "haloExterieur": "#e8501f",
+      "traine": "#ff8c3c"
+    }
+  }
+}

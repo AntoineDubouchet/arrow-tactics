@@ -167,6 +167,12 @@ export class BuildingDamageFx {
     this.clearParticles();
   }
 
+  /** Le modele a change de taille (nouveau niveau visuel, 2026-11-30, Baliste a rang) : sa boite sera relue a la
+   *  prochaine fumee ; les volutes en vol restent. */
+  forgetBounds(): void {
+    this.box = null;
+  }
+
   dispose(): void {
     this.clearParticles();
   }

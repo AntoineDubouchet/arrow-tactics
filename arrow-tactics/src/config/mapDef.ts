@@ -69,13 +69,21 @@ export interface WallLineDef {
  *  virages), supprime le 2026-11-02 : jamais convertis. */
 const LEGACY_WALL_BUILDING_IDS: ReadonlySet<string> = new Set(['wall', 'wall_gate', 'wall_half', 'wall_corner_outside', 'wall_corner_inside']);
 
+/** Batiments gameplay retires du jeu : la Mine (production d'or passive), retiree le 2026-11-30 a la demande
+ *  d'Antoine. Une carte qui en pose la perd au chargement (dropLegacyWalls). */
+const REMOVED_BUILDING_IDS: ReadonlySet<string> = new Set(['mine']);
+
 /** Retire d'une liste de batiments de carte les murs du Wall V1 (rupture
- *  propre, pas de conversion vers la V2) ; journal de migration explicite
- *  s'il y en avait. La carte se charge normalement. */
+ *  propre, pas de conversion vers la V2) et les batiments retires du jeu
+ *  (REMOVED_BUILDING_IDS : Mine) ; journal de migration explicite s'il y en
+ *  avait. La carte se charge normalement. */
 export function dropLegacyWalls<T extends { buildingId: string }>(buildings: readonly T[]): T[] {
   const kept = buildings.filter((b) => !LEGACY_WALL_BUILDING_IDS.has(b.buildingId));
   if (kept.length < buildings.length) console.info(`[map] anciens murs ignorés : système de muraille V1 supprimé (${buildings.length - kept.length} pièce(s))`);
-  return kept;
+  // Batiments retires du jeu (Mine, 2026-11-30) : ignores de la meme facon, journal explicite.
+  const current = kept.filter((b) => !REMOVED_BUILDING_IDS.has(b.buildingId));
+  if (current.length < kept.length) console.info(`[map] bâtiments retirés du jeu ignorés : Mine (${kept.length - current.length})`);
+  return current;
 }
 
 /** Types de terrain disponibles pour une cellule — herbe/terre pour

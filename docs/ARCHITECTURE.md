@@ -127,11 +127,12 @@ simulation exécutable sans navigateur (scripts Node ponctuels).
 
 Dans `main.ts` (`new Loop(...)`) :
 
-- **`onStep(dt)`** : `world.step(dt)`, puis tir de la flèche : maintien de
-  Q avec le talent Tir rapide en mode MANUEL (`attemptAutoFire`), tir du
-  mode AUTO de la Baliste (`attemptBallistaAutoFire`, cible et point
-  anticipé par `sim/ballistaAuto.ts`) ; les deux passent par le même
-  `fireArrowIfReady` et la même recharge (`World.fireArrowVolley`). Puis
+- **`onStep(dt)`** : `world.step(dt)`, puis tir AUTO de chaque Baliste du joueur qui n'est pas reprise
+  en main (`attemptBallistaAutoFire`, cible et point anticipé par `sim/ballistaAuto.ts`) ; Q tire la
+  Baliste en manuel (`manualBallistaId`). Les deux passent par `fireBallistaAt` et la recharge de la
+  Baliste qui tire (`World.fireArrowVolley(…, shooterId)`, recharges par id dans `sim/playerArrow.ts`,
+  2026-12-01). Engins : celui de la Baliste de départ (`ballistaPlatform`) et ceux des Balistes
+  construites (`render/ballista.ts`, `attachBallistaEngine`, gardés dans la racine de leur vue). Puis
   lecture des événements du tick (§8).
 - **`onRender(alpha)`** : synchronisation des vues avec la simulation
   (interpolation `prevX/prevZ → x/z`), animations et VFX en temps réel
@@ -759,10 +760,9 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
   est fixée au démarrage de la run depuis la carte de départ
   (`resolveBallistaOrigin`, voir §10) ; plus rien ne la déplace depuis le
   retrait de l'agrandissement (2026-11-04).
-- **Production de la Mine** : gérée par `main.ts` en bataille réelle
-  (minuteur `mineProductionIntervalSeconds`, montant `rollMineGold` de
-  `run/mineUpgradeEffects.ts`, tiré d'un `Rng` dérivé de la graine du
-  `World`), pas par la simulation.
+- **Production de la Mine** : retirée avec la Mine le 2026-11-30 (elle était gérée par `main.ts`, minuteur et tirage
+  à graine, hors simulation) ; `config/mapDef.ts` (`REMOVED_BUILDING_IDS`, lu par `dropLegacyWalls`) écarte les
+  Mines des anciennes cartes.
 - **Bâtiments décoratifs** : dans l'éditeur et sur les cartes, ce sont de
   simples `ObstacleDef` `kind: 'building'`, jamais des entités.
 
@@ -811,10 +811,10 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
 
     `main.ts` la construit à la demande (`playerProgression()`, jamais
     stockée) ; « Tester le scénario » se joue avec `upgrades = {}`.
-  - Baliste : `ballistaUpgradeGoldCost(niveau)` = 1 × 2^niveau
-    (`BALLISTA_UPGRADE_GOLD_COST_BASE` / `_GROWTH`), `canBallistaLevelUp`
-    (`BALLISTA_UPGRADE.maxLevel`, absent = sans plafond). Aucun talent
-    n'intervient.
+  - Baliste : `ballistaUpgradeCost(niveau)` (`run/ballistaUpgradeEffects.ts`, depuis le 2026-11-30 : barème des
+    rangs en pierre + or, `BALLISTA_UPGRADE.costLadder` ; 1 × 2^niveau en or avant), `canBallistaLevelUp`
+    (`BALLISTA_UPGRADE.maxLevel` = 9, soit N10) ; le rang N demande la ville au niveau N
+    (`queueBallistaUpgradeOrder`). Aucun talent n'intervient.
   - Niveaux affichés : les niveaux internes partent de 0 ;
     `displayedUpgradeLevel` (niveau + 1) est la seule conversion vers
     l'affichage « Niv. N ».
@@ -836,7 +836,7 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     `BuildingDef.maxUpgradeLevel` (`isBuildingAtMaxLevel`) ;
     `canAffordBuildingUpgrade`, `applyBuildingUpgrade(levels, owned, id)`
     (niveau + 1 de l'exemplaire ou du type, déjà payé).
-  - Effets : `run/mineUpgradeEffects.ts`, `run/buildingUpgradeEffects.ts`
+  - Effets : `run/buildingUpgradeEffects.ts`
     (PV, dégâts), `data/production.ts` (unités débloquées),
     `BuildingDef.rosterBonusPerLevel` (bonus du roster, via
     `run/playerUnitStats.ts`), `BuildingDef.depositBonusPerLevel` (bonus de
@@ -859,7 +859,18 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     lu par `HeroWorkContext.workerHarvestSpeed` dans `sim/systems/cargo.ts`, `World.setPopulationBonuses` lu par
     `populationOfEntities`, `World.setWallHpFactor` lu par `spawnWallPiece` ; tous remis à zéro par `World.setMap`),
     `BuildingDef.upgradeRankOf` et `buildingRankId` (rang partagé : porte → palissade ; `typeRankLevel`), +15 % de PV
-    par rang (`BUILDING_RANK_HP_PERCENT`, `buildingRankHpFactor`, dans `effectiveBuildingMaxHp`).
+    par rang (`BUILDING_RANK_HP_PERCENT`, `buildingRankHpFactor`, dans `effectiveBuildingMaxHp`). Barème des rangs
+    (2026-11-30, soir) : `BuildingDef.upgradeCostLadder` (base + pas par ressource, lu par `buildingUpgradeCost`) et
+    niveau de ville requis (`upgradeRequiredTownLevel`, vérifié par `queueBuildingUpgradeOrder` sur
+    `World.town.level` et affiché par `buildingUpgradeRowsAndAction`, `BuildingQueueState.townLevel`). Tour N1 à N10
+    (2026-11-30) : attaque résolue par `effectiveBuildingAttack` (dégâts, recharge, flèches par salve) et donnée à la
+    simulation par `World.spawnBuilding` (`BuildingAttackOverride`) et `World.applyBuildingStats` ; salve dans
+    `sim/systems/buildingAttack.ts` (`BuildingAttackState.arrows`) ; vision des bâtiments résolue par
+    `buildingVisionBonus` (`run/rankEffects.ts`) et donnée par `World.setBuildingVisionBonus` (`Entity.visionBonus`,
+    lu par `visionRadiusOf`, remis à zéro par `World.setMap`). Vagues en file d'attente (2026-11-30) : `World` suit les
+    renforts de la vague en cours (`enemyReinforcements`) et ceux des vagues précédentes encore incomplètes
+    (`earlierReinforcements`), avancés au même pas ; `EnemyReinforcementPlan.tag` (numéro de vague) est recopié dans
+    chaque apparition, `main.ts` en tire les stats de la vague.
 - **Commandes de la file** (`run/productionOrders.ts`, 2026-11-05) :
   SOURCE UNIQUE du paiement, de la mise en file, de l'annulation et de la
   fin pour les quatre sortes de commandes de `Entity.productionOrders`
@@ -902,11 +913,9 @@ Consommation dans `main.ts` (`onStep`, après `world.step`) :
     - la progression est **globale et rétroactive** : aucune unité ne porte
       plus de niveau propre (`OwnedUnit.productionLevel` retiré).
   - `run/ballistaStats.ts` :
-    - `effectivePlayerArrowDamage`, `effectivePlayerArrowCooldown` et
-      `totalBallistaAttackSpeedBonus` reçoivent une `PlayerProgression`
-      (talents Tir rapide et Mitraillette, amélioration de la Baliste) ;
-      `effectivePlayerArrowSpeed` et `playerArrowBoltsPerVolley` ne
-      dépendent que des talents (`MetaProgress`) ;
+    - `effectivePlayerArrowDamage` et `effectivePlayerArrowStun` (étourdissement) reçoivent une
+      `PlayerProgression` (rang de la Baliste) ; `effectivePlayerArrowCooldown` et
+      `effectivePlayerArrowSpeed` sont fixes depuis le retrait des talents de Baliste (2026-12-01) ;
     - le type `BallistaStatus`, ses libellés (`BALLISTA_STATUS_LABELS`) et
       le format de la recharge restante (`formatBallistaCooldownSeconds`),
       partagés par le HUD de la Baliste et la fiche d'entité.
@@ -1630,9 +1639,9 @@ Bâtiments faits de nos propres pièces (CURRENT_STATE.md §16 quater,
 DESIGN_DECISIONS.md G85). **Jeu ordinaire** (depuis le soir du 2026-11-28) :
 les modèles **validés** (`public/batiments/index.json`, liste `jeu` :
 l'Hôtel de ville, la Maison, et depuis le 2026-11-29 l'Auberge, la palissade,
-sa porte et la Caserne) remplacent les modèles achetés ou le rendu procédural de leur
+sa porte et la Caserne, puis les suivants, dont la Baliste le 2026-11-30) remplacent les modèles achetés ou le rendu procédural de leur
 type de bâtiment, sans paramètre. **Aperçu**
-`batiments=atelier` : le brouillon de la Baliste aussi, les variantes
+`batiments=atelier` : les brouillons (aucun depuis le 2026-11-30), les variantes
 d'essai et le panneau du niveau visuel. Le modèle d'un bâtiment se choisit par son **type** : l'obstacle
 d'un bâtiment gameplay porte `ObstacleDef.buildingId` (posé par
 `main.ts`, `gameplayBuildingObstacle`), et `render/buildings.ts` prend
@@ -1641,7 +1650,7 @@ un décor de carte (sans type) garde son modèle acheté.
 
 | Fichier | Rôle |
 |---|---|
-| `data/buildingModels.ts` | Format pur, sans rendu : `BuildingModel` (JSON versionné, `format: 'arrow-tactics-batiment'`, `version: 3` à l'écriture, versions 1 à 3 à la lecture), `PIECE_KINDS` (quinze formes : libellé, famille, matière et taille de départ, aide d'orientation ; **l'identifiant d'un type est celui du fichier, ne jamais le renommer**), `PIECE_FAMILIES`, `PIECE_MATTERS` (douze matières, dont `toile-faction`), pièces (`type`, `matiere`, `position`, `rotation` en degrés XYZ, `taille`, `niveau`, `jusqu`, `remplace`, `partie: 'tourelle'`, `graine`), ancres (`entree`, `foyer`, `visee`, `tir`, et pour un bâtiment à cour `depot`, `recrues`), `collisions` facultatives (rectangles au sol), `moduleRempart` facultatif (2026-11-29 : pièce de mur — longueur de référence, face extérieure, battants `articulations` avec préfixe des pièces, gond et ouverture), `parseBuildingModel` (validation, erreurs lisibles), `serializeBuildingModel` (une pièce par ligne, valeurs au millième), `piecesAtLevel` (règle des niveaux), `definedLevels`, `buildingPlanOf` (plan au sol d'un modèle à collisions) |
+| `data/buildingModels.ts` | Format pur, sans rendu : `BuildingModel` (JSON versionné, `format: 'arrow-tactics-batiment'`, `version: 3` à l'écriture, versions 1 à 3 à la lecture), `PIECE_KINDS` (seize formes : libellé, famille, matière et taille de départ, aide d'orientation ; **l'identifiant d'un type est celui du fichier, ne jamais le renommer** ; `torche` depuis le 2026-12-01 : aucune géométrie fusionnée, `render/buildingKit.ts` pose à sa place la torche de `render/fireProps.ts` (`buildTorch`, flammes animées dans le shader, aucune lumière), dans `BuiltBuilding.torches` en jeu et en enfant du maillage de la pièce dans l'atelier ; refaite à chaque niveau), `PIECE_FAMILIES`, `PIECE_MATTERS` (quatorze matières, dont `toile-faction`, et `terre`, `feuillage` depuis le 2026-11-30), pièces (`type`, `matiere`, `position`, `rotation` en degrés XYZ, `taille`, `niveau`, `jusqu`, `remplace`, `partie: 'tourelle'`, `graine`), ancres (`entree`, `foyer`, `visee` — avec `hauteurs` facultatives depuis le 2026-11-30 : hauteur du pivot à chaque niveau, lue par `viseeAtLevel` —, `tir`, et pour un bâtiment à cour `depot`, `recrues`), `collisions` facultatives (rectangles au sol), `moduleRempart` facultatif (2026-11-29 : pièce de mur — longueur de référence, face extérieure, battants `articulations` avec préfixe des pièces, gond et ouverture), `parseBuildingModel` (validation, erreurs lisibles), `serializeBuildingModel` (une pièce par ligne, valeurs au millième), `piecesAtLevel` (règle des niveaux), `definedLevels`, `buildingPlanOf` (plan au sol d'un modèle à collisions) |
 | `config/buildingPlans.ts` | **Plan au sol** d'un bâtiment à cour (2026-11-28, forum), pur, sans `data/` : `BuildingPlan` (emprise, ancre d'entrée, murs, dépôt, recrues, repère du bâtiment), `BuildingPlans` (par bâtiment du jeu) ; passage en monde, rotation comprise : `planToWorld`, `planRectBox`, `planFootprintBox`, `planEntrance`, `planExitDirection`, `planExitPoint` (sortie d'une recrue), `planParvis` (raccord des chemins) |
 | `render/buildingKit.ts` | Constructeur **unique** : géométrie générée de chaque pièce (`pieceGeometry`, déterministe : tirages de la graine et du nom de la pièce), un générateur par forme (rondin et pieu, poutre et planche, demi-rondin, contrefiche, pans en rangs, à clin et en bardeaux, quatre pierres, tonneau, toile), palettes par matière ; **toile de faction** : palette tirée de `config/factions.ts` à la construction (`factionClothPalette`, option `faction`, Bleu par défaut, gardée dans `BuiltBuilding.faction` pour les reconstructions) ; `buildBuildingModel(model, niveau, { separe, faction })` : pièces fusionnées (jeu : un maillage `atelier_corps`, plus `atelier_tourelle` posée sur l'ancre `visee`) ou un maillage par pièce (atelier) ; `rebuildBuildingModel` (autre niveau sans toucher aux maillages) ; `buildingFingerprint(model, niveau, faction)` / `geometryFingerprint` (contrôle) |
 | `render/buildingAtelier.ts` | Chargement des modèles (`loadAtelierModels`) : `public/batiments/index.json` (`fetchRepositoryIndex` : `modeles`, `jeu`), puis les modèles validés (jeu ordinaire) ou tous (aperçu `batiments=atelier`, lu dans l'adresse), variante d'essai du stockage local (`essaiModele=1`, clé `arrowTactics.batiments.essai`), `atelierModelOf(type)`, `atelierFactionOfKey` (faction du propriétaire d'après la clé d'équipe du modèle acheté remplacé : `blue_` = le joueur), `atelierBuildingPlans` (plans au sol des modèles à collisions, lus par `main.ts` avant la génération du monde), instances suivies (`createAtelierInstance(model, faction)`), niveau visuel commun (`setAtelierVisualLevel`, niveau choisi qui passe avant les rangs), rang visuel par type (`setAtelierRankLevel`, depuis le 2026-11-29 : Camp d'archerie, Scierie et Camp de mineur, donné par `main.ts` `syncAtelierRankLevels` pour les types `BuildingDef.modelLevelFollowsRank`), contrôles en lecture seule `window.arrowBatiments` : `etat()` (modèles, niveau, niveau choisi, rangs, niveaux montrés en scène, empreintes des géométries en scène), `sommetsDans(id, min, max)` (sommets du corps en scène d'un modèle dans une boîte de son repère : une pièce essayée est-elle au bon endroit ?), `couleursDans(id, min, max)` (couleurs de ces sommets : pierre grise, toile bleue…) et `plans()` |
@@ -1660,7 +1669,11 @@ un décor de carte (sans type) garde son modèle acheté.
   du bâtiment à la place du modèle KayKit, sans mise à l'échelle de l'emprise),
   `render/ballista.ts` (`buildBallistaTowerPlatform` : socle et tourelle
   d'atelier, mêmes pivots — `ballista.rotation.y`, hauteur de départ du tir —,
-  recul bref au tir ; la Baliste n'est qu'un brouillon), `render/palisade.ts`
+  recul bref au tir ; sans pièces `tourelle` (2026-11-30, Baliste en dix
+  niveaux), `mountEngineOnPlatform` pose l'engin FBX du jeu (`buildBallista`) sur
+  le pivot du niveau montré et le remonte à chaque changement de niveau
+  (`onAtelierLevelChange`) ; `main.ts` relève alors le départ du trait
+  (`onMountHeightChange`) ; modèle validé depuis le 2026-11-30), `render/palisade.ts`
   (`buildWallPieceView` : rempart d'atelier du type de la pièce de mur,
   `render/wallModels.ts` ; pieux défensifs posés sur ses battants d'après leur
   sens et leur largeur), `render/buildingView.ts` (angle d'ouverture d'un
@@ -1737,7 +1750,14 @@ un décor de carte (sans type) garde son modèle acheté.
   avec l'Atelier : `createHeldPiece`), `render/heroEquipmentView.ts` (arme
   / bouclier du Héros, outil temporaire), `render/itemDropViews.ts`.
 - Outils : `workshop/workshopStage.ts` (scène d'aperçu partagée Atelier /
-  Éditeur d'items), `itemEditor/` (`itemEditorConfig.ts` pur, UI).
+  Éditeur d'items), `itemEditor/` (`itemEditorConfig.ts` pur, UI ; section « Projectiles » depuis le 2026-12-01).
+- **Apparence des projectiles** (2026-12-01) : `data/projectileStyles.ts` (pur : quatre familles `archer`, `tower`,
+  `ballista`, `fireball`, styles d'origine, lecture bornée et export de `public/projectiles.json`) ;
+  `render/projectileStyles.ts` (styles en vigueur, chargés par `main.ts` au démarrage, remplacés en direct par
+  l'éditeur ; `buildArrowMesh`, flèche réglable en trois boîtes, identique à l'ancienne avec les réglages
+  d'origine). Lus par `render/projectiles.ts` (Archers, Tour), `render/playerArrowView.ts` (carreau : modèle importé
+  recoloré ou flèche réglable) et `render/fireballView.ts` (taille, couleurs, arc). Rendu seulement : la simulation
+  ne lit aucun style.
 
 ## 13 quater. Camps neutres et coffres
 
@@ -1840,7 +1860,9 @@ un décor de carte (sans type) garde son modèle acheté.
   actions `lockGate` / `unlockGate` de la fiche (`withRealtimeActions`,
   `onEntityInfoAction`), ligne « Porte » dans `battleBuildingInfo`.
 - Murailles diagonales : supprimées avec le Wall V1 (2026-11-02, §13 octies).
-- Défaite : `World.isBaseLost`. HUD : `ui/actionProgress.ts`.
+- Défaite : `World.isBaseLost` (Hôtel de ville depuis le 2026-12-01 ; la Baliste pour un camp sans Hôtel de ville).
+  Étourdissement : `Entity.stunTimer`, posé par `sim/playerArrow.ts`, décompté par `movementSystem`, respecté par
+  le mouvement, le combat et les capacités. HUD : `ui/actionProgress.ts`.
 
 ## 13 septies. Niveau d'unité, règles de survie, sol du village, HUD officiel
 

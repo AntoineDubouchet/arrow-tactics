@@ -25,14 +25,14 @@ const GROUP_TITLES: Readonly<Record<ActionGroup, string>> = { produce: 'Recrutem
 function groupOf(id: EntityInfoAction['id']): ActionGroup {
   if (id === 'produceUnit' || id === 'buildStructure') return 'produce';
   if (id === 'cancelProduction') return 'queue';
-  if (id === 'upgradeBuilding' || id === 'upgradeBallista') return 'upgrades';
+  if (id === 'upgradeBuilding' || id === 'upgradeBallista' || id === 'cultivateField') return 'upgrades';
   if (id === 'research') return 'research';
   return 'commands';
 }
 
 /** Libelles « quoi — cout · duree » (recrutement, amelioration, recherche) et « quoi — cout » (reparation) :
  *  presentes en colonnes (nom, cout, duree). Le texte du bouton reste le libelle complet, separateurs compris. */
-const RICH_IDS: ReadonlySet<EntityInfoAction['id']> = new Set(['produceUnit', 'upgradeBuilding', 'upgradeBallista', 'research', 'repairBuilding']);
+const RICH_IDS: ReadonlySet<EntityInfoAction['id']> = new Set(['produceUnit', 'upgradeBuilding', 'upgradeBallista', 'research', 'repairBuilding', 'cultivateField']);
 const TIMED_LABEL = /^(.*?)( — )(.+?)( · )(\d+(?:[.,]\d+)? s)$/;
 const COST_LABEL = /^(.*?)( — )(.+)$/;
 

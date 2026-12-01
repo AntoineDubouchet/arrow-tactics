@@ -96,20 +96,36 @@ export function buildingAttackSystem(
     attack.targetId = target?.id ?? null;
     if (!target || attack.timer > 0) continue;
 
-    const projectile: BuildingProjectile = {
-      id: nextProjectileId(),
-      attackerId: e.id,
-      targetId: target.id,
-      fromX: e.x,
-      fromZ: e.z,
-      prevElapsed: 0,
-      elapsed: 0,
-      duration: Math.max(0.05, dist(e.x, e.z, target.x, target.z) / attack.projectileSpeed),
-      damage: attack.damage,
-    };
-    projectiles.push(projectile);
+    // Salve (2026-11-30, rangs de la Tour) : la cible suivie, puis les autres ennemis a portee les plus proches (a
+    // distance egale, le plus petit id), une fleche chacun ; s'il y a moins d'ennemis que de fleches, les suivantes
+    // reprennent les memes cibles dans le meme ordre. Deterministe.
+    const volley: Entity[] = [target];
+    if (attack.arrows > 1) {
+      const others: { e: Entity; d: number }[] = [];
+      for (const other of entities) {
+        if (other === target || !isValidTarget(e, other) || !inRange(e, other, attack.rangeTiles)) continue;
+        others.push({ e: other, d: dist(e.x, e.z, other.x, other.z) });
+      }
+      others.sort((a, b) => a.d - b.d || a.e.id - b.e.id);
+      for (const o of others.slice(0, attack.arrows - 1)) volley.push(o.e);
+    }
+    for (let k = 0; k < attack.arrows; k++) {
+      const t = volley[k % volley.length]!;
+      const projectile: BuildingProjectile = {
+        id: nextProjectileId(),
+        attackerId: e.id,
+        targetId: t.id,
+        fromX: e.x,
+        fromZ: e.z,
+        prevElapsed: 0,
+        elapsed: 0,
+        duration: Math.max(0.05, dist(e.x, e.z, t.x, t.z) / attack.projectileSpeed),
+        damage: attack.damage,
+      };
+      projectiles.push(projectile);
+      events.push({ kind: 'fired', attackerId: e.id, targetId: t.id, projectileId: projectile.id });
+    }
     attack.timer = attack.cooldownSeconds;
-    events.push({ kind: 'fired', attackerId: e.id, targetId: target.id, projectileId: projectile.id });
   }
 
   return events;

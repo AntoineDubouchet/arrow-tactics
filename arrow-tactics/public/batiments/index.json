@@ -2,6 +2,7 @@
   "modeles": [
     "hotel-de-ville",
     "maison",
+    "champ",
     "auberge",
     "baliste",
     "palissade",
@@ -11,12 +12,15 @@
     "scierie",
     "camp-de-mineurs",
     "forge",
-    "ecurie"
+    "ecurie",
+    "tour"
   ],
   "jeu": [
     "hotel-de-ville",
     "maison",
+    "champ",
     "auberge",
+    "baliste",
     "palissade",
     "porte-de-palissade",
     "caserne",
@@ -24,6 +28,7 @@
     "scierie",
     "camp-de-mineurs",
     "forge",
-    "ecurie"
+    "ecurie",
+    "tour"
   ]
 }

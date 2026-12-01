@@ -74,6 +74,9 @@ export const PIECE_KINDS = {
   'pierre-ronde': { nom: 'Pierre ronde', famille: 'pierre', matiere: 'pierre', aide: 'Grosse pierre arrondie, base à plat, à caler au pied d’un poteau', taille: [0.34, 0.26, 0.32] },
   tonneau: { nom: 'Tonneau', famille: 'divers', matiere: 'bois', aide: 'Tonneau debout', taille: [0.5, 0.62, 0.5] },
   toile: { nom: 'Toile', famille: 'divers', matiere: 'toile', aide: 'Toile qui pend (largeur X, hauteur Y)', taille: [0.7, 0.9, 0.03] },
+  // 2026-12-01 (demande d'Antoine) : la torche des portes de palissade, a vraie flamme animee, posee par le jeu a la
+  // place de la piece (render/buildingKit.ts) ; sa matiere n'est pas lue. Aucune lumiere.
+  torche: { nom: 'Torche (feu réel)', famille: 'divers', matiere: 'bois', aide: 'Torche à vraie flamme animée, celle des portes de palissade : manche debout, flamme en haut (+Y) ; centre de la pièce au milieu de la torche. Pas de lumière, la matière ne compte pas', taille: [0.14, 1.05, 0.14] },
 } as const satisfies Record<string, { nom: string; famille: PieceFamily; matiere: PieceMatter; aide: string; taille: readonly [number, number, number] }>;
 export type PieceKind = keyof typeof PIECE_KINDS;
 
@@ -93,6 +96,9 @@ export const PIECE_MATTERS = {
   'toile-faction': 'Toile de faction',
   fer: 'Fer',
   corde: 'Corde',
+  // 2026-11-30 (champ de la Maison) : terre labouree et plants.
+  terre: 'Terre',
+  feuillage: 'Feuillage',
 } as const satisfies Record<string, string>;
 export type PieceMatter = keyof typeof PIECE_MATTERS;
 
@@ -126,8 +132,9 @@ export interface BuildingAnchors {
   entree: { x: number; z: number; angle: number };
   /** Hotel de ville : place du feu de camp. */
   foyer?: { x: number; y: number; z: number };
-  /** Baliste : pivot de visee (lacet). */
-  visee?: { x: number; y: number; z: number };
+  /** Baliste : pivot de visee (lacet). `hauteurs` (2026-11-30, Baliste en dix niveaux) : hauteur du pivot a chaque
+   *  niveau, du 1 au 10 (un niveau sans valeur prend `y`) ; l'engin monte avec sa plateforme (viseeAtLevel). */
+  visee?: { x: number; y: number; z: number; hauteurs?: number[] };
   /** Baliste : depart du carreau, dans le repere de la tourelle (avant = -Z). */
   tir?: { x: number; y: number; z: number };
   /** Batiment a cour (version 3) : point de depot de la recolte, dans la cour. */
@@ -237,7 +244,10 @@ export function parseBuildingModel(raw: unknown): BuildingModel {
   const foyer = point(ancres['foyer']);
   if (foyer) model.ancres.foyer = foyer;
   const visee = point(ancres['visee']);
-  if (visee) model.ancres.visee = visee;
+  if (visee) {
+    const h = (ancres['visee'] as Record<string, unknown>)['hauteurs'];
+    model.ancres.visee = Array.isArray(h) ? { ...visee, hauteurs: h.slice(0, BUILDING_LEVEL_MAX).map((v) => num(v, visee.y)) } : visee;
+  }
   const tir = point(ancres['tir']);
   if (tir) model.ancres.tir = tir;
   const depot = point(ancres['depot']);
@@ -287,7 +297,7 @@ export function serializeBuildingModel(model: BuildingModel): string {
     ancres: {
       entree: { x: round3(model.ancres.entree.x), z: round3(model.ancres.entree.z), angle: round3(model.ancres.entree.angle) },
       ...(model.ancres.foyer ? { foyer: pt(model.ancres.foyer) } : {}),
-      ...(model.ancres.visee ? { visee: pt(model.ancres.visee) } : {}),
+      ...(model.ancres.visee ? { visee: { ...pt(model.ancres.visee), ...(model.ancres.visee.hauteurs ? { hauteurs: model.ancres.visee.hauteurs.map(round3) } : {}) } } : {}),
       ...(model.ancres.tir ? { tir: pt(model.ancres.tir) } : {}),
       ...(model.ancres.depot ? { depot: pt(model.ancres.depot) } : {}),
       ...(model.ancres.recrues ? { recrues: pt(model.ancres.recrues) } : {}),
@@ -334,6 +344,14 @@ export function piecesAtLevel(model: BuildingModel, level: number): BuildingPiec
   const replaced = new Set<string>();
   for (const p of present) if (p.remplace) replaced.add(p.remplace);
   return present.filter((p) => !replaced.has(p.id));
+}
+
+/** Pivot de visee (Baliste) au niveau `level` : sa hauteur suit `visee.hauteurs` quand elles sont donnees. */
+export function viseeAtLevel(model: BuildingModel, level: number): { x: number; y: number; z: number } | undefined {
+  const v = model.ancres.visee;
+  if (!v) return undefined;
+  const L = Math.min(BUILDING_LEVEL_MAX, Math.max(1, Math.round(level)));
+  return { x: v.x, y: v.hauteurs?.[L - 1] ?? v.y, z: v.z };
 }
 
 /** Niveaux ou l'apparence du modele change (toujours 1 en tete) : reperes de l'atelier. */

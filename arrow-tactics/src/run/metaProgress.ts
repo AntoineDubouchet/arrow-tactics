@@ -161,6 +161,9 @@ export const REMOVED_TALENT_REFUNDS: Readonly<Record<string, number>> = {
   soins_excedentaires: 2,
   recyclage: 2,
   butin_de_guerre: 1,
+  // 2026-12-01 (Baliste « tir brutal », decision d'Antoine) : Tir rapide (1) et Mitraillette (2).
+  tir_rapide: 1,
+  mitraillette: 2,
 };
 
 /**

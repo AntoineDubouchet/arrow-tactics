@@ -147,6 +147,11 @@ export interface ResourceNode {
   size?: 'small';
   /** Quantite initiale personnalisee par la carte (ObstacleDef.resourceAmount) ; absente : capacite du type. */
   amount?: number;
+  /** Champ d'une Ferme (2026-11-30, ESSAI) : recolteurs au plus en meme temps, secondes par unite (au lieu de
+   *  HARVEST_NODE_KINDS), nom affiche. Absents : regles du type de source. */
+  maxWorkers?: number;
+  secondsPerUnit?: number;
+  name?: string;
 }
 
 /** Vrai pour un PETIT gisement (rocher marque `deposit: 'small'`). */

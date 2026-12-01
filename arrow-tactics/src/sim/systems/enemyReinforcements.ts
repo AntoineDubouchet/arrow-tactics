@@ -41,6 +41,9 @@ export interface EnemyReinforcementPlan {
    *  stepEnemyReinforcements, fourni par World depuis sim/exploration.ts). Sans case admissible :
    *  aucune apparition, le groupe reste du (blockedGroupIndex). */
   unexploredOnly?: boolean;
+  /** Etiquette de l'appelant (2026-11-30 : numero de la vague, plusieurs vagues pouvant faire entrer leurs groupes en
+   *  meme temps), recopiee telle quelle dans chaque apparition ; jamais lue ici. */
+  tag?: number;
 }
 
 /** Etat explicite des renforts de la vague en cours. */
@@ -65,6 +68,8 @@ export const BLOCKED_GROUP_RETRY_TICKS = 30;
 
 export interface EnemyReinforcementSpawn {
   groupIndex: number;
+  /** EnemyReinforcementPlan.tag du plan d'origine (numero de vague), absent sans etiquette. */
+  tag?: number;
   unitId: string;
   x: number;
   z: number;
@@ -125,7 +130,8 @@ export function stepEnemyReinforcements(state: EnemyReinforcementState, tick: nu
   state.nextGroupIndex++;
   state.nextSpawnTick = tick + state.plan.delayTicks;
   state.emptySinceTick = null;
-  return group.map((unit, i) => ({ groupIndex, unitId: unit.unitId, x: cells[i]!.x, z: cells[i]!.z }));
+  const tag = state.plan.tag;
+  return group.map((unit, i) => ({ groupIndex, unitId: unit.unitId, x: cells[i]!.x, z: cells[i]!.z, ...(tag !== undefined ? { tag } : {}) }));
 }
 
 /**
