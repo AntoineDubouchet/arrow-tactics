@@ -333,7 +333,7 @@ export const UNITS: Record<string, UnitDef> = {
         castTime: 0.6,
         // "relativement lent, beaucoup plus gros qu'une fleche" — pas donnee
         // precisement par Antoine, choisie par Claude : plus lent que la
-        // carreau de la Baliste (PLAYER_ARROW_SPEED = 13,5) pour un temps de vol
+        // carreau de la Baliste (PLAYER_ARROW_SPEED = 13,5 alors, 40 depuis le 2026-12-04) pour un temps de vol
         // nettement lisible sur toute la plage 2-6 cases (~0.33 a 1s).
         projectileSpeed: 6,
         // 4 degats affiches = 40 internes (meme convention que les PV)

@@ -1,4 +1,5 @@
 import { obstacleBounds, obstacleCenter, type ObstacleBounds, type ObstacleDef } from './constants';
+import { FISH_SCHOOL } from '../data/resources';
 
 /**
  * Sources de ressources (2026-11-01, direction Hero RTS) : les DECORS de la
@@ -33,6 +34,15 @@ export const BERRY_BUSH_PROP_MODEL = 'berry_bush';
 
 export function isBerryBushPropModel(model: string | undefined): boolean {
   return model === BERRY_BUSH_PROP_MODEL;
+}
+
+/** Modele de jeu du BANC DE POISSONS (2026-12-04, demande d'Antoine) : un decor `kind: 'prop'` portant ce `propModel`,
+ *  pose au centre d'une case d'eau, est une source de nourriture « Banc de poissons » (data/resources.ts FISH_SCHOOL :
+ *  nom, reserve, rythme ; render/fishSchools.ts le dessine). Seul critere, partout. */
+export const FISH_SCHOOL_PROP_MODEL = 'fish_school';
+
+export function isFishSchoolPropModel(model: string | undefined): boolean {
+  return model === FISH_SCHOOL_PROP_MODEL;
 }
 
 /** TAILLE DU ROCHER d'un gisement (2026-11-24, G72 : agrandi de 30 %, decision d'Antoine) — regle unique du rendu
@@ -179,12 +189,18 @@ export function isTreeBuildingModel(model: string | undefined): boolean {
 }
 
 /** Ressource d'un decor : bois (arbre Kenney, arbre isole KayKit, bosquet),
- *  pierre (rocher), or (rocher `ore: 'gold'`), nourriture (buisson de baies, G64), sinon null. */
+ *  pierre (rocher), or (rocher `ore: 'gold'`), nourriture (buisson de baies, G64 ; banc de poissons, 2026-12-04),
+ *  sinon null. */
 export function resourceOfObstacle(o: ObstacleDef): NodeResource | null {
   if (o.kind === 'tree' || (o.kind === 'prop' && isTreePropModel(o.propModel)) || (o.kind === 'building' && isTreeBuildingModel(o.buildingModel))) return 'wood';
   if (o.kind === 'rock') return o.ore === 'gold' ? 'gold' : 'stone';
-  if (o.kind === 'prop' && isBerryBushPropModel(o.propModel)) return 'food';
+  if (o.kind === 'prop' && (isBerryBushPropModel(o.propModel) || isFishSchoolPropModel(o.propModel))) return 'food';
   return null;
+}
+
+/** Vrai pour un banc de poissons (decor `fish_school`). */
+export function isFishSchoolObstacle(o: Pick<ObstacleDef, 'kind' | 'propModel'> | undefined): boolean {
+  return o?.kind === 'prop' && isFishSchoolPropModel(o.propModel);
 }
 
 /** Source de ressource debout (arbre, gros gisement) : ses cases bloquent
@@ -237,6 +253,12 @@ export function resourceNodesOf(obstacles: readonly ObstacleDef[]): ResourceNode
     const c = obstacleCenter(o);
     const node: ResourceNode = { id, x: c.x, z: c.z, resource };
     if (isSmallDeposit(o)) node.size = 'small';
+    // Banc de poissons (2026-12-04) : son nom, sa reserve et son rythme (data/resources.ts FISH_SCHOOL).
+    if (isFishSchoolObstacle(o)) {
+      node.name = FISH_SCHOOL.name;
+      node.amount = FISH_SCHOOL.amount;
+      node.secondsPerUnit = FISH_SCHOOL.seconds;
+    }
     if (typeof o.resourceAmount === 'number' && Number.isFinite(o.resourceAmount) && o.resourceAmount >= 1) node.amount = Math.floor(o.resourceAmount);
     const cells = resourceNodeCells(o);
     if (cells.length > 0) {

@@ -636,6 +636,9 @@ Inventaire unique, or physique et Héros permanent construits le 2026-11-02
   source renouvelable (ferme, repousse), point de collecte dédié (moulin), modèle de buisson de baies et
   geste de cueillette propres (KI-92), équilibrage sur une partie complète (grille de coûts, quantité de
   baies par carte, place de l'or) ; autonomie des Villageois sur la nourriture à confirmer ;
+- **bancs de poissons** (2026-12-04, KI-154) : **navires** annoncés par Antoine (« prochainement les navires ») pour
+  pêcher les bancs du centre des rivières ; geste de pêche du Villageois ; message quand un ordre vise un banc hors
+  de portée ; apparition en cours de partie ou réapparition si Antoine le veut ; bancs dans les lacs ;
 - consommables dans l'inventaire (cases déjà génériques) ;
 - vitesse caméra : autres déplacements au clavier s'ils sont ajoutés.
 

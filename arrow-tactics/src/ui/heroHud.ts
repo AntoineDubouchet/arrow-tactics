@@ -16,7 +16,8 @@ import { createItemIcon } from './itemIcons';
  *        affiches (touches 1 a 4 ; 2026-11-23, direction retenue pour les futurs Heros : trois sorts classiques
  *        et un quatrieme de type ultime, emplacement legerement distingue). Un emplacement sans sort est vide et
  *        inactif (aucun sort, cout ni condition invente). A sa droite, le bouton carre de l'inventaire (touche I).
- *  - PROGRESSION DE LA VILLE, en haut a gauche (`.town-xp`) : « Ville · Niv. N » et sa barre d'experience,
+ *  - PROGRESSION DE LA VILLE, en haut a gauche (`.town-xp`) : « Hôtel de ville · Niv. N » (« Ville » avant le
+ *    2026-12-04) et sa barre d'experience,
  *    visibles des le debut de la partie, meme sans aucun Heros.
  * Sans Heros recrute : le bloc Heros entier est masque ; la progression de la ville reste.
  * Visible pendant la bataille, mis a jour a chaque frame par main.ts (une seule source : World et l'etat de run).
@@ -206,7 +207,7 @@ export class HeroHud {
     this.xpFill = document.createElement('div');
     this.xpFill.className = 'hero-xp-fill';
     xpBar.appendChild(this.xpFill);
-    // Montee de niveau de la ville : « VILLE NIVEAU N » bref au-dessus de la barre.
+    // Montee de niveau de la ville : « HÔTEL DE VILLE NIVEAU N » bref au-dessus de la barre.
     this.xpLevelUpText = document.createElement('span');
     this.xpLevelUpText.className = 'town-level-up-text';
     this.xpLevelUpText.hidden = true;
@@ -335,8 +336,10 @@ export class HeroHud {
     const level = state.town.level;
     const current = HERO_LEVELS.find((l) => l.level === level) ?? HERO_LEVELS[0]!;
     const next = HERO_LEVELS.find((l) => l.level === level + 1);
-    this.xpLevel.textContent = `Ville · Niv. ${level}`;
-    this.xpRoot.title = 'Expérience et niveau de la ville : tous les Héros recrutés ont ce niveau';
+    // « Hôtel de ville » (2026-12-04, demande d'Antoine ; « Ville » avant) : le niveau de la ville est aussi le rang
+    // de l'Hotel de ville (data/buildings.ts rankFollowsTownLevel).
+    this.xpLevel.textContent = `Hôtel de ville · Niv. ${level}`;
+    this.xpRoot.title = 'Expérience et niveau de la ville : l’Hôtel de ville et tous les Héros recrutés ont ce niveau';
     this.xpFill.style.width = next ? ratio(state.town.xp - current.xp, next.xp - current.xp) : '100%';
     this.xpText.textContent = level >= HERO_MAX_LEVEL ? `${state.town.xp} XP (niveau max)` : `${state.town.xp} / ${next!.xp} XP`;
   }
@@ -373,11 +376,11 @@ export class HeroHud {
   }
 
   /** Montee de niveau de la VILLE (2026-11-21 ; badge du Heros le 2026-11-02) : la barre de la ville
-   *  brille et « VILLE NIVEAU N » apparait brievement (~1,4 s) ; le medaillon de chaque Heros pulse et
+   *  brille et « HÔTEL DE VILLE NIVEAU N » (« VILLE NIVEAU N » avant le 2026-12-04) apparait brievement (~1,4 s) ; le medaillon de chaque Heros pulse et
    *  « NIVEAU N » apparait au-dessus de son portrait. Discret : rien n'interrompt la partie. Relance
    *  l'animation si un niveau suit. */
   pulseLevelUp(level: number): void {
-    this.xpLevelUpText.textContent = `VILLE NIVEAU ${level}`;
+    this.xpLevelUpText.textContent = `HÔTEL DE VILLE NIVEAU ${level}`;
     this.xpLevelUpText.hidden = false;
     const els: HTMLElement[] = [this.xpRoot, this.xpLevelUpText];
     for (const card of this.cards) {

@@ -60,8 +60,8 @@ async function launchFromMenu(p) {
   await L.blur(p);
   for (const key of ['Digit1', 'Digit2', 'KeyI']) { await p.keyboard.press(key); await L.wait(p, 150); }
   const h1 = await p.evaluate(() => window.__hud());
-  check('avant recrutement : ni carte de Heros, ni barre de sorts, ni Inventaire ; barre « Ville · Niv. 1 » 0 / 50 XP visible ; touches 1, 2, I sans effet',
-    h0.panels && h0.actions && h0.inventory && !h0.xpHidden && /^Ville · Niv\. 1/.test(h0.xpLine) && /0 \/ 50 XP/.test(h0.xpLine) && !h1.invOpen && !h1.spellTarget && h1.heroes === 0, { h0, h1 });
+  check('avant recrutement : ni carte de Heros, ni barre de sorts, ni Inventaire ; barre « Hôtel de ville · Niv. 1 » (« Ville » avant le 04/12) 0 / 50 XP visible ; touches 1, 2, I sans effet',
+    h0.panels && h0.actions && h0.inventory && !h0.xpHidden && /^Hôtel de ville · Niv\. 1/.test(h0.xpLine) && /0 \/ 50 XP/.test(h0.xpLine) && !h1.invOpen && !h1.spellTarget && h1.heroes === 0, { h0, h1 });
   // Experience SANS Heros : une unite ennemie qui meurt (PV mis a 0 dans le test) rapporte son XP a la ville.
   await p.evaluate(() => { const w = window.__world; const t = w.entities.find((e) => e.alive && e.unitId === 'townhall'); const e = w.spawn('fantassin', 'enemy', t.x + 9, t.z + 9); e.hp = 0; });
   await L.wait(p, 500);
@@ -141,7 +141,7 @@ async function launchFromMenu(p) {
     await p.evaluate(() => window.arrowTown.grantXp(50));
     await L.wait(p, 500);
     const unlocked = await p.evaluate(() => ({ item: window.__items().find((i) => i.id === 'house'), sim: window.__world.canStartConstruction('player', 'house'), town: window.arrowTown.state(), xpLine: document.querySelector('.hero-xp-line').textContent }));
-    check('montee de la ville au niveau 2 : Maison deverrouillee aussitot (menu ouvert rafraichi, simulation) ; barre « Ville · Niv. 2 »',
+    check('montee de la ville au niveau 2 : Maison deverrouillee aussitot (menu ouvert rafraichi, simulation) ; barre « Hôtel de ville · Niv. 2 »',
       unlocked.town.level === 2 && unlocked.sim && !unlocked.item.locked && !unlocked.item.disabled && /Niv\. 2/.test(unlocked.xpLine), unlocked);
   } finally {
     await p.evaluate(() => window.__restore());
@@ -154,7 +154,7 @@ async function launchFromMenu(p) {
   await p.locator('.screen-overlay--visible').getByRole('button', { name: 'Quitter', exact: true }).last().click(); await L.wait(p, 600);
   const second = await launchFromMenu(p);
   const after = await p.evaluate(() => ({ heroes: window.__world.entities.filter((e) => e.hero).length, town: window.arrowTown.state(), panels: document.querySelector('.hero-panels').hidden, xpLine: document.querySelector('.hero-xp-line').textContent }));
-  check('nouvelle partie depuis le menu : ville remise au niveau 1 sans XP, aucun Heros, interface sans Heros', !second && after.heroes === 0 && after.town.level === 1 && after.town.xp === 0 && after.panels && /^Ville · Niv\. 1/.test(after.xpLine), after);
+  check('nouvelle partie depuis le menu : ville remise au niveau 1 sans XP, aucun Heros, interface sans Heros', !second && after.heroes === 0 && after.town.level === 1 && after.town.xp === 0 && after.panels && /^Hôtel de ville · Niv\. 1/.test(after.xpLine), after);
   await p.screenshot({ path: L.OUT + 'depart-sans-heros.png' });
 
   check('aucune erreur de page', errors.length === 0, errors.slice(0, 3));

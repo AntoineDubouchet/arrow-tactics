@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { obstacleCenter, TILE, type ObstacleDef } from '../config/constants';
-import { BERRY_BUSH_PROP_MODEL } from '../config/resourceNodes';
+import { BERRY_BUSH_PROP_MODEL, FISH_SCHOOL_PROP_MODEL } from '../config/resourceNodes';
+import { createFishSchool } from './fishSchools';
 import { cloneScaledTo, createMissingModelPlaceholder, isLazyModel, type EnvironmentAssets } from './assetLibrary';
 import { isTreePropModel, TREE_VISUAL_SCALE } from './trees';
 import { ambiance } from './ambiance';
@@ -17,6 +18,13 @@ export function createPropObstacle(def: ObstacleDef, assets: EnvironmentAssets, 
   const width = def.tilesX * TILE;
   const depth = def.tilesZ * TILE;
   const { x: centerX, z: centerZ } = obstacleCenter(def);
+  // Banc de poissons (2026-12-04) : poissons et rides proceduraux, animes a l'affichage (render/fishSchools.ts).
+  if (def.propModel === FISH_SCHOOL_PROP_MODEL) {
+    const school = createFishSchool(Math.min(width, depth) * (def.scale ?? 1), random);
+    school.position.x += centerX;
+    school.position.z += centerZ;
+    return school;
+  }
   if (def.propModel === BERRY_BUSH_PROP_MODEL || def.propModel === BERRY_BUSH_EMPTY_MODEL) {
     const bush = createBerryBush(Math.min(width, depth) * 0.85 * (def.scale ?? 1), def.propModel === BERRY_BUSH_PROP_MODEL, random);
     bush.rotation.y = def.rotationY ?? random() * Math.PI * 2;

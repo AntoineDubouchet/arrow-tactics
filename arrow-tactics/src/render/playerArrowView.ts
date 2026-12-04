@@ -94,7 +94,7 @@ export class PlayerArrowView {
     // l'impact.
     const groundFrom = surfaceY(flight.fromX, flight.fromZ);
     const groundTo = surfaceY(flight.toX, flight.toZ);
-    // Hauteur de l'arc : celle du style du carreau (2026-12-01, editeur d'equipement ; 3,5 d'origine).
+    // Hauteur de l'arc : celle du style du carreau (editeur d'equipement, 2026-12-01 ; origine 0,6, 3,5 avant le 04/12).
     const arc = projectileStyles().ballista.arc;
     const height = lerp(this.launchHeight + groundFrom, groundTo, t) + Math.sin(t * Math.PI) * arc;
     mesh.position.set(lerp(flight.fromX, flight.toX, t), height, lerp(flight.fromZ, flight.toZ, t));

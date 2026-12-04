@@ -174,8 +174,8 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
   await L.wait(p, 120);
   const lv2 = await p.evaluate(() => ({ town: window.arrowTown.state(), heroes: window.__heroes().map((h) => [h.level, h.maxHp]), badges: window.__cards().map((c) => c.badge), line: document.querySelector('.hero-xp-line').textContent, pulse: document.querySelector('.hero-xp').classList.contains('is-level-up'), text: document.querySelector('.town-level-up-text').textContent }));
   // ATTENTE ADAPTEE le 2026-11-22 (G65, nouvelle echelle des stats de combat) : Paladin niv. 2 720 + 180 = 900 PV (37,5 avant).
-  check('montee de la ville au niveau 2 (sur une mort ennemie) : les deux Heros au niveau 2 (PV max 900), badges « 2 », barre « Ville · Niv. 2 » qui brille, « VILLE NIVEAU 2 »',
-    lv2.town.level === 2 && lv2.heroes.every(([l, m]) => l === 2 && m === 9000) && J(lv2.badges) === '["2","2"]' && /^Ville · Niv\. 2/.test(lv2.line) && lv2.pulse && lv2.text === 'VILLE NIVEAU 2', lv2);
+  check('montee de la ville au niveau 2 (sur une mort ennemie) : les deux Heros au niveau 2 (PV max 900), badges « 2 », barre « Hôtel de ville · Niv. 2 » (« Ville » avant le 04/12) qui brille, « HÔTEL DE VILLE NIVEAU 2 »',
+    lv2.town.level === 2 && lv2.heroes.every(([l, m]) => l === 2 && m === 9000) && J(lv2.badges) === '["2","2"]' && /^Hôtel de ville · Niv\. 2/.test(lv2.line) && lv2.pulse && lv2.text === 'HÔTEL DE VILLE NIVEAU 2', lv2);
   await selectTavern();
   await p.evaluate(() => window.arrowEconomy.set({ gold: 50, food: 150 }));
   await L.wait(p, 300);

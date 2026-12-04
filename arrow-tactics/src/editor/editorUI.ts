@@ -2,7 +2,7 @@ import { essaiMonde, mondeDeLAdresse, type EssaiMonde } from '../config/essaiMon
 import { isBlockingMapObstacle, obstacleCenter, type ObstacleDef } from '../config/constants';
 import { isSmallDeposit, resourceOfObstacle } from '../config/resourceNodes';
 import { HARVEST_NODE_KINDS, harvestNodeCapacity } from '../data/resources';
-import { BERRY_BUSH_PROP_MODEL } from '../config/resourceNodes';
+import { BERRY_BUSH_PROP_MODEL, FISH_SCHOOL_PROP_MODEL } from '../config/resourceNodes';
 import { VISUAL_FACTIONS } from '../config/factions';
 import { GROUND_MATIERE_SECTIONS, GROUND_SURFACE_PALETTE, GROUND_TEXTURE_CATEGORIES, GROUND_TEXTURES, groundTextureDir, isWaterSurface, SURFACE_BRUSH_SIZES, WATER_SURFACE_IDS, type GroundTextureId, type SurfaceBrushSize } from '../config/groundSurfaces';
 import type { TerrainType } from '../config/mapDef';
@@ -121,6 +121,8 @@ interface AssetEntry {
 /** Buisson de baies (2026-11-22, G64) : source de nourriture, BLOQUANTE en jeu comme un arbre (render/props.ts). */
 const BERRY_ASSETS: AssetEntry[] = [
   { label: 'Buisson de baies (nourriture)', template: { kind: 'prop', tilesX: 1, tilesZ: 1, propModel: BERRY_BUSH_PROP_MODEL } },
+  // Banc de poissons (2026-12-04) : a poser sur une case d'eau ; contre une rive praticable, les Villageois le pêchent.
+  { label: 'Banc de poissons (nourriture, sur l’eau)', template: { kind: 'prop', tilesX: 1, tilesZ: 1, propModel: FISH_SCHOOL_PROP_MODEL } },
 ];
 
 const ROCK_ASSETS: AssetEntry[] = [

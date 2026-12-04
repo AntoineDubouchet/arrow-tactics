@@ -981,12 +981,17 @@ export const PLAYER_ARROW_DAMAGE = 60 * HP_PER_PIP;
  *  9 -> 13.5 (2026-08-12, +50% demande par Antoine, meme message que le
  *  cooldown ci-dessus) — le talent "tir rapide" (`TALENT_PROJECTILE_SPEED_BONUS`)
  *  reste lui aussi un multiplicateur relatif, s'ajuste automatiquement. */
-export const PLAYER_ARROW_SPEED = 9 * 1.5;
+export const PLAYER_ARROW_SPEED = 40;
+// ^ TIR BRUTAL plus rapide (2026-12-04, demande d'Antoine : « le tir de la baliste n'est pas assez brutal et rapide
+//   […] sa vitesse de projectile doit etre bien plus rapide ») : 40 cases/s (13,5 avant, 18 pour la Tour), soit 0,6 s
+//   de vol a la portee maximale (25 cases) au lieu de 1,85 s. PROVISOIRE.
 /** Hauteur de l'arc au sommet de la trajectoire, en cases : nettement plus
  *  haut que l'arc discret de la fleche d'archer (0.3), pour qu'elle "arque
  *  au-dessus du champ" et reste lisible depuis n'importe quel point du
- *  plateau pendant son vol. */
-export const PLAYER_ARROW_ARC_HEIGHT = 3.5;
+ *  plateau pendant son vol. Valeur d'origine du style du carreau ; le jeu lit celle de `public/projectiles.json`. */
+export const PLAYER_ARROW_ARC_HEIGHT = 0.6;
+// ^ 3,5 -> 0,6 (2026-12-04, demande d'Antoine : « son projectile doit avoir une courbe plus droite ») : trait tendu,
+//   deux fois l'arc d'une fleche d'archer. PROVISOIRE.
 /** Rayon de tolerance (cases) autour du point vise pour compter comme un
  *  impact : legerement plus genereux que le rayon de corps d'une unite, pour
  *  ne pas punir une vise a un cheveu pres tout en gardant un vrai tir de

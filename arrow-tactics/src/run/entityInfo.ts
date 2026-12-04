@@ -160,14 +160,16 @@ export interface ResourceInfo {
 
 export type EntityInfoViewModel = UnitInfo | GroupInfo | BuildingInfo | BallistaInfo | HeroCardInfo | ResourceInfo;
 
-/** Fiche d'une source de ressource : `left` restant sur `total` (quantite initiale de ce type de source). */
-export function resourceNodeInfo(name: string, unit: string, left: number, total: number): ResourceInfo {
+/** Fiche d'une source de ressource : `left` restant sur `total` (quantite initiale de ce type de source). `harvest` :
+ *  ligne « Récolte » propre a la source (banc de poissons, 2026-12-04 : depuis la rive, ou au large) ; absente : le clic
+ *  droit d'un Villageois ou d'un Heros. */
+export function resourceNodeInfo(name: string, unit: string, left: number, total: number, harvest?: string): ResourceInfo {
   return {
     kind: 'resource',
     title: name,
     team: null,
     hp: { current: String(left), max: String(total), fraction: total > 0 ? Math.min(1, Math.max(0, left / total)) : 0 },
-    rows: [{ label: 'Ressource', value: unit.charAt(0).toUpperCase() + unit.slice(1) }, { label: 'Récolte', value: 'Clic droit avec un Villageois ou un Héros' }],
+    rows: [{ label: 'Ressource', value: unit.charAt(0).toUpperCase() + unit.slice(1) }, { label: 'Récolte', value: harvest ?? 'Clic droit avec un Villageois ou un Héros' }],
     sections: [],
     status: null,
   };
@@ -751,6 +753,11 @@ export interface BuildingQueueState {
 export function buildingUpgradeRowsAndAction(buildingId: string, level: number, run: Pick<RunState, 'gold' | 'resources' | 'upgrades'>, queue: Pick<BuildingQueueState, 'upgradePending' | 'queueFull' | 'townLevel'>): { rows: EntityInfoRow[]; actions: EntityInfoAction[] } {
   if (!isUpgradableBuilding(buildingId)) return { rows: [], actions: [] };
   if (isBuildingAtMaxLevel(buildingId, level)) return { rows: [{ label: 'Amélioration du bâtiment', value: 'Niveau maximum' }], actions: [] };
+  // Rang qui suit le niveau de la ville (Hotel de ville, 2026-12-04, decision d'Antoine) : pas de bouton ; le rang
+  // suivant et le niveau de ville qui l'apporte (run/productionOrders.ts syncTownLevelRanks).
+  if (getBuilding(buildingId).rankFollowsTownLevel) {
+    return { rows: [nextLevelRow(buildingId, level), { label: 'Amélioration du bâtiment', value: `Automatique : au niveau ${displayedUpgradeLevel(level + 1)} de la ville` }], actions: [] };
+  }
   // Or et nourriture (G64) : meme cout que la commande (run/buildingUpgrades.ts, buildingUpgradeCost).
   const cost = buildingUpgradeCost(buildingId, level);
   const affordable = canAffordCost(run, cost);

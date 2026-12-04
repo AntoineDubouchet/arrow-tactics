@@ -102,7 +102,8 @@
   grid-template-rows: auto auto;
   column-gap: 10px;
   align-items: center;
-  width: 276px;
+  /* 336 px (276 avant le 2026-12-04) : « Hôtel de ville · Niv. 12 » et son XP sur une ligne, sans deborder. */
+  width: 336px;
   padding: 7px 14px 9px 10px;
 }
 .town-xp::before {
@@ -952,7 +953,7 @@
    ===================================================================================== */
 @media (max-width: 1199.98px) {
   :root { --hud-left: 300px; --hud-right: 196px; --hud-fiche: 310px; }
-  .town-xp { width: 214px; padding-right: 10px; }
+  .town-xp { width: 232px; padding-right: 10px; } /* 214 px avant le 2026-12-04 (« Hôtel de ville · Niv. N ») */
   .hero-xp-text { display: none; }
   .economy-hud { gap: 11px; padding: 6px 10px; }
   .economy-hud-label { display: none; }

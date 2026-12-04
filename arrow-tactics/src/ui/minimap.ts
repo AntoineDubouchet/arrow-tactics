@@ -1,7 +1,7 @@
 import { resolveMapCells, type MapDef } from '../config/mapDef';
 import { GROUND_TEXTURES, groundMatiere } from '../config/groundSurfaces';
 import { biomeGroundAt, biomeGroundField } from '../config/biomeGround';
-import { isSmallDeposit, resourceNodeCells, resourceOfObstacle } from '../config/resourceNodes';
+import { isFishSchoolObstacle, isSmallDeposit, resourceNodeCells, resourceOfObstacle } from '../config/resourceNodes';
 import { obstacleCenter } from '../config/constants';
 import { resolveMapHeightField } from '../config/terrainElevation';
 import { HUD_COMPACT_BELOW } from './hudDefaultLayout';
@@ -123,7 +123,8 @@ const CLASS_THRESHOLD = 0.4;
 /** Seuil du champ de foret (voir forestSoft) au-dela duquel un pixel est de la foret. */
 const FOREST_THRESHOLD = 0.3;
 
-export type MinimapSourceKind = 'stone' | 'gold' | 'food';
+/** `fish` : banc de poissons (2026-12-04), source de nourriture sur l'eau, petit poisson bleu clair. */
+export type MinimapSourceKind = 'stone' | 'gold' | 'food' | 'fish';
 
 /** Source reperee par un symbole : `id` = indice du decor (id de la source dans la simulation). */
 export interface MinimapSource {
@@ -301,7 +302,7 @@ export function buildMinimapTerrain(map: MapDef): MinimapTerrain {
       return;
     }
     const c = obstacleCenter(o);
-    sources.push({ id, x: c.x, z: c.z, kind: resource, small: isSmallDeposit(o) });
+    sources.push({ id, x: c.x, z: c.z, kind: isFishSchoolObstacle(o) ? 'fish' : resource, small: isSmallDeposit(o) });
   });
   return { minX, minZ, width, height, inside, ground, level, tone, grain, forest, treeCells, sources };
 }
@@ -1071,10 +1072,11 @@ export class Minimap {
     };
     for (const src of t.sources) {
       if (this.depleted.has(src.id) || off(src.x, src.z) || (frame.fog && !this.knownAt(src.x, src.z))) continue;
-      if (!bucket(src.kind === 'stone' ? 1 : src.kind === 'gold' ? 2 : 3, src.x, src.z)) continue;
+      if (!bucket(src.kind === 'stone' ? 1 : src.kind === 'gold' ? 2 : src.kind === 'fish' ? 4 : 3, src.x, src.z)) continue;
       const k = unit * far * (src.small ? 0.7 : 1);
       if (src.kind === 'stone') this.drawStone(px(src.x), pz(src.z), 3.6 * k, unit);
       else if (src.kind === 'gold') this.drawGold(px(src.x), pz(src.z), 3.1 * k, unit);
+      else if (src.kind === 'fish') this.drawFish(px(src.x), pz(src.z), 2.4 * unit * far, unit);
       else this.drawBerry(px(src.x), pz(src.z), 1.9 * unit * far, unit);
       symbols++;
     }
@@ -1200,6 +1202,22 @@ export class Minimap {
     ctx.arc(x - r * 0.3, z - r * 0.3, r * 0.32, 0, Math.PI * 2);
     ctx.fillStyle = '#fff3b8';
     ctx.fill();
+  }
+
+  /** Banc de poissons (2026-12-04) : petit poisson bleu clair (corps ovale et queue), cerne sombre, lisible sur l'eau. */
+  private drawFish(x: number, z: number, r: number, unit: number): void {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.15, z, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.moveTo(x + r * 0.7, z);
+    ctx.lineTo(x + r * 1.35, z - r * 0.6);
+    ctx.lineTo(x + r * 1.35, z + r * 0.6);
+    ctx.closePath();
+    ctx.fillStyle = '#bfe8f5';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 0.55 * unit);
+    ctx.strokeStyle = '#0d3140';
+    ctx.stroke();
   }
 
   /** Buisson de baies : petite baie rouge. */

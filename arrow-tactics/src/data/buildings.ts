@@ -203,6 +203,11 @@ export interface BuildingDef {
    *  choix de N1 a N10. Absent : niveau visuel commun (N1 en jeu). G85, 2026-11-29 : Camp d'archerie, Scierie, Camp
    *  de mineur ; 2026-11-29 : Forge, puis Ecurie. */
   modelLevelFollowsRank?: boolean;
+  /** RANG QUI SUIT LE NIVEAU DE LA VILLE (2026-12-04, decision d'Antoine : « le niveau de ville fait augmenter
+   *  naturellement notre hotel de ville » ; seule exception : l'Hotel de ville) : aucun bouton d'amelioration ; le rang
+   *  affiche est le niveau de la ville (N1 au niveau 1, N2 au niveau 2...), plafonne a maxUpgradeLevel, gratuit et
+   *  immediat (run/productionOrders.ts syncTownLevelRanks). Portee 'run' seulement. */
+  rankFollowsTownLevel?: boolean;
   /** Niveau INTERNE maximal de cette amelioration (1 = Niv. 2 au plus).
    *  Absent = sans limite. */
   maxUpgradeLevel?: number;
@@ -476,10 +481,13 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // (regle commune, BUILDING_RANK_HP_PERCENT). Distinct du niveau de la VILLE (experience, sim/town.ts). Prix lineaire
     // (jusqu'au 2026-11-30, bareme des rangs ensuite) rang r : 10 x (r - 1) or + 20 x (r - 1) pierre, 20 s, PROVISOIRE.
     // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 pierre + 80 or, +120 et +40 par rang.
+    // 2026-12-04 (decision d'Antoine) : plus de bouton d'amelioration, le rang suit le niveau de la ville
+    // (rankFollowsTownLevel) ; ce bareme n'est plus paye nulle part (garde tel quel, PROVISOIRE).
     upgradeCostLadder: rankCostLadder('stone', 'gold'),
     upgradeScope: 'run',
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
+    rankFollowsTownLevel: true,
     recruitSpeedPerLevel: { percent: 10, unitIds: ['villageois'] },
     harvestSpeedPerLevel: { percent: 10 },
   },

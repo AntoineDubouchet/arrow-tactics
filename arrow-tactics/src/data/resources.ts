@@ -119,6 +119,14 @@ export function harvestNodeName(source: HarvestSourceLike): string {
 /** Nourriture d'un buisson de baies. PROVISOIRE. */
 export const BERRY_BUSH_FOOD_AMOUNT = HARVEST_NODE_KINDS.food.amount;
 
+/** BANC DE POISSONS (2026-12-04, demande d'Antoine : « une nouvelle façon de farm de la nourriture, les bancs de
+ *  poissons ») : source de NOURRITURE posee sur une case d'eau profonde d'une riviere (config/resourceNodes.ts
+ *  FISH_SCHOOL_PROP_MODEL, config/maps/proceduralFish.ts). Pres du bord, un Villageois le pêche depuis la case de
+ *  terre voisine ; au centre de la riviere, aucun emplacement a pied : reserve aux futurs navires. Valeurs
+ *  PROVISOIRES : 500 nourriture (buisson de baies : 350), 2,5 s par unite (un cargo de 10 en 25 s ; baies : 2 s) ; geste
+ *  de cueillette en attendant un geste de pêche ; source finie, sans reapparition. */
+export const FISH_SCHOOL = { name: 'Banc de poissons', amount: 500, seconds: 2.5 } as const;
+
 /** Secondes par unite pour un geste de travail quand la ressource n'est pas
  *  connue (rendu, repli) : hache = bois, pioche = pierre, cueillette = baies ; avec la source de
  *  l'ordre, le rendu prend HARVEST_NODE_KINDS[resource].seconds. */

@@ -1,4 +1,4 @@
-import { buildingRankId, buildingUpgradeScope } from '../data/buildings';
+import { BUILDINGS, buildingRankId, buildingUpgradeScope, getBuilding } from '../data/buildings';
 import { BUILDING_UPGRADE_SECONDS, producibleUnits } from '../data/production';
 import { getTechnology, isTechnologySite } from '../data/technologies';
 import type { Entity, ProductionOrder, Team, TownResearchOrder } from '../sim/entity';
@@ -82,6 +82,8 @@ export function isBuildingUpgradePending(world: World, entity: Entity): boolean 
  *  payee maintenant, appliquee a sa fin (completeOrders). Une seule a la
  *  fois (exemplaire ou type selon la portee). */
 export function queueBuildingUpgradeOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, level: number): number | null {
+  // Rang qui suit le niveau de la ville (Hotel de ville, 2026-12-04) : jamais commande.
+  if (getBuilding(entity.unitId).rankFollowsTownLevel) return null;
   if (!canAffordBuildingUpgrade(entity.unitId, level, run) || isBuildingUpgradePending(world, entity)) return null;
   // Niveau de ville requis (2026-11-30) : le rang N demande la ville au niveau N.
   if (entity.team === 'player' && world.town.level < upgradeRequiredTownLevel(entity.unitId, level)) return null;
@@ -250,6 +252,32 @@ export function completeOrders(
     applyRankEffectsToWorld(world, run.upgrades);
   }
   return completed;
+}
+
+/** RANG QUI SUIT LE NIVEAU DE LA VILLE (2026-12-04, decision d'Antoine : « le niveau de ville fait augmenter
+ *  naturellement notre hotel de ville », pour voir le niveau de la ville sur le batiment) : chaque type marque
+ *  BuildingDef.rankFollowsTownLevel (Hotel de ville) prend le rang affiche egal au niveau de la ville du joueur
+ *  (World.town.level), plafonne a son maxUpgradeLevel ; gratuit, immediat, jamais en baisse. Memes effets qu'une
+ *  amelioration terminee (completeOrders) : PV des exemplaires vivants du joueur, stats des unites, effets de rang
+ *  resolus pour la simulation (recolte...). A appeler apres chaque pas. Renvoie les rangs qui ont change. */
+export function syncTownLevelRanks(run: RunState, progress: PlayerProgression, world: World): { buildingId: string; level: number }[] {
+  const changed: { buildingId: string; level: number }[] = [];
+  for (const def of Object.values(BUILDINGS)) {
+    if (!def.rankFollowsTownLevel) continue;
+    const rankId = buildingRankId(def.id);
+    const target = Math.min(world.town.level - 1, def.maxUpgradeLevel ?? Number.POSITIVE_INFINITY);
+    if (target <= runUpgradeLevel(run.upgrades, rankId)) continue;
+    run.upgrades[rankId] = target;
+    for (const e of world.entities) {
+      if (e.alive && e.team === 'player' && e.isBuilding && !e.wall && buildingRankId(e.unitId) === rankId) world.applyBuildingStats(e, effectiveBuildingMaxHp(e.unitId, target), effectiveBuildingAttack(e.unitId, target));
+    }
+    changed.push({ buildingId: def.id, level: target });
+  }
+  if (changed.length > 0) {
+    refreshPlayerUnitStats(world, progress);
+    applyRankEffectsToWorld(world, run.upgrades);
+  }
+  return changed;
 }
 
 /** Stats effectives de TOUTES les unites vivantes du joueur recalculees

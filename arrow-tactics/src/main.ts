@@ -195,6 +195,7 @@ import {
   queueBuildingUpgradeOrder,
   queueTechnologyOrder,
   queueUnitOrder,
+  syncTownLevelRanks,
   townResearchOrder,
   type OrderLedger,
 } from './run/productionOrders';
@@ -282,7 +283,7 @@ import { CampViews } from './render/campViews';
 import { RallyMarkers } from './render/rallyMarkers';
 import { formatRepairCost, repairCost, repairRefund, type RepairCost } from './run/buildingRepair';
 import { DestructibleViews } from './render/destructibleViews';
-import { isSmallDeposit, resourceOfObstacle, type ResourceKind, type ResourceNode } from './config/resourceNodes';
+import { FISH_SCHOOL_PROP_MODEL, isFishSchoolObstacle, isSmallDeposit, resourceOfObstacle, type ResourceKind, type ResourceNode } from './config/resourceNodes';
 import type { HeroEvent } from './sim/systems/hero';
 import { CombatOverlay } from './ui/combatOverlay';
 import { spawnCoinPopup } from './ui/coinPopup';
@@ -1992,6 +1993,9 @@ async function launchNewRun(): Promise<void> {
     const restoreRings = ringCentre ? exposeRingsForShaderWarmup(renderer.scene, ringCentre.x, ringCentre.z) : undefined;
     // Buisson vide d'une source de nourriture epuisee (2026-11-22, G64) : meme preparation, sous l'Hotel de ville.
     const restoreRemains = ringCentre ? exposeRemainsForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
+    // Banc de poissons (2026-12-04) : ses deux materiaux instancies (poissons, rides) ; les bancs sont des decors
+    // gardes hors du decor instancie, caches par le brouillard, que exposeForShaderWarmup ne montre pas.
+    const restoreFish = ringCentre ? exposeFishSchoolForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
     // Pieux defensifs (2026-11-24, G72) : un rang de pieux pose le temps de ces images (geometrie et materiau
     // prets) ; la premiere amelioration en pleine partie ne prepare plus rien.
     const restoreSpikes = ringCentre ? exposeSpikesForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
@@ -2016,6 +2020,7 @@ async function launchNewRun(): Promise<void> {
     restoreImpact();
     restoreRings?.();
     restoreRemains?.();
+    restoreFish?.();
     restoreSpikes?.();
     restoreSite?.();
     restoreGhost?.();
@@ -2623,7 +2628,7 @@ const hudLayout = new HudLayout(
       ['minimap', 'Minimap', '.minimap'],
       ['economy', 'Économie', '.economy-hud'],
       ['waveBar', 'Vague', '.wave-indicator'],
-      ['town', 'Ville', '.town-xp'],
+      ['town', 'Hôtel de ville', '.town-xp'],
     ] as const
   ).flatMap(([id, label, selector, handle]: readonly [string, string, string, string?]) => {
     const element = document.querySelector<HTMLElement>(selector);
@@ -2862,6 +2867,11 @@ renderer.scene.add(harvestOrderRing.mesh);
  */
 const selectedObjectRings = new StaticRings('selected');
 renderer.scene.add(selectedObjectRings.group);
+/** Cercle de PORTEE des batiments selectionnes qui tirent (2026-12-04, demande d'Antoine : « lors de la selection d'un
+ *  batiment qui a une range d'attaque, afficher sa portee ») : Tour, Baliste ; le cercle de la pose
+ *  (buildingAttackRangeTiles, centre sur le batiment), sans le flash de selection. */
+const selectedRangeRings = new StaticRings('selected');
+renderer.scene.add(selectedRangeRings.group);
 const hoverObjectRings = new StaticRings('hover');
 renderer.scene.add(hoverObjectRings.group);
 const hoverUnitRing = createUnitSelectionRing('player', 'hover');
@@ -3583,6 +3593,19 @@ function exposeRemainsForShaderWarmup(x: number, z: number): () => void {
   };
 }
 
+/** Prechauffage (2026-12-04) : un banc de poissons pose le temps de la compilation des shaders du lancement (sous
+ *  l'Hotel de ville) ; le premier banc decouvert en pleine partie n'en compile aucun. Rendu seulement. Renvoie le
+ *  retrait. */
+function exposeFishSchoolForShaderWarmup(x: number, z: number): () => void {
+  const def: ObstacleDef = { kind: 'prop', tilesX: 1, tilesZ: 1, propModel: FISH_SCHOOL_PROP_MODEL, x, z };
+  const mesh = buildObstacleMesh(def, environmentAssets);
+  placeObstacleMesh(mesh, def);
+  board.group.add(mesh);
+  return () => {
+    board.group.remove(mesh);
+  };
+}
+
 /** Prechauffage (2026-11-24, G72) : pieux defensifs d'un segment fictif, poses le temps de la compilation des
  *  shaders du lancement. Rendu seulement. Renvoie le retrait. */
 function exposeSpikesForShaderWarmup(x: number, z: number): () => void {
@@ -3632,6 +3655,8 @@ function handleDepletedResources(): void {
       const mesh = board.obstacles.children.find((c) => Math.hypot(c.position.x - depleted.x, c.position.z - depleted.z) < 0.8 && c.visible);
       if (mesh) mesh.visible = false;
     }
+    // Banc de poissons epuise (2026-12-04) : il disparait, rien ne reste sur l'eau (pas de buisson vide).
+    if (isFishSchoolObstacle(currentMap.obstacles[depleted.nodeId])) continue;
     const spots = depleted.cells.length > 1 ? depleted.cells.map((c) => ({ x: c.x + 0.5, z: c.z + 0.5 })) : [{ x: depleted.x, z: depleted.z }];
     for (const spot of spots) {
       const sourceDef = currentMap.obstacles[depleted.nodeId];
@@ -6807,7 +6832,7 @@ function currentEntityInfoBase(): EntityInfoViewModel | null {
     if (!node) return null;
     // Reserve restante sur la reserve INITIALE de cette source (taille du gisement, quantite de la carte : G71).
     const capacity = harvestNodeCapacity(node);
-    return resourceNodeInfo(harvestNodeName(node), HARVEST_NODE_KINDS[node.resource].unit, world.resourceNodeAmounts.get(node.id) ?? capacity, capacity);
+    return resourceNodeInfo(harvestNodeName(node), HARVEST_NODE_KINDS[node.resource].unit, world.resourceNodeAmounts.get(node.id) ?? capacity, capacity, fishSchoolHarvestNote(node));
   }
   // Heros seul selectionne (2026-11-06, G50, decision d'Antoine ; aucune fiche depuis
   // le 2026-11-02) : portrait et nom ; ses statistiques sont dans son HUD et son
@@ -7037,6 +7062,19 @@ function selectedObjectRingTargets(): StaticRingTarget[] {
     }
   }
   if (shownResourceNode) targets.push({ key: `n${shownResourceNode.id}`, x: shownResourceNode.x, z: shownResourceNode.z, shape: circleShape(resourceRingRadius(shownResourceNode)), tone: 'object' });
+  return targets;
+}
+
+/** Cercles de portee des batiments selectionnes qui tirent (selectedRangeRings) : un par batiment du groupe. */
+function selectedRangeRingTargets(): StaticRingTarget[] {
+  const targets: StaticRingTarget[] = [];
+  if (battleInspectedEntityId === null) return targets;
+  const ids = battleInspectedGroupIds.size > 0 ? battleInspectedGroupIds : [battleInspectedEntityId];
+  for (const id of ids) {
+    const entity = world.getById(id);
+    const range = entity?.alive && entity.unitId ? buildingAttackRangeTiles(entity.unitId) : null;
+    if (entity && range !== null) targets.push({ key: `r${id}`, x: entity.x, z: entity.z, shape: circleShape(range), tone: unitRingTone(entity.team) });
+  }
   return targets;
 }
 
@@ -7432,6 +7470,14 @@ function resourceNodeNear(x: number, z: number): ResourceNode | null {
   return best;
 }
 
+/** Ligne « Récolte » de la fiche d'un BANC DE POISSONS (2026-12-04) : depuis la rive (une case de terre a cote), ou
+ *  au large (que de l'eau autour : reserve aux futurs navires). Autre source : undefined (ligne commune). */
+function fishSchoolHarvestNote(node: ResourceNode): string | undefined {
+  if (!isFishSchoolObstacle(currentMap.obstacles[node.id])) return undefined;
+  const offshore = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).every(([dx, dz]) => world.isWaterAt(node.x + dx, node.z + dz));
+  return offshore ? 'Au large : hors de portée à pied (futurs navires)' : 'Depuis la rive : clic droit avec un Villageois ou un Héros';
+}
+
 /** Source de ressource exploree visee par un clic : arbre (tronc ou
  *  feuillage, a l'ecran), sinon arbre ou rocher au sol (resourceNodeNear). */
 function resourceNodeAtClick(clientX: number, clientY: number, ground: { x: number; z: number } | null): ResourceNode | null {
@@ -7583,11 +7629,17 @@ function handleHeroEvents(events: readonly HeroEvent[]): void {
 /** Evenements de la ville d'un pas (World.townEvents, 2026-11-21, G63) : une montee de niveau fait briller
  *  la barre de la ville et les badges des Heros, une seule fois par pas (niveau final). */
 function handleTownEvents(): void {
+  // Hotel de ville (2026-12-04, decision d'Antoine) : son rang suit le niveau de la ville, sans bouton ; il change
+  // ici, avec ses effets et son visuel, dans toutes les phases (run/productionOrders.ts syncTownLevelRanks).
+  if (syncTownLevelRanks(currentRun, playerProgression(), world).length > 0) {
+    syncAtelierRankLevels();
+    entityInfoSelectionKey = '';
+  }
   let level = 0;
   for (const ev of world.townEvents) if (ev.type === 'levelUp') level = Math.max(level, ev.level);
   if (level === 0 || !inBattlePhase()) return;
   heroHud.pulseLevelUp(level);
-  waveIndicator.flash(`La ville passe au niveau ${level}`);
+  waveIndicator.flash(`L’Hôtel de ville passe au niveau ${level}`);
 }
 
 /** Carte du HUD d'un Heros recrute. */
@@ -9017,6 +9069,7 @@ const loop = new Loop(
     updateHeroUi();
     harvestOrderRing.animate(realDt);
     selectedObjectRings.sync(selectedObjectRingTargets(), battleInspectionPulseStart);
+    selectedRangeRings.sync(inBattlePhase() ? selectedRangeRingTargets() : []);
     updateHover(now);
     attackOrderFeedback.sync(realDt, (id) => world.getById(id), (id) => unitViews.getPosition(id));
     updateSettlementGround(realDt);

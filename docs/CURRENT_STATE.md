@@ -574,7 +574,10 @@ AUTO), `render/ballista.ts`, `render/ballistaImpactVfx.ts`, `main.ts`.
   - **Impact** (rendu seulement) : onde au sol, éclats de terre et de pierre, nuage de poussière, étoiles
     jaunes qui tournent au-dessus des unités étourdies ; légère secousse de la caméra sur les coups de la
     Baliste **reprise en main** seulement (plusieurs Balistes en automatique la secoueraient sans cesse).
-  - Vitesse 13,5 cases/s, rayon d'impact 0,63.
+  - **Vitesse 40 cases/s** et **trait tendu** depuis le 2026-12-04 (demande d'Antoine, valeurs provisoires ;
+    `PLAYER_ARROW_SPEED`, 13,5 avant) : 0,25 s de vol à 10 cases, 0,63 s à la portée maximale (1,85 s avant).
+    Hauteur de l'arc au sommet : **0,6** (3,5 avant), purement visuelle, lue dans `public/projectiles.json`
+    (éditeur d'équipement, section Projectiles ; valeur d'origine `PLAYER_ARROW_ARC_HEIGHT`). Rayon d'impact 0,63.
   - **Portée maximale fixe de 25 cases** depuis le 2026-11-30 (décision d'Antoine, comme la Tour ; 22,6 avant,
     `PLAYER_ARROW_RANGE`, 18 avant le 2026-11-06), la même en AUTO et en MANUEL, mesurée du centre de la Baliste au
     point visé. Depuis sa place dans le noyau, elle atteint toute l'enceinte : ennemi
@@ -872,9 +875,13 @@ niveaux, emprise 2 × 2, qui suit le rang ; `blue_tower_A` à 0,8 de son emprise
   depuis le 2026-11-30 (décision d'Antoine, comme la Baliste ; 12 avant), que les rangs ne changent pas (Archer : 6).
   La Tour tire sur tout ennemi à portée, vu ou non : au N1, elle voit à 18 cases et tire à 25 (KI-142).
 - **Cercle de portée à la pose** (2026-11-30, demande d'Antoine) : pendant la pose d'un bâtiment qui tire (Tour ;
-  la Baliste, toujours présente, n'est jamais posée en partie), un cercle de sa portée entoure le fantôme, au style
+  Baliste depuis qu'elle se construit, 2026-12-01), un cercle de sa portée entoure le fantôme, au style
   des anneaux de sélection (contour allié bleu, drapé sur le relief, repère prioritaire : `buildingAttackRangeTiles`,
   `placementRangeRing` dans `main.ts`). Il suit le curseur et disparaît avec la pose.
+- **Cercle de portée à la sélection** (2026-12-04, demande d'Antoine) : le même cercle entoure chaque Tour ou Baliste
+  sélectionnée (clic, ou double-clic qui sélectionne celles du même type à l'écran : un cercle par bâtiment), au ton
+  de son camp, sans le flash de sélection (`selectedRangeRings` dans `main.ts`) ; aucun pour un bâtiment qui ne tire
+  pas ni pour une Baliste détruite ; il disparaît avec la sélection.
 - **Ciblage** : l'unité ennemie vivante la plus proche à portée (jamais un
   bâtiment ; égalité tranchée par l'id), conservée tant qu'elle reste
   vivante et à portée ; sinon la plus proche suivante. Aucun mode manuel.
@@ -2636,9 +2643,10 @@ des PV, dégâts et coûts : passes séparées.
   Paladins** peuvent coexister (provisoire, tant que seul le Paladin existe :
   les règles d'unicité des futurs Héros restent à décider). Un recrutement ne
   touche ni la sélection ni la caméra.
-- **Ville** : barre « **Ville · Niv. N** » (expérience « X / Y XP ») tout en bas,
-  dès le début de la partie, même sans Héros ; à chaque montée, elle brille,
-  « VILLE NIVEAU N » apparaît, message « La ville passe au niveau N », les
+- **Ville** : barre « **Hôtel de ville · Niv. N** » (« Ville · Niv. N » jusqu'au 2026-12-04) (expérience « X / Y XP »),
+  en haut à gauche depuis le HUD V1, dès le début de la partie, même sans Héros ; à chaque montée, elle brille,
+  « HÔTEL DE VILLE NIVEAU N » apparaît, message « L'Hôtel de ville passe au niveau N » (« VILLE NIVEAU N » et
+  « La ville passe au niveau N » avant le 2026-12-04), l'Hôtel de ville prend le rang N, les
   médaillons des Héros pulsent et chaque Héros debout a son effet 3D. Règles :
   XP de la ville (§6 bis), courbe des Héros (`HERO_LEVELS`). Points de talent
   permanents : inchangés.
@@ -2739,6 +2747,31 @@ dégâts et soins : passe suivante.
   départ (Survie Hero RTS avec Départ) et les 200 nourriture de départ, et c'est tout : 600 + 200 nourriture
   pour toute la partie, soit ~16 Villageois. Une carte de Survie sans Départ n'a aucune nourriture hors des
   200 de départ.
+- **Bancs de poissons** (2026-12-04, demande d'Antoine : « une nouvelle façon de farm de la nourriture ») : seconde
+  source de nourriture du monde, sur l'eau. Valeurs **PROVISOIRES** (`data/resources.ts` `FISH_SCHOOL`) : **500
+  nourriture** par banc, **2,5 s** par unité (un cargo de 10 en 25 s), sans outil, geste de cueillette (pas encore de
+  geste de pêche), source finie sans réapparition.
+  - **Décor de jeu** : `ObstacleDef` `kind: 'prop'`, `propModel: 'fish_school'`, au centre d'une case d'eau profonde ;
+    sa case reste bloquée (c'est de l'eau). Fiche « Banc de poissons », « Reste N / 500 ».
+  - **Où** (générateur, `config/maps/proceduralFish.ts`) : **rivières seulement** (ni lac, ni gué ni ses abords, 3
+    cases), un banc tous les **14 cases** environ le long de chaque cours, **6 cases** au moins entre deux ; chacun
+    tiré **« rive »** (60 %) ou **« centre »**. Rive : case d'eau qui touche une case de terre libre, praticable et reliée
+    au camp ; centre : la case la plus loin des berges (au moins deux cases d'eau de chaque côté), absente là où la
+    rivière est trop étroite. Tirés par hachage de la graine et ajoutés **en dernier** à la liste des obstacles : tout
+    le reste de la carte d'une graine est **identique** (empreintes : graines 5, 12345, 42 au ×20 et 5 au ×1). Mesuré
+    au monde standard : 23 bancs (16 de rive) pour la graine 5 en prairie, 92 pour 12345, 47 pour 42 en forêt ;
+    aucun au ×1 (pas de rivière).
+  - **Récolte** : un banc de **rive** se pêche depuis la case de terre voisine, mêmes mécanismes que les baies
+    (ordre, emplacement réservé, cargo, dépôt à l'Hôtel de ville, autonomie des Villageois inactifs : constaté en
+    partie) ; fiche « Depuis la rive : clic droit avec un Villageois ou un Héros ». Un banc du **centre** n'a aucun
+    emplacement à pied : il reste plein, l'ordre ne tient pas (le Villageois reprend une autre source) ; fiche « Au
+    large : hors de portée à pied (futurs navires) ». Épuisé, un banc disparaît sans rien laisser.
+  - **Rendu** (`render/fishSchools.ts`) : six poissons sombres à fleur d'eau qui tournent lentement dans la case
+    (chacun son rayon, sa vitesse, un à contre-sens, battement de queue) et deux rides claires qui s'élargissent ;
+    animé à l'affichage seulement (rien hors de l'écran ni sous le brouillard), deux appels de dessin par banc à
+    l'écran, deux matériaux partagés, préparés au lancement (`exposeFishSchoolForShaderWarmup` : aucun programme
+    compilé à la première vue d'un banc, mesuré). Minimap : petit poisson bleu clair. Éditeur : « Banc de poissons
+    (nourriture, sur l'eau) » à côté du buisson de baies.
 - **Démarrage mesuré** (simulation, graine 12345 ×1, 2 Villageois aux baies du camp, un Villageois commandé
   dès que possible, sans vague) : 6 Villageois à 1 min (les 200 de départ), puis environ un de plus par
   minute grâce à la cueillette, 10 à 5 min ; stock jamais négatif (`tests/sim/demarrage-economie.mts`).
@@ -2844,7 +2877,9 @@ vague sans pictogramme, minimap ronde avec zoom et alertes, quatre emplacements 
 - **Style** : panneaux bleu nuit, fin contour doré, angles arrondis, texte sans empattement. Survol, focus,
   touche tenue et sort en cours : même halo doré ; action indisponible : grisée, coût en rouge, raison écrite.
 - **Bandeau supérieur.**
-  - À gauche, la **ville** : « Ville · Niv. N », points d'expérience et barre. Toujours visible, même sans Héros.
+  - À gauche, la **ville** : « Hôtel de ville · Niv. N » (« Ville · Niv. N » jusqu'au 2026-12-04, renommé à la demande
+    d'Antoine : le niveau de la ville est aussi le rang de l'Hôtel de ville), points d'expérience et barre ; 336 px
+    de large (276 avant ; 232 en fenêtre étroite, 214 avant). Toujours visible, même sans Héros.
   - Au centre, la **vague** : numéro, puis état (« dans N s », renforts, attente), centrés, sans pictogramme
     (les épées croisées sont retirées le 2026-11-23). Les **annonces** s'affichent
     dans une pastille séparée, juste dessous : le compteur de vague reste lisible. Un long message passe à la
@@ -4442,6 +4477,15 @@ valeurs **PROVISOIRES** :
   Baliste gardent leurs prix et ne demandent aucun niveau de ville ; la Tour (niveau propre ce soir-là) suit le
   barème en pierre + or depuis la passe suivante du 2026-11-30 (« Tir de la Tour »). Les recherches ne changent
   pas (Entraînement des hommes d'armes : 40 nourriture + 10 bois + 5 pierre + 7 or).
+- **Hôtel de ville au niveau de la ville** (2026-12-04, décision d'Antoine : « le niveau de ville fait augmenter
+  naturellement notre hôtel de ville », pour voir le niveau de la ville sur le bâtiment) : l'Hôtel de ville est la
+  **seule exception** aux rangs achetés. Sa fiche n'a plus de bouton « Améliorer » ; son rang est le niveau de la ville
+  (N1 au niveau 1, N3 au niveau 3…), plafonné au N10 (la ville monte jusqu'au niveau 100), gratuit et immédiat, jamais
+  en baisse (`BuildingDef.rankFollowsTownLevel`, `syncTownLevelRanks` après chaque pas). Mêmes effets qu'un rang
+  acheté : +15 % de PV par rang (PV manquants gardés), recrutement et récolte des Villageois +10 % par rang, modèle du
+  rang. Fiche : le rang suivant et « Automatique : au niveau N de la ville », puis « Niveau maximum » au N10 ; la
+  commande d'amélioration est refusée. Son barème (pierre + or) n'est plus payé nulle part, gardé dans les données
+  (KI-153). Les autres bâtiments gardent leur bouton et le niveau de ville requis.
 - **Une seule hiérarchie de stats** (`run/playerUnitStats.ts`,
   `computePlayerUnitStats`) : base `UnitDef` + talents + bonus du
   producteur × son niveau + technologies acquises ; bonus fixes d'abord,
@@ -4846,7 +4890,9 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
   font suivre le rang au modèle (`modelLevelFollowsRank`) ; la barre de vie reste à 1,25 au-dessus de l'engin
   (KI-146, KI-147). L'ancien brouillon (52 pièces, sur cage de rondins) est gardé dans le dossier de livraison ;
   l'**Hôtel de ville** est, depuis le 2026-12-04, la **maison forte d'Antoine** (4 415 pièces dans sa version mise à jour
-  le même jour, 4 421 avant ; dont 2 310 limitées à un niveau maximal `jusqu` ; deux **torches à vrai feu** sur
+  le même jour, 4 421 avant ; dont 2 310 limitées à un niveau maximal `jusqu` ; ses **1 285 tuiles** — tavillons des
+  toits à deux pans, bardeaux des coiffes des deux tours, trois pans `toit-bardeaux` — en matière « écorce » depuis le
+  même soir, à sa demande, bois avant ; charpente, faîtières et auvent restent en bois ; deux **torches à vrai feu** sur
   consoles de part et d'autre de la porte à partir du niveau 5 ; emprise 7 × 7 ; dix niveaux : maison forte de bois au niveau 1, aile du greffe au 2,
   salle haute au 3, soubassement de pierre au 4, oriel sur le parvis au 5, aile du conseil au 6, tourelle d'escalier
   au 7, archives au 8, pignon à redents au 9, forteresse du conseil au 10 ; 2,9 de haut au niveau 1, 4,4 au niveau
@@ -5010,7 +5056,8 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
   stock insuffisant : bouton visible, grisé, ressource manquante en dessous. Effet : §14. Barre de PV à 3,2
   (2,6 avant ; girouette du N10 à 2,96).
 - **Maison, Hôtel de ville, Auberge et murs au rang** (depuis le 2026-11-30) : leurs modèles validés suivent le rang
-  de leur type (`modelLevelFollowsRank`) ; les pièces de mur d'atelier (`render/wallModels.ts`) lisent le niveau
+  de leur type (`modelLevelFollowsRank`) ; celui de l'Hôtel de ville est le niveau de la ville depuis le 2026-12-04
+  (plafonné au N10) ; les pièces de mur d'atelier (`render/wallModels.ts`) lisent le niveau
   de leur type (`atelierShownLevel`) et se refont à chaque nouveau rang des murs. Plan au sol de l'Hôtel de ville
   (collisions, dépôt, recrues, entrée) inchangé d'un niveau à l'autre. Effets : §14.
 - **Remparts d'atelier en partie** (depuis le 2026-11-29, `render/wallModels.ts`) :

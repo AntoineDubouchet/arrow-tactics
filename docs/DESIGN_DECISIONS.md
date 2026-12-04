@@ -4547,6 +4547,33 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   torches du N5 deviennent deux pièces `torche` (vrai feu animé, comme les portes de palissade), avancées sur leurs
   consoles ; les tas de bois et trois étoffes de faction sont déplacés. Emprise, ancres et collisions inchangées : même
   plan au sol. Aucun code changé.
+- **Tir de la Baliste plus rapide et plus tendu (04/12, demande d'Antoine)** : « le tir de la baliste n'est pas assez
+  brutal et rapide. son projectile doit avoir une courbe plus droite et sa vitesse de projectile doit être bien plus
+  rapide. » Valeurs choisies ici, **provisoires** : vitesse du carreau **40 cases/s** (13,5 avant, 18 pour la Tour) et
+  hauteur de l'arc **0,6** (3,5 avant ; deux fois celle d'une flèche d'Archer), dans `public/projectiles.json` et
+  en valeur d'origine du code. **Conséquence de jeu** : en manuel, une cible qui bouge a moins le temps de sortir du
+  rayon d'impact (tir plus facile) ; en automatique, la visée anticipait déjà la cible (KI-151).
+- **Cercle de portée à la sélection (04/12, demande d'Antoine)** : « lors de la sélection d'un bâtiment qui a une range
+  d'attaque, afficher sa portée lors de la sélection ». Le cercle de la pose (30/11) entoure aussi chaque Tour ou
+  Baliste sélectionnée, un par bâtiment pour une sélection au double-clic ; choix faits ici : pas de flash de
+  sélection sur ce grand cercle, rien pour une Baliste détruite (KI-152).
+- **Bancs de poissons (04/12, demande d'Antoine)** : « je te laisse avancer sur une nouvelle façon de farm de la
+  nourriture, les bancs de poissons. Ils spawn dans les rivières soit près du bord pour que les villageois les
+  ramassent soit prochainement les navires. Donc au centre de la rivière. » **Décidé** : bancs de poissons dans les
+  rivières, de rive (Villageois) ou du centre (futurs navires). Choix faits ici, **à juger** (KI-154) : bancs posés à
+  la génération (pas d'apparition en cours de partie), rivières seulement, 500 nourriture à 2,5 s par unité, un banc
+  tous les ~14 cases, 60 % de rive, finis sans réapparition, geste de cueillette, rendu procédural.
+- **Tuiles de l'Hôtel de ville en écorce (04/12, demande d'Antoine)** : « passe les tuiles du toit de l'hôtel de ville
+  en matière écorce ». Ses 1 285 tuiles (tavillons, bardeaux des tours et rives, pans `toit-bardeaux`) passent de
+  « bois » à « écorce », seule cette matière change dans son modèle ; la charpente reste en bois (choix fait ici).
+- **Hôtel de ville au niveau de la ville (04/12, décision d'Antoine)** : « On va se baser désormais sur l'expérience de
+  la ville pour monter notre hôtel de ville, il n'y aura plus de bouton amélioration pour l'hôtel de ville. Désormais
+  le niveau de ville fait augmenter naturellement notre hôtel de ville, seuls les autres bâtiments ont un bouton
+  améliorable. L'hôtel de ville est la seule exception. Ce choix est fait pour visualiser notre niveau de ville plus
+  facilement. » Puis : « Il faut également renommer cet encart : hôtel de ville » (l'encart « Ville · Niv. N »).
+  **Décidé** : rang de l'Hôtel de ville = niveau de la ville, sans coût ; encart « Hôtel de ville · Niv. N ». Choix
+  faits ici (KI-153) : plafond N10, gratuit et immédiat, mêmes effets qu'un rang acheté ; texte de montée et annonce
+  renommés avec l'encart ; encart élargi.
 - **Baliste « tir brutal » en dix niveaux (30/11, demande d'Antoine)** : « On va refaire la baliste exclusivement
   ensemble. On garde le modèle […] de la baliste, […] une baliste qui commence au sol sur pilotis et qui finit en haut
   d'une tour […] une cadence de tir réduite mais un tir avec beaucoup d'impact qui va infliger de gros dégâts à une

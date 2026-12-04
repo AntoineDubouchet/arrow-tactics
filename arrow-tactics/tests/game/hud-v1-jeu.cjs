@@ -99,8 +99,8 @@ const mid = (b) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 });
   // ---- 1. Depart sans Heros.
   const B0 = await boxes();
   const start = await p.evaluate(() => ({ heros: window.arrowHeroes.list().length, ville: document.querySelector('.hero-xp-line').textContent, vague: document.querySelector('.wave-indicator').textContent, economie: [...document.querySelectorAll('.economy-hud-item')].filter((e) => e.getClientRects().length > 0).length, construireGrise: document.querySelector('.build-menu-button').disabled }));
-  check('depart sans Heros : ville en haut a gauche (« Ville · Niv. 1 »), vague au centre, economie en haut a droite (5 valeurs), minimap en bas a droite, bouton Construire en bas au centre et grise ; ni bloc Heros ni fiche ; aucun recouvrement',
-    start.heros === 0 && B0.heros === null && B0.fiche === null && B0.tuiles === null && !!B0.ville && B0.ville.x0 <= 20 && B0.ville.y0 <= 20 && /^Ville · Niv\. 1/.test(start.ville)
+  check('depart sans Heros : ville en haut a gauche (« Hôtel de ville · Niv. 1 », « Ville » avant le 04/12), vague au centre, economie en haut a droite (5 valeurs), minimap en bas a droite, bouton Construire en bas au centre et grise ; ni bloc Heros ni fiche ; aucun recouvrement',
+    start.heros === 0 && B0.heros === null && B0.fiche === null && B0.tuiles === null && !!B0.ville && B0.ville.x0 <= 20 && B0.ville.y0 <= 20 && /^Hôtel de ville · Niv\. 1/.test(start.ville)
       && !!B0.vague && Math.abs(mid(B0.vague).x - B0.w / 2) <= 2 && B0.vague.y0 <= 20 && /^Vague \d+/.test(start.vague) && !!B0.economie && B0.economie.x1 >= B0.w - 20 && B0.economie.y0 <= 20 && start.economie === 5
       && !!B0.minimap && B0.minimap.x1 >= B0.w - 20 && B0.minimap.y1 >= B0.h - 20 && !!B0.construire && B0.construire.y1 >= B0.h - 20 && Math.abs(mid(B0.construire).x - B0.w / 2) < B0.w * 0.2 && start.construireGrise && clashes(B0).length === 0,
     { ...start, recouvrements: clashes(B0), boites: B0 });

@@ -3,7 +3,7 @@ import type { ObstacleDef } from '../constants';
 import type { SurfaceCellDef } from '../groundSurfaces';
 import { CAMP_CLEAR_RADIUS, type MapCampDef, type MapDef, type TerrainCellDef } from '../mapDef';
 import { DEFAULT_STARTING_BASE_PRESET, getStartingBasePreset, inGateApproach, reservedContainsCell, startingBaseGrow, startingBaseReservedAt, startingBaseRotationFor } from '../startingBase';
-import { BERRY_BUSH_PROP_MODEL } from '../resourceNodes';
+import { BERRY_BUSH_PROP_MODEL, FISH_SCHOOL_PROP_MODEL } from '../resourceNodes';
 import type { TerritoryCell } from '../territory';
 import { fbm, hash2, quantiles, smoothstep, valueNoise } from './proceduralNoise';
 import { carvePath, corridorLinks, createRouter } from './proceduralPaths';
@@ -13,6 +13,7 @@ import { caractereRelief, essaiMonde, essaiMondeQuery, type EssaiMonde } from '.
 import type { BuildingPlans } from '../buildingPlans';
 import { placeCascade } from './essaiCascade';
 import { chamfer, generateWater } from './proceduralWater';
+import { placeFishSchools } from './proceduralFish';
 import { BIOME_IDS, BIOME_TRANSITION, BIOMES, biomeChoice, biomeDef, type BiomeChoice, type BiomeDef } from '../../data/biomes';
 import { transitionWeights } from '../essaiBiomes';
 
@@ -1334,6 +1335,20 @@ export function generateSurvivalMap(seed: number, options: SurvivalWorldOptions 
     r.tilesX = 1;
     r.tilesZ = 1;
     r.deposit = 'small';
+  }
+
+  // ---- BANCS DE POISSONS (2026-12-04, demande d'Antoine, config/maps/proceduralFish.ts) : le long des rivieres, pres
+  // d'une rive praticable (pêche des Villageois) ou au centre (futurs navires). Tires par hachage, ajoutes EN DERNIER a
+  // la liste des obstacles : indices et decors d'avant inchanges, la carte d'une graine garde tout le reste.
+  {
+    const berrySet = new Set(berryCells.map(([x, z]) => key(x, z)));
+    const standOk = (x: number, z: number): boolean => {
+      const k = key(x, z);
+      return inMap.has(k) && reached.has(k) && !wet.has(k) && !occupied.has(k) && !trees.has(k) && !berrySet.has(k);
+    };
+    for (const f of placeFishSchools({ seed, size: SIZE, inMap: inMapGrid, water: waterGen.water, ford: waterGen.ford, lake: waterGen.lake, rivers: waterGen.rivers, standOk })) {
+      obstacles.push({ kind: 'prop', tilesX: 1, tilesZ: 1, propModel: FISH_SCHOOL_PROP_MODEL, x: f.x + 0.5, z: f.z + 0.5 });
+    }
   }
 
   // ---- Territoire du joueur : disque central.
