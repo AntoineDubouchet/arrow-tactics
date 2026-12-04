@@ -4533,6 +4533,20 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   recompile les shaders éclairés ; les portes ont un réservoir de quatre lumières partagées) ; la matière n'est pas
   lue ; les torches ne sont pas encore prises en charge dans les pièces de mur (palissade, porte), qui ont leurs
   propres torches.
+- **Hôtel de ville en maison forte (04/12, modèle d'Antoine)** : « nouvelle version mise à jour pour l'hôtel de
+  ville ». Son fichier `hotel-de-ville-maison-forte-N1-N10.json` (4 421 pièces, version 3, même identifiant
+  `hotel-de-ville`) remplace la halle à tour de guet (3 610 pièces) octet pour octet (`CLAUDE.md` §9) : maison forte
+  de bois au N1, ailes du greffe (N2) et du conseil (N6), salle haute (N3), soubassement de pierre (N4), oriel (N5),
+  tourelle d'escalier (N7), archives (N8), pignon à redents (N9), forteresse du conseil au N10 ; 2,9 de haut au N1 et
+  4,4 au N10 (5,1 et 8,0 pour la tour de guet). Le plan au sol suit le modèle (`config/buildingPlans.ts`) : huit
+  rectangles de collision au lieu de sept ; entrée, feu, dépôt et apparition des recrues restent sur un parvis devant
+  la porte, déplacés de 0,2 à 0,65 case (dépôt). Aucun code changé. **Conséquence de jeu** : trajets autour de l'Hôtel de ville
+  et point de dépôt légèrement différents ; la tour ne masque plus le camp derrière elle (KI-150).
+  **Mise à jour du même jour** (« voici une version encore un peu mise à jour de l'hôtel de ville ») : son fichier
+  `hotel-de-ville.json` (4 415 pièces) remplace le précédent octet pour octet. Les flammes en pièces fixes des deux
+  torches du N5 deviennent deux pièces `torche` (vrai feu animé, comme les portes de palissade), avancées sur leurs
+  consoles ; les tas de bois et trois étoffes de faction sont déplacés. Emprise, ancres et collisions inchangées : même
+  plan au sol. Aucun code changé.
 - **Baliste « tir brutal » en dix niveaux (30/11, demande d'Antoine)** : « On va refaire la baliste exclusivement
   ensemble. On garde le modèle […] de la baliste, […] une baliste qui commence au sol sur pilotis et qui finit en haut
   d'une tour […] une cadence de tir réduite mais un tir avec beaucoup d'impact qui va infliger de gros dégâts à une

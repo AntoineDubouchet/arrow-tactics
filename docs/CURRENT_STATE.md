@@ -4845,15 +4845,17 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
   achetée (`blue_tower_base`, engin à 3,04 de haut), et l'engin est à 0,96 au N1. Ses **rangs N1 → N10** (même soir)
   font suivre le rang au modèle (`modelLevelFollowsRank`) ; la barre de vie reste à 1,25 au-dessus de l'engin
   (KI-146, KI-147). L'ancien brouillon (52 pièces, sur cage de rondins) est gardé dans le dossier de livraison ;
-  l'**Hôtel de ville** est, depuis le 2026-11-30, la **halle à tour de guet d'Antoine** (3 610 pièces, dont 1 724
-  limitées à un niveau maximal `jusqu` ; emprise 7 × 7 ; dix niveaux : halle de planches et tour de guet ouverte en
-  bois au niveau 1, guet fermé au 3, soubassement de pierre de la tour au 4, torches au 5, halle et tour de pierre
-  avec salle de garde au 6, hourd au 7, pavillons, aile et chambre haute au 8, donjon couronné au 9, salle du
-  conseil, grande couronne et parvis aux pennons au 10 ; 5,1 de haut au niveau 1, 8,0 au niveau 10). Son plan au sol
-  remplace la cour du forum par un **parvis** : sept rectangles de collision (halle, tour, galerie, foyer…), entrée
-  (0,5 ; 3,22), feu dans sa margelle à l'avant gauche (−1,32 ; 2,51), dépôt à l'avant droit (1,32 ; 2,41),
-  apparition des recrues devant la porte (0,5 ; 2,08). Avant : le **forum en U** (255 pièces, deux ailes et une
-  halle autour d'une cour, feu au centre, 3,9 de haut au N10), gardé dans le dossier de livraison ; la **Maison**
+  l'**Hôtel de ville** est, depuis le 2026-12-04, la **maison forte d'Antoine** (4 415 pièces dans sa version mise à jour
+  le même jour, 4 421 avant ; dont 2 310 limitées à un niveau maximal `jusqu` ; deux **torches à vrai feu** sur
+  consoles de part et d'autre de la porte à partir du niveau 5 ; emprise 7 × 7 ; dix niveaux : maison forte de bois au niveau 1, aile du greffe au 2,
+  salle haute au 3, soubassement de pierre au 4, oriel sur le parvis au 5, aile du conseil au 6, tourelle d'escalier
+  au 7, archives au 8, pignon à redents au 9, forteresse du conseil au 10 ; 2,9 de haut au niveau 1, 4,4 au niveau
+  10). Son plan au sol garde un **parvis** devant la porte : huit rectangles de collision (logis, greffe, archives,
+  conseil, deux tours, retour, foyer), entrée (0,17 ; 3,14), feu dans sa margelle à l'avant gauche (−1,12 ; 2,53),
+  dépôt devant la porte, à droite (0,72 ; 2,17), apparition des recrues (0,19 ; 1,72). Avant : la **halle à tour de
+  guet** (3 610 pièces, du 2026-11-30 au 2026-12-04, 5,1 de haut au N1 et 8,0 au N10) et, avant elle, le **forum en
+  U** (255 pièces, deux ailes et une halle autour d'une cour, feu au centre, 3,9 de haut au N10), gardés dans les
+  dossiers de livraison ; la **Maison**
   est celle **validée par Antoine** le même soir (308 pièces depuis le 2026-11-30, son modèle mis à jour : bannière de
   faction sur le mur gauche dès le niveau 1, sablières et traverses des pignons du niveau 4 et coiffe de la cheminée
   du niveau 5 à la couleur de faction ; 307 avant ; emprise 2 × 2,
