@@ -2645,11 +2645,20 @@ des PV, dégâts et coûts : passes séparées.
   touche ni la sélection ni la caméra.
 - **Ville** : barre « **Hôtel de ville · Niv. N** » (« Ville · Niv. N » jusqu'au 2026-12-04) (expérience « X / Y XP »),
   en haut à gauche depuis le HUD V1, dès le début de la partie, même sans Héros ; à chaque montée, elle brille,
-  « HÔTEL DE VILLE NIVEAU N » apparaît, message « L'Hôtel de ville passe au niveau N » (« VILLE NIVEAU N » et
-  « La ville passe au niveau N » avant le 2026-12-04), l'Hôtel de ville prend le rang N, les
-  médaillons des Héros pulsent et chaque Héros debout a son effet 3D. Règles :
-  XP de la ville (§6 bis), courbe des Héros (`HERO_LEVELS`). Points de talent
-  permanents : inchangés.
+  « HÔTEL DE VILLE NIVEAU N » apparaît sous elle (« VILLE NIVEAU N » avant le 2026-12-04), l'Hôtel de ville prend le
+  rang N, les médaillons des Héros pulsent et chaque Héros debout a son effet 3D. Règles : XP de la ville (§6 bis),
+  courbe des Héros (`HERO_LEVELS`). Points de talent permanents : inchangés. **Montée bien visible** (2026-12-04,
+  demande d'Antoine : « Il faut que le joueur le sache ») :
+  - **bannière** au centre haut de l'écran (`ui/townLevelBanner.ts`), visible où que regarde la caméra, ~3,6 s, sans
+    capter les clics : blason, « HÔTEL DE VILLE », « NIVEAU N » en grand (doré, éclat qui passe, halo), puis ce que le
+    niveau apporte, lu dans les données (`run/townLevelNews.ts`) : rang de l'Hôtel de ville et ses effets
+    (« Hôtel de ville N2 : PV +15 %, récolte +10 %, recrutement +10 % »), « Améliorations N2 disponibles pour tes
+    bâtiments », Héros au niveau de la ville ; au-delà du N10, seulement les Héros. Elle remplace l'annonce du bandeau
+    de vague (« L'Hôtel de ville passe au niveau N », « La ville passe au niveau N » avant le 2026-12-04) ;
+  - **effet 3D sur l'Hôtel de ville** : celui des Héros (`render/levelUpVfx.ts`) trois fois plus grand et étiré à 2,4 s
+    (éclair, double onde au sol de ~7 cases, colonne de lumière de ~10 de haut, particules), au moment où le bâtiment
+    prend le modèle de son nouveau rang. Ses programmes de shader sont préparés au lancement et gardés
+    (`LevelUpEffect.warmUp`) : aucune compilation au premier passage de niveau (deux avant, mesuré), Héros compris.
 - **Interface des Héros** : rien avant le premier recrutement (ni carte, ni
   barre de sorts, ni bouton Inventaire ; touches 1 à 6 et I sans effet). Ensuite,
   **une carte par Héros** en bas à gauche (portrait, nom — « Paladin », puis

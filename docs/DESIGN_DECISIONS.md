@@ -4557,6 +4557,11 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   d'attaque, afficher sa portée lors de la sélection ». Le cercle de la pose (30/11) entoure aussi chaque Tour ou
   Baliste sélectionnée, un par bâtiment pour une sélection au double-clic ; choix faits ici : pas de flash de
   sélection sur ce grand cercle, rien pour une Baliste détruite (KI-152).
+- **Montée de niveau bien visible (04/12, demande d'Antoine)** : « Il faut rajouter un effet plus visuel lors du
+  passage de niveau. Il faut que le joueur le sache. » Choix faits ici, **à juger** (KI-155) : bannière au centre haut
+  de l'écran (~3,6 s, niveau en grand et ce que le niveau apporte) qui remplace l'annonce du bandeau de vague, et
+  l'effet de montée de niveau des Héros en grand sur l'Hôtel de ville ; ni son (moteur audio déconnecté), ni pause,
+  ni mouvement de caméra.
 - **Bancs de poissons (04/12, demande d'Antoine)** : « je te laisse avancer sur une nouvelle façon de farm de la
   nourriture, les bancs de poissons. Ils spawn dans les rivières soit près du bord pour que les villageois les
   ramassent soit prochainement les navires. Donc au centre de la rivière. » **Décidé** : bancs de poissons dans les

@@ -29,6 +29,10 @@ export interface LevelUpEffect {
   clear(): void;
   /** Effets en cours (controles et tests). */
   activeCount(): number;
+  /** Prechauffage (2026-12-04) : un effet complet, immobile, pose en `at` le temps des images du lancement ; le
+   *  retrait l'enleve de la scene SANS liberer ses materiaux : Three.js garde un programme de shader tant qu'un
+   *  materiau l'utilise, le premier vrai effet (et les suivants, Heros compris) n'en compile aucun. */
+  warmUp(at: { x: number; y: number; z: number }): () => void;
 }
 
 const DURATION = 1.3;
@@ -76,13 +80,26 @@ function additive(color: number, opacity: number, side: THREE.Side = THREE.Front
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 
-export function createProceduralLevelUpEffect(scene: THREE.Object3D): LevelUpEffect {
+/** Taille et duree de l'effet (2026-12-04, montee de niveau de l'HOTEL DE VILLE : le meme effet en grand et plus
+ *  long, main.ts). `scale` : agrandit tout (onde, colonne, particules) ; `duration` : secondes, la meme sequence
+ *  etiree. Absents : l'effet du Heros (1 ; 1,3 s). */
+export interface LevelUpEffectOptions {
+  scale?: number;
+  duration?: number;
+}
+
+export function createProceduralLevelUpEffect(scene: THREE.Object3D, options: LevelUpEffectOptions = {}): LevelUpEffect {
   const active = new Map<number, ActiveEffect>();
+  /** Effets de prechauffage gardes en vie hors de la scene (materiaux jamais liberes : programmes prets). */
+  const warm: ActiveEffect[] = [];
+  const SCALE = options.scale ?? 1;
+  const SLOW = (options.duration ?? DURATION) / DURATION;
 
   const build = (): ActiveEffect => {
     const root = new THREE.Group();
     root.name = 'level-up-vfx';
     root.renderOrder = 20;
+    root.scale.setScalar(SCALE);
     const flash = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), additive(WHITE, 0.9));
     flash.position.y = 0.9;
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), additive(GOLD, 0.85, THREE.DoubleSide));
@@ -110,7 +127,7 @@ export function createProceduralLevelUpEffect(scene: THREE.Object3D): LevelUpEff
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     pGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.22, map: softDot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.22 * SCALE, map: softDot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     // Etincelles dorees projetees en gerbe.
     const sparkPos = new Float32Array(SPARKS * 3);
     const sparkDir = new Float32Array(SPARKS * 3);
@@ -121,7 +138,7 @@ export function createProceduralLevelUpEffect(scene: THREE.Object3D): LevelUpEff
     }
     const sGeo = new THREE.BufferGeometry();
     sGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-    const sparks = new THREE.Points(sGeo, new THREE.PointsMaterial({ size: 0.16, map: softDot(), color: 0xffe9a8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const sparks = new THREE.Points(sGeo, new THREE.PointsMaterial({ size: 0.16 * SCALE, map: softDot(), color: 0xffe9a8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     root.add(flash, ring, innerRing, column, points, sparks);
     for (const o of root.children) o.renderOrder = 20;
     return { root, anchor: () => null, t: 0, flash, ring, innerRing, column, points, sparks, rise, sparkDir };
@@ -155,8 +172,10 @@ export function createProceduralLevelUpEffect(scene: THREE.Object3D): LevelUpEff
       }
       place(fx);
     },
-    tick(realDt, frozen) {
+    tick(realDtReal, frozen) {
       if (frozen) return;
+      // Sequence etiree (options.duration) : tout le minutage ci-dessous lit un temps ramene a celui de l'effet du Heros.
+      const realDt = realDtReal / SLOW;
       for (const [key, fx] of active) {
         fx.t += realDt;
         const k = fx.t / DURATION;
@@ -204,6 +223,13 @@ export function createProceduralLevelUpEffect(scene: THREE.Object3D): LevelUpEff
     },
     activeCount() {
       return active.size;
+    },
+    warmUp(at) {
+      const fx = build();
+      fx.root.position.set(at.x, at.y, at.z);
+      warm.push(fx);
+      scene.add(fx.root);
+      return () => scene.remove(fx.root);
     },
   };
 }

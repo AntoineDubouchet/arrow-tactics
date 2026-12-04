@@ -80,5 +80,15 @@ const noTalents = () => ({ ...DEFAULT_META_PROGRESS, unlockedTalents: [], claime
   check('les autres batiments gardent leur bouton (Caserne : « Améliorer Niv. 2 »)', barr.actions.length === 1 && barr.actions[0]?.id === 'upgradeBuilding' && /^Améliorer Niv\. 2/.test(barr.actions[0]?.label ?? '') && barracks.alive, barr.actions);
 }
 
+// ---- 4. Annonce de la montee de niveau (2026-12-04, banniere du centre de l'ecran, run/townLevelNews.ts).
+{
+  const { townLevelUpNews } = await import(SRC + 'run/townLevelNews.ts');
+  const n2 = townLevelUpNews(2, 0), n3 = townLevelUpNews(3, 1), n10 = townLevelUpNews(10, 2), n11 = townLevelUpNews(11, 0), n12 = townLevelUpNews(12, 1);
+  check('annonce : rang de l Hotel de ville et ses effets, ameliorations N du niveau, Heros ; rien au-dela du N10 hors Heros',
+    J(n2) === J(['Hôtel de ville N2 : PV +15 %, récolte +10 %, recrutement +10 %', 'Améliorations N2 disponibles pour tes bâtiments'])
+      && n3.length === 3 && n3[2] === 'Ton Héros passe au niveau 3' && n10[2] === 'Tes Héros passent au niveau 10' && n10[0]!.startsWith('Hôtel de ville N10')
+      && n11.length === 0 && J(n12) === J(['Ton Héros passe au niveau 12']), { n2, n3, n10, n11, n12 });
+}
+
 console.log(failures === 0 ? '\nTous les controles passent.' : `\n${failures} controle(s) en echec.`);
 process.exit(failures === 0 ? 0 : 1);

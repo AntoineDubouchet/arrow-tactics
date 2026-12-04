@@ -256,6 +256,8 @@ import { CharacterWorkshop } from './workshop/workshopUI';
 import { BuildingWorkshop } from './buildingWorkshop/buildingWorkshopUI';
 import { mountAtelierPreviewPanel } from './ui/atelierPreviewPanel';
 import { heroActionShortcutSlot, HeroHud, type HeroCardState, type HeroHudState } from './ui/heroHud';
+import { TownLevelBanner } from './ui/townLevelBanner';
+import { townLevelUpNews } from './run/townLevelNews';
 import { HeroInventoryPanel } from './ui/heroInventory';
 import { ItemEditor } from './itemEditor/itemEditorUI';
 import { equippedHandVisuals } from './run/heroEquipment';
@@ -1861,6 +1863,8 @@ function clearScenarioBuildingMeshes(): void {
 function forgetBattleBuildings(): void {
   ballistaEntityId = null;
   levelUpVfx.clear();
+  townLevelVfx.clear();
+  townLevelBanner.hide();
   ballistaImpactVfx.clear();
   whirlwindVfx.clear();
   heroDeathVfx.clear();
@@ -1996,6 +2000,10 @@ async function launchNewRun(): Promise<void> {
     // Banc de poissons (2026-12-04) : ses deux materiaux instancies (poissons, rides) ; les bancs sont des decors
     // gardes hors du decor instancie, caches par le brouillard, que exposeForShaderWarmup ne montre pas.
     const restoreFish = ringCentre ? exposeFishSchoolForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
+    // Effet de montee de niveau (2026-12-04, Hotel de ville et Heros : memes programmes) : pose immobile le temps de
+    // ces images, ses materiaux restent en vie ensuite (LevelUpEffect.warmUp) ; sans lui, le premier passage de
+    // niveau de la partie compilait deux programmes (mesure).
+    const restoreLevelFx = ringCentre ? townLevelVfx.warmUp({ x: ringCentre.x, y: surfaceY(ringCentre.x, ringCentre.z), z: ringCentre.z }) : undefined;
     // Pieux defensifs (2026-11-24, G72) : un rang de pieux pose le temps de ces images (geometrie et materiau
     // prets) ; la premiere amelioration en pleine partie ne prepare plus rien.
     const restoreSpikes = ringCentre ? exposeSpikesForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
@@ -2021,6 +2029,7 @@ async function launchNewRun(): Promise<void> {
     restoreRings?.();
     restoreRemains?.();
     restoreFish?.();
+    restoreLevelFx?.();
     restoreSpikes?.();
     restoreSite?.();
     restoreGhost?.();
@@ -7539,6 +7548,11 @@ function handleCampEvents(): void {
  *  declenchement vient de l'evenement de la simulation (HeroEvent 'levelUp'),
  *  jamais du rendu. */
 const levelUpVfx: LevelUpEffect = createProceduralLevelUpEffect(renderer.scene);
+/** Meme effet, en grand et plus long, sur l'Hotel de ville a chaque montee de niveau de la ville (2026-12-04 :
+ *  onde au sol de ~7 cases, colonne de lumiere de ~10 de haut, 2,4 s) ; PROVISOIRE, comme levelUpVfx. */
+const townLevelVfx: LevelUpEffect = createProceduralLevelUpEffect(renderer.scene, { scale: 3, duration: 2.4 });
+/** Banniere de montee de niveau de la ville (ui/townLevelBanner.ts, 2026-12-04). */
+const townLevelBanner = new TownLevelBanner();
 
 /** Montees de niveau d'UN pas, agregees par Heros (niveau final) : un seul
  *  effet 3D par Heros debout, meme si plusieurs niveaux tombent ensemble. La
@@ -7639,7 +7653,16 @@ function handleTownEvents(): void {
   for (const ev of world.townEvents) if (ev.type === 'levelUp') level = Math.max(level, ev.level);
   if (level === 0 || !inBattlePhase()) return;
   heroHud.pulseLevelUp(level);
-  waveIndicator.flash(`L’Hôtel de ville passe au niveau ${level}`);
+  // Montee de niveau bien visible (2026-12-04, demande d'Antoine : « Il faut que le joueur le sache ») : banniere au
+  // centre haut de l'ecran avec ce que le niveau apporte (remplace l'annonce du bandeau de vague), et l'effet de
+  // montee de niveau en grand sur l'Hotel de ville, qui prend son nouveau rang au meme instant.
+  const heroes = world.entities.filter((e) => e.hero && e.team === 'player').length;
+  townLevelBanner.show(level, townLevelUpNews(level, heroes));
+  const hall = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall');
+  if (hall) {
+    const at = { x: hall.x, y: surfaceY(hall.x, hall.z), z: hall.z };
+    townLevelVfx.play(hall.id, () => at);
+  }
 }
 
 /** Carte du HUD d'un Heros recrute. */
@@ -9155,6 +9178,7 @@ const loop = new Loop(
     }
     // Montee de niveau : effet 3D (temps reel, fige en pause).
     levelUpVfx.tick(realDt, loop.timeScale === 0);
+    townLevelVfx.tick(realDt, loop.timeScale === 0);
     whirlwindVfx.tick(realDt, loop.timeScale === 0);
     heroDeathVfx.tick(realDt, loop.timeScale === 0);
     debugPanel.update(realDt);
