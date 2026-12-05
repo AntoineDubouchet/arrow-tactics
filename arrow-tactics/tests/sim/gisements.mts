@@ -19,10 +19,11 @@ const check = (label: string, ok: boolean, extra: unknown = '') => { if (!ok) fa
 
 // ---- 1. Capacites exactes, par type et par taille (donnees, puis monde charge).
 {
-  check('donnees : gisement normal 3 500 pierre / 5 000 or, petit 1 500 / 2 500 ; arbre 250 et buisson 350 (G72) ; rythmes inchanges (2 s, 2,5 s, 3 s) et cargo 10',
+  // ATTENTE ADAPTEE le 2026-12-05 (arbre a 450 bois, decision d'Antoine avec les grands chenes ; 250 avant) : ici et dans « monde charge ».
+  check('donnees : gisement normal 3 500 pierre / 5 000 or, petit 1 500 / 2 500 ; arbre 450 (05/12) et buisson 350 (G72) ; rythmes inchanges (2 s, 2,5 s, 3 s) et cargo 10',
     HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && STONE_DEPOSIT_AMOUNT === 3500 && GOLD_DEPOSIT_AMOUNT === 5000
     && DEPOSIT_AMOUNTS.stone.normal === 3500 && DEPOSIT_AMOUNTS.stone.small === 1500 && DEPOSIT_AMOUNTS.gold.normal === 5000 && DEPOSIT_AMOUNTS.gold.small === 2500
-    && HARVEST_NODE_KINDS.wood.amount === 250 && HARVEST_NODE_KINDS.food.amount === 350 && HARVEST_NODE_KINDS.wood.seconds === 2 && HARVEST_NODE_KINDS.stone.seconds === 2.5 && HARVEST_NODE_KINDS.gold.seconds === 3 && CARGO_CAPACITY.villageois === 10);
+    && HARVEST_NODE_KINDS.wood.amount === 450 && HARVEST_NODE_KINDS.food.amount === 350 && HARVEST_NODE_KINDS.wood.seconds === 2 && HARVEST_NODE_KINDS.stone.seconds === 2.5 && HARVEST_NODE_KINDS.gold.seconds === 3 && CARGO_CAPACITY.villageois === 10);
   const obstacles = [
     { kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: 4, cornerZ: 0 },
     { kind: 'rock', tilesX: 2, tilesZ: 2, cornerX: 8, cornerZ: 0, ore: 'gold' },
@@ -38,8 +39,8 @@ const check = (label: string, ok: boolean, extra: unknown = '') => { if (!ok) fa
   w.setMap({ name: 'gisements', version: 1, width: 40, height: 40, obstacles, playerUnits: [], enemyUnits: [] } as any);
   const amounts = obstacles.map((_, i) => w.resourceNodeAmounts.get(i));
   const nodes = resourceNodesOf(obstacles as any);
-  check('monde charge : normal pierre 3 500, normal or 5 000, petit pierre 1 500, petit or 2 500, pierre 3 x 3 = normal (3 500) ; quantite de la carte gardee (420 ; 77 arrondi a l entier) ; quantite invalide ignoree (3 500) ; arbre 250',
-    JSON.stringify(amounts) === JSON.stringify([3500, 5000, 1500, 2500, 3500, 420, 77, 3500, 250]), amounts);
+  check('monde charge : normal pierre 3 500, normal or 5 000, petit pierre 1 500, petit or 2 500, pierre 3 x 3 = normal (3 500) ; quantite de la carte gardee (420 ; 77 arrondi a l entier) ; quantite invalide ignoree (3 500) ; arbre 450',
+    JSON.stringify(amounts) === JSON.stringify([3500, 5000, 1500, 2500, 3500, 420, 77, 3500, 450]), amounts);
   check('noms : « Gisement de pierre », « Gisement d’or », « Petit gisement de pierre », « Petit gisement d’or » ; capacite lue par la meme regle que le monde',
     nodes.map((n: any) => harvestNodeName(n)).slice(0, 4).join('|') === 'Gisement de pierre|Gisement d’or|Petit gisement de pierre|Petit gisement d’or' && nodes.every((n: any) => harvestNodeCapacity(n) === w.resourceNodeAmounts.get(n.id)),
     nodes.map((n: any) => harvestNodeName(n)));

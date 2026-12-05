@@ -1,6 +1,8 @@
 import { BUILDINGS, buildingRankId, buildingUpgradeScope, getBuilding } from '../data/buildings';
+import { heroForUnit, MAX_HEROES } from '../data/heroes';
 import { BUILDING_UPGRADE_SECONDS, producibleUnits } from '../data/production';
 import { getTechnology, isTechnologySite } from '../data/technologies';
+import { getUnit } from '../data/units';
 import type { Entity, ProductionOrder, Team, TownResearchOrder } from '../sim/entity';
 import type { ProductionUpgradeEvent } from '../sim/systems/buildingProduction';
 import type { World } from '../sim/world';
@@ -56,9 +58,11 @@ function pay(run: RunState, ledger: OrderLedger, orderId: number, cost: OrderPay
 
 /** Unite `unitId` a la file du batiment `entity` (de niveau effectif
  *  `level`) : autorisee par son roster, TOUT son cout disponible (UnitDef.recruitCost : nourriture, bois,
- *  or ; G64), file non pleine. Refus : rien n'est preleve. */
+ *  or ; G64), file non pleine, un seul Heros (heroLimitReason, 2026-12-05). Refus : rien n'est preleve. */
 export function queueUnitOrder(run: RunState, world: World, ledger: OrderLedger, entity: Entity, level: number, unitId: string): number | null {
   if (!producibleUnits(entity.unitId, level).includes(unitId)) return null;
+  // Un seul Heros (2026-12-05, decision d'Antoine) : refus sans debit, comme une file pleine.
+  if (getUnit(unitId).hero && heroLimitReason(world, entity.team) !== null) return null;
   const cost = unitRecruitCost(unitId);
   if (!canAffordCost(run, cost)) return null;
   // Duree acceleree par les rangs de l'Hotel de ville et de l'Auberge (run/orderSpeed.ts), fixee a la commande.
@@ -66,6 +70,30 @@ export function queueUnitOrder(run: RunState, world: World, ledger: OrderLedger,
   if (orderId === null) return null;
   pay(run, ledger, orderId, cost);
   return orderId;
+}
+
+/** UN SEUL HEROS (2026-12-05, decision d'Antoine ; data/heroes.ts, MAX_HEROES) : raison du refus d'un nouveau Heros
+ *  pour le camp `team`, ou null s'il est permis. Comptent les Heros du camp, debout ou a terre (ils reviennent), et
+ *  les Heros en file de n'importe quelle Auberge vivante. Texte du bouton grise de la fiche. */
+export function heroLimitReason(world: World, team: Team): string | null {
+  let count = 0;
+  let recruited: string | null = null;
+  let queued: string | null = null;
+  const name = (unitId: string): string => heroForUnit(unitId)?.name ?? getUnit(unitId).name;
+  for (const e of world.entities) {
+    if (e.team !== team) continue;
+    if (e.hero) {
+      count++;
+      recruited ??= `Un seul Héros : ${name(e.unitId)} ${e.alive ? 'déjà recruté' : 'à terre, il reviendra'}`;
+    } else if (e.isBuilding && e.alive) {
+      for (const o of e.productionOrders) {
+        if (o.kind !== 'unit' || !getUnit(o.unitId).hero) continue;
+        count++;
+        queued ??= `Un seul Héros : ${name(o.unitId)} déjà en file`;
+      }
+    }
+  }
+  return count >= MAX_HEROES ? recruited ?? queued : null;
 }
 
 /** Vrai si une amelioration du batiment `entity` est deja en file : sur lui

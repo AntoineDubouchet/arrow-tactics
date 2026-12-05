@@ -73,8 +73,11 @@ const steps = (w: any, seconds: number, each?: () => void) => { for (let i = 0; 
   check('Armes forgees +10 % : Archer 90 -> 99 internes (9,9 affiches, aucune troncature a 9) ; pourcentage toujours 10', arch.statOverrides?.damage === 99 && (TECHNOLOGIES.forge_weapons.effects[0]!.bonus as any).attackPercent === 10 && (TECHNOLOGIES.forge_armor.effects[0]!.bonus as any).hpPercent === 10, arch.statOverrides);
   check('Entrainement (+70 PV, +8) puis Armures +10 % : Homme d armes (1 200 + 700) x 1,1 = 2 090 PV, 160 degats', fant.maxHp === 2090 && fant.statOverrides?.damage === 160, { max: fant.maxHp, dmg: fant.statOverrides?.damage });
   check('Camp d archerie Niv. 2 : Archer +50 PV, +8 degats (1 200 / 170 internes)', archLvl.maxHp === 1200 && archLvl.statOverrides?.damage === 170, archLvl);
-  const w6 = computeEnemyUnitUpgradeEffects('fantassin', 6), w1 = computeEnemyUnitUpgradeEffects('fantassin', 1), m6 = computeEnemyUnitUpgradeEffects('mage', 6);
-  check('renfort de vague : vague 1 inchange ; vague 6 (niveau 3) Maraudeur 120 + 3 x 24 = 192 PV, 8 + 8 = 16 degats ; Feticheur +8 a la Boule de feu', w1.statOverrides.maxHp === 1200 && w1.statOverrides.damage === undefined && w6.statOverrides.maxHp === 1920 && w6.statOverrides.damage === 160 && m6.abilityDamageBonus === 80, { w1, w6, m6 });
+  // ATTENTE ADAPTEE le 2026-12-05 (un niveau de renfort toutes les trois vagues, decision d'Antoine ; toutes les deux
+  // avant) : le niveau 3 arrive a la vague 10 (vague 6 avant) ; vague 3 encore au niveau 0, vague 4 au niveau 1.
+  const w6 = computeEnemyUnitUpgradeEffects('fantassin', 10), w1 = computeEnemyUnitUpgradeEffects('fantassin', 1), m6 = computeEnemyUnitUpgradeEffects('mage', 10);
+  const w3 = computeEnemyUnitUpgradeEffects('fantassin', 3), w4 = computeEnemyUnitUpgradeEffects('fantassin', 4);
+  check('renfort de vague (un niveau toutes les trois vagues) : vagues 1 et 3 inchangees ; vague 4 (niveau 1) 144 PV ; vague 10 (niveau 3) Maraudeur 120 + 3 x 24 = 192 PV, 8 + 8 = 16 degats ; Feticheur +8 a la Boule de feu', w1.statOverrides.maxHp === 1200 && w1.statOverrides.damage === undefined && w3.statOverrides.maxHp === 1200 && w4.statOverrides.maxHp === 1440 && w6.statOverrides.maxHp === 1920 && w6.statOverrides.damage === 160 && m6.abilityDamageBonus === 80, { w1, w3, w4, w6, m6 });
   const w = world();
   const hero = w.recruitHero('player', 0.5, 0.5);
   w.queueHeroEquipment(hero.id, { maxHp: 190 * P, maxMana: 0, manaRegen: 0, damage: 24 * P, magicDamage: 0, attackSpeed: 0, moveSpeed: 0, procs: [] });
@@ -138,7 +141,8 @@ const steps = (w: any, seconds: number, each?: () => void) => { for (let i = 0; 
   const rc = repairCost('townhall', 0.5);
   check('reparation : cout par PROPORTION reparee inchange (Hotel de ville a 50 % : 7,5 or, 5 bois, 5 pierre), 10 s pour 100 %', rc.gold === 7.5 && rc.wood === 5 && rc.stone === 5 && REPAIR_FULL_SECONDS === 10, rc);
   // ATTENTE ADAPTEE le 2026-11-24 (G71, reserves des gisements et petits gisements) : pierre 3 500 et or 5 000 (250 / 250 avant) ; G65 lui-meme ne touche pas aux ressources.
-  check('ressources (hors G65) : arbre 250 bois (G72), pierre 3 500, or 5 000 (G71), buisson de baies 350 nourriture (G72)', HARVEST_NODE_KINDS.wood.amount === 250 && HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && HARVEST_NODE_KINDS.food.amount === 350);
+  // ATTENTE ADAPTEE le 2026-12-05 (arbre a 450 bois, decision d'Antoine avec les grands chenes ; 250 avant).
+  check('ressources (hors G65) : arbre 450 bois (05/12), pierre 3 500, or 5 000 (G71), buisson de baies 350 nourriture (G72)', HARVEST_NODE_KINDS.wood.amount === 450 && HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && HARVEST_NODE_KINDS.food.amount === 350);
   const segments = (maxHp: number) => { const pips = Math.round(maxHp / P); let n = 0; if (pips >= C.HEALTH_BAR_SEGMENT_MIN_PIPS) for (let hp = C.HEALTH_BAR_SEGMENT_INTERVAL; hp < pips; hp += C.HEALTH_BAR_SEGMENT_INTERVAL) n++; return n; };
   check('barres de PV : meme decoupage qu avant (Homme d armes et Cavalier sans trait, Paladin 2, Sentinelle 4)', segments(1200) === 0 && segments(4300) === 0 && segments(7200) === 2 && segments(12000) === 4, [segments(1200), segments(4300), segments(7200), segments(12000)]);
 }

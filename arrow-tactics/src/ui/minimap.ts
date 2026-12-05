@@ -1,9 +1,12 @@
-import { resolveMapCells, type MapDef } from '../config/mapDef';
+import { cellKey, resolveMapCells, type MapDef } from '../config/mapDef';
+import type { OrientedBox } from '../core/orientedBox';
+import type { CartographicPathField } from '../render/pathMask';
 import { GROUND_TEXTURES, groundMatiere } from '../config/groundSurfaces';
 import { biomeGroundAt, biomeGroundField } from '../config/biomeGround';
 import { isFishSchoolObstacle, isSmallDeposit, resourceNodeCells, resourceOfObstacle } from '../config/resourceNodes';
 import { obstacleCenter } from '../config/constants';
 import { resolveMapHeightField } from '../config/terrainElevation';
+import { SLOT_ICON_PATHS } from './slotIcons';
 import { HUD_COMPACT_BELOW } from './hudDefaultLayout';
 import { ambiance } from '../render/ambiance';
 
@@ -74,7 +77,7 @@ const ALERT_REFRESH_MS = 33;
 
 /** Paliers rapproches (rayon de vue en cases, du centre au bord du disque), PROVISOIRES ; le dernier palier est
  *  toujours le monde entier. Un palier proche du rayon du monde est omis (petites cartes). */
-export const MINIMAP_ZOOM_RADII = [24, 36, 48, 80, 130] as const;
+export const MINIMAP_ZOOM_RADII = [12, 24, 36, 48, 80, 130] as const;
 /** Vue de depart (PROVISOIRE ; 48 avant le 2026-11-24, et le monde entier sur une petite carte, ou le village
  *  n'occupait qu'un quart du disque) : l'enceinte (rayon 15) et la zone exploree au depart (22) remplissent la
  *  plus grande partie du disque. Palier absent (carte minuscule) : le plus proche en dessous, sinon le monde. */
@@ -97,23 +100,22 @@ const G_WATER = 6;
 const G_FORD = 7;
 const GROUND_COUNT = 8;
 /** Couleurs du fond (carte tactique : herbe douce, terre battue claire, eau franche). */
-// Proposition d'essai `?ambiance=` (render/ambiance.ts, `minimap`) : fond accorde a la palette (sol, foret) ; eau,
-// lave, vide, symboles et couleurs fonctionnelles inchanges. Sans ambiance : les couleurs d'origine.
+// Les essais d'ambiance peuvent fournir leur palette pour le sol et la forêt.
 const MINIMAP_AMBIANCE = ambiance()?.minimap;
 const GROUND_RGB: readonly (readonly [number, number, number])[] = [
-  MINIMAP_AMBIANCE?.grass ?? [101, 138, 70],
-  MINIMAP_AMBIANCE?.dirt ?? [182, 150, 101],
+  MINIMAP_AMBIANCE?.grass ?? [119, 144, 96],
+  MINIMAP_AMBIANCE?.dirt ?? [199, 171, 126],
   MINIMAP_AMBIANCE?.sand ?? [208, 190, 136],
-  MINIMAP_AMBIANCE?.mineral ?? [138, 138, 130],
+  MINIMAP_AMBIANCE?.mineral ?? [142, 150, 144],
   MINIMAP_AMBIANCE?.volcano ?? [86, 62, 58],
   [216, 100, 44],
-  [46, 100, 152],
-  [112, 176, 178],
+  [42, 94, 125],
+  [152, 195, 175],
 ];
-const WATER_SHALLOW: readonly [number, number, number] = [96, 156, 192];
-const FOREST_EDGE: readonly [number, number, number] = MINIMAP_AMBIANCE?.forestEdge ?? [22, 52, 34];
-const FOREST_RGB: readonly [number, number, number] = MINIMAP_AMBIANCE?.forest ?? [36, 80, 46];
-const FOREST_CORE: readonly [number, number, number] = MINIMAP_AMBIANCE?.forestCore ?? [48, 98, 56];
+const WATER_SHALLOW: readonly [number, number, number] = [105, 166, 176];
+const FOREST_EDGE: readonly [number, number, number] = MINIMAP_AMBIANCE?.forestEdge ?? [40, 65, 53];
+const FOREST_RGB: readonly [number, number, number] = MINIMAP_AMBIANCE?.forest ?? [51, 91, 67];
+const FOREST_CORE: readonly [number, number, number] = MINIMAP_AMBIANCE?.forestCore ?? [78, 113, 76];
 const VOID_RGB: readonly [number, number, number] = [6, 7, 10];
 /** Opacite (0..255) du voile d'une case exploree hors de la vision. */
 const EXPLORED_ALPHA = 138;
@@ -155,6 +157,8 @@ export interface MinimapTerrain {
   forest: Uint8Array;
   /** Cases (indices) de chaque arbre, par id de source : retirees du fond quand il est abattu. */
   treeCells: Map<number, number[]>;
+  canopies: { id: number; x: number; z: number; r: number }[];
+  waterfalls: NonNullable<MapDef['waterfalls']>;
   /** Gisements et buissons de baies (symboles). */
   sources: MinimapSource[];
 }
@@ -168,7 +172,11 @@ export interface MinimapFog {
   readonly minZ: number;
 }
 
-export type MinimapDotKind = 'hero' | 'townhall' | 'building' | 'wall' | 'unit' | 'enemy' | 'enemyBuilding';
+export type MinimapDotKind = 'hero' | 'townhall' | 'building' | 'wall' | 'unit' | 'worker' | 'enemy' | 'enemyBuilding';
+
+/** Symbole d'un batiment allie aux deux paliers rapproches (2026-12-05) : batiments militaires, defenses, Moulin (reserve,
+ *  le Moulin n'est pas encore dans le jeu). */
+export type BuildingMark = 'swords' | 'shield' | 'mill';
 
 export interface MinimapDot {
   x: number;
@@ -176,6 +184,9 @@ export interface MinimapDot {
   kind: MinimapDotKind;
   /** Piece de mur : son segment reel (monde). Trace d'un trait continu ; absent : un point. */
   line?: { ax: number; az: number; bx: number; bz: number };
+  doorOpen?: boolean;
+  plots?: readonly OrientedBox[];
+  mark?: BuildingMark;
 }
 
 /** Camp neutre DECOUVERT (l'appelant ne fournit jamais un camp inconnu du joueur). */
@@ -189,6 +200,7 @@ export interface MinimapCamp {
 export interface MinimapFrame {
   fog: MinimapFog | null;
   dots: readonly MinimapDot[];
+  paths?: CartographicPathField | null;
   /** Camps neutres decouverts (symbole) ; absent : aucun. */
   camps?: readonly MinimapCamp[];
   /** Quadrilatere du sol vu par la camera (4 coins monde, dans l'ordre), ou null. */
@@ -247,7 +259,7 @@ function valueNoise(x: number, z: number, period: number): number {
 
 /** Donnees cartographiques d'une carte (une fois par carte) : sol et surfaces peintes par classe, relief, cases
  *  d'arbres, sources a symbole. Etat de la carte a sa creation ; la minimap tient a jour ce qui change en partie. */
-export function buildMinimapTerrain(map: MapDef): MinimapTerrain {
+export function buildMinimapTerrain(map: MapDef, pathCells?: ReadonlySet<string>): MinimapTerrain {
   const cells = resolveMapCells(map);
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const c of cells) {
@@ -283,11 +295,13 @@ export function buildMinimapTerrain(map: MapDef): MinimapTerrain {
     grain[i] = hash01(c.x * 3 + 7, c.z * 5 - 11);
   }
   for (const s of map.surfaceCells ?? []) {
+    if (pathCells?.has(cellKey(s.x, s.z)) && surfaceClass(s.surface) === G_DIRT) continue;
     const i = at(s.x, s.z);
     const cls = surfaceClass(s.surface);
     if (i >= 0 && inside[i] && cls >= 0) ground[i] = cls;
   }
   const treeCells = new Map<number, number[]>();
+  const canopies: MinimapTerrain['canopies'] = [];
   const sources: MinimapSource[] = [];
   map.obstacles.forEach((o, id) => {
     const resource = resourceOfObstacle(o);
@@ -298,13 +312,17 @@ export function buildMinimapTerrain(map: MapDef): MinimapTerrain {
         const i = at(c.x, c.z);
         if (i >= 0 && inside[i]) { forest[i] = 1; list.push(i); }
       }
-      if (list.length > 0) treeCells.set(id, list);
+      if (list.length > 0) {
+        treeCells.set(id, list);
+        const c = obstacleCenter(o);
+        canopies.push({ id, x: c.x, z: c.z, r: Math.min(1.15, 0.12 + Math.min(o.tilesX, o.tilesZ) * 0.45) });
+      }
       return;
     }
     const c = obstacleCenter(o);
     sources.push({ id, x: c.x, z: c.z, kind: isFishSchoolObstacle(o) ? 'fish' : resource, small: isSmallDeposit(o) });
   });
-  return { minX, minZ, width, height, inside, ground, level, tone, grain, forest, treeCells, sources };
+  return { minX, minZ, width, height, inside, ground, level, tone, grain, forest, treeCells, canopies, waterfalls: map.waterfalls ?? [], sources };
 }
 
 /**
@@ -347,10 +365,18 @@ export class Minimap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly zoomIn: HTMLButtonElement;
   private readonly zoomOut: HTMLButtonElement;
+  // Silhouettes en coordonnées 0..24. Les lames et le bouclier viennent de l'inventaire du jeu.
+  private readonly symbols: Record<BuildingMark, Path2D> = {
+    swords: new Path2D(SLOT_ICON_PATHS.mainHand),
+    shield: new Path2D(SLOT_ICON_PATHS.shield),
+    mill: new Path2D('M10 10 L3 7 4 3 12 8 12 11 16 3 20 4 16 12 13 12 21 16 20 20 12 16 12 13 8 21 4 20 8 12 11 12 Z'),
+  };
   /** Fond cartographique en cache : BASE_PX pixels par case. */
   private readonly base: HTMLCanvasElement;
   private readonly baseCtx: CanvasRenderingContext2D;
   private basePx = 1;
+  private readonly pathsCanvas = document.createElement('canvas');
+  private lastPaths: CartographicPathField | null = null;
   /** Brouillard : un pixel par case (noir opaque, voile sombre ou transparent), lisse au dessin. */
   private readonly fogCanvas: HTMLCanvasElement;
   private readonly fogCtx: CanvasRenderingContext2D;
@@ -492,6 +518,7 @@ export class Minimap {
    *  vue de depart, alertes videes, sources toutes debout. */
   setTerrain(terrain: MinimapTerrain | null): void {
     this.terrain = terrain;
+    this.lastPaths = null;
     this.fogAt = -Infinity;
     this.dotsAt = -Infinity;
     this.view = null;
@@ -847,7 +874,7 @@ export class Minimap {
           } else {
             // Nuance lente du sol (herbe surtout), berge assombrie au bord de l'eau, fin lisere le long d'un chemin.
             const onGrass = 1 - top;
-            let m = 0.97 + 0.06 * toneAt + onGrass * (-0.04 + 0.08 * toneAt);
+            let m = 0.95 + 0.10 * toneAt + onGrass * (-0.06 + 0.12 * toneAt);
             if (water > 0.1) m *= 1 - 0.32 * Math.min(1, (water - 0.1) / (CLASS_THRESHOLD - 0.1));
             if (c1 !== G_DIRT || top < 0.5) { if (dirt > 0.16) m *= 1 - 0.17 * Math.min(1, (dirt - 0.16) / (CLASS_THRESHOLD - 0.16)); }
             r *= m; gr *= m; b *= m;
@@ -855,16 +882,32 @@ export class Minimap {
           // Relief : niveau interpole (clarte) et pente vers le sud-est (ombrage, lumiere du nord-ouest).
           const l00 = level[i00]!, l10 = level[i10]!, l01 = level[i01]!, l11 = level[i11]!;
           const lv = l00 * w00 + l10 * w10 + l01 * w01 + l11 * w11;
-          const slope = (1 - fz) * (l10 - l00) + fz * (l11 - l01) + (1 - a) * (l01 - l00) + a * (l11 - l10);
-          let light = 1 + 0.07 * lv + Math.min(0.17, Math.max(-0.24, slope * 0.3));
-          if (inWater > 0.5) light = 1;
+          const dx = (1 - fz) * (l10 - l00) + fz * (l11 - l01);
+          const dz = (1 - a) * (l01 - l00) + a * (l11 - l10);
+          let light = 1 + 0.055 * lv + Math.min(0.19, Math.max(-0.27, (dx + dz) * 0.35));
+          if (c1 === G_FORD && top > 0.5) {
+            // Galets en quinconce dans le gué. Leur taille reste identique lors d'une repeinte locale.
+            const wx = xa + (p + 0.5) / K, wz = band + (q + 0.5) / K;
+            const row = Math.floor(wz / 1.65), u = wx / 2.15 + (row & 1) * 0.5;
+            const ex = (u - Math.floor(u) - 0.5) * 2.15, ez = wz - (row + 0.5) * 1.65;
+            const pebble = Math.max(0, Math.min(1, (1 - (ex * ex * 4.8 + ez * ez * 16)) * 1.8)) * top;
+            r += (217 - r) * pebble; gr += (218 - gr) * pebble; b += (172 - b) * pebble;
+          }
+          if (inWater > 0.5 || c1 === G_FORD) light = 1;
+          else if (Math.abs(dx) + Math.abs(dz) > 0.09) {
+            // Une ligne à mi-hauteur de chaque gradin, estompée selon la pente et la résolution du fond.
+            const width = Math.min(0.23, (Math.abs(dx) + Math.abs(dz)) * (0.20 + 0.5 / K));
+            const contour = Math.max(0, 1 - Math.abs(lv - Math.floor(lv) - 0.5) / width);
+            light *= 1 - 0.26 * contour;
+          }
           // Foret : masse sombre, lisiere plus sombre encore, interieur nuance par le grain des frondaisons.
           const f = soft[i00]! * w00 + soft[i10]! * w10 + soft[i01]! * w01 + soft[i11]! * w11;
           if (f > FOREST_THRESHOLD - 0.1) {
             const k = Math.min(1, Math.max(0, (f - FOREST_THRESHOLD) * aa * 1.3 + 0.5));
             const core = Math.min(1, Math.max(0, (f - 0.42) / 0.4));
             const rim = Math.min(1, core * 2.5);
-            const shade = 0.9 + 0.2 * (grain[i00]! * w00 + grain[i10]! * w10 + grain[i01]! * w01 + grain[i11]! * w11);
+            const canopyLight = (soft[i11]! - soft[i00]!) * 0.16;
+            const shade = 0.84 + canopyLight + 0.32 * (grain[i00]! * w00 + grain[i10]! * w10 + grain[i01]! * w01 + grain[i11]! * w11);
             const fr = (FOREST_EDGE[0] + (FOREST_RGB[0] - FOREST_EDGE[0]) * rim + (FOREST_CORE[0] - FOREST_RGB[0]) * core) * shade;
             const fg = (FOREST_EDGE[1] + (FOREST_RGB[1] - FOREST_EDGE[1]) * rim + (FOREST_CORE[1] - FOREST_RGB[1]) * core) * shade;
             const fb = (FOREST_EDGE[2] + (FOREST_RGB[2] - FOREST_EDGE[2]) * rim + (FOREST_CORE[2] - FOREST_RGB[2]) * core) * shade;
@@ -882,6 +925,48 @@ export class Minimap {
       }
       this.baseCtx.putImageData(image, xa * K, band * K);
     }
+    this.drawTerrainMarks(xa, za, xb, zb);
+  }
+
+  /** Traits d'encre sur le fond en cache, toujours sous le brouillard. Une coupe d'arbre ne repeint que sa zone. */
+  private drawTerrainMarks(x0: number, z0: number, x1: number, z1: number): void {
+    const t = this.terrain!;
+    const ctx = this.baseCtx, k = this.basePx;
+    const near = (x: number, z: number, pad: number): boolean =>
+      x + pad >= t.minX + x0 && x - pad <= t.minX + x1 && z + pad >= t.minZ + z0 && z - pad <= t.minZ + z1;
+    ctx.save();
+    ctx.setTransform(k, 0, 0, k, -t.minX * k, -t.minZ * k);
+    ctx.beginPath(); ctx.rect(t.minX + x0, t.minZ + z0, x1 - x0, z1 - z0); ctx.clip();
+    // Deux facettes pour une cime. Dans une futaie dense, leurs pointes dessinent la lisière.
+    ctx.beginPath();
+    for (const { id, x, z, r } of t.canopies) {
+      if (this.depleted.has(id) || !near(x, z, r * 2)) continue;
+      ctx.moveTo(x, z - r); ctx.lineTo(x + r, z - 0.13 * r); ctx.lineTo(x + 0.48 * r, z + r);
+      ctx.lineTo(x - 0.68 * r, z + 0.62 * r); ctx.lineTo(x - r, z - 0.15 * r); ctx.closePath();
+    }
+    ctx.fillStyle = 'rgba(25,58,44,0.70)'; ctx.fill();
+    ctx.beginPath();
+    for (const { id, x, z, r } of t.canopies) {
+      if (this.depleted.has(id) || !near(x, z, r * 2)) continue;
+      ctx.moveTo(x, z - r); ctx.lineTo(x + 0.40 * r, z - 0.33 * r);
+      ctx.lineTo(x - 0.52 * r, z + 0.32 * r); ctx.lineTo(x - r, z - 0.15 * r); ctx.closePath();
+    }
+    ctx.fillStyle = 'rgba(173,197,137,0.56)'; ctx.fill();
+    ctx.lineCap = 'round';
+    for (const fall of t.waterfalls) {
+      const { x, z, dx, dz } = fall;
+      if (!near(x, z, fall.width + 2)) continue;
+      const half = Math.min(2, fall.width * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(x - dz * half, z + dx * half); ctx.lineTo(x + dz * half, z - dx * half);
+      for (const offset of [-0.75 * half, 0, 0.75 * half]) {
+        const fx = x + dz * offset, fz = z - dx * offset, drop = offset === 0 ? 1.35 : 0.90;
+        ctx.moveTo(fx, fz); ctx.lineTo(fx + dx * drop, fz + dz * drop);
+      }
+      ctx.strokeStyle = '#376c77'; ctx.lineWidth = 0.60; ctx.stroke();
+      ctx.strokeStyle = '#d7e8d8'; ctx.lineWidth = 0.28; ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /**
@@ -1020,6 +1105,50 @@ export class Minimap {
     return s === FOG_EXPLORED || s === FOG_VISIBLE;
   }
 
+  /** Ne repeint que lorsque le sol publie un nouveau tracé (pose ou destruction). */
+  private cachePaths(field: CartographicPathField, terrain: MinimapTerrain): void {
+    if (this.lastPaths === field) return;
+    const scale = Math.min(4, 768 / Math.max(field.width, field.height));
+    const canvas = this.pathsCanvas;
+    canvas.width = Math.max(1, Math.ceil(field.width * scale));
+    canvas.height = Math.max(1, Math.ceil(field.height * scale));
+    const ctx = canvas.getContext('2d')!;
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    const soil = GROUND_RGB[G_DIRT]!;
+    for (let y = 0; y < canvas.height; y++) {
+      const v = (y + 0.5) / canvas.height;
+      const gz = Math.floor(field.minZ + v * field.height) - terrain.minZ;
+      if (gz < 0 || gz >= terrain.height) continue;
+      const sy = Math.max(0, v * field.h - 0.5);
+      const row = Math.floor(sy) * field.w;
+      const nextRow = Math.min(row + field.w, (field.h - 1) * field.w);
+      const fy = sy - Math.floor(sy);
+      for (let x = 0; x < canvas.width; x++) {
+        const u = (x + 0.5) / canvas.width;
+        const gx = Math.floor(field.minX + u * field.width) - terrain.minX;
+        const cell = gz * terrain.width + gx;
+        if (gx < 0 || gx >= terrain.width || !terrain.inside[cell]) continue;
+        const ground = terrain.ground[cell];
+        if (ground === G_WATER || ground === G_FORD || ground === G_LAVA) continue;
+        const sx = Math.max(0, u * field.w - 0.5);
+        const ix = Math.floor(sx), ix1 = Math.min(ix + 1, field.w - 1);
+        const fx = sx - ix;
+        const a = field.data[4 * (row + ix)]! * (1 - fx) + field.data[4 * (row + ix1)]! * fx;
+        const b = field.data[4 * (nextRow + ix)]! * (1 - fx) + field.data[4 * (nextRow + ix1)]! * fx;
+        const depth = field.edgeByte - (a + (b - a) * fy);
+        if (depth < -12) continue;
+        const shade = 0.76 + 0.24 * Math.min(1, Math.max(0, depth / 28));
+        const p = (y * canvas.width + x) * 4;
+        image.data[p] = soil[0] * shade;
+        image.data[p + 1] = soil[1] * shade;
+        image.data[p + 2] = soil[2] * shade;
+        image.data[p + 3] = 255 * Math.min(1, (depth + 12) / 24);
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    this.lastPaths = field;
+  }
+
   private draw(frame: MinimapFrame, now: number): void {
     const t = this.terrain;
     if (!t) return;
@@ -1050,6 +1179,11 @@ export class Minimap {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.base, (x0 - t.minX) * K, (z0 - t.minZ) * K, (x1 - x0) * K, (z1 - z0) * K, px(x0), pz(z0), (x1 - x0) * s, (z1 - z0) * s);
+      const paths = frame.paths;
+      if (paths && paths.minX < x1 && paths.minX + paths.width > x0 && paths.minZ < z1 && paths.minZ + paths.height > z0) {
+        this.cachePaths(paths, t);
+        ctx.drawImage(this.pathsCanvas, px(paths.minX), pz(paths.minZ), paths.width * s, paths.height * s);
+      }
       ctx.drawImage(this.fogCanvas, x0 - t.minX, z0 - t.minZ, x1 - x0, z1 - z0, px(x0), pz(z0), (x1 - x0) * s, (z1 - z0) * s);
     }
     const dpr = this.dpr();
@@ -1095,20 +1229,60 @@ export class Minimap {
       ctx.lineWidth = Math.max(1, 0.7 * unit);
       ctx.strokeRect(px(x) - h, pz(z) - h, h * 2, h * 2);
     };
-    // Murs : un trait par piece, le long de son segment reel (une enceinte se lit comme une ligne continue).
+    // Bois sur fond d'encre. Les portes interrompent la ligne à leurs deux vrais montants.
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#3a6fd8';
-    ctx.fillStyle = '#3a6fd8';
-    ctx.lineWidth = Math.min(2 * unit, Math.max(1.1 * unit, s * 0.55));
+    ctx.fillStyle = '#665136';
+    const wallWidth = Math.min(2.5 * unit, Math.max(1.35 * unit, s * 0.7));
     ctx.beginPath();
     for (const d of frame.dots) {
-      if (d.kind !== 'wall' || off(d.x, d.z)) continue;
+      if (d.kind !== 'wall' || d.doorOpen !== undefined) continue;
       if (d.line) { ctx.moveTo(px(d.line.ax), pz(d.line.az)); ctx.lineTo(px(d.line.bx), pz(d.line.bz)); }
       else { const h = Math.min(1.3 * unit, Math.max(0.7 * unit, s * 0.5)); ctx.fillRect(px(d.x) - h, pz(d.z) - h, h * 2, h * 2); }
     }
+    ctx.strokeStyle = '#423a2b';
+    ctx.lineWidth = wallWidth;
+    ctx.stroke();
+    ctx.strokeStyle = '#c9ac75';
+    ctx.lineWidth = wallWidth * 0.44;
     ctx.stroke();
     ctx.lineCap = 'butt';
-    for (const d of frame.dots) if (d.kind === 'building' && !off(d.x, d.z)) square(d.x, d.z, Math.min(2.6 * unit, Math.max(1.7 * unit * far, s * 0.9)), '#4f8dff', '#10224a');
+    for (const d of frame.dots) {
+      if (d.doorOpen === undefined || !d.line) continue;
+      const { ax, az, bx, bz } = d.line;
+      const length = Math.hypot(bx - ax, bz - az);
+      if (!length) continue;
+      const tick = Math.min(2.9 * unit, Math.max(1.5 * unit, 0.8 * s));
+      const nx = (az - bz) * tick / length, nz = (bx - ax) * tick / length;
+      ctx.beginPath();
+      if (!d.doorOpen) { ctx.moveTo(px(ax), pz(az)); ctx.lineTo(px(bx), pz(bz)); }
+      ctx.moveTo(px(ax) - nx, pz(az) - nz); ctx.lineTo(px(ax) + nx, pz(az) + nz);
+      ctx.moveTo(px(bx) - nx, pz(bz) - nz); ctx.lineTo(px(bx) + nx, pz(bz) + nz);
+      ctx.strokeStyle = '#40321f'; ctx.lineWidth = 2.45 * unit * far; ctx.stroke();
+      ctx.strokeStyle = '#ffdb91'; ctx.lineWidth = 1.15 * unit * far; ctx.stroke();
+    }
+    for (const d of frame.dots) {
+      if ((d.kind !== 'building' && d.kind !== 'townhall') || off(d.x, d.z)) continue;
+      if (s >= 1.65 * unit && d.plots?.length) {
+        let largest = d.plots[0]!;
+        for (const plot of d.plots) {
+          if (plot.halfW * plot.halfD > largest.halfW * largest.halfD) largest = plot;
+          const hw = plot.halfW * s, hd = plot.halfD * s;
+          ctx.save();
+          ctx.transform(plot.cos, -plot.sin, plot.sin, plot.cos, px(plot.x), pz(plot.z));
+          ctx.fillStyle = '#477fb2'; ctx.fillRect(-hw, -hd, 2 * hw, 2 * hd);
+          ctx.fillStyle = '#81b8de'; ctx.fillRect(-hw, -hd, 2 * hw, hd);
+          ctx.strokeStyle = '#233447'; ctx.lineWidth = Math.max(0.8 * unit, 1);
+          ctx.strokeRect(-hw, -hd, 2 * hw, 2 * hd);
+          ctx.restore();
+        }
+        if (d.kind === 'building' && d.mark && v.r <= 24) {
+          const diameter = Math.min(20 * unit, 1.65 * s * Math.min(largest.halfW, largest.halfD));
+          if (diameter >= 7 * dpr) this.drawBuildingMark(d.mark, px(largest.x), pz(largest.z), diameter);
+        }
+      } else if (d.kind === 'building') {
+        square(d.x, d.z, Math.min(2.6 * unit, Math.max(1.7 * unit * far, s * 0.9)), '#65a4de', '#233447');
+      }
+    }
     // Unites : regroupees par pave d'ecran (une armee serree = un repere plus gros, pas un amas illisible).
     let groups = 0;
     const cluster = (kind: MinimapDotKind, fill: string, stroke: string, radius: number): void => {
@@ -1125,7 +1299,10 @@ export class Minimap {
       for (const [gx, gz, n] of sums.values()) {
         const r = radius * Math.min(2, 1 + 0.32 * Math.log2(n));
         ctx.beginPath();
-        ctx.arc(gx / n, gz / n, r, 0, Math.PI * 2);
+        if (kind === 'unit') {
+          const x = gx / n, z = gz / n;
+          ctx.moveTo(x, z - r); ctx.lineTo(x + r, z); ctx.lineTo(x, z + r); ctx.lineTo(x - r, z); ctx.closePath();
+        } else ctx.arc(gx / n, gz / n, r, 0, Math.PI * 2);
         ctx.fillStyle = fill;
         ctx.fill();
         ctx.lineWidth = Math.max(1, 0.6 * unit);
@@ -1134,7 +1311,8 @@ export class Minimap {
         groups++;
       }
     };
-    cluster('unit', '#8fe3ff', '#0d2c44', 1.6 * unit * far);
+    cluster('worker', '#b2ecf2', '#1b3d43', 1.7 * unit * far);
+    cluster('unit', '#83d7ff', '#142c43', 2.3 * unit * far);
     for (const d of frame.dots) if (d.kind === 'enemyBuilding' && !off(d.x, d.z)) square(d.x, d.z, 2.1 * unit * far, '#d2432f', '#2a0a08');
     cluster('enemy', '#ff5a3c', '#3a0a04', 1.8 * unit * far);
     this.stats.groups = groups;
@@ -1250,6 +1428,25 @@ export class Minimap {
     ctx.closePath();
     ctx.fillStyle = cleared ? '#2c3037' : '#3a0c06';
     ctx.fill();
+  }
+
+  /** Un seul symbole par bâtiment, orienté vers le nord et contenu dans son toit. */
+  private drawBuildingMark(mark: BuildingMark, x: number, y: number, size: number): void {
+    const ctx = this.ctx, shape = this.symbols[mark];
+    ctx.save();
+    ctx.translate(x - size / 2, y - size / 2);
+    ctx.scale(size / 24, size / 24);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = '#172d3a';
+    ctx.fillStyle = mark === 'shield' ? '#f6d69d' : '#fff1cb';
+    ctx.stroke(shape); ctx.fill(shape);
+    if (mark === 'swords') {
+      ctx.translate(24, 0); ctx.scale(-1, 1);
+      ctx.fillStyle = '#f2f7f5';
+      ctx.stroke(shape); ctx.fill(shape);
+    }
+    ctx.restore();
   }
 
   /** Hotel de ville : blason bleu en forme de maison, cerne de blanc puis de sombre, porte claire. */

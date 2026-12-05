@@ -46,7 +46,7 @@ interface Chunk {
 let puffTexture: THREE.Texture | null = null;
 
 /** Disque doux (degrade radial), partage par toutes les volutes. */
-function smokeTexture(): THREE.Texture {
+export function smokeTexture(): THREE.Texture {
   if (puffTexture) return puffTexture;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;

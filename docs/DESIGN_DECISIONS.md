@@ -149,7 +149,7 @@ exemple un ancien choix remplacé par un nouveau qui, lui, est actif.
 | G66 | Ralliement d'un producteur sur une ressource (le Villageois sort avec un ordre de récolte) ; style commun des anneaux au sol (sélection, survol, cible d'ordre), plus d'anneau au dépôt automatique ; orientation des unités qui frappent un bâtiment ; passe visuelle des buissons de baies, des gisements d'or et des icônes de ressources | Active (2026-11-23), demandée par Antoine ; rendu présenté pour G66 **validé par Antoine** (« cela rend très bien », 2026-11-23) ; règles du ralliement, du clic droit et du dépôt tranchées par Antoine le 2026-11-23 |
 | G65 | Échelle des statistiques de combat : Homme d'armes 120 PV et 8 dégâts (5 et 1 avant), PV ×24 et dégâts ×8 en relatif, soins et boucliers comme les dégâts, bâtiments et murs comme les PV, convention ×10 conservée | Active (2026-11-22), demandée par Antoine ; **grille PROVISOIRE** (duels, scénarios et trois premières vagues sans joueur mesurés, aucune partie complète) ; rythme des combats, Baliste, Tourbillon, réparation : **Ouvertes** |
 | G64 | Nourriture : ressource commune payée à la commande (recrutement de toutes les unités, quelques améliorations), 200 au départ, buissons de baies finis récoltés par les mécanismes existants, première grille de coûts | Active (2026-11-22), demandée par Antoine ; **version acceptée pour poursuivre** ; valeurs PROVISOIRES, équilibrage d'une partie complète **ouvert** |
-| G63 | Départ sans Héros, Paladin recruté à l'Auberge (plusieurs possibles), expérience et niveau de la VILLE partagés par tous les Héros, interface multi-Héros (Héros actif), niveau de ville requis par bâtiment (1 partout) | Active (2026-11-21), demandée par Antoine ; coûts et choix de la passe PROVISOIRES, économie non équilibrée sur une partie complète ; « Tester le scénario » et unicité des futurs Héros : **Ouvertes** |
+| G63 | Départ sans Héros, Paladin recruté à l'Auberge (plusieurs possibles), expérience et niveau de la VILLE partagés par tous les Héros, interface multi-Héros (Héros actif), niveau de ville requis par bâtiment (1 partout) | Active (2026-11-21), demandée par Antoine ; coûts et choix de la passe PROVISOIRES, économie non équilibrée sur une partie complète ; « Tester le scénario » : **Ouverte** ; unicité des Héros tranchée le 2026-12-05 (un seul Héros) |
 | G62 | Construction, placement et vision : reprise d'un chantier par un autre constructeur (ordre contextuel du Villageois), curseur marteau (chantier, réparation), travail au contact de l'emprise, aperçu de porte qui masque le segment remplacé, Écurie ×1,20 (emprise 4 × 4), vision des unités mobiles ×1,40 | Active (2026-11-21), demandée par Antoine ; choix de la passe PROVISOIRES ; **appréciation visuelle d'Antoine attendue** (distance de travail, curseur, aperçu de porte, taille de l'Écurie) |
 | G61 | Chantier performance des grandes cartes : objectif de travail 60 images/s en partie sur la machine de référence, plan en trois étapes (coûts fixes du rendu, affichage par régions et chargement graphique à la demande, simulation à grande échelle) | **Active en partie** (2026-11-21) : repère de travail fixé par Antoine (cadence régulière autour de 60 images/s à ×20 sur son PC, ×32 pour suivre les coûts) ; étape 1 faite **sans** la réserve de lumières des camps (état des lumières entre les passes, matrices ; vérifiée ; **gain mesuré le 2026-11-23** : CPU par image −25 à −31 %, +31 à +44 % d'images/s entre les références figées, KI-88) ; **Ouverte** : réserve de lumières des camps, ordre des étapes 2 et 3 |
 | G60 | Combat à distance près des obstacles : arrêt seulement si l'attaque est permise, repositionnement vers un point de tir, échec propre (cible écartée 2 s) | Active (2026-11-20), demandée par Antoine ; **comportement implémenté validé par Antoine après essai en jeu (2026-11-21)** ; valeurs numériques PROVISOIRES ; **Ouverte** : unités de mêlée derrière une porte verrouillée, unités en Garde qui sortent par une porte automatique |
@@ -2194,7 +2194,7 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
     rôle de vague ; camps et vagues restent deux systèmes distincts ;
   - roster humain Toon RTS par défaut (Homme d'armes, Archer, Mage,
     Sentinelle), anciens modèles en repli ;
-  - file (validé) : 5 commandes, paiement au clic, annulation avec or rendu,
+  - file (validé) : 5 commandes (10 depuis le 2026-12-05), paiement au clic, annulation avec or rendu,
     file perdue sans remboursement à la destruction ; amélioration en file
     (20 s, provisoire) pour les producteurs seulement, une à la fois ; Mine et
     Tour : amélioration immédiate ;
@@ -4646,6 +4646,65 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   Choix faits ici : recrutements commandés prioritaires sur le passif ; un compteur par bâtiment ; compteurs dans la
   ligne économique (un bloc sous elle chevauchait la fiche). **Équilibrage** : beaucoup plus d'unités militaires,
   gratuites ; la population devient le frein (KI-166).
+- **Un seul Héros (05/12, décision d'Antoine)** : « on va limiter le nombre de héros à un ». Tranche la question
+  Ouverte de G63 (unicité des Héros). Choix faits ici : comptent le Héros debout, à terre (il reviendra) et en file
+  de n'importe quelle Auberge ; refus sans débit, bouton grisé avec sa raison ; l'outil de test et les scénarios de
+  l'éditeur n'y sont pas soumis (l'interface à plusieurs Héros reste en place). **Équilibrage** : plus de deuxième
+  Paladin (KI-176).
+- **Minimap validée dans la survie (05/12, demande d'Antoine)** : patch `02-minimap` adapté, sans le Moulin (pas
+  encore intégré : son symbole est réservé). Ses consignes : pas de flèches de courant ; rives, gués et cascade
+  lisibles ; carte sobre à la vue de départ ; aux deux paliers rapprochés, symboles dans l'emprise orientée des
+  bâtiments alliés dès que la place le permet (épées croisées pour l'armée, bouclier pour la défense, ailes pour le
+  Moulin) ; brouillard, alertes et clic respectés. Choix fait ici : les symboles des bâtiments du village prévus par
+  le patch (maison, enclume, rondins, pioche) ne sont pas repris, la consigne n'en citant que trois (KI-177).
+- **Barbares : un niveau toutes les trois vagues (05/12, décision d'Antoine)** : « les barbares prennent un niveau à
+  chaque vague, ce qui est trop rapide ; fais-leur prendre un niveau général toutes les trois vagues ». Le code leur en
+  donnait un toutes les deux vagues (`floor(v / 2)`) ; désormais `floor((v − 1) / 3)` : niveau 0 aux vagues 1 à 3,
+  niveau 1 aux vagues 4 à 6. Barème par niveau inchangé (+24 PV, +8 dégâts tous les 3 niveaux, donc toutes les neuf
+  vagues). **Équilibrage** : vague 30 au niveau 9 au lieu de 15 (+216 PV au lieu de +360, +24 dégâts au lieu de +40)
+  (KI-173).
+- **Chênes de lisière dans le jeu (05/12, décision d'Antoine après l'essai jouable)** : « ça rend super bien, on garde
+  les chênes en grand ; tu peux remplacer les arbres ». Ses cinq chênes remplacent le rendu de tous les arbres, taille
+  « Grands » (0,75), composition de l'essai (penchés en lisière, jeunes dans les trouées, vieux creux et frappés rares,
+  ceux-ci en lisière ouverte vers la caméra). `?arbres=anciens` garde les modèles d'avant pour comparer. Coût
+  d'affichage nettement plus élevé (KI-170).
+- **450 bois par arbre (05/12, décision d'Antoine)** : « maintenant que nos arbres sont plus grands, cela fait sens de
+  leur donner plus de ressources par arbre » (250 avant, G72). **Équilibrage** : +80 % de bois par arbre, moins de
+  trajets entre arbres.
+- **Camp de départ : 3 arbres, sans palissade (05/12, décisions d'Antoine)** : « réduire le nombre d'arbres dans la base
+  du joueur à 3 pour l'instant, ils se rentrent trop dedans » (7 avant, camp `village` de la partie normale ; les
+  autres presets gardent les leurs) et « retirer les palissades autour de notre base ; on garde cependant la même ligne
+  de vision de départ ». Choix faits ici : arbres espacés de 4 à 6,7 cases ; l'enceinte n'est plus posée pour aucun
+  preset (`STARTING_BASE_WALLS_BUILT`), son tracé reste (chemins, air clair sans brume, zone réservée) ; la vision de
+  départ ne dépendait pas des murs. **Équilibrage** : plus aucun mur au départ, les vagues entrent dans le camp sans
+  brèche à ouvrir ; bois de départ à engager si le joueur veut des murs (KI-171).
+- **Départ varié selon la graine (05/12, décision d'Antoine)** : « on spawn toujours dans cette petite clairière avec le
+  même sol ». Règle vérifiée : camp toujours au centre du monde, et la transition plaçait la clairière pure au centre
+  pour toute graine. **Choix d'Antoine** parmi trois propositions (décaler les biomes, un biome par partie, camp
+  ailleurs) : décaler et tourner les biomes par graine. Choix faits ici : un tiers des graines en lisière de forêt, un
+  tiers en clairière, un tiers au bord de la plaine sèche ; les trois biomes restent dans chaque monde (KI-172).
+- **Premiers rangs à moitié prix (05/12, décision d'Antoine)** : « réduire le coût des améliorations de chaque bâtiment
+  jusqu'au niveau 3, il faut que ce soit plus simple sur les premiers niveaux ». **Choix d'Antoine** : moitié prix
+  (proposés aussi : un tiers en moins, -70 %). N2 50 + 40, N3 110 + 60, N4 et au-delà inchangés, Baliste comprise.
+  **Équilibrage** : 160 + 100 de moins pour atteindre le N3.
+- **Débris des bâtiments détruits (05/12, demande d'Antoine)** : « quand un bâtiment est détruit qu'il laisse au moins
+  pendant un temps derrière lui des débris, voire tout le temps jusqu'à reconstruction par-dessus ». **Choix d'Antoine**
+  aux questions de la passe, tous deux recommandés : débris **jusqu'à reconstruction** (ni effacement avec le temps,
+  ni blocage) et faits de **ses propres pièces** (plutôt qu'un tas commun ou une base en ruine). Choix faits ici :
+  souches de poteaux et fondations laissées en place, reste du tas couché dans l'emprise, 4,5 pièces par case, bois
+  noirci ; une construction n'efface que les pièces sous son emprise ; un chantier détruit ne laisse rien ; tas commun
+  pour les bâtiments sans modèle d'atelier. Rendu seulement (KI-169). **Fumée et sol brûlé** (même jour, demande
+  d'Antoine : « un petit peu de fumée qui sort des débris, un truc très léger à deux trois endroits sur le débris.
+  Rajoute également en dessous une petite couche sombre pour simuler un peu l'incendie ») : choix faits ici, à juger,
+  fumée tant que le tas est là, 1 filet pour une pièce de mur, 2 ou 3 pour un bâtiment, tache de suie un peu plus
+  large que l'emprise (KI-174).
+- **File de production à 10 commandes, affichage compact (05/12, demande d'Antoine)** : « on va augmenter la file
+  possible de création d'unités à 10 au lieu de 5. Et faire un nouvel affichage pour la file de production moins
+  envahissant dans la sélection du bâtiment ». `PRODUCTION_QUEUE_MAX` passe de 5 à 10 (remplace le « 5 commandes »
+  validé en G21). Choix faits ici : commande en cours sur une ligne (vignette, nom, barre, croix), suivantes en
+  vignettes numérotées de 28 px sur une rangée (les neuf tiennent dans la fiche), remplissage « N/10 » à droite du
+  titre, croix rouge au survol ; une file pleine passe d'une dizaine de lignes à environ 100 px. **Équilibrage** : on
+  peut payer d'avance jusqu'à 10 recrues par bâtiment (KI-168).
 - **Nova de montée de niveau de l'Hôtel de ville (05/12, demande d'Antoine)** : « il faut que la nova recouvre
   complètement le bâtiment et que les nouveaux effets visuels n'apparaissent que lorsque la nova s'estompe ». Choix faits
   ici : boule opaque blanc chaud ajustée au modèle, changement de modèle sous elle, onde et colonne au début du fondu,
@@ -5588,7 +5647,8 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   avant 30 or et 20 s) ; la ville gagne de l'XP sur toutes les morts ennemies, partout, donc plus vite que
   l'ancien Héros (qui devait être à 12 cases) ; deux Paladins coûtent 4 places de population.
 - **Questions Ouvertes** (à trancher par Antoine) : « Tester le scénario » garde son Héros d'essai automatique
-  (inchangé, au niveau de la ville du test) — doit-il suivre la Survie ? ; unicité des futurs Héros ;
+  (inchangé, au niveau de la ville du test) — doit-il suivre la Survie ? ; unicité des futurs Héros (**tranchée
+  le 2026-12-05** : un seul Héros) ;
   population du Paladin ; l'or de butin au sol n'est ramassé que par un Héros (les Villageois n'y touchent
   pas) : sans Héros, il reste au sol. (L'aperçu de la Survie dans l'éditeur, qui dessinait encore un Héros,
   est corrigé le 2026-11-21 : il montre le départ réel, sans Héros ; le marqueur du Départ de l'éditeur garde

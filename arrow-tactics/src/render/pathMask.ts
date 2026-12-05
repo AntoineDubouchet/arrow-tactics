@@ -89,6 +89,18 @@ export interface PathClump {
   u: readonly [number, number, number, number];
 }
 
+/** Champ déjà calculé pour le sol. Le canal rouge mesure la distance au chemin. */
+export interface CartographicPathField {
+  readonly data: Uint8Array;
+  readonly w: number;
+  readonly h: number;
+  readonly minX: number;
+  readonly minZ: number;
+  readonly width: number;
+  readonly height: number;
+  readonly edgeByte: number;
+}
+
 /** Suite de tirages (0 a 1) propre a une maille : les touffes de bord ne dependent ni de l'etendue du champ ni d'une
  *  graine (la forme des chemins depend deja de la carte). */
 function tirages(cx: number, cz: number): () => number {
@@ -118,7 +130,8 @@ export class PathMask {
   private bareSettlement: readonly { x: number; z: number; radius: number }[] = [];
   private hasSettlement = false;
   /** Grille du champ en cours (son canal G est refait par setPlanted). */
-  private grille: { data: Uint8Array; w: number; h: number; minX: number; minZ: number; width: number; height: number } | null = null;
+  private grille: CartographicPathField | null = null;
+  get cartographicField(): CartographicPathField | null { return this.grille; }
   /** Champ initial, avant la plantation des touffes. Une pose dans le village en reprend les régions intactes. */
   private fondVillage: { data: Uint8Array; sdf: Float32Array; w: number; h: number; minX: number; minZ: number; width: number; height: number } | null = null;
 
@@ -264,7 +277,7 @@ export class PathMask {
     };
     this.clumps = this.planter(lire, b);
     // Canal G : vide tant que les touffes ne sont pas plantees (setPlanted).
-    this.grille = { data, w, h, minX: b.minX, minZ: b.minZ, width, height };
+    this.grille = { data, w, h, minX: b.minX, minZ: b.minZ, width, height, edgeByte: 255 * (0.5 + PATH_AVANCE / (2 * PATH_MASK_RANGE)) };
     const texture = new THREE.DataTexture(data, w, h);
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearFilter;

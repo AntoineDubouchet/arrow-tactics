@@ -64,7 +64,9 @@
   .entity-info-section, .entity-info-section-title, .entity-info-status, .entity-info-actions, .entity-info-group,
   .entity-info-group-title, .entity-info-action, .entity-info-action-icon, .entity-info-action-name,
   .entity-info-action-sep, .entity-info-action-cost, .entity-info-action-time, .entity-info-action-reason,
-  .entity-info-progress
+  .entity-info-progress, .entity-info-group-count, .entity-info-queue-row, .entity-info-queue-thumb,
+  .entity-info-queue-icon, .entity-info-queue-short, .entity-info-queue-pos, .entity-info-queue-main,
+  .entity-info-queue-name, .entity-info-queue-cancel
 ) {
   all: unset;
   box-sizing: border-box;
@@ -360,6 +362,11 @@
 .economy-hud-counter:not(:disabled):active { filter: brightness(1.2); }
 .economy-hud-counter:focus-visible { box-shadow: 0 0 0 1px var(--hud-gold-bright); }
 .economy-hud-counter:disabled { cursor: default; opacity: 0.5; }
+/* Largeur (2026-12-05, mesure) : avec ses libelles, la ligne economique fait ~790 px et chevauchait l'indicateur de
+   vague sous ~1800 px de large (85 px a 1612 x 779). Sous 1800 px, les compteurs gardent leur icone, leur nombre et
+   leur infobulle ; sous 1500 px, toute la ligne perd ses libelles (comme sous 1200 px avant). */
+@media (max-width: 1799.98px) { .economy-hud-counter .economy-hud-label { display: none; } }
+@media (max-width: 1499.98px) { .economy-hud-label { display: none; } }
 
 /* =====================================================================================
    Bloc Heros (bas a gauche)
@@ -977,9 +984,41 @@
 .entity-info-action-time { flex: none; min-width: 34px; margin-left: 8px; font-size: 12px; color: var(--hud-dim); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .entity-info-action-reason { display: block; margin: -2px 2px 2px; font-size: 11.5px; line-height: 1.3; color: var(--hud-dim); }
 .entity-info-action-reason--blocked { color: var(--hud-bad); }
-/* File de production : commande en cours avec sa barre, suivantes en attente ; un clic annule. */
-.entity-info-action[data-action='cancelProduction'] { flex-wrap: wrap; justify-content: space-between; border-style: dashed; }
-.entity-info-progress { flex: 0 0 100%; margin-top: 4px; }
+/* File de production COMPACTE (2026-12-05, demande d'Antoine ; avant : un bouton pleine largeur par commande, dix
+   lignes pour une file pleine) : la commande en cours sur une ligne (vignette, nom, barre, croix), les suivantes en
+   petites vignettes numerotees sur une rangee ; remplissage « 3/10 » a droite du titre. Un clic annule (bord rouge et
+   croix au survol). */
+.entity-info-group--queue { position: relative; }
+.entity-info-group-count { position: absolute; top: 7px; right: 2px; display: block; font-size: 11px; font-weight: 700; color: var(--hud-dim); font-variant-numeric: tabular-nums; }
+.entity-info-action[data-action='cancelProduction'] { border-style: dashed; }
+.entity-info-action[data-action='cancelProduction']:hover { border-color: var(--hud-bad); }
+.entity-info-queue-head { min-height: 0; gap: 7px; padding: 3px 8px 3px 3px; }
+.entity-info-queue-main { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.entity-info-queue-name { display: block; overflow: hidden; font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.entity-info-queue-name--paused { color: var(--hud-bad); }
+.entity-info-queue-head .entity-info-progress { height: 13px; }
+.entity-info-queue-cancel { display: block; flex: none; font-size: 12px; color: var(--hud-dim); }
+.entity-info-queue-head:hover .entity-info-queue-cancel { color: var(--hud-bad); }
+.entity-info-queue-row { display: flex; flex-wrap: wrap; gap: 3px; }
+.entity-info-queue-slot { justify-content: center; width: 28px; min-height: 0; height: 28px; padding: 0; border-radius: 6px; }
+.entity-info-queue-thumb { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; }
+.entity-info-queue-head .entity-info-queue-thumb { width: 32px; height: 32px; }
+.entity-info-queue-icon { display: block; width: 100%; height: 100%; object-fit: contain; }
+.entity-info-queue-icon[hidden], .entity-info-queue-short[hidden] { display: none; }
+.entity-info-queue-short { display: block; font-size: 11px; font-weight: 700; color: var(--hud-gold-bright); }
+.entity-info-queue-pos { position: absolute; right: -2px; bottom: -3px; display: block; font-size: 9.5px; font-weight: 700; color: var(--hud-ink); text-shadow: 0 0 2px #000, 0 0 2px #000; font-variant-numeric: tabular-nums; }
+.entity-info-queue-slot:hover::after {
+  content: '✕';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--hud-bad);
+  background: rgba(5, 8, 15, 0.55);
+  border-radius: 5px;
+}
 
 /* =====================================================================================
    Minimap (bas a droite) : disque a contour dore, boutons de zoom dans les coins
@@ -1093,8 +1132,10 @@
   .town-levelup-level { font-size: 36px; }
   .town-levelup-lines { font-size: 13px; }
   .hero-xp-text { display: none; }
-  .economy-hud { gap: 11px; padding: 6px 10px; }
+  .economy-hud { gap: 6px; padding: 6px 10px; }
   .economy-hud-label { display: none; }
+  .economy-hud-counters { margin-left: -2px; padding-left: 6px; gap: 2px; }
+  .economy-hud-counter { padding: 3px; }
   .wave-indicator { max-width: calc(100vw - 2 * 262px); padding: 6px 12px; }
   .wave-indicator > span:first-child { font-size: 15px; }
   .hero-block { width: 276px; padding: 8px; }

@@ -309,9 +309,11 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
       { resource: 'stone', dx: 13.5, dz: -9.5 },
       { resource: 'gold', dx: 5.5, dz: 15.5 },
     ],
+    // Trois arbres espaces (2026-12-05, demande d'Antoine : « reduire le nombre d'arbres dans la base du joueur a 3, ils
+    // se rentrent trop dedans » ; avec les grands chenes, sept cimes de cinq cases se confondaient) : 4 a 6,7 cases entre
+    // deux, a l'ecart de l'axe de la porte nord, a plus de deux cases du trace de l'enceinte. Sept avant.
     trees: [
-      { dx: 4, dz: -16 }, { dx: 5, dz: -16 }, { dx: 6, dz: -16 }, { dx: 7, dz: -16 },
-      { dx: 4, dz: -15 }, { dx: 5, dz: -15 }, { dx: 6, dz: -15 },
+      { dx: 2, dz: -17 }, { dx: 6, dz: -17 }, { dx: 9, dz: -14 },
     ],
     berries: [
       { dx: -13, dz: -6 }, { dx: -14, dz: -6 },
@@ -580,8 +582,18 @@ export function startingBaseObstacles(layout: StartingBaseLayout): ObstacleDef[]
   ];
 }
 
+/**
+ * CAMP SANS PALISSADE (2026-12-05, decision d'Antoine : « retirer les palissades autour de notre base ; on garde
+ * cependant la meme ligne de vision de depart ») : l'enceinte n'est plus POSEE (aucune piece de mur au depart, le
+ * joueur peut toujours en construire). Son TRACE reste dans le camp derive (StartingBaseLayout.walls) et garde ses
+ * usages : zone reservee du generateur, chemins du village vers les anciennes portes (data/villagePaths.ts), air clair
+ * sans brume de l'enceinte (render/board.ts, contact.setEnclosure). La vision de depart (disque explore, couronne
+ * devinee, bonus de vision du camp) ne depend que du rayon du preset : inchangee.
+ */
+export const STARTING_BASE_WALLS_BUILT = false;
+
 /** Carte prete pour le jeu : l'enceinte du camp de depart est ajoutee aux
- *  murs concrets (World / spawnMapWalls), ses gisements et son bosquet
+ *  murs concrets (World / spawnMapWalls) si STARTING_BASE_WALLS_BUILT (plus depuis le 2026-12-05), ses gisements et son bosquet
  *  garantis aux obstacles (sources de ressources, plateau), une fois, a la
  *  consommation ;
  *  les batiments et les unites de depart sont crees par l'orchestration
@@ -591,5 +603,5 @@ export function startingBaseObstacles(layout: StartingBaseLayout): ObstacleDef[]
 export function expandStartingBase(map: MapDef): MapDef {
   const layout = startingBaseLayoutOf(map);
   if (!layout) return map;
-  return { ...map, obstacles: [...map.obstacles, ...startingBaseObstacles(layout)], walls: [...(map.walls ?? []), ...layout.walls] };
+  return { ...map, obstacles: [...map.obstacles, ...startingBaseObstacles(layout)], walls: STARTING_BASE_WALLS_BUILT ? [...(map.walls ?? []), ...layout.walls] : map.walls ?? [] };
 }

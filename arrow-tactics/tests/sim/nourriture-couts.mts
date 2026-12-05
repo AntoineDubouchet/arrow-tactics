@@ -149,8 +149,9 @@ const snap = (run: any) => ({ food: run.resources.food, wood: run.resources.wood
 {
   const producers = ['barracks', 'archery', 'shrine', 'stables'].map((id) => [id, buildingUpgradeCost(id, 0)] as const);
   const tower = buildingUpgradeCost('tower', 0);
-  check('ameliorations des producteurs au bareme (2026-11-30) : Caserne, Camp d archerie, Sanctuaire, Ecurie N2 = 100 bois + 80 pierre, ni nourriture ni or ; Tour N2 = 100 pierre + 80 or (rangs de la Tour) ; Mine retiree du jeu',
-    producers.every(([, c]) => c.wood === 100 && c.stone === 80 && c.food === 0 && c.gold === 0) && tower.stone === 100 && tower.gold === 80 && tower.food === 0 && tower.wood === 0, { producers, tower });
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 (100 + 80 avant).
+  check('ameliorations des producteurs au bareme (2026-11-30) : Caserne, Camp d archerie, Sanctuaire, Ecurie N2 = 50 bois + 40 pierre (moitie prix, 05/12), ni nourriture ni or ; Tour N2 = 50 pierre + 40 or (rangs de la Tour) ; Mine retiree du jeu',
+    producers.every(([, c]) => c.wood === 50 && c.stone === 40 && c.food === 0 && c.gold === 0) && tower.stone === 50 && tower.gold === 40 && tower.food === 0 && tower.wood === 0, { producers, tower });
   check('technologies : Entrainement des hommes d armes 40 nourriture + 10 bois + 5 pierre + 7 or ; Armes et Armures forgees sans nourriture (inchangees)',
     J(technologyCost('barracks_training')) === J({ food: 40, wood: 10, stone: 5, gold: 7 }) && technologyCost('forge_weapons').food === 0 && technologyCost('forge_armor').food === 0 && getTechnology('forge_weapons').goldCost === 20);
   const { w, run, ledger, barracks } = setup();
@@ -159,15 +160,16 @@ const snap = (run: any) => ({ food: run.resources.food, wood: run.resources.wood
   const townRefused = PO.queueBuildingUpgradeOrder(run, w, ledger, barracks, 0);
   const townSnap = snap(run);
   w.addTownXp(50);
-  run.resources.wood = 99;
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 (100 + 80 avant). Refus a 49 bois, achat a 50.
+  run.resources.wood = 49;
   const refused = PO.queueBuildingUpgradeOrder(run, w, ledger, barracks, 0);
   const hint = SC.formatMissingFor(run, buildingUpgradeCost('barracks', 0));
-  run.resources.wood = 100;
+  run.resources.wood = 50;
   const ok = PO.queueBuildingUpgradeOrder(run, w, ledger, barracks, 0);
   const paid = snap(run);
   const back = PO.cancelOrder(run, w, ledger, barracks.id, ok!);
-  check('Caserne Niv. 2 : refusee a la ville niveau 1 (rien preleve) ; ville niveau 2 : refusee a 99 bois (« Bois insuffisant (manque 1 bois) »), acceptee a 100 bois + 80 pierre (or et nourriture intacts), rendue a l annulation',
-    townRefused === null && J(townSnap) === J({ food: 50, wood: 100, stone: 80, gold: 100 }) && w.town.level === 2 && refused === null && hint === 'Bois insuffisant (manque 1 bois)' && ok !== null && J(paid) === J({ food: 50, wood: 0, stone: 0, gold: 100 }) && back && J(snap(run)) === J({ food: 50, wood: 100, stone: 80, gold: 100 }), { townSnap, hint, paid, after: snap(run) });
+  check('Caserne Niv. 2 : refusee a la ville niveau 1 (rien preleve) ; ville niveau 2 : refusee a 49 bois (« Bois insuffisant (manque 1 bois) »), acceptee a 50 bois + 40 pierre (or et nourriture intacts), rendue a l annulation',
+    townRefused === null && J(townSnap) === J({ food: 50, wood: 100, stone: 80, gold: 100 }) && w.town.level === 2 && refused === null && hint === 'Bois insuffisant (manque 1 bois)' && ok !== null && J(paid) === J({ food: 50, wood: 0, stone: 40, gold: 100 }) && back && J(snap(run)) === J({ food: 50, wood: 50, stone: 80, gold: 100 }), { townSnap, hint, paid, after: snap(run) });
   run.resources.wood = 10; run.resources.stone = 5; run.gold = 7; run.resources.food = 39;
   const t0 = PO.queueTechnologyOrder(run, w, ledger, barracks, 1, 'barracks_training');
   run.resources.food = 40;

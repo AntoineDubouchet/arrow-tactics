@@ -2,7 +2,8 @@
 // l'Auberge, experience et niveau de la VILLE, plusieurs Heros, niveau de ville requis des batiments.
 //  1. nouvelle run : aucun Heros dans l'armee de depart, aucune progression de Heros dans la run ;
 //  2. Auberge : recrute le Paladin (unite `hero`) par sa file ordinaire ; commande payee une fois (150 nourriture + 50 or depuis G64 ; 30 or avant), refusee sans
-//     debit (or insuffisant, file pleine), annulee avec remboursement ; le Heros attend la population (2 places) ;
+//     debit (or insuffisant), annulee avec remboursement ; le Heros attend la population (2 places) ; UN SEUL HEROS
+//     (2026-12-05, decision d'Antoine) : un Heros en file, debout ou a terre bloque tout autre recrutement, a toute Auberge ;
 //  3. experience de la ville SANS Heros : une unite ennemie tuee (par l'armee, en combat reel) rapporte son XP une fois ;
 //     une mort loin de tout Heros compte aussi ; barils et batiments ne rapportent rien ;
 //  4. aucune multiplication : la meme mort rapporte la meme XP avec 0, 1 ou 3 Heros a cote ;
@@ -26,7 +27,8 @@ const { heroKit, heroForUnit } = await import(SRC + 'data/heroes.ts');
 const { getUnit } = await import(SRC + 'data/units.ts');
 const { unitProductionSeconds, producibleUnits } = await import(SRC + 'data/production.ts');
 const { createNewRun } = await import(SRC + 'run/runState.ts');
-const { queueUnitOrder, cancelOrder } = await import(SRC + 'run/productionOrders.ts');
+const { queueUnitOrder, cancelOrder, heroLimitReason } = await import(SRC + 'run/productionOrders.ts');
+const { MAX_HEROES } = await import(SRC + 'data/heroes.ts');
 const DT = 1 / 30;
 let failures = 0;
 const check = (label: string, ok: boolean, extra: unknown = '') => { if (!ok) failures++; console.log(`${ok ? 'OK   ' : 'ECHEC'} ${label}${extra !== '' ? ' — ' + JSON.stringify(extra).slice(0, 900) : ''}`); };
@@ -59,23 +61,40 @@ const level = (l: number) => HERO_LEVELS.find((h: any) => h.level === l)!;
   r.gold = 20;
   const refused = queueUnitOrder(r, w, ledger, tavern, 0, 'hero');
   check('or insuffisant (20 < 50, nourriture 200 suffisante) : commande refusee, rien debite (ni or ni nourriture), rien en file', refused === null && r.gold === 20 && r.resources.food === 200 && tavern.productionOrders.length === 0 && ledger.size === 0, { refused, gold: r.gold, food: r.resources.food });
-  r.gold = 400;
-  r.resources.food = 1000;
-  const ids = [1, 2, 3, 4, 5, 6].map(() => queueUnitOrder(r, w, ledger, tavern, 0, 'hero'));
-  check('commandes repetees : 5 acceptees (file pleine), 150 nourriture et 50 or debites par commande acceptee, la 6e refusee sans debit',
-    ids.filter((id) => id !== null).length === 5 && ids[5] === null && r.gold === 400 - 5 * 50 && r.resources.food === 1000 - 5 * 150 && tavern.productionOrders.length === 5, { ids, gold: r.gold, food: r.resources.food });
-  const cancelled = cancelOrder(r, w, ledger, tavern.id, ids[4]!);
-  const cancelledAgain = cancelOrder(r, w, ledger, tavern.id, ids[4]!);
-  check('annulation : 150 nourriture et 50 or rendus une fois (une seconde annulation ne rend rien)', cancelled && !cancelledAgain && r.gold === 400 - 4 * 50 && r.resources.food === 1000 - 4 * 150 && tavern.productionOrders.length === 4, { gold: r.gold, food: r.resources.food });
-  // Production reelle : le premier sort apres 20 s (evenement unitId hero, le jeu cree le Heros a la sortie).
+  // ATTENTE ADAPTEE le 2026-12-05 (decision d'Antoine : un seul Heros ; avant, 11 Paladins demandes, 10 acceptes jusqu'a
+  // la file pleine) : une commande acceptee, toute autre refusee sans debit, a la meme Auberge comme a une autre.
+  r.gold = 800;
+  r.resources.food = 2000;
+  const tavern2 = built(w, 'tavern', 8.5, 0.5);
+  const first = queueUnitOrder(r, w, ledger, tavern, 0, 'hero');
+  const again = queueUnitOrder(r, w, ledger, tavern, 0, 'hero');
+  const other = queueUnitOrder(r, w, ledger, tavern2, 0, 'hero');
+  check(`un seul Heros (MAX_HEROES = ${MAX_HEROES}) : premiere commande acceptee (150 nourriture et 50 or debites) ; une deuxieme refusee sans debit, a la meme Auberge comme a une autre ; raison « Un seul Héros : Paladin déjà en file »`,
+    MAX_HEROES === 1 && first !== null && again === null && other === null && r.gold === 750 && r.resources.food === 1850 && tavern.productionOrders.length === 1 && tavern2.productionOrders.length === 0 && heroLimitReason(w, 'player') === 'Un seul Héros : Paladin déjà en file',
+    { first, again, other, gold: r.gold, food: r.resources.food, reason: heroLimitReason(w, 'player') });
+  const cancelled = cancelOrder(r, w, ledger, tavern.id, first!);
+  const cancelledAgain = cancelOrder(r, w, ledger, tavern.id, first!);
+  check('annulation : 150 nourriture et 50 or rendus une fois (une seconde annulation ne rend rien) ; le recrutement est de nouveau permis',
+    cancelled && !cancelledAgain && r.gold === 800 && r.resources.food === 2000 && tavern.productionOrders.length === 0 && heroLimitReason(w, 'player') === null, { gold: r.gold, food: r.resources.food, reason: heroLimitReason(w, 'player') });
+  const second = queueUnitOrder(r, w, ledger, tavern2, 0, 'hero');
+  // Production reelle : il sort apres 20 s (evenement unitId hero, le jeu cree le Heros a la sortie).
   const events: any[] = [];
   run(w, 21, () => { events.push(...w.productionSpawnEvents); return events.length > 0; });
-  check('apres 20 s : un evenement de sortie `hero` pres de l Auberge (main.ts le transforme en Heros au niveau de la ville)', events.length === 1 && events[0].unitId === 'hero' && Math.hypot(events[0].x - tavern.x, events[0].z - tavern.z) < 4, events);
-  // Population : 5 de base, aucune Maison ; 2 Villageois (2) + un Heros (2) -> 4 ; le Heros suivant attend.
+  check('apres 20 s : un evenement de sortie `hero` pres de l Auberge (main.ts le transforme en Heros au niveau de la ville)', second !== null && events.length === 1 && events[0].unitId === 'hero' && Math.hypot(events[0].x - tavern2.x, events[0].z - tavern2.z) < 4, events);
+  // Ce que fait main.ts a la sortie : le Heros entre dans le monde ; il compte, debout puis a terre.
+  const paladin = w.recruitHero('player', events[0]?.x ?? 8.5, events[0]?.z ?? 3.5);
+  const up = { reason: heroLimitReason(w, 'player'), order: queueUnitOrder(r, w, ledger, tavern, 0, 'hero') };
+  paladin.hp = 0;
+  w.step(DT);
+  const down = { alive: paladin.alive, reason: heroLimitReason(w, 'player'), order: queueUnitOrder(r, w, ledger, tavern, 0, 'hero') };
+  check('Heros sorti : nouveau recrutement refuse sans debit (« Un seul Héros : Paladin déjà recruté ») ; a terre aussi, puisqu il reviendra (« Un seul Héros : Paladin à terre, il reviendra ») ; files vides, stock inchange',
+    up.reason === 'Un seul Héros : Paladin déjà recruté' && up.order === null && !down.alive && down.reason === 'Un seul Héros : Paladin à terre, il reviendra' && down.order === null && tavern.productionOrders.length === 0 && r.gold === 750 && r.resources.food === 1850,
+    { up, down, gold: r.gold, food: r.resources.food });
+  // Population : 5 de base, aucune Maison ; 4 Villageois (4) -> le Heros (2) attend.
+  // ATTENTE ADAPTEE le 2026-12-05 (un seul Heros) : la population etait remplie par 2 Villageois et un premier Heros.
   const w2 = newWorld();
   const t2 = built(w2, 'tavern', 0.5, 0.5);
-  w2.spawn('villageois', 'player', 6, 6); w2.spawn('villageois', 'player', 7, 6);
-  w2.recruitHero('player', 8, 6);
+  for (let i = 0; i < 4; i++) w2.spawn('villageois', 'player', 6 + i, 6);
   const r2: any = createNewRun(); r2.gold = 100; // 200 nourriture de depart : de quoi payer un Paladin (150).
   queueUnitOrder(r2, w2, new Map(), t2, 0, 'hero');
   const ev2: any[] = [];

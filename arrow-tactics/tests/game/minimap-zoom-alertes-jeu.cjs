@@ -3,7 +3,7 @@
 // monde ; la carte de reference des autres tests tient entiere dans le disque).
 //  1. disque : contour dore, contenu decoupe dans le cercle (coins du canvas vides), boutons « + » et « − » hors du
 //     disque et entierement visibles, coins de la boite laisses au jeu, a 1600 x 900 et 1024 x 640 ;
-//  2. zoom : vue regionale au depart (rayon 48 cases), paliers 24, 36, 48, 80, 130 puis le monde entier ; boutons
+//  2. zoom : vue regionale au depart (rayon 36 cases), paliers 12, 24, 36, 48, 80, 130 puis le monde entier ; boutons
 //     grises aux limites ; molette au-dessus du disque = zoom de la minimap, jamais de la camera ; terrain jamais
 //     recalcule ;
 //  3. precision : clic a trois paliers (24, 48, monde), dont pres du bord du monde ; glisser a vue FIGEE (le disque
@@ -93,8 +93,8 @@ const hooks = (p) => p.evaluate(async () => {
   const builds0 = await p.evaluate(() => window.__mm.stats.terrainBuilds);
   const r = (n) => Math.round(n);
   // ATTENTE ADAPTEE le 2026-11-24 (G71, minimap redessinee) : vue de depart au palier 36 (48 avant) : le village et ses abords remplissent le disque.
-  check('vue de depart regionale : rayon 36 cases autour de la camera (village) ; paliers 24, 36, 48, 80, 130, puis le monde entier',
-    z0.radius === 36 && !z0.world && J(z0.levels.slice(0, 5)) === J([24, 36, 48, 80, 130]) && z0.levels.length === 6 && z0.levels[5] > 150, { ...z0, levels: z0.levels.map(r) });
+  check('vue de depart regionale : rayon 36 cases autour de la camera (village) ; paliers 12, 24, 36, 48, 80, 130, puis le monde entier',
+    z0.radius === 36 && !z0.world && J(z0.levels.slice(0, 6)) === J([12, 24, 36, 48, 80, 130]) && z0.levels.length === 7 && z0.levels[6] > 150, { ...z0, levels: z0.levels.map(r) });
   const state = () => p.evaluate(() => ({ view: window.__R.getViewState(), sel: window.__sel(), ordre: window.__hero().order.type, zoom: window.__mm.zoomState().radius, plus: document.querySelector('.minimap-zoom--in').disabled, moins: document.querySelector('.minimap-zoom--out').disabled }));
   const s0 = await state();
   const steps = [];
@@ -104,8 +104,8 @@ const hooks = (p) => p.evaluate(async () => {
   const closest = await state();
   const drawMs = await p.evaluate(() => window.__mm.stats.drawMs);
   const same = (a, b) => a.view.targetX === b.view.targetX && a.view.targetZ === b.view.targetZ && a.view.viewHeight === b.view.viewHeight && a.sel === b.sel && a.ordre === b.ordre;
-  check('boutons : « − » jusqu au monde entier puis grise, « + » jusqu a 24 cases puis grise ; camera, selection et ordre inchanges',
-    widest.moins && !widest.plus && widest.zoom === z0.levels[5] && closest.plus && !closest.moins && closest.zoom === 24 && same(s0, widest) && same(s0, closest), { paliers: steps.map(r), widest: [widest.plus, widest.moins], closest: [closest.plus, closest.moins] });
+  check('boutons : « − » jusqu au monde entier puis grise, « + » jusqu a 12 cases puis grise ; camera, selection et ordre inchanges',
+    widest.moins && !widest.plus && widest.zoom === z0.levels[6] && closest.plus && !closest.moins && closest.zoom === 12 && same(s0, widest) && same(s0, closest), { paliers: steps.map(r), widest: [widest.plus, widest.moins], closest: [closest.plus, closest.moins] });
   // Molette au-dessus du disque : zoom de la minimap seulement.
   const disc = await p.evaluate(() => window.__box('.minimap-disc'));
   const dc = { x: (disc.x0 + disc.x1) / 2, y: (disc.y0 + disc.y1) / 2 };
@@ -120,8 +120,8 @@ const hooks = (p) => p.evaluate(async () => {
   await p.mouse.move(800, 300); await p.mouse.wheel(0, 100); await L.wait(p, 400);
   const wWorld = await state();
   await L.setView(p, home); await L.wait(p, 300);
-  check('molette au-dessus du disque : un palier par cran (24 -> 36 -> 48 -> 36), hauteur de la camera inchangee ; la meme molette sur le terrain zoome la camera (temoin)',
-    w1.zoom === 36 && w2.zoom === 48 && w3.zoom === 36 && [w1, w2, w3].every((w) => w.view.viewHeight === s0.view.viewHeight && w.sel === s0.sel && w.ordre === s0.ordre) && wWorld.view.viewHeight !== s0.view.viewHeight,
+  check('molette au-dessus du disque : un palier par cran (12 -> 24 -> 36 -> 24), hauteur de la camera inchangee ; la meme molette sur le terrain zoome la camera (temoin)',
+    w1.zoom === 24 && w2.zoom === 36 && w3.zoom === 24 && [w1, w2, w3].every((w) => w.view.viewHeight === s0.view.viewHeight && w.sel === s0.sel && w.ordre === s0.ordre) && wWorld.view.viewHeight !== s0.view.viewHeight,
     { paliers: [w1.zoom, w2.zoom, w3.zoom], hauteurs: [w1.view.viewHeight, w2.view.viewHeight, w3.view.viewHeight, wWorld.view.viewHeight] });
   const builds1 = await p.evaluate(() => window.__mm.stats.terrainBuilds);
   check('terrain : aucune reconstruction au zoom (une seule image de terrain pour la carte) ; dessin court', builds0 === 1 && builds1 === 1 && drawMs < 12, { terrainBuilds: [builds0, builds1], drawMs: Math.round(drawMs * 100) / 100 });

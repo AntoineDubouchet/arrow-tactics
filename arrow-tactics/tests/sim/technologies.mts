@@ -137,7 +137,8 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   a1.hp = base.maxHp / 2;
   check('Camp d archerie Niv. 1 : Archer aux stats de base', a1.stats.maxHp === base.maxHp && a1.stats.damage === base.damage);
   const id = PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery, 0);
-  check('amelioration Niv. 2 en file (100 bois + 80 pierre, 20 s ; bareme du 2026-11-30) ; le 2e Camp d archerie ne peut pas la commander aussi (meme type, en file)', typeof id === 'number' && T.run.gold === 500 && T.run.resources.wood === 900 && T.run.resources.stone === 920 && archery.productionOrders[0]?.kind === 'upgrade' && archery.productionOrders[0]?.total === BUILDING_UPGRADE_SECONDS && PO.isBuildingUpgradePending(T.w, archery2) && PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery2, 0) === null);
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 (100 + 80 avant).
+  check('amelioration Niv. 2 en file (50 bois + 40 pierre depuis le 05/12, 20 s ; bareme du 2026-11-30) ; le 2e Camp d archerie ne peut pas la commander aussi (meme type, en file)', typeof id === 'number' && T.run.gold === 500 && T.run.resources.wood === 950 && T.run.resources.stone === 960 && archery.productionOrders[0]?.kind === 'upgrade' && archery.productionOrders[0]?.total === BUILDING_UPGRADE_SECONDS && PO.isBuildingUpgradePending(T.w, archery2) && PO.queueBuildingUpgradeOrder(T.run, T.w, T.ledger, archery2, 0) === null);
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
   const lvl = (b: any) => buildingLevelOf(T.run.upgrades, T.owned.get(b.id));
   check('Niv. 2 termine : niveau de RUN (les deux Camps Niv. 2) ; Archer PRESENT : +50 PV (70 -> 120, PV actuels 35 -> 60), +8 degats (9 -> 17) ; futur Archer idem',
@@ -186,10 +187,11 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   // de l'echelle (N3 a N10, plafond) : tests/sim/baliste-rangs.mts.
   const b1 = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
   const dup = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
-  check('Baliste : rang a SA file (100 pierre + 80 or, 20 s), un seul a la fois', typeof b1 === 'number' && dup === null && T.run.gold === 420 && T.run.resources.stone === 900 && ballista.productionOrders[0]?.kind === 'upgrade' && PO.isBallistaUpgradePending(ballista), { gold: T.run.gold, stone: T.run.resources.stone });
+  // ATTENTE ADAPTEE le 2026-12-05 : N2 a 50 pierre + 40 or (moitie prix), ici et dans « Baliste Niv. 2 ».
+  check('Baliste : rang a SA file (50 pierre + 40 or, 20 s), un seul a la fois', typeof b1 === 'number' && dup === null && T.run.gold === 460 && T.run.resources.stone === 950 && ballista.productionOrders[0]?.kind === 'upgrade' && PO.isBallistaUpgradePending(ballista), { gold: T.run.gold, stone: T.run.resources.stone });
   T.runFor(BUILDING_UPGRADE_SECONDS + 0.1);
   const b3 = PO.queueBallistaUpgradeOrder(T.run, T.w, T.ledger, ballista);
-  check('Baliste Niv. 2 : niveau de run, PV max +15 % (600 -> 690) et PV actuels du meme ecart (480 -> 570) ; Niv. 3 refuse tant que la ville est au niveau 2 (rien n est debite)', runUpgradeLevel(T.run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === effectiveBallistaMaxHp(T.run.upgrades) && ballista.stats.maxHp === 6900 && ballista.hp === 5700 && b3 === null && T.run.gold === 420 && T.run.resources.stone === 900 && T.completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), { ...hpPts(ballista), b3, town: T.w.town.level });
+  check('Baliste Niv. 2 : niveau de run, PV max +15 % (600 -> 690) et PV actuels du meme ecart (480 -> 570) ; Niv. 3 refuse tant que la ville est au niveau 2 (rien n est debite)', runUpgradeLevel(T.run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === effectiveBallistaMaxHp(T.run.upgrades) && ballista.stats.maxHp === 6900 && ballista.hp === 5700 && b3 === null && T.run.gold === 460 && T.run.resources.stone === 950 && T.completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), { ...hpPts(ballista), b3, town: T.w.town.level });
   // File unique : Forge Armes -> Armures ; Sanctuaire Mage -> Niv. 2 -> Mage.
   const forge = T.spawnBuilding('forge', 6, -2);
   PO.queueTechnologyOrder(T.run, T.w, T.ledger, forge, 0, 'forge_weapons');

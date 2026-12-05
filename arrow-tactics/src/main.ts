@@ -106,7 +106,7 @@ import { EditorUI, type PropertiesSubject } from './editor/editorUI';
 import { downloadMapDef, exportMapDef, loadMapDefFromFile } from './editor/mapSerializer';
 import { attachBallistaEngine, buildBallistaTowerPlatform, cloneBallistaForThumbnail, playBallistaShot, tickBallista } from './render/ballista';
 import { BallistaImpactVfx } from './render/ballistaImpactVfx';
-import { atelierBuildingPlans, atelierModelOf, atelierShownLevel, createAtelierInstance, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
+import { atelierBuildingPlans, atelierFactionOfKey, atelierModelOf, atelierShownLevel, createAtelierInstance, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
 import { planExitPoint, planFootprintBox, planRectBox, planToWorld } from './config/buildingPlans';
 import { BattleSelection, isInScreenRect, pickEntityAtScreen, selectableUnitsInScreenRect, type ScreenRect } from './render/battleSelection';
 import { attachUnitSelectionRing, createUnitSelectionRing, exposeRingsForShaderWarmup, placeUnitSelectionRing, teamColor, unitRingTone } from './render/unitSelectionRing';
@@ -137,6 +137,11 @@ import { setTuftTint } from './render/grassTufts';
 import { mistShared, setActiveGroundMist, setMistLights, tickMistClock } from './render/groundMist';
 import { dayNightCycleSeconds, nightFactorAt } from './render/dayNight';
 import { setNightGlow } from './render/buildingKit';
+import { BuildingDebris, type DebrisSource } from './render/buildingDebris';
+import { OAK_MODELS, OAKS_ON, oakStats } from './render/oaks';
+import { wallModelFor } from './render/wallModels';
+import { piecesAtLevel } from './data/buildingModels';
+import { LOCAL_PLAYER_COLOR } from './config/factions';
 import { AMBIANCE_SETTINGS, ambiance } from './render/ambiance';
 import { applyContactShadingTo, boxStamp, BUILDING_FEATHER, BUILDING_INSET, setActiveContactMap, wallStamp, type ContactStamp } from './render/contactMap';
 import { setActiveWaterField, WaterField } from './render/waterField';
@@ -192,6 +197,7 @@ import {
   cancelOrder,
   cancelTownResearch,
   completeOrders,
+  heroLimitReason,
   isAnyBallistaUpgradePending,
   isBuildingUpgradePending,
   orderProgress,
@@ -278,14 +284,15 @@ import { applyHeroEquipmentVisual } from './render/heroEquipmentView';
 import { ItemDropViews } from './render/itemDropViews';
 import { BuildMenu, type BuildChoice, type BuildMenuGroup } from './ui/buildMenu';
 import { KeyHighlights } from './ui/keyHighlight';
-import { buildMinimapTerrain, Minimap, type MinimapDot, type MinimapFrame, type MinimapTerrain } from './ui/minimap';
+import { buildMinimapTerrain, Minimap, type BuildingMark, type MinimapDot, type MinimapFrame, type MinimapTerrain } from './ui/minimap';
+import { makeOrientedBox } from './core/orientedBox';
 import { WorldLabel } from './ui/worldLabel';
 import { DEFAULT_HERO_ID, getHero, HEROES, heroForUnit, heroKit, type HeroDef } from './data/heroes';
 import { getSpell } from './data/spells';
 import { INITIAL_EXPLORED_RADIUS, setCampVisionBonus } from './data/vision';
 import { REPAIR_FULL_SECONDS, CHEST_OPEN_SECONDS, CONSTRUCTION_START_HP_FRACTION, HERO_HARVEST_FACTOR, HERO_LEVELS, HERO_UNIT_ID, PICKUP_SECONDS } from './data/hero';
 import { campLayoutOf, expandMapCamps } from './data/campLayout';
-import { expandStartingBase, startingBaseGrow, startingBaseObstacles, startingBaseLayoutOf, type StartingBaseDisc, type StartingBaseLayout } from './config/startingBase';
+import { expandStartingBase, STARTING_BASE_WALLS_BUILT, startingBaseGrow, startingBaseObstacles, startingBaseLayoutOf, type StartingBaseDisc, type StartingBaseLayout } from './config/startingBase';
 import { CAMP_KINDS, getCampKind } from './data/camps';
 import { campSpecOf } from './run/camps';
 import { isChestLocked, type Chest } from './sim/systems/camps';
@@ -1889,6 +1896,10 @@ function forgetBattleBuildings(): void {
   // Nova en cours : son rappel ne viendra plus ; le rang visuel retenu est rendu (2026-12-05).
   townNova.clear();
   atelierRankHolds.clear();
+  // Debris des batiments detruits (2026-12-05) : rien ne passe d'une partie a l'autre.
+  buildingDebris.clear();
+  debrisSpawned.clear();
+  debrisChecked.clear();
   townLevelBanner.hide();
   ballistaImpactVfx.clear();
   whirlwindVfx.clear();
@@ -2031,6 +2042,8 @@ async function launchNewRun(): Promise<void> {
     const restoreLevelFx = ringCentre ? townLevelVfx.warmUp({ x: ringCentre.x, y: surfaceY(ringCentre.x, ringCentre.z), z: ringCentre.z }) : undefined;
     // Nova de l'Hotel de ville (2026-12-05) : memes programmes que l'eclair, preparee aussi par securite.
     const restoreNova = ringCentre ? townNova.warmUp({ x: ringCentre.x, y: surfaceY(ringCentre.x, ringCentre.z) + 2, z: ringCentre.z }) : undefined;
+    // Debris d'un batiment detruit (2026-12-05) : un petit tas sous l'Hotel de ville le temps de ces images.
+    const restoreDebris = ringCentre ? buildingDebris.exposeForShaderWarmup(ringCentre.x, surfaceY(ringCentre.x, ringCentre.z), ringCentre.z) : undefined;
     // Pieux defensifs (2026-11-24, G72) : un rang de pieux pose le temps de ces images (geometrie et materiau
     // prets) ; la premiere amelioration en pleine partie ne prepare plus rien.
     const restoreSpikes = ringCentre ? exposeSpikesForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
@@ -2064,6 +2077,7 @@ async function launchNewRun(): Promise<void> {
     restoreFish?.();
     restoreLevelFx?.();
     restoreNova?.();
+    restoreDebris?.();
     restoreSpikes?.();
     restoreSite?.();
     restoreGhost?.();
@@ -2604,6 +2618,17 @@ const buildMenu = new BuildMenu(toggleBuildMenu, (buildingId) => {
   requestPlaceBuilding(buildingId);
 });
 
+/** Reperes des batiments allies sur la minimap (2026-12-05, minimap validee par Antoine, patch 02-minimap adapte) :
+ *  aux deux paliers rapproches, dans l'emprise orientee du batiment des que la place le permet. Deux epees croisees
+ *  pour l'armee, un bouclier pour la defense (memes groupes que le menu Construire) ; quatre ailes reservees au
+ *  Moulin, pas encore dans le jeu (`mill`). Les autres batiments n'ont pas de symbole. */
+const MINIMAP_ARMY_BUILDINGS: readonly string[] = ['barracks', 'archery', 'stables', 'tavern', 'shrine', 'church'];
+const MINIMAP_DEFENSE_BUILDINGS: readonly string[] = ['tower', 'ballista'];
+function buildingMark(id: string): BuildingMark | undefined {
+  if (MINIMAP_ARMY_BUILDINGS.includes(id)) return 'swords';
+  if (MINIMAP_DEFENSE_BUILDINGS.includes(id)) return 'shield';
+  return id === 'mill' ? 'mill' : undefined;
+}
 /** Minimap (2026-11-20, ui/minimap.ts) : bas a droite, Survie seulement. Elle lit la visibilite de jeu
  *  (FogOfWar.state, la meme que l'affichage et la selection des ennemis), jamais le brouillard affiche. */
 const minimap = new Minimap(minimapFrame, (x, z) => {
@@ -2619,13 +2644,18 @@ const minimapTerrains = new WeakMap<MapDef, MinimapTerrain>();
 function minimapTerrainOf(map: MapDef): MinimapTerrain {
   let terrain = minimapTerrains.get(map);
   if (!terrain) {
-    terrain = buildMinimapTerrain(map);
+    terrain = buildMinimapTerrain(map, board.pathMask?.hidden);
     minimapTerrains.set(map, terrain);
   }
   return terrain;
 }
 const minimapCorner = new THREE.Vector3();
 const minimapForward = new THREE.Vector3();
+function minimapPlot(obstacle: ObstacleDef) {
+  if (obstacle.footprint) return obstacle.footprint;
+  const c = obstacleCenter(obstacle);
+  return makeOrientedBox(c.x, c.z, obstacle.tilesX, obstacle.tilesZ, obstacle.rotationY ?? 0);
+}
 /** Contenu de la minimap a cet instant (appele par elle quand un dessin est du, ~10 fois par
  *  seconde) : reperes du joueur, ennemis sur une case VISIBLE seulement (hiddenByFog : etat de la
  *  grille a l'instant, sans le delai du brouillard affiche), sol vu par la camera. */
@@ -2634,8 +2664,15 @@ function minimapFrame(): MinimapFrame {
   for (const e of world.entities) {
     if (!e.alive || !e.unitId || e.destructible) continue;
     if (e.team === 'player') {
-      const line = e.wall ? e.footprintObstacle?.line : undefined;
-      dots.push({ x: e.x, z: e.z, kind: e.hero ? 'hero' : e.unitId === 'townhall' ? 'townhall' : e.wall ? 'wall' : e.isBuilding ? 'building' : 'unit', ...(line ? { line: { ax: line.ax, az: line.az, bx: line.bx, bz: line.bz } } : {}) });
+      if (e.wall) {
+        dots.push({ x: e.x, z: e.z, kind: 'wall', line: e.wall, doorOpen: e.wall.door?.open });
+      } else if (e.isBuilding) {
+        const o = e.footprintObstacle;
+        const plots = o?.court ? o.court.parts.map(minimapPlot) : o ? [minimapPlot(o)] : undefined;
+        dots.push({ x: e.x, z: e.z, kind: e.unitId === 'townhall' ? 'townhall' : 'building', plots, mark: buildingMark(e.unitId) });
+      } else {
+        dots.push({ x: e.x, z: e.z, kind: e.hero ? 'hero' : e.worker ? 'worker' : 'unit' });
+      }
     }
     else if (!hiddenByFog(e)) dots.push({ x: e.x, z: e.z, kind: e.isBuilding ? 'enemyBuilding' : 'enemy' });
   }
@@ -2655,7 +2692,7 @@ function minimapFrame(): MinimapFrame {
   // brouillard, tous.
   const fogOn = fogActive();
   const camps = world.camps.filter((c) => !fogOn || discoveredCamps.has(c.id)).map((c) => ({ x: c.x, z: c.z, cleared: c.state === 'cleared' }));
-  return { fog: fogOn ? fogOfWar : null, dots, camps, view: view.length === 4 ? view : null, focus: { x: target.targetX, z: target.targetZ } };
+  return { fog: fogOn ? fogOfWar : null, paths: board.pathMask?.cartographicField, dots, camps, view: view.length === 4 ? view : null, focus: { x: target.targetX, z: target.targetZ } };
 }
 
 /** HUD (ui/hudLayout.ts) : un bloc par element du HUD ; layout officiel
@@ -2803,7 +2840,8 @@ function equipHeroItem(itemId: string): boolean {
 /** Acces developpeur (console, tests ; 2026-11-21, G63) : Heros du joueur et Heros actif de l'interface.
  *  `arrowHeroes.create(x?, z?)` cree un Paladin au niveau de la ville, SANS passer par l'Auberge ni payer :
  *  preparation explicite des tests d'une mecanique de Heros. Sans position : l'ancienne place du Heros de
- *  depart (computeArmyFormation, camp de depart). */
+ *  depart (computeArmyFormation, camp de depart). Hors de la limite d'un seul Heros (2026-12-05, MAX_HEROES) : les
+ *  tests de l'interface a plusieurs Heros (scenarios de l'editeur) s'en servent. */
 (window as unknown as Record<string, unknown>)['arrowHeroes'] = {
   list: () => playerHeroes().map((e) => ({ id: e.id, name: heroDisplayName(e), alive: e.alive, level: e.hero!.level, hp: e.hp, mana: e.hero!.mana, deaths: e.hero!.deaths, respawnIn: e.hero!.respawnTimer, items: inventoryItems(e.hero!.inventory).length })),
   activeId: () => activeHeroId,
@@ -2821,6 +2859,10 @@ function equipHeroItem(itemId: string): boolean {
   rallyRings: () => rallyMarkers.inspect(),
   // Nova de l'Hotel de ville (2026-12-05) : etat, et rang visuel retenu en attendant qu'elle couvre le batiment.
   nova: () => ({ novas: townNova.inspect(), retenus: Object.fromEntries(atelierRankHolds), ondes: townLevelVfx.activeCount() }),
+  /** Debris des batiments detruits (2026-12-05) : tas presents. */
+  debris: () => buildingDebris.inspect(),
+  /** Chenes de lisiere (2026-12-05, render/oaks.ts) : composition de la carte (arbres par modele, arbres rares). */
+  chenes: () => ({ actifs: OAKS_ON, arbres: oakStats.trees, parModele: Object.fromEntries(OAK_MODELS.map((m, i) => [m.id, oakStats.byModel[i]])), lisieres: oakStats.edge, trouees: oakStats.gap, creux: oakStats.hollow, orages: oakStats.storm, ms: oakStats.ms }),
   // Controle image par image de la nova : la retenir (elle n'avance plus seule), puis l'avancer de `dt` secondes.
   novaTenir: (on: boolean) => { townNova.held = on; },
   novaAvancer: (dt: number) => townNova.advance(dt),
@@ -3326,10 +3368,15 @@ function queuedOrderActions(entity: Entity, level: number): EntityInfoAction[] {
     const what = order.kind === 'unit' ? producedUnitName(order.unitId) : order.kind === 'research' ? getTechnology(order.techId).name : `Amélioration du bâtiment — Niv. ${displayedUpgradeLevel(level + 1)}`;
     // Ordre courant (2026-11-05, G47) : barre commune a l'action du Heros,
     // duree restante dedans ; les suivants attendent, sans barre.
-    const base = { id: 'cancelProduction' as const, payload: String(order.id), enabled: true, hint: 'Clic : annuler (or et stock rendus)' };
     // Recrutement en pause faute de population (2026-11-30) : la barre reste figee, la raison est dite.
     const paused = i === 0 && order.kind === 'unit' && entity.productionPausedForPopulation;
-    return i === 0 ? { ...base, label: paused ? `1. ${what} — en pause : population pleine ✕` : `1. ${what} ✕`, progress: orderProgress(order) } : { ...base, label: `${i + 1}. ${what} — en attente ✕` };
+    const label = i === 0 ? (paused ? `1. ${what} — en pause : population pleine ✕` : `1. ${what} ✕`) : `${i + 1}. ${what} — en attente ✕`;
+    // Affichage compact (2026-12-05, demande d'Antoine) : vignette de l'unite ou du batiment ameliore (abreviation
+    // tant qu'elle manque, ou pour une recherche) ; l'infobulle porte le libelle complet.
+    const icon = order.kind === 'unit' ? unitThumbnail(order.unitId, 'player') : order.kind === 'upgrade' ? buildingThumbnail(entity.unitId) : undefined;
+    const short = order.kind === 'upgrade' ? `N${displayedUpgradeLevel(level + 1)}` : what.slice(0, 2);
+    const base = { id: 'cancelProduction' as const, payload: String(order.id), enabled: true, hint: `${label.replace(/ ✕$/, '')} — clic : annuler (or et stock rendus)`, label, ...(icon !== undefined ? { icon } : {}), queue: { position: i + 1, name: what, paused, short, capacity: PRODUCTION_QUEUE_MAX } };
+    return i === 0 ? { ...base, progress: orderProgress(order) } : base;
   });
 }
 
@@ -3384,12 +3431,14 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
     // unitRecruitCost) ; message de manque nomme la ressource qui manque (nourriture, bois, or).
     const cost = unitRecruitCost(unitId);
     const affordable = canAffordCost(currentRun, cost);
-    const enabled = affordable && !full;
+    // Un seul Heros (2026-12-05, decision d'Antoine) : bouton grise avec sa raison (deja recrute, a terre, en file).
+    const heroLimit = getUnit(unitId).hero ? heroLimitReason(world, entity.team) : null;
+    const enabled = affordable && !full && heroLimit === null;
     // Raccourci (G50) : affiche sur le bouton, meme action (activateProductionHotkey).
     const hotkey = productionHotkey(owned.buildingId, unitId) ?? undefined;
     // Heros (Auberge, 2026-11-21) : « Recruter : Paladin », cout et population de la fiche de l'unite.
     const verb = getUnit(unitId).hero ? 'Recruter : ' : 'Produire : ';
-    actions.push({ id: 'produceUnit', payload: unitId, ...(hotkey ? { hotkey } : {}), label: `${hotkey ? `[${hotkey}] ` : verb}${producedUnitName(unitId)} — ${formatCost(cost)} · ${formatOrderSeconds(recruitSeconds(currentRun.upgrades, unitId))}`, enabled, hint: full ? `File pleine (${PRODUCTION_QUEUE_MAX})` : affordable ? undefined : formatMissingFor(currentRun, cost) });
+    actions.push({ id: 'produceUnit', payload: unitId, ...(hotkey ? { hotkey } : {}), label: `${hotkey ? `[${hotkey}] ` : verb}${producedUnitName(unitId)} — ${formatCost(cost)} · ${formatOrderSeconds(recruitSeconds(currentRun.upgrades, unitId))}`, enabled, hint: heroLimit ?? (full ? `File pleine (${PRODUCTION_QUEUE_MAX})` : affordable ? undefined : formatMissingFor(currentRun, cost)) });
   }
   actions.push(...queuedOrderActions(entity, level));
   // Point de ralliement (2026-11-02) : batiment producteur (toute unite
@@ -4462,7 +4511,8 @@ function editorStartMarker(x: number, z: number, layout: StartingBaseLayout | nu
     mesh.userData['startBuilding'] = b.buildingId;
     root.add(mesh);
   }
-  for (const line of layout.walls) {
+  // Camp sans palissade depuis le 2026-12-05 (config/startingBase.ts, STARTING_BASE_WALLS_BUILT) : l'editeur ne la montre plus.
+  for (const line of STARTING_BASE_WALLS_BUILT ? layout.walls : []) {
     const type = getWallType(line.type);
     segmentWallLine(line, type.segmentLength).forEach((s, i) => root.add(buildWallPieceView(s, line.gates?.includes(i) === true)));
   }
@@ -7710,6 +7760,52 @@ const townLevelVfx: LevelUpEffect = createProceduralLevelUpEffect(renderer.scene
 /** Nova de l'Hotel de ville (2026-12-05, render/buildingNova.ts) : elle couvre tout le batiment, son nouveau rang
  *  s'affiche dessous, puis elle s'estompe et lance townLevelVfx (handleTownEvents). */
 const townNova = new BuildingNova(renderer.scene);
+
+/** Debris des batiments detruits (2026-12-05, render/buildingDebris.ts). */
+const buildingDebris = new BuildingDebris();
+renderer.scene.add(buildingDebris.group);
+/** Batiments dont le tas est deja pose, et batiments vivants deja passes sur les tas (une fois chacun). */
+const debrisSpawned = new Set<number>();
+const debrisChecked = new Set<number>();
+
+/** Tas d'un batiment detruit : pieces de son modele d'atelier au rang montre (piece de mur : module du rempart etire a
+ *  sa longueur), sinon tas commun a la taille de son emprise. Un chantier inacheve ne laisse rien. */
+function debrisSourceOf(e: Entity): DebrisSource | null {
+  if (e.construction) return null;
+  const w = e.wall;
+  if (w) {
+    const length = Math.hypot(w.bx - w.ax, w.bz - w.az);
+    const x = (w.ax + w.bx) / 2, z = (w.az + w.bz) / 2;
+    const model = wallModelFor(w.door !== null, w.wallType);
+    const faction = e.team === 'player' ? LOCAL_PLAYER_COLOR : 'red';
+    const base = { halfX: length / 2, halfZ: 0.45, faction, x, y: surfaceY(x, z), z, yaw: -Math.atan2(w.bz - w.az, w.bx - w.ax) } as const;
+    return model?.moduleRempart ? { ...base, pieces: piecesAtLevel(model, atelierShownLevel(model)), stretchX: length / model.moduleRempart.longueurNominale } : { ...base, pieces: [] };
+  }
+  const fp = e.footprintObstacle;
+  const centre = fp ? obstacleCenter(fp) : { x: e.x, z: e.z };
+  const model = atelierModelOf(e.unitId);
+  const pieces = model ? piecesAtLevel(model, atelierShownLevel(model)) : [];
+  // Demi-emprise : celle des pieces du modele, bornee par l'emprise du jeu (une case de marge) ; sans modele, l'emprise.
+  const tilesX = fp?.tilesX ?? 2, tilesZ = fp?.tilesZ ?? 2;
+  let halfX = tilesX / 2, halfZ = tilesZ / 2;
+  if (pieces.length > 0) {
+    let mx = 0, mz = 0;
+    for (const p of pieces) {
+      mx = Math.max(mx, Math.abs(p.position[0]) + p.taille[0] / 2);
+      mz = Math.max(mz, Math.abs(p.position[2]) + p.taille[2] / 2);
+    }
+    halfX = Math.min(mx, tilesX / 2 + 1);
+    halfZ = Math.min(mz, tilesZ / 2 + 1);
+  }
+  return { pieces, halfX, halfZ, faction: atelierFactionOfKey(fp?.buildingModel), x: centre.x, y: surfaceY(centre.x, centre.z), z: centre.z, yaw: entityRotationY(e) };
+}
+
+/** Rectangle au sol (monde) d'un batiment ou d'une piece de mur, pour effacer les debris qu'il recouvre. */
+function buildingGroundRect(e: Entity): { minX: number; maxX: number; minZ: number; maxZ: number } | null {
+  const w = e.wall;
+  if (w) return { minX: Math.min(w.ax, w.bx) - 0.5, maxX: Math.max(w.ax, w.bx) + 0.5, minZ: Math.min(w.az, w.bz) - 0.5, maxZ: Math.max(w.az, w.bz) + 0.5 };
+  return e.footprintObstacle ? obstacleBounds(e.footprintObstacle) : null;
+}
 /** Banniere de montee de niveau de la ville (ui/townLevelBanner.ts, 2026-12-04). */
 const townLevelBanner = new TownLevelBanner();
 
@@ -8528,9 +8624,15 @@ function clearWallViews(): void {
   gatePreviewHiddenId = null;
 }
 
+/** Enceinte du camp de depart d'avant le 2026-12-05 (`?palissadeDepart=1`) : le camp est sans palissade depuis (decision
+ *  d'Antoine, config/startingBase.ts STARTING_BASE_WALLS_BUILT) ; ce parametre repose son trace en vrais murs, pour
+ *  comparer et pour les tests en jeu des murs du camp (pieux defensifs, portes). */
+const PALISSADE_DEPART = new URLSearchParams(location.search).get('palissadeDepart') === '1';
+
 /** Murs de la carte courante (MapDef.walls) : bâtis, portes fermees. */
 function spawnMapWalls(): void {
-  for (const line of currentMap.walls ?? []) {
+  const starting = PALISSADE_DEPART && !STARTING_BASE_WALLS_BUILT ? startingBaseLayoutOf(currentMap)?.walls ?? [] : [];
+  for (const line of [...(currentMap.walls ?? []), ...starting]) {
     if (!WALL_TYPES[line.type]) continue;
     for (const e of world.spawnWallLine(line.team ?? 'player', line.type, line, { gates: line.gates, openGates: line.openGates })) addWallPieceView(e);
   }
@@ -9392,6 +9494,19 @@ const loop = new Loop(
         current.setHealthFraction(!entity.alive ? 0 : entity.wall && entity.construction ? 1 : entity.hp / entity.stats.maxHp);
         current.tick(realDt, loop.timeScale === 0);
         if (!entity.alive) current.playDestroy();
+        // Debris (2026-12-05, decision d'Antoine) : un batiment detruit laisse un tas de ses propres pieces, garde
+        // jusqu'a ce qu'on construise par-dessus ; tout batiment ou piece de mur qui apparait efface ce qu'il couvre.
+        if (!entity.alive) {
+          if (!debrisSpawned.has(entityId)) {
+            debrisSpawned.add(entityId);
+            const source = debrisSourceOf(entity);
+            if (source) buildingDebris.spawn(source);
+          }
+        } else if (!debrisChecked.has(entityId)) {
+          debrisChecked.add(entityId);
+          const b = buildingGroundRect(entity);
+          if (b) buildingDebris.clearInside(b.minX, b.maxX, b.minZ, b.maxZ);
+        }
       }
       combatOverlay.syncBuildings(buildings, (e) => ({ x: e.x, z: e.z }), isHealthBarShown);
       // Champs de Maison cultives (2026-11-30).
@@ -9401,6 +9516,8 @@ const loop = new Loop(
     levelUpVfx.tick(realDt, loop.timeScale === 0);
     townLevelVfx.tick(realDt, loop.timeScale === 0);
     townNova.tick(realDt, loop.timeScale === 0);
+    // Fumee legere des debris (2026-12-05) : figee en pause, assombrie la nuit.
+    buildingDebris.tick(loop.timeScale === 0 ? 0 : realDt, dayNightFactor);
     whirlwindVfx.tick(realDt, loop.timeScale === 0);
     heroDeathVfx.tick(realDt, loop.timeScale === 0);
     debugPanel.update(realDt);
@@ -10235,8 +10352,8 @@ function buildStartPreview(target: { x: number; z: number }): THREE.Group {
     plane.rotation.x = -Math.PI / 2;
     plane.position.set(r.x, surfaceY(target.x, target.z) + 0.07, r.z);
     group.add(plane, reservedOutline(r, valid ? 0x3ddc84 : 0xff5a4e));
-    // Enceinte et porte a la position visee.
-    for (const line of layout.walls) {
+    // Enceinte et porte a la position visee (plus posees depuis le 2026-12-05 : STARTING_BASE_WALLS_BUILT).
+    for (const line of STARTING_BASE_WALLS_BUILT ? layout.walls : []) {
       const type = getWallType(line.type);
       for (const [i, s] of segmentWallLine(line, type.segmentLength).entries()) {
         const ghost = buildWallPieceView(s, line.gates?.includes(i) === true);

@@ -25,8 +25,10 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
   const costs = [0, 1, 8].map((l) => buildingUpgradeCost('tower', l));
   check('Tour : rang commun au type, N1 a N10 (niveau interne max 9), ameliorable, modele qui suit le rang ; portee 25 cases (2026-11-30)',
     t.attack!.rangeTiles === 25 && buildingUpgradeScope('tower') === 'run' && t.maxUpgradeLevel === 9 && isUpgradableBuilding('tower') && t.modelLevelFollowsRank === true && t.upgradeGoldCostBase === undefined && t.hpPerLevel === undefined);
-  check('prix : pierre + or, N2 100 + 80, N3 220 + 120, N10 1 060 + 400 ; ni bois ni nourriture',
-    costs[0]!.stone === 100 && costs[0]!.gold === 80 && costs[1]!.stone === 220 && costs[1]!.gold === 120 && costs[2]!.stone === 1060 && costs[2]!.gold === 400 && costs.every((c: any) => c.wood === 0 && c.food === 0), costs);
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 et N3 110 + 60 (100 + 80 et
+  // 220 + 120 avant), N4 et au-dela inchanges.
+  check('prix : pierre + or, N2 50 + 40, N3 110 + 60 (moitie prix, 05/12), N10 1 060 + 400 ; ni bois ni nourriture',
+    costs[0]!.stone === 50 && costs[0]!.gold === 40 && costs[1]!.stone === 110 && costs[1]!.gold === 60 && costs[2]!.stone === 1060 && costs[2]!.gold === 400 && costs.every((c: any) => c.wood === 0 && c.food === 0), costs);
   check('rang N = ville au niveau N (N2 : 2, N10 : 10)', upgradeRequiredTownLevel('tower', 0) === 2 && upgradeRequiredTownLevel('tower', 8) === 10);
   check('PV : 360 au N1, +15 % par rang (414 au N2, 846 au N10), plus de +120 par niveau',
     effectiveBuildingMaxHp('tower', 0) === 3600 && effectiveBuildingMaxHp('tower', 1) === 4140 && effectiveBuildingMaxHp('tower', 9) === 8460,

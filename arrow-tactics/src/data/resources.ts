@@ -72,8 +72,9 @@ export interface HarvestNodeKind {
 // 30 s a l'or avant de rentrer. La cadence de la pioche suit la ressource
 // travaillee (rendu, HARVEST_STROKES_PER_UNIT).
 export const HARVEST_NODE_KINDS: Readonly<Record<HarvestResource, HarvestNodeKind>> = {
-  // 2026-11-24 (G72, decision d'Antoine) : 250 bois par arbre, quelle que soit son apparence (75 avant).
-  wood: { name: 'Arbre', unit: 'bois', amount: 250, seconds: 2, tool: 'axe', working: 'chop' },
+  // 2026-11-24 (G72, decision d'Antoine) : 250 bois par arbre, quelle que soit son apparence (75 avant). 2026-12-05
+  // (decision d'Antoine, avec les grands chenes) : 450.
+  wood: { name: 'Arbre', unit: 'bois', amount: 450, seconds: 2, tool: 'axe', working: 'chop' },
   stone: { name: 'Gisement de pierre', unit: 'pierre', amount: 3500, seconds: 2.5, tool: 'pickaxe', working: 'mine' },
   // Or (2026-11-02) : transporte comme le reste (minedGold) depuis le
   // 2026-11-03. Pioche ordinaire depuis le 2026-11-05 (plus de Forge requise).

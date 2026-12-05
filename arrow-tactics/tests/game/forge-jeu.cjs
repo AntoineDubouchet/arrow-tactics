@@ -34,7 +34,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const fiche = () => p.evaluate(() => ({
     title: document.querySelector('.entity-info:not([hidden]) .entity-info-title')?.textContent ?? null,
     rows: [...document.querySelectorAll('.entity-info:not([hidden]) .entity-info-row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()),
-    actions: [...document.querySelectorAll('.entity-info:not([hidden]) .entity-info-action')].map((a) => ({ a: a.dataset.action, t: a.textContent, off: a.disabled })),
+    // ATTENTE ADAPTEE (2026-12-05, file compacte) : une commande de file porte son libelle complet dans aria-label.
+    actions: [...document.querySelectorAll('.entity-info:not([hidden]) .entity-info-action')].map((a) => ({ a: a.dataset.action, t: a.getAttribute('aria-label') ?? a.textContent, off: a.disabled })),
   }));
   const clickEntity = async (e) => { await L.setView(p, { targetX: e.x, targetZ: e.z, viewHeight: 12, yawDeg: 45, pitchDeg: 55 }); await L.wait(p, 400); const s = await at(e.x, e.z, await p.evaluate((f) => window.__S.surfaceY(f.x, f.z) + 1.0, e)); await p.mouse.click(s.x, s.y); await L.wait(p, 400); };
   const b = await p.evaluate(() => { const b = window.__world.entities.find((e) => e.unitId === 'ballista'); return { x: b.x, z: b.z }; });
@@ -112,14 +113,15 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const sb2 = await stock();
   const tb0 = await tick(); await L.wait(p, 700); const tb1 = await tick();
   const bq = await p.evaluate(() => window.__world.entities.find((e) => e.unitId === 'ballista').productionOrders.map((o) => o.kind));
-  check('fiche de la Baliste : « Améliorer Niv. 2 — 100 pierre, 80 or · 20 s » (ligne Niv. 2 : +10 % dégâts, +15 % PV ; rangs du 2026-11-30) ; clic : 100 pierre et 80 or debites, commande « upgrade » en file, simulation en marche',
-    /Baliste/.test(bf.title ?? '') && !!up && /Améliorer Niv\. 2 — 100 pierre, 80 or · 20 s/.test(up.t) && bf.rows.some((r) => /Niv\. 2.*\+10 % dégâts, \+15 % PV/.test(r)) && sb2.gold === sb.gold - 80 && sb2.stone === sb.stone - 100 && J(bq) === J(['upgrade']) && tb1 > tb0, { up, rows: bf.rows, sb, sb2, bq });
+  // ATTENTE ADAPTEE le 2026-12-05 : premiers rangs a moitie prix (N2 50 + 40, N3 110 + 60) ; Camp d archerie jusqu au N10 (05/12).
+  check('fiche de la Baliste : « Améliorer Niv. 2 — 50 pierre, 40 or · 20 s » (ligne Niv. 2 : +10 % dégâts, +15 % PV ; rangs du 2026-11-30) ; clic : 50 pierre et 40 or debites (moitie prix, 05/12), commande « upgrade » en file, simulation en marche',
+    /Baliste/.test(bf.title ?? '') && !!up && /Améliorer Niv\. 2 — 50 pierre, 40 or · 20 s/.test(up.t) && bf.rows.some((r) => /Niv\. 2.*\+10 % dégâts, \+15 % PV/.test(r)) && sb2.gold === sb.gold - 40 && sb2.stone === sb.stone - 50 && J(bq) === J(['upgrade']) && tb1 > tb0, { up, rows: bf.rows, sb, sb2, bq });
   let bdone = false;
   for (let i = 0; i < 70 && !bdone; i++) { await L.wait(p, 400); bdone = await p.evaluate(() => window.__world.entities.find((e) => e.unitId === 'ballista').productionOrders.length === 0); }
   await clickEntity(b);
   const bf2 = await fiche();
   const bal = await p.evaluate(() => { const e = window.__world.entities.find((x) => x.unitId === 'ballista'); return { max: e.stats.maxHp, hp: e.hp }; });
-  check('20 s plus tard : « Baliste — Niv. 2 », PV max 690 (600 + 15 %), prochain rang « Niv. 3 — 220 pierre, 120 or »', bdone && /Baliste — Niv\. 2/.test(bf2.title ?? '') && bal.max === 6900 && bal.hp === 6900 && bf2.actions.some((a) => a.a === 'upgradeBallista' && /Niv\. 3 — 220 pierre, 120 or/.test(a.t)), { bf2: bf2.title, bal, actions: bf2.actions });
+  check('20 s plus tard : « Baliste — Niv. 2 », PV max 690 (600 + 15 %), prochain rang « Niv. 3 — 110 pierre, 60 or »', bdone && /Baliste — Niv\. 2/.test(bf2.title ?? '') && bal.max === 6900 && bal.hp === 6900 && bf2.actions.some((a) => a.a === 'upgradeBallista' && /Niv\. 3 — 110 pierre, 60 or/.test(a.t)), { bf2: bf2.title, bal, actions: bf2.actions });
 
   // 6. Camp d'archerie : fiche du Niv. 2 et amelioration par la file (retroactive sur l'Archer present).
   await p.evaluate(() => window.arrowEconomy.set({ gold: 200, wood: 100, stone: 100 }));
@@ -140,8 +142,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     const afterA = await p.evaluate((id) => { const a = window.__world.getById(id); return { dmg: a.stats.damage, max: a.stats.maxHp, hp: a.hp }; }, archer.id);
     await clickEntity(archery);
     const af2 = await fiche();
-    check('Camp d archerie Niv. 2 par la file (20 s, jeu en marche) : l Archer present gagne +50 PV max (70 -> 120, PV actuels a la meme fraction) et +8 degats (x1,1 des Armes forgees) ; fiche « Camp d’archerie — Niv. 2 », « Niveau maximum »',
-      adone && ta1 > ta0 && afterA.max === before.max + 500 && afterA.hp === Math.round((before.hp * (before.max + 500)) / before.max) && afterA.dmg === Math.round((before.dmg / 1.1 + 80) * 1.1) && /Niv\. 2/.test(af2.title ?? '') && af2.rows.some((r) => /Niveau maximum/.test(r)), { before, afterA, title: af2.title });
+    check('Camp d archerie Niv. 2 par la file (20 s, jeu en marche) : l Archer present gagne +50 PV max (70 -> 120, PV actuels a la meme fraction) et +8 degats (x1,1 des Armes forgees) ; fiche « Camp d’archerie — Niv. 2 », rang suivant « Niv. 3 » (rangs jusqu au N10 depuis le 05/12)',
+      adone && ta1 > ta0 && afterA.max === before.max + 500 && afterA.hp === Math.round((before.hp * (before.max + 500)) / before.max) && afterA.dmg === Math.round((before.dmg / 1.1 + 80) * 1.1) && /Niv\. 2/.test(af2.title ?? '') && af2.rows.some((r) => /^Niv. 3/.test(r)), { before, afterA, title: af2.title });
   }
 
   check('aucune erreur de page', errors.length === 0, errors.slice(0, 3));

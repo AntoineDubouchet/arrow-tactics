@@ -92,6 +92,10 @@ export interface EntityInfoAction {
   /** Vignette du modele produit (HUD V1, 2026-11-22 : render/hudThumbnails.ts), fournie par l'orchestration ;
    *  null tant qu'elle n'est pas prete, absente pour une action sans modele. */
   icon?: string | null;
+  /** Commande d'une file de production (`cancelProduction`, affichage compact du 2026-12-05) : rang dans la file
+   *  (1 = en cours), nom, pause faute de population, abreviation montree tant que la vignette manque, capacite de la
+   *  file. Le libelle complet reste `label`. */
+  queue?: { position: number; name: string; paused: boolean; short: string; capacity: number };
 }
 
 export interface EntityInfoStatus {

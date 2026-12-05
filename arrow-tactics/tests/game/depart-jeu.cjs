@@ -6,6 +6,9 @@
 // ATTENTES ADAPTEES le 2026-11-21 (G63, depart sans Heros) : le test verifie l'ABSENCE de Heros au depart et une camera cadree
 // sur le camp (avant : Heros dans le camp, camera sur lui) ; la sortie par la porte, l'extraction de pierre et le clic droit sur
 // l'or se font avec les Villageois (avant : avec le Heros). Usage : npm run test:game (ou VITE_BASE=http://localhost:5174/ node tests/game/depart-jeu.cjs)
+// ATTENTE ADAPTEE le 2026-12-05 : le camp est sans palissade (decision d'Antoine) ; ce test porte sur les murs du camp,
+// il repose l'enceinte d'avant par `palissadeDepart=1` (main.ts).
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'palissadeDepart=1'].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const OUT = require('./lib.cjs').OUT;
 const J = (v) => JSON.stringify(v);

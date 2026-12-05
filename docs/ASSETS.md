@@ -197,6 +197,19 @@ ces trois unités Toon côtoient donc les modèles officiels des autres
 - **Référencés / disponibles** : les autres arbres et props, posables depuis
   l'éditeur.
 
+### 3.4 bis Chênes de lisière (`models/chenes/`, 2026-12-05)
+
+- Cinq GLB d'Antoine (Chêne commun, Jeune chêne, Chêne penché, Chêne de la lisière, Chêne frappé par l'orage),
+  copiés tels quels depuis son dossier de travail `arbres-lisiere` (hors dépôt : planche, catalogue et sources
+  `fabriquer.py` / script Blender 4.3). Géométrie et couleurs de sommet seulement, axe vertical Y, origine au pied du
+  tronc, échelle commune aux cinq ; 3 000 à 4 400 triangles chacun.
+- **Droits** : modèles faits par Antoine pour le jeu (ses propres scripts), aucune licence tierce.
+- Chargés une fois avec les décors (`render/oaks.ts`, `loadOaks`), géométrie partagée, un matériau commun
+  (`MeshStandardMaterial`, couleurs de sommet, deux faces) ; le matériau d'origine des GLB (dont le
+  `KHR_materials_specular` du vieux chêne) n'est pas utilisé. Orientation : la composition tourne le bras du penché
+  (+95 degrés dans son repère), le bras du frappé (−97) et le creux du vieux chêne (+16) vers l'espace libre.
+- Ils remplacent le rendu des arbres Kenney ci-dessus (`?arbres=anciens` les remet).
+
 ### 3.5 Décor KayKit (`models/kaykit/`)
 
 - 40 modèles `.gltf` + `.bin` (rochers, arbres, plantes aquatiques, caisses,

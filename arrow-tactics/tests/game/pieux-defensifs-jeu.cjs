@@ -15,6 +15,9 @@
 // PREPARATION declaree : stock pose par arrowEconomy.set ; duree restante de la recherche ramenee a 1 s (la duree
 // reelle de 60 s est verifiee par tests/sim/pieux-defensifs.mts) ; ennemi de test immobile et inoffensif.
 // Usage : node tests/run-game.mjs pieux-defensifs
+// ATTENTE ADAPTEE le 2026-12-05 : le camp est sans palissade (decision d'Antoine) ; ce test porte sur les murs du camp,
+// il repose l'enceinte d'avant par `palissadeDepart=1` (main.ts).
+process.env.TEST_QUERY_EXTRA = [process.env.TEST_QUERY_EXTRA, 'palissadeDepart=1'].filter(Boolean).join('&');
 const L = require('./lib.cjs');
 const J = (v) => JSON.stringify(v);
 let failures = 0;
@@ -27,7 +30,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     for (const e of window.__world.entities) if (e.team === 'enemy') e.stats = { ...e.stats, aggroRange: 0, damage: 0 };
     window.__walls = () => window.__world.entities.filter((e) => e.alive && e.wall && e.team === 'player');
     window.__spikes = () => { const out = []; window.__scene.traverse((o) => { if (o.name === 'palisade_spikes' && o.visible) out.push(o); }); return out; };
-    window.__panel = () => { const r = document.querySelector('.entity-info'); return { title: r?.querySelector('.entity-info-title')?.textContent ?? null, actions: [...(r?.querySelectorAll('.entity-info-action') ?? [])].map((b) => ({ t: b.textContent, off: b.disabled })), text: r?.innerText ?? '' }; };
+    // ATTENTE ADAPTEE (2026-12-05, file compacte) : une commande de file porte son libelle complet dans aria-label.
+    window.__panel = () => { const r = document.querySelector('.entity-info'); return { title: r?.querySelector('.entity-info-title')?.textContent ?? null, actions: [...(r?.querySelectorAll('.entity-info-action') ?? [])].map((b) => ({ t: b.getAttribute('aria-label') ?? b.textContent, off: b.disabled })), text: r?.innerText ?? '' }; };
     window.__flash = () => document.querySelector('.wave-indicator')?.innerText ?? '';
     // Degats des PIEUX seulement sur l'entite e pendant `seconds` de simulation : les PV sont releves toutes les 30 ms ;
     // un impact de pieux retire 20 PV internes (2 affiches), un carreau de la Baliste (tir automatique) 240 : les
@@ -62,7 +66,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   const gatePanel = await clickPiece(pieces.gate);
   const gateStock = await p.evaluate(() => window.arrowEconomy.stock());
   check('fiche de la porte pendant la recherche : « En recherche (ville) », aucun bouton d achat, « Fermer et verrouiller » toujours la', /Porte/.test(gatePanel.title ?? '') && /En recherche \(ville\)/.test(gatePanel.text) && !gatePanel.actions.some((a) => RESEARCH.test(a.t)) && gatePanel.actions.some((a) => a.t === 'Fermer et verrouiller') && gateStock.wood === 400, gatePanel.actions);
-  await p.locator('.entity-info-action', { hasText: 'Pieux défensifs ✕' }).first().click(); await L.wait(p, 350);
+  await p.locator('.entity-info-action[aria-label="Pieux défensifs ✕"]').first().click(); await L.wait(p, 350);
   const cancelled = await p.evaluate(() => ({ stock: window.arrowEconomy.stock(), orders: window.__world.townResearch.length, panel: window.__panel() }));
   check('annulation depuis la porte : recherche retiree, 300 bois, 200 pierre et 150 or rendus ; le bouton de recherche revient', cancelled.orders === 0 && cancelled.stock.wood === 700 && cancelled.stock.stone === 500 && cancelled.stock.gold === 400 && cancelled.panel.actions.some((a) => RESEARCH.test(a.t)), { stock: cancelled.stock, actions: cancelled.panel.actions });
 
@@ -79,7 +83,7 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
     /H[oô]tel de ville/i.test(hallPanel.title ?? '') && /En recherche \(ville\)/.test(hallPanel.text) && hallPanel.actions.some((a) => /Pieux défensifs ✕/.test(a.t)) && !hallPanel.actions.some((a) => RESEARCH.test(a.t))
     && hallState.queue.length === 1 && hallState.queue[0].k === 'unit' && hallState.queue[0].fait > 0.5 && hallState.town.length === 1 && hallState.town[0].fait > hallState.queue[0].fait,
     { titre: hallPanel.title, file: hallState.queue, ville: hallState.town });
-  await p.locator('.entity-info-action', { hasText: 'Pieux défensifs ✕' }).first().click(); await L.wait(p, 400);
+  await p.locator('.entity-info-action[aria-label="Pieux défensifs ✕"]').first().click(); await L.wait(p, 400);
   const hallCancel = await p.evaluate((id) => { const w = window.__world; return { town: w.townResearch.length, queue: w.getById(id).productionOrders.map((o) => o.kind), stock: window.arrowEconomy.stock(), panel: window.__panel() }; }, hall.id);
   check('annulation depuis l Hotel de ville : recherche retiree, 300 bois, 200 pierre et 150 or rendus une fois ; le Villageois reste en file ; la fiche ne montre plus les pieux',
     hallCancel.town === 0 && hallCancel.stock.wood - hallState.stock.wood === 300 && hallCancel.stock.stone - hallState.stock.stone === 200 && hallCancel.stock.gold - hallState.stock.gold === 150 && hallCancel.queue.length === 1 && hallCancel.queue[0] === 'unit' && !/Pieux/.test(hallCancel.panel.text),

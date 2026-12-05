@@ -95,7 +95,12 @@ code.
 - **Direction Hero RTS** (provisoire, §6 bis) : la run commence dans un
   **petit camp préconstruit** (2026-11-04, §6 duodecies : Hôtel de ville, Baliste, Auberge,
   deux Maisons, deux Villageois, enceinte de Palissade et 4 portes posées
-  fermées, automatiques) avec le **Héros**. Le Héros explore sous un **brouillard de
+  fermées, automatiques ; **sans palissade depuis le 2026-12-05**, décision d'Antoine : le tracé de l'enceinte reste
+  pour les chemins, l'air clair et la zone réservée, et la vision de départ est inchangée ; `?palissadeDepart=1` repose
+  l'enceinte d'avant, pour comparer et pour les tests des murs du camp ; l'herbe ne garde plus la forme de l'enceinte
+  (couloirs sans touffes aux anciennes portes, couronne plus fournie contre l'ancien mur, disques nus au bord des
+  chemins : retirés le 2026-12-05, `grassTufts.ts`, `villagePaths.ts`), les chemins de départ restent ; 3 arbres dans le camp de la partie normale, 7
+  avant) avec le **Héros**. Le Héros explore sous un **brouillard de
   guerre**, gagne de l'XP, récolte du **bois**, de la **pierre** et de l'or
   des gisements dans son **sac de ressources** (cargo de 10, séparé de
   l'inventaire RPG), les **dépose à un point de collecte** (Hôtel de ville pour
@@ -686,7 +691,10 @@ réel (§6 bis) ; la Boutique et son onglet « Bâtiments » n'existent plus
   touchée par l'empreinte + **marge de navigation 0,2** (PROVISOIRE) est
   bloquée, chantier compris. Le centre d'une case libre est donc à 0,7 case au
   moins du bâtiment, le corps le plus large du jeu : un passage trop étroit se
-  ferme de lui-même. Limite : KI-73.
+  ferme de lui-même. Limite : KI-73. **Couloirs entre bâtiments** (2026-12-05, KI-175) : une case bloquée par la
+  seule marge, pincée entre deux obstacles différents (voisins opposés), est rouverte si un point de la case est à
+  0,7 case au moins de tout bâtiment et des cases pleines voisines ; le chemin passe par ce point. Un écart de 1,5
+  case laisse ainsi passer un Cavalier, quel que soit son calage sur la grille.
 - **Récolte à plusieurs : emplacements réservés** (2026-11-06, G50, valeurs PROVISOIRES,
   `sim/harvestStands.ts`) : arbre 1 × 1, **4 emplacements** cardinaux ; gisement 2 × 2, **8**, deux
   par côté ; jamais un coin ni le même point. Une unité (Héros compris) réserve le plus proche
@@ -758,7 +766,19 @@ est la **Palissade V2**, géométrique et sans grille : voir §6 octies.
   large (2,4 et 0,6 avant) ; 48 volutes au plus par bâtiment. À la destruction : secousse,
   affaissement, nuage de poussière, débris low-poly, puis disparition (la
   simulation a déjà retiré le bâtiment). Hasard visuel à graine ; flash,
-  fumée et effondrement figés pendant la pause.
+  fumée et effondrement figés pendant la pause. **Débris** (2026-12-05, demande et choix
+  d'Antoine, `render/buildingDebris.ts`, rendu seul) : le bâtiment détruit laisse un **tas de ses propres pièces**
+  (modèle d'atelier au rang montré : une partie des poteaux coupés bas et des pierres de fondation restent en place,
+  les autres pièces, raccourcies, sont couchées dans l'emprise, plus haut au centre ; 14 à 90 pièces, 4,5 par case),
+  couleurs assombries (bois noirci), ombre de contact et brume ; un bâtiment sans modèle d'atelier laisse un tas
+  commun de rondins, poutres, planches et pierres ; une pièce de mur laisse les pièces de son module étirées sur sa
+  longueur ; un chantier inachevé ne laisse rien. Les débris **restent toute la partie** et ne bloquent rien ; un
+  bâtiment, un chantier ou une pièce de mur posé ensuite efface les pièces du tas que couvre son emprise (le reste
+  demeure). Rien ne passe d'une partie à l'autre. **Incendie** (2026-12-05, demande d'Antoine) : sous chaque tas, une
+  tache de suie translucide drapée sur le relief (charbon, cendre, bord roussi), 0,7 case plus large que l'emprise ;
+  1 à 3 filets de fumée très pâle sur les pièces les plus hautes (pièce de mur 1, bâtiment 2, plus de 9 cases 3), une
+  volute toutes les 0,9 à 1,7 s, assombrie la nuit, figée en pause, tant que le tas est là ; une construction posée
+  par-dessus efface tas, tache et filets couverts (KI-174).
 | | Mine | Caserne | Camp d'archerie | Maison | Forge | Tour | Église |
 |---|---|---|---|---|---|---|---|
 | Coût en partie | 20 | 15 | 15 | 5 | 10 | 20 | 35 |
@@ -1086,7 +1106,7 @@ immédiate et le Héros y revient ; la Baliste détruite ne termine plus rien
   ou mort (2026-11-02) ;
 - **Héros joué** (données `data/heroes.ts`) : un seul aujourd'hui, le
   **Paladin** (le Héros ci-dessus). Depuis le 2026-11-21 (G63), il se
-  **recrute à l'Auberge** (§6 tredecies), plusieurs à la fois ; l'écran
+  **recrute à l'Auberge** (§6 tredecies), un seul à la fois depuis le 2026-12-05 ; l'écran
   « Choisir votre Héros » d'avant chaque partie (2026-11-02, `ui/heroSelect.ts`)
   est retiré ;
 - **mana** (2026-11-02, PROVISOIRE) : Paladin **20** au niveau 1 (100 le
@@ -1648,12 +1668,15 @@ horizon) derrière la carte ronde ; même rendu dans l'éditeur.
   propose « [A] <unité> — or · durée » (raccourci, voir « Raccourcis de production », §2, Fiche d'entité) pour les unités qu'il
   débloque (Caserne : Piquier, + Homme d'armes au Niv. 2 ; Camp d'archerie :
   Archer ; Église : Mage, Oracle, Vengeur). **File de production**
-  (2026-11-02) : jusqu'à **5 commandes** par bâtiment (unités et
-  amélioration du bâtiment mélangées), traitées **dans l'ordre des clics**,
-  l'une après l'autre ; chacune est payée au clic (or) ; la fiche liste la
-  file (« 1. Piquier — 5 s ✕ », « 2. Amélioration Niv. 2 — en attente ✕ ») et
+  (2026-11-02) : jusqu'à **10 commandes** par bâtiment (5 jusqu'au 2026-12-05, demande d'Antoine ;
+  unités et amélioration du bâtiment mélangées), traitées **dans l'ordre des clics**,
+  l'une après l'autre ; chacune est payée au clic (or) ; la fiche montre la file en **affichage compact**
+  (2026-12-05) : la commande en cours sur une ligne (vignette, nom, barre avec le temps restant, croix ; « en pause :
+  population pleine » en rouge), les suivantes en **petites vignettes numérotées** sur une rangée (abréviation tant
+  que la vignette manque, « N3 » pour une amélioration sans vignette), remplissage « 3/10 » à droite du titre « File de
+  production » ; l'infobulle d'une commande donne son libellé complet (« 2. Archer — en attente — clic : annuler ») ;
   un clic sur une commande l'annule, or **rendu** en entier ; file pleine :
-  boutons « Produire » grisés. Une file perdue avec son bâtiment n'est pas
+  boutons « Produire » grisés, « File pleine (10) ». Une file perdue avec son bâtiment n'est pas
   remboursée. L'unité sort à la fin de sa durée (Piquier 6 s, Homme d'armes
   8 s, Archer 9 s, Mage et Oracle 14 s, Vengeur 16 s, provisoires), près du
   bâtiment, en Garde, si la population le permet. La production automatique
@@ -1893,7 +1916,10 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   utilisée / maximum, valeurs **stockées** ; puis, depuis le 2026-12-05, deux petits onglets cliquables
   **Villageois N** et **Militaires N**, demande d'Antoine : unités vivantes du joueur, ni Héros ni bâtiment ; un
   clic sélectionne une unité de ce type au hasard, jamais la même deux fois de suite, et centre la caméra dessus,
-  zoom et angle gardés ; onglet grisé à 0 ; `ui/economyHud.ts`, `main.ts` `pickRandomUnit`), seule en haut à droite avec la
+  zoom et angle gardés ; onglet grisé à 0 ; `ui/economyHud.ts`, `main.ts` `pickRandomUnit` ; **largeur** : sous
+  1 800 px de large, les deux onglets n'ont plus que leur icône et leur nombre (libellé dans l'infobulle), sous
+  1 500 px toute la ligne perd ses libellés, sous 1 200 px ses écarts se resserrent — avec ses libellés, la ligne
+  chevauchait l'indicateur de vague sous ~1 800 px, KI-168), seule en haut à droite avec la
   fiche d'une sélection dessous ; **Vague** en haut au centre ; **cartes des
   Héros en bas à gauche** juste au-dessus de la barre d'XP, une par Héros
   recruté, les suivantes empilées au-dessus (depuis le 2026-11-21, G63 ;
@@ -2513,7 +2539,7 @@ sur grille) est supprimé ; ses anciens murs ne sont jamais convertis.
 - **Portée** : une pièce de mur se frappe sur toute sa longueur (distance
   à sa ligne, `targetDistance`) ; on la poursuit vers le point du mur le
   plus proche, de son côté.
-- **Brèche** : un segment détruit disparaît seul (effondrement), son
+- **Brèche** : un segment détruit disparaît seul (effondrement, puis ses débris restent sur la ligne, 2026-12-05), son
   emprise est retirée, le passage et le pathfinding s'ouvrent aussitôt
   (une brèche de 2 cases laisse passer un Cavalier).
 - **Vagues** : elles marchent sur le camp en ignorant les murs, butent sur
@@ -2719,10 +2745,16 @@ des PV, dégâts et coûts : passes séparées.
   fiche, touche A ; paiement à la commande, refus sans débit (or insuffisant,
   file pleine de 5), annulation remboursée, attente de population, sortie devant
   l'Auberge, ralliement. Le Paladin recruté est un vrai Héros (sorts, mana,
-  sac, cargo, récolte, construction), au niveau de la ville. **Plusieurs
-  Paladins** peuvent coexister (provisoire, tant que seul le Paladin existe :
-  les règles d'unicité des futurs Héros restent à décider). Un recrutement ne
-  touche ni la sélection ni la caméra.
+  sac, cargo, récolte, construction), au niveau de la ville. **Un seul Héros**
+  depuis le 2026-12-05 (décision d'Antoine ; plusieurs Paladins avant) : tant qu'un
+  Héros est debout, à terre (il reviendra) ou en file d'une Auberge, quelle
+  qu'elle soit, le bouton est grisé avec sa raison (« Un seul Héros : Paladin
+  déjà recruté », « … à terre, il reviendra », « … déjà en file ») et la commande
+  est refusée sans débit (`MAX_HEROES`, `run/productionOrders.ts`
+  `heroLimitReason`). L'outil de test `arrowHeroes.create` et les Héros d'un
+  scénario de l'éditeur n'y sont pas soumis : l'interface à plusieurs Héros
+  ci-dessous reste en place pour eux. Un recrutement ne touche ni la sélection
+  ni la caméra.
 - **Ville** : barre « **Hôtel de ville · Niv. N** » (« Ville · Niv. N » jusqu'au 2026-12-04) (expérience « X / Y XP »),
   en haut à gauche depuis le HUD V1, dès le début de la partie, même sans Héros ; à chaque montée, elle brille,
   « HÔTEL DE VILLE NIVEAU N » apparaît sous elle (« VILLE NIVEAU N » avant le 2026-12-04), l'Hôtel de ville prend le
@@ -3026,10 +3058,10 @@ vague sans pictogramme, minimap ronde avec zoom et alertes, quatre emplacements 
   de la hauteur, 20 % de la largeur, 240 px), nord toujours en haut ; terrain, brouillard, repères, cadre de la
   caméra et alertes sont dessinés avec la même transformation et découpés dans le cercle.
   - **Zoom** propre à la minimap (la caméra ne bouge pas) : boutons « − » et « + » accolés dans une petite
-    pastille au-dessus du disque (2026-11-23 ; place réservée dans le HUD, la fiche s'arrête au-dessus), molette au-dessus du disque (un palier par cran). Paliers **provisoires** : rayon de vue de 24,
-    36, 48, 80 et 130 cases, puis le monde entier ; un palier proche de la taille du monde est omis. Départ :
-    vue régionale de 48 cases (l'enceinte, l'anneau des apparitions et leurs abords) ; sur la carte de
-    référence des tests (rayon 47), le monde entier.
+    pastille au-dessus du disque (2026-11-23 ; place réservée dans le HUD, la fiche s'arrête au-dessus), molette au-dessus du disque (un palier par cran). Paliers **provisoires** : rayon de vue de 12 (depuis le
+    2026-12-05), 24, 36, 48, 80 et 130 cases, puis le monde entier ; un palier proche de la taille du monde est
+    omis. Départ : vue régionale de 36 cases depuis le 2026-11-24 (G71 ; 48 avant) ; sur la carte de référence des
+    tests (rayon 47), le monde entier.
   - En vue rapprochée, le disque **suit le point visé par la caméra** (borné pour rester dans le monde) ; au
     palier du monde, il est fixe. Pendant un clic-glisser, la vue est **figée** : la carte ne bouge pas sous le
     pointeur. Clic et glisser : caméra au point, à chaque palier, y compris près du bord du monde.
@@ -3041,6 +3073,18 @@ vague sans pictogramme, minimap ronde avec zoom et alertes, quatre emplacements 
     orange au bord, dans la direction du lieu. Un clic sur une alerte centre la caméra sur le lieu, sans toucher
     à la sélection. Seule la position de l'allié est signalée (jamais l'attaquant, un camp ou une apparition dans
     le brouillard). Alertes vidées en quittant la partie et à chaque nouvelle partie. Valeurs **provisoires**.
+  - **Carte validée** (2026-12-05, minimap validée par Antoine, patch `02-minimap` adapté ; `ui/minimap.ts`) :
+    palette plus douce (herbe, terre claire, eau bleu-vert, gués clairs) ; relief nuancé avec une ligne discrète à
+    mi-hauteur des gradins ; cimes des arbres en facettes ; galets dans les gués ; trait de chute aux cascades ;
+    chemins tirés du tracé du sol (`render/pathMask.ts`, `cartographicField`), donc de la même forme qu'en jeu ;
+    palissade en trait de bois sur fond sombre, portes marquées par leurs deux montants (ouverte : la ligne
+    s'interrompt) ; bâtiments alliés dans leur **emprise orientée** dès que le palier donne au moins 1,65 px d'écran
+    par case (Hôtel de ville : les pièces de sa cour) ; Villageois en petits points pâles, autres unités alliées en
+    losanges. **Symboles** aux deux paliers rapprochés (12 et 24 cases), dans l'emprise dès qu'ils y tiennent
+    (7 px au moins) : **deux épées croisées** pour l'armée (Caserne, Camp d'archerie, Écurie, Auberge, École de
+    magie, Église), un **bouclier** pour la défense (Tour, Baliste) ; **quatre ailes** réservées au Moulin, pas
+    encore dans le jeu. Les autres bâtiments n'ont pas de symbole. Au palier de départ, carte sobre (emprises sans
+    symbole). Pas de flèches de courant. Brouillard, alertes et clic inchangés (KI-177).
 - **Vignettes** : images fixes des vrais modèles (bâtiments et leurs variantes, unités des deux camps, palissade,
   sources de la carte). Depuis le 2026-11-23, tout ce catalogue est préparé au lancement d'une partie, derrière
   l'écran de chargement (étape « Vignettes de l'interface », environ 2 s au premier lancement, rien ensuite : cache
@@ -3217,10 +3261,20 @@ Décision : `DESIGN_DECISIONS.md` G72. Coûts, délais, dégâts et tailles : PR
 
 | Source | Réserve |
 |---|---:|
-| Arbre (toute apparence, bosquet compris) | 250 bois (75 avant) |
+| Arbre (toute apparence, bosquet compris) | 450 bois (250 avant le 2026-12-05, avec les grands chênes ; 75 avant G72) |
 | Buisson de baies | 350 nourriture (100 avant) |
 | Gisement de pierre | 3 500 (petit : 1 500) |
 | Gisement d'or | 5 000 (petit : 2 500) |
+
+**Chênes de lisière** (2026-12-05, validés par Antoine après l'essai jouable, `render/oaks.ts`) : tous les arbres du jeu
+(arbres récoltables de la carte, du camp de départ, des cartes dessinées) sont rendus par ses cinq chênes
+(`public/models/chenes/`) à la taille « Grands » (0,75 case par unité de modèle : chêne commun de 4 cases de haut et 5 de
+large, ±10 % par arbre). Composition selon l'emplacement : chêne commun dominant, jeunes chênes groupés au bord des
+trouées et dans le bois clairsemé, ~40 % de chênes penchés en lisière (grand bras vers l'espace libre ou le chemin),
+vieux chêne creux (~1 sur 90) et chêne frappé par l'orage (~1 sur 350) en lisière ouverte vers la caméra. Chaque arbre
+garde sa case, sa collision, son bois, son brouillard et son abattage (souche) ; les pins et les autres essences des
+biomes sont aussi remplacés. `?arbres=anciens` rend les modèles Kenney d'avant. Coût d'affichage : 3 000 à 4 400
+triangles par chêne (50 à 400 avant), ~4 fois plus de triangles par image en forêt (KI-170).
 
 Vitesses de récolte, cargaisons, stocks de départ et nombre de sources inchangés. Génération, simulation, fiche,
 étiquette, éditeur et aperçu lisent la même règle (`harvestNodeCapacity`). Une quantité personnalisée enregistrée
@@ -3503,8 +3557,12 @@ joueur. Le détail est dans les sections citées ; décisions validées et régl
     enceinte et les mêmes places, mais l'Hôtel de ville (le forum validé) **au centre, autour du feu**, et la
     place ronde remplacée par la cour du forum et un parvis ; `monde=collines,camp,biomes,cascade` rend le grand
     camp d'avant ;
-  - **transitions de biomes** (`config/essaiBiomes.ts`) : forêt à l'ouest, clairière au centre (le camp), plaine
-    sèche à l'est, fondues ; le biome demandé par `?biome=` est alors ignoré par la génération (KI-115) ;
+  - **transitions de biomes** (`config/essaiBiomes.ts`) : forêt d'un côté, clairière au milieu, plaine sèche de
+    l'autre, fondues ; le biome demandé par `?biome=` est alors ignoré par la génération (KI-115). **Départ varié**
+    (2026-12-05, décision d'Antoine) : l'axe de la transition est tourné par graine (0 à 360 degrés) et décalé ; le camp,
+    toujours au centre du monde, démarre une fois sur trois en lisière de forêt, en clairière ou au bord de la plaine
+    sèche (sols, essences et densité des bois autour de lui changent d'une partie à l'autre) ; avant, forêt à l'ouest
+    et clairière pure au camp pour toute graine (`transitionFrame`, KI-172) ;
   - **cascade** (`config/maps/essaiCascade.ts`, `MapDef.waterfalls`) : un site par carte (15 graines contrôlées),
     ruisseau sur un plateau, chute, bassin, raccord au cours d'eau.
 - **Hauteur du relief** : un niveau vaut 1,1 case de haut (× 2,2 ; `TERRAIN_ELEVATION_STEP`), dans tout le jeu
@@ -3654,7 +3712,8 @@ Fantassins et Archers :
   `1 + floor((v − 10) / 3)` Mages supplémentaires.
 - **Sentinelles** : `1 + floor((v − 10) / 5)` à partir de la vague 10.
 - **Renforcement par vague** : les ennemis reçoivent un niveau d'amélioration
-  égal à `floor(v / 2)` (+24 PV par niveau, +8 attaque tous les 3 niveaux depuis G65, soit +1 et +1
+  égal à `floor((v − 1) / 3)` depuis le 2026-12-05 (décision d'Antoine : un niveau toutes les trois vagues ; vagues 1
+  à 3 au niveau 0, 4 à 6 au niveau 1 ; `floor(v / 2)` avant, `ENEMY_WAVES_PER_LEVEL`) (+24 PV par niveau, +8 attaque tous les 3 niveaux depuis G65, soit +1 et +1
   de l'ancienne échelle : l'ancien barème des améliorations d'unités, conservé tel quel en relatif et
   indépendant de la progression du joueur).
   - Ce renforcement s'applique aux Fantassins, Archers et Mages.
@@ -4599,7 +4658,9 @@ valeurs **PROVISOIRES** :
   celui du N2 (`BuildingDef.rosterBonusMaxLevel`).
 - **Barème des rangs et niveau de ville** (2026-11-30, décisions d'Antoine : « une amélioration ça se mérite ») :
   chaque rang de bâtiment coûte une ressource **principale** et une **seconde** ; N2 : 100 + 80, puis +120 et +40 par
-  rang (N3 : 220 + 120 ; N10 : 1 060 + 400 ; du N2 au N10 : 5 220 + 2 160). Maison, Scierie, palissade et porte :
+  rang (N3 : 220 + 120 ; N10 : 1 060 + 400 ; du N2 au N10 : 5 220 + 2 160). **Premiers rangs à moitié prix depuis le
+  2026-12-05** (décision d'Antoine, `RANK_COST_EARLY_FACTORS`, `rankLadderCost`) : N2 50 + 40, N3 110 + 60, N4 et
+  au-delà inchangés (du N2 au N10 : 5 060 + 2 060), pour tous les bâtiments du barème et la Baliste. Maison, Scierie, palissade et porte :
   bois + or ; Forge, Camp de mineur, Hôtel de ville : pierre + or ; Caserne, Camp d'archerie, Sanctuaire, Écurie,
   Auberge : bois + pierre, plus de nourriture ni d'or (`BuildingDef.upgradeCostLadder`, `rankCostLadder`,
   `RANK_COST_PRIMARY` et `RANK_COST_SECONDARY`, PROVISOIRES). **Niveau de ville requis** : le rang N demande la ville au

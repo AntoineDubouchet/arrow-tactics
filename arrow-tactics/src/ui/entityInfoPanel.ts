@@ -58,6 +58,8 @@ interface PanelRefs {
   reasons: HTMLElement[];
   /** Barres de progression des actions qui en ont une (ordre courant). */
   progress: Map<HTMLElement, ProgressBarRefs>;
+  /** Abreviation d'une commande de file, montree tant que sa vignette manque (null : autre action). */
+  queueShorts: (HTMLElement | null)[];
 }
 
 /**
@@ -135,6 +137,8 @@ export class EntityInfoPanel {
       if (noted) this.setText(reason, hint);
       const icon = refs.actionIcons[i];
       if (icon) this.setImage(icon, action.icon ?? null);
+      const short = refs.queueShorts[i];
+      if (short && short.hidden !== !(icon?.hidden ?? true)) short.hidden = !(icon?.hidden ?? true);
       const bar = refs.progress.get(button);
       if (bar && action.progress) setProgressBar(bar, action.progress);
     });
@@ -219,14 +223,20 @@ export class EntityInfoPanel {
     }
     const progress = new Map<HTMLElement, ProgressBarRefs>();
     const actionIcons: (HTMLImageElement | null)[] = [];
+    const queueShorts: (HTMLElement | null)[] = [];
     const reasons: HTMLElement[] = [];
     const groups = new Map<ActionGroup, HTMLElement>();
+    // File de production compacte (2026-12-05, demande d'Antoine) : la commande en cours sur une ligne (vignette,
+    // nom, barre, croix), les suivantes en petites vignettes numerotees sur une rangee ; un clic annule.
+    let queueRow: HTMLElement | null = null;
     const actions = (vm.actions ?? []).map((action) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'entity-info-action';
       button.dataset['action'] = action.id;
-      actionIcons.push(this.fillAction(button, action));
+      const queued = action.id === 'cancelProduction' ? this.fillQueueEntry(button, action) : null;
+      actionIcons.push(queued ? queued.icon : this.fillAction(button, action));
+      queueShorts.push(queued?.short ?? null);
       button.addEventListener('click', () => {
         // Le focus ne doit pas rester sur le bouton : Espace/Entree le
         // redeclencheraient.
@@ -236,8 +246,9 @@ export class EntityInfoPanel {
       // Ordre courant d'une file (G47) : meme barre que l'action du Heros.
       if (action.progress) {
         const bar = createProgressBar('entity-info-progress');
-        button.appendChild(bar.root);
+        (queued?.main ?? button).appendChild(bar.root);
         progress.set(button, bar);
+        if (queued) button.appendChild(queued.cancel);
       }
       const reason = el('div', 'entity-info-action-reason');
       reason.hidden = true;
@@ -251,7 +262,21 @@ export class EntityInfoPanel {
         box.appendChild(groupTitle);
         groups.set(group, box);
       }
-      box.append(button, reason);
+      if (queued && !action.progress) {
+        // Commande en attente : petite vignette sur la rangee commune.
+        if (!queueRow) {
+          queueRow = el('div', 'entity-info-queue-row');
+          box.appendChild(queueRow);
+        }
+        queueRow.appendChild(button);
+        box.appendChild(reason);
+      } else box.append(button, reason);
+      // Remplissage de la file (« 3/10 »), a cote du titre : le titre garde son texte.
+      if (action.queue && !box.querySelector('.entity-info-group-count')) {
+        const count = el('div', 'entity-info-group-count');
+        count.textContent = `${(vm.actions ?? []).filter((a) => a.queue).length}/${action.queue.capacity}`;
+        box.insertBefore(count, box.children[1] ?? null);
+      }
       return button;
     });
     if (actions.length > 0) {
@@ -262,7 +287,47 @@ export class EntityInfoPanel {
       }
       body.appendChild(box);
     }
-    return { title, illustration, hpValue, hpFill, shieldBar, shieldFill, composition, rows, sectionRows, status, actions, actionIcons, reasons, progress };
+    return { title, illustration, hpValue, hpFill, shieldBar, shieldFill, composition, rows, sectionRows, status, actions, actionIcons, reasons, progress, queueShorts };
+  }
+
+  /** Commande d'une file (2026-12-05) : vignette (ou abreviation) ; en cours, son nom et la place de la barre ; en
+   *  attente, son rang. Le libelle complet reste lisible par l'infobulle et l'attribut `aria-label`. Une commande
+   *  sans `queue` (recherche de la ville a l'Hotel de ville) garde la meme ligne, nom tire du libelle. */
+  private fillQueueEntry(button: HTMLButtonElement, action: EntityInfoAction): { icon: HTMLImageElement | null; short: HTMLElement | null; main: HTMLElement; cancel: HTMLElement } {
+    const head = action.progress !== undefined;
+    button.classList.add(head ? 'entity-info-queue-head' : 'entity-info-queue-slot');
+    button.setAttribute('aria-label', action.label);
+    let icon: HTMLImageElement | null = null;
+    let short: HTMLElement | null = null;
+    if (action.queue) {
+      const thumb = el('span', 'entity-info-queue-thumb');
+      if (action.icon !== undefined) {
+        icon = document.createElement('img');
+        icon.className = 'entity-info-queue-icon';
+        icon.alt = '';
+        icon.hidden = true;
+        thumb.appendChild(icon);
+      }
+      short = el('span', 'entity-info-queue-short');
+      short.textContent = action.queue.short;
+      thumb.appendChild(short);
+      if (!head) {
+        const position = el('span', 'entity-info-queue-pos');
+        position.textContent = String(action.queue.position);
+        thumb.appendChild(position);
+      }
+      button.appendChild(thumb);
+    }
+    const main = el('span', 'entity-info-queue-main');
+    const cancel = el('span', 'entity-info-queue-cancel');
+    cancel.textContent = '✕';
+    if (head) {
+      const name = el('span', action.queue?.paused ? 'entity-info-queue-name entity-info-queue-name--paused' : 'entity-info-queue-name');
+      name.textContent = action.queue ? (action.queue.paused ? `${action.queue.name} — en pause : population pleine` : action.queue.name) : action.label.replace(/ ✕$/, '');
+      main.appendChild(name);
+      button.appendChild(main);
+    }
+    return { icon, short, main, cancel };
   }
 
   /** Contenu d'un bouton d'action : libelle complet, presente en colonnes (vignette, nom, cout en icones, duree)

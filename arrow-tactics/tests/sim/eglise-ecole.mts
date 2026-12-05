@@ -45,10 +45,11 @@ const J = (v: unknown) => JSON.stringify(v);
 {
   const c = getBuilding('church') as any;
   const n2 = buildingUpgradeCost('church', 0), n10 = buildingUpgradeCost('church', 8);
-  check('Eglise : rangs N1 a N10 de portee run, modele qui suit le rang, bareme bois + pierre (N2 100 bois + 80 pierre, N10 1060 + 400), ni or ni nourriture ; PV N10 = x 2,35 ; Oracle et Vengeur',
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 (100 + 80 avant).
+  check('Eglise : rangs N1 a N10 de portee run, modele qui suit le rang, bareme bois + pierre (N2 50 bois + 40 pierre depuis le 05/12, N10 1060 + 400), ni or ni nourriture ; PV N10 = x 2,35 ; Oracle et Vengeur',
     isUpgradableBuilding('church') && buildingUpgradeScope('church') === 'run' && c.maxUpgradeLevel === 9 && c.modelLevelFollowsRank === true
       && isBuildingAtMaxLevel('church', 9) && !isBuildingAtMaxLevel('church', 8)
-      && n2.wood === 100 && n2.stone === 80 && !n2.gold && !n2.food && n10.wood === 1060 && n10.stone === 400
+      && n2.wood === 50 && n2.stone === 40 && !n2.gold && !n2.food && n10.wood === 1060 && n10.stone === 400
       && Math.abs(effectiveBuildingMaxHp('church', 9) - c.maxHp * 2.35) <= 1 && J(producibleUnits('church', 0)) === '["oracle","vengeur"]',
     { n2, n10, hp: [c.maxHp, effectiveBuildingMaxHp('church', 9)] });
   const s = getBuilding('shrine') as any;
@@ -77,7 +78,7 @@ const J = (v: unknown) => JSON.stringify(v);
   check('commande refusee tant que la ville n a pas le niveau 2 (rien en file, rien debite)', refused === null && a.productionOrders.length === 0 && run.resources.wood === 150 && run.resources.stone === 100, { refused, town: w.town.level });
   while (w.town.level < 2) w.addTownXp(5);
   const order = PO.queueBuildingUpgradeOrder(run, w, ledger, a, 0);
-  check('ville au niveau 2 : commande acceptee, 100 bois + 80 pierre payes', order !== null && run.resources.wood === 50 && run.resources.stone === 20, { order, stock: run.resources });
+  check('ville au niveau 2 : commande acceptee, 50 bois + 40 pierre payes (moitie prix, 05/12)', order !== null && run.resources.wood === 100 && run.resources.stone === 60, { order, stock: run.resources });
   runFor(BUILDING_UPGRADE_SECONDS - 0.5);
   const before = runUpgradeLevel(run.upgrades, 'church');
   runFor(1);

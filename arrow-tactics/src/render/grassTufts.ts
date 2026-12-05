@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { obstacleBounds, type ObstacleBounds } from '../config/constants';
 import { buildSurfaceIndex, groundMatiere } from '../config/groundSurfaces';
 import { CAMP_CLEAR_RADIUS, cellKey, type MapDef, type TerrainCellDef } from '../config/mapDef';
-import { getStartingBasePreset, inGateApproach, startingBaseLayoutOf } from '../config/startingBase';
+import { getStartingBasePreset, inGateApproach, STARTING_BASE_WALLS_BUILT, startingBaseLayoutOf } from '../config/startingBase';
 import type { TerrainHeightField } from '../config/terrainElevation';
 import { Rng } from '../core/rng';
 import { groundNoise } from './groundSurfaces';
@@ -59,6 +59,9 @@ const FLAT_RADIUS = 0.4;
 /** Abords d'une porte du camp (cases) : demi-largeur, de part et d'autre de l'enceinte. */
 const GATE_HALF_WIDTH = 3;
 const GATE_REACH = 4;
+// Camp sans palissade (2026-12-05, config/startingBase.ts STARTING_BASE_WALLS_BUILT) : ni couloir sans touffes aux anciennes
+// portes (GATE_*), ni couronne plus fournie contre l'ancien mur (YARD_EDGE_BOOST, coupee net au rayon de l'enceinte) :
+// les deux dessinaient l'enceinte disparue autour des bouts de chemin. La cour reste plus clairsemee au centre.
 /** Marges (cases) autour d'une emprise ; rayons autour d'un mur et d'une porte. */
 const FOOTPRINT_MARGIN = 0.35;
 const WALL_RADIUS = 0.7;
@@ -249,10 +252,10 @@ function scatterTufts(map: MapDef, cells: readonly TerrainCellDef[], field: Terr
     if (layout) {
       const ox = c.x - Math.floor(layout.origin.x);
       const oz = c.z - Math.floor(layout.origin.z);
-      if (inGateApproach(ox, oz, campRadius - GATE_REACH + 1, GATE_HALF_WIDTH, campRadius + GATE_REACH)) continue;
+      if (STARTING_BASE_WALLS_BUILT && inGateApproach(ox, oz, campRadius - GATE_REACH + 1, GATE_HALF_WIDTH, campRadius + GATE_REACH)) continue;
       const d = Math.hypot(cx - layout.origin.x, cz - layout.origin.z);
       const t = (d - YARD_RADII[0]) / (YARD_RADII[1] - YARD_RADII[0]);
-      yard = (YARD_DENSITY + (1 - YARD_DENSITY) * Math.min(1, Math.max(0, t))) * (d >= YARD_RADII[1] && d < campRadius ? YARD_EDGE_BOOST : 1);
+      yard = (YARD_DENSITY + (1 - YARD_DENSITY) * Math.min(1, Math.max(0, t))) * (STARTING_BASE_WALLS_BUILT && d >= YARD_RADII[1] && d < campRadius ? YARD_EDGE_BOOST : 1);
     }
     const t = (groundNoise((c.x + nx) * 0.6, (c.z + nz) * 0.6) - 0.34) / 0.3;
     const clump = BALD_DENSITY + (1 - BALD_DENSITY) * Math.min(1, Math.max(0, t));
@@ -423,10 +426,10 @@ function contexteSemis(map: MapDef, cells: readonly TerrainCellDef[], field: Ter
     if (layout) {
       const ox = c.x - Math.floor(layout.origin.x);
       const oz = c.z - Math.floor(layout.origin.z);
-      if (inGateApproach(ox, oz, campRadius - GATE_REACH + 1, GATE_HALF_WIDTH, campRadius + GATE_REACH)) return;
+      if (STARTING_BASE_WALLS_BUILT && inGateApproach(ox, oz, campRadius - GATE_REACH + 1, GATE_HALF_WIDTH, campRadius + GATE_REACH)) return;
       const d = Math.hypot(cx - layout.origin.x, cz - layout.origin.z);
       const t = (d - YARD_RADII[0]) / (YARD_RADII[1] - YARD_RADII[0]);
-      f = (YARD_DENSITY + (1 - YARD_DENSITY) * Math.min(1, Math.max(0, t))) * (d >= YARD_RADII[1] && d < campRadius ? YARD_EDGE_BOOST : 1);
+      f = (YARD_DENSITY + (1 - YARD_DENSITY) * Math.min(1, Math.max(0, t))) * (STARTING_BASE_WALLS_BUILT && d >= YARD_RADII[1] && d < campRadius ? YARD_EDGE_BOOST : 1);
     }
     actif[i] = 1;
     yard[i] = f;

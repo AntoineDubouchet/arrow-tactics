@@ -1,5 +1,5 @@
 // Tests cibles SANS NAVIGATEUR de la file de production temps reel : ordre des clics (unites et amelioration
-// melangees), seule la premiere avance, file pleine (5), annulation (tete et milieu), batiment detruit, determinisme.
+// melangees), seule la premiere avance, file pleine (10 depuis le 2026-12-05 ; 5 avant), annulation (tete et milieu), batiment detruit, determinisme.
 // Usage : node --import ../ts-register.mjs file-prod.mts (ou npm run test:sim)
 const SRC = new URL('../../src/', import.meta.url).href;
 const { World } = await import(SRC + 'sim/world.ts');
@@ -32,8 +32,9 @@ const run = (w: any, seconds: number, log: string[]) => { for (let t = 0; t < se
     w.queueProduction(b.id, { kind: 'unit', unitId: 'piquier' }, 2),
     w.queueProduction(b.id, { kind: 'unit', unitId: 'piquier' }, 2),
   ];
-  const sixth = w.queueProduction(b.id, { kind: 'unit', unitId: 'piquier' }, 2);
-  check(`file : ${PRODUCTION_QUEUE_MAX} commandes acceptees (ids distincts), la 6e refusee (file pleine)`, ids.every((i: any) => typeof i === 'number') && new Set(ids).size === 5 && sixth === null && b.productionOrders.length === 5, { ids, sixth });
+  // ATTENTE ADAPTEE (2026-12-05, file a 10) : les cinq commandes melangees sont acceptees ; la file pleine est
+  // controlee a part, juste apres.
+  check('file : 5 commandes melangees acceptees (ids distincts)', ids.every((i: any) => typeof i === 'number') && new Set(ids).size === 5 && b.productionOrders.length === 5, { ids });
   // Seule la premiere avance.
   run(w, 1, []);
   const rem = b.productionOrders.map((o: any) => +o.remaining.toFixed(2));
@@ -43,6 +44,14 @@ const run = (w: any, seconds: number, log: string[]) => { for (let t = 0; t < se
   const kinds = log.map((s) => s.split('@')[0]!.replace(/#\d+/, ''));
   const ticks = log.map((s) => Number(s.split('@')[1]));
   check('ordre des clics respecte : Piquier, Piquier, amelioration, Piquier, Piquier ; l une apres l autre (2 s, 2 s, 3 s, 2 s, 2 s)', JSON.stringify(kinds) === JSON.stringify(['piquier', 'piquier', 'upgrade', 'piquier', 'piquier']) && ticks.every((t, i) => i === 0 || t > ticks[i - 1]!) && b.productionOrders.length === 0, { log });
+}
+
+{
+  // File pleine (2026-12-05, demande d'Antoine : 10 au lieu de 5) : PRODUCTION_QUEUE_MAX commandes, la suivante refusee.
+  const { w, b } = mk();
+  const ids = Array.from({ length: PRODUCTION_QUEUE_MAX }, () => w.queueProduction(b.id, { kind: 'unit', unitId: 'piquier' }, 2));
+  const extra = w.queueProduction(b.id, { kind: 'unit', unitId: 'piquier' }, 2);
+  check(`file pleine : ${PRODUCTION_QUEUE_MAX} commandes acceptees (ids distincts), la ${PRODUCTION_QUEUE_MAX + 1}e refusee`, PRODUCTION_QUEUE_MAX === 10 && ids.every((i: any) => typeof i === 'number') && new Set(ids).size === PRODUCTION_QUEUE_MAX && extra === null && b.productionOrders.length === PRODUCTION_QUEUE_MAX, { ids, extra });
 }
 
 {

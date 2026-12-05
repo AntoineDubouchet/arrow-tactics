@@ -29,8 +29,10 @@ const progressAt = (level: number) => ({ talents: noTalents(), upgrades: level >
   check('Baliste : N1 a N10 (niveau interne max 9), +10 % de degats et +15 % de PV par rang, modele qui suit le rang, 600 PV de base',
     BALLISTA_UPGRADE.maxLevel === 9 && BALLISTA_UPGRADE.damagePercentPerLevel === 10 && BALLISTA_UPGRADE.hpPercentPerLevel === 15 && b.modelLevelFollowsRank === true && b.maxHp === 6000);
   const costs = [0, 1, 8].map((l) => ballistaUpgradeCost(l));
-  check('prix : pierre + or, N2 100 + 80, N3 220 + 120, N10 1 060 + 400 ; ni bois ni nourriture',
-    costs[0]!.stone === 100 && costs[0]!.gold === 80 && costs[1]!.stone === 220 && costs[1]!.gold === 120 && costs[2]!.stone === 1060 && costs[2]!.gold === 400 && costs.every((c: any) => c.wood === 0 && c.food === 0), costs);
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 et N3 110 + 60 (100 + 80 et
+  // 220 + 120 avant), N4 et au-dela inchanges.
+  check('prix : pierre + or, N2 50 + 40, N3 110 + 60 (moitie prix, 05/12), N10 1 060 + 400 ; ni bois ni nourriture',
+    costs[0]!.stone === 50 && costs[0]!.gold === 40 && costs[1]!.stone === 110 && costs[1]!.gold === 60 && costs[2]!.stone === 1060 && costs[2]!.gold === 400 && costs.every((c: any) => c.wood === 0 && c.food === 0), costs);
   check('PV : 600 au N1, 690 au N2, 1 410 au N10', effectiveBallistaMaxHp({}) === 6000 && effectiveBallistaMaxHp({ ballista: 1 }) === 6900 && effectiveBallistaMaxHp({ ballista: 9 }) === 14100,
     [0, 1, 9].map((l) => effectiveBallistaMaxHp(l ? { ballista: l } : {})));
   const dmg = [0, 1, 9].map((l) => effectivePlayerArrowDamage(progressAt(l)));
@@ -58,7 +60,7 @@ const progressAt = (level: number) => ({ talents: noTalents(), upgrades: level >
   while (w.town.level < 2) w.addTownXp(10);
   const first = PO.queueBallistaUpgradeOrder(run, w, ledger, ballista);
   const dup = PO.queueBallistaUpgradeOrder(run, w, ledger, ballista);
-  check('ville au niveau 2 : N2 commande (100 pierre + 80 or), un seul a la fois', typeof first === 'number' && dup === null && run.gold === 2920 && run.resources.stone === 5900);
+  check('ville au niveau 2 : N2 commande (50 pierre + 40 or depuis le 05/12), un seul a la fois', typeof first === 'number' && dup === null && run.gold === 2960 && run.resources.stone === 5950);
   runFor(BUILDING_UPGRADE_SECONDS + 0.1);
   check('N2 termine : niveau de run 1, PV max 690, PV actuels du meme ecart (480 -> 570) ; N3 refuse (ville au niveau 2)',
     runUpgradeLevel(run.upgrades, 'ballista') === 1 && ballista.stats.maxHp === 6900 && ballista.hp === 5700 && PO.queueBallistaUpgradeOrder(run, w, ledger, ballista) === null && completed.some((c) => c.kind === 'ballistaUpgrade' && c.level === 1), { hp: ballista.hp, max: ballista.stats.maxHp });
@@ -66,9 +68,10 @@ const progressAt = (level: number) => ({ talents: noTalents(), upgrades: level >
   const ids: (number | null)[] = [];
   for (let n = 3; n <= 10; n++) { ids.push(PO.queueBallistaUpgradeOrder(run, w, ledger, ballista)); runFor(BUILDING_UPGRADE_SECONDS + 0.1); }
   const eleventh = PO.queueBallistaUpgradeOrder(run, w, ledger, ballista);
-  // Total paye N2 a N10 : pierre 100 + 220 + ... + 1 060 = 5 220, or 80 + 120 + ... + 400 = 2 160.
-  check('ville au niveau 10 : N3 a N10 acceptes, N10 = plafond (11e commande refusee, rien n est debite) ; PV max 1 410 ; total paye 5 220 pierre + 2 160 or',
-    ids.every((id) => typeof id === 'number') && runUpgradeLevel(run.upgrades, 'ballista') === 9 && !canBallistaLevelUp(9) && eleventh === null && ballista.stats.maxHp === 14100 && run.resources.stone === 6000 - 5220 && run.gold === 3000 - 2160 && ballista.productionOrders.length === 0,
+  // Total paye N2 a N10 : pierre 50 + 110 + 340 + ... + 1 060 = 5 060, or 40 + 60 + 160 + ... + 400 = 2 060 (N2 et N3 a moitie
+  // prix depuis le 2026-12-05 ; 5 220 et 2 160 avant).
+  check('ville au niveau 10 : N3 a N10 acceptes, N10 = plafond (11e commande refusee, rien n est debite) ; PV max 1 410 ; total paye 5 060 pierre + 2 060 or',
+    ids.every((id) => typeof id === 'number') && runUpgradeLevel(run.upgrades, 'ballista') === 9 && !canBallistaLevelUp(9) && eleventh === null && ballista.stats.maxHp === 14100 && run.resources.stone === 6000 - 5060 && run.gold === 3000 - 2060 && ballista.productionOrders.length === 0,
     { ids, eleventh, level: run.upgrades.ballista, max: ballista.stats.maxHp, stone: run.resources.stone, gold: run.gold });
 }
 
@@ -82,11 +85,12 @@ const progressAt = (level: number) => ({ talents: noTalents(), upgrades: level >
   const ok = info(0, state(2));
   const up = ok.actions.find((a: any) => a.id === 'upgradeBallista');
   // ATTENTE ADAPTEE le 2026-12-01 (tir brutal) : le rang suivant annonce aussi son etourdissement.
-  check('fiche N1, ville au niveau 2 : « Améliorer Niv. 2 — 100 pierre, 80 or · 20 s » actif ; ligne « Niv. 2 : +10 % dégâts, +15 % PV, +0,05 s d’étourdissement »',
-    !!up && up.label === 'Améliorer Niv. 2 — 100 pierre, 80 or · 20 s' && up.enabled === true && ok.rows.some((r: any) => r.label === 'Niv. 2' && r.value === '+10 % dégâts, +15 % PV, +0,05 s d’étourdissement'), { up, rows: ok.rows });
+  check('fiche N1, ville au niveau 2 : « Améliorer Niv. 2 — 50 pierre, 40 or · 20 s » actif (moitie prix, 05/12) ; ligne « Niv. 2 : +10 % dégâts, +15 % PV, +0,05 s d’étourdissement »',
+    !!up && up.label === 'Améliorer Niv. 2 — 50 pierre, 40 or · 20 s' && up.enabled === true && ok.rows.some((r: any) => r.label === 'Niv. 2' && r.value === '+10 % dégâts, +15 % PV, +0,05 s d’étourdissement'), { up, rows: ok.rows });
   const town = info(0, state(1)).actions.find((a: any) => a.id === 'upgradeBallista');
   check('ville au niveau 1 : bouton grise, note « Requiert le niveau 2 de la ville »', !!town && town.enabled === false && town.hint === 'Requiert le niveau 2 de la ville', town);
-  const poor = info(0, state(2, 50, 50)).actions.find((a: any) => a.id === 'upgradeBallista');
+  // ATTENTE ADAPTEE le 2026-12-05 : stock 30 / 30 (50 / 50 avant : il paie desormais le N2 a 50 pierre + 40 or).
+  const poor = info(0, state(2, 30, 30)).actions.find((a: any) => a.id === 'upgradeBallista');
   check('stock insuffisant : bouton grise, manque en note', !!poor && poor.enabled === false && typeof poor.hint === 'string' && poor.hint.length > 0, poor);
   const max = info(9, state(10));
   check('N10 : « Niveau maximum atteint », plus de bouton d’amelioration ; titre « Baliste — Niv. 10 »',

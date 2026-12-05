@@ -1,4 +1,4 @@
-import { buildingRankId, buildingUpgradeScope, getBuilding } from '../data/buildings';
+import { buildingRankId, buildingUpgradeScope, getBuilding, rankLadderCost } from '../data/buildings';
 import { displayedUpgradeLevel, grantRunUpgradeLevel, runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
 import { roundGold, type OwnedBuilding, type RunState } from './runState';
 import { canAffordCost, stockCost, type StockCost } from './stockCost';
@@ -76,9 +76,10 @@ export function buildingUpgradeGoldCost(buildingId: string, level: number): numb
   return roundGold((getBuilding(buildingId).upgradeGoldCostBase ?? 0) * upgradeCostFactor(buildingId, level));
 }
 
-/** Cout d'une ressource du bareme des rangs au niveau interne `level` : base + pas x niveau (0 sans cette ressource). */
+/** Cout d'une ressource du bareme des rangs au niveau interne `level` (data/buildings.ts rankLadderCost : premiers rangs a
+ *  moitie prix depuis le 2026-12-05). */
 function ladderCost(entry: { base: number; step: number } | undefined, level: number): number {
-  return entry ? entry.base + entry.step * level : 0;
+  return rankLadderCost(entry, level);
 }
 
 /** Facteur du prix au niveau `level` : 2^niveau (defaut), ou niveau + 1 pour une croissance lineaire

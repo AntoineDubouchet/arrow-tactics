@@ -105,7 +105,8 @@ function measure(w: any, us: any[], seconds: number) {
   w.resourceNodeAmounts.set(nodes[0].id, 75);
   w.issueCommand({ kind: 'harvest', entityIds: us.map((u) => u.id), nodeId: nodes[0].id });
   const m = measure(w, us, 15);
-  check('arbre : reserve initiale de 250 bois (G72)', treeFull === 250, treeFull);
+  // ATTENTE ADAPTEE le 2026-12-05 (arbre a 450 bois, decision d'Antoine avec les grands chenes ; 250 avant).
+  check('arbre : reserve initiale de 450 bois (05/12)', treeFull === 450, treeFull);
   const res = us.map((u) => harvestReservationOf(u));
   const slots = new Set(res.map((r) => r?.slot));
   check('4 Villageois sur un arbre : 4 emplacements distincts, tous au travail apres 15 s', res.every(Boolean) && slots.size === 4 && us.every(atWork), res);

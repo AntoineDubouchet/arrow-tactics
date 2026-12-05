@@ -10,8 +10,15 @@ import { VISION_RADIUS } from './vision';
  * et portrait, mana, sorts, equipement de depart. Valeurs PROVISOIRES.
  * Depuis le 2026-11-21 (G63, demande d'Antoine) : plus d'ecran de choix avant
  * la Survie ; un Heros se recrute a l'Auberge (son unite `unitId` dans la file
- * du batiment, heroForUnit), plusieurs a la fois, au niveau de la ville.
+ * du batiment, heroForUnit), au niveau de la ville ; plusieurs a la fois
+ * jusqu'au 2026-12-05, un seul depuis (MAX_HEROES).
  */
+
+/** Heros du joueur au plus (2026-12-05, decision d'Antoine : « on va limiter le nombre de heros a un » ; plusieurs
+ *  Paladins permis avant, G63). Comptent : chaque Heros du camp, debout ou a terre (il reviendra), et chaque Heros en
+ *  file d'une Auberge, quelle qu'elle soit (run/productionOrders.ts, heroLimitReason). L'outil de test
+ *  `arrowHeroes.create` et les Heros places dans un scenario de l'editeur n'y sont pas soumis. */
+export const MAX_HEROES = 1;
 export interface HeroManaDef {
   max: number;
   initial: number;

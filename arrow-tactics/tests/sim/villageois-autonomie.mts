@@ -187,13 +187,14 @@ function mk(obstacles: any[] = [sources.tree, sources.stone, sources.gold], seed
   const { w, spawn } = mk();
   const amounts = Object.fromEntries([...w.resourceNodes.values()].map((n: any) => [n.resource, w.resourceNodeAmounts.get(n.id)]));
   // ATTENTE ADAPTEE le 2026-11-24 (G71, reserves des gisements et petits gisements) : 3 500 pierre et 5 000 or par gisement normal (250 / 250 avant).
-  check('source de verite : HARVEST_NODE_KINDS = 250 bois (G72) / 3 500 pierre / 5 000 or, constantes derivees egales, quantites initiales du monde identiques', HARVEST_NODE_KINDS.wood.amount === 250 && HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && TREE_WOOD_AMOUNT === 250 && STONE_DEPOSIT_AMOUNT === 3500 && GOLD_DEPOSIT_AMOUNT === 5000 && amounts.wood === 250 && amounts.stone === 3500 && amounts.gold === 5000, amounts);
+  // ATTENTE ADAPTEE le 2026-12-05 (arbre a 450 bois, decision d'Antoine avec les grands chenes ; 250 avant) : ici, dans « decompte » et dans « ancienne carte ».
+  check('source de verite : HARVEST_NODE_KINDS = 450 bois (05/12) / 3 500 pierre / 5 000 or, constantes derivees egales, quantites initiales du monde identiques', HARVEST_NODE_KINDS.wood.amount === 450 && HARVEST_NODE_KINDS.stone.amount === 3500 && HARVEST_NODE_KINDS.gold.amount === 5000 && TREE_WOOD_AMOUNT === 450 && STONE_DEPOSIT_AMOUNT === 3500 && GOLD_DEPOSIT_AMOUNT === 5000 && amounts.wood === 450 && amounts.stone === 3500 && amounts.gold === 5000, amounts);
   // Decompte : 1 unite par coup ; la source garde amount - cargo.
   const tree = [...w.resourceNodes.values()].find((n: any) => n.resource === 'wood');
   const v = spawn(2.5, 0.5); v.worker.autoRetryIn = 1e9;
   w.issueCommand({ kind: 'harvest', entityIds: [v.id], nodeId: tree.id });
   for (let i = 0; i < 30 * 12 && v.cargo.wood < 3; i++) w.step(DT);
-  check('decompte : 3 bois coupes -> l arbre passe de 250 a 247', v.cargo.wood === 3 && w.resourceNodeAmounts.get(tree.id) === 247, { cargo: v.cargo.wood, reste: w.resourceNodeAmounts.get(tree.id) });
+  check('decompte : 3 bois coupes -> l arbre passe de 450 a 447', v.cargo.wood === 3 && w.resourceNodeAmounts.get(tree.id) === 447, { cargo: v.cargo.wood, reste: w.resourceNodeAmounts.get(tree.id) });
   // Epuisement : quantite ramenee a 2, puis coupee jusqu'a 0 -> source epuisee (regle inchangee).
   w.resourceNodeAmounts.set(tree.id, 2);
   for (let i = 0; i < 30 * 12 && !w.depletedResourceNodes.has(tree.id); i++) w.step(DT);
@@ -202,7 +203,7 @@ function mk(obstacles: any[] = [sources.tree, sources.stone, sources.gold], seed
   // ignores (avant : tas poses avec les quantites de la carte), sa source intacte.
   const w2 = new World(5);
   w2.setMap({ name: 'tas', version: 1, width: 20, height: 20, obstacles: [sources.tree], playerUnits: [], enemyUnits: [], resourcePiles: [{ x: 3.5, z: 3.5, resource: 'wood', amount: 5 }, { x: 4.5, z: 3.5, resource: 'stone', amount: 8 }] });
-  check('ancienne carte avec deux petits tas : chargee, tas ignores (aucun au sol), arbre de la carte intact (250)', w2.resourcePiles === undefined && w2.resourceNodes.size === 1 && w2.resourceNodeAmounts.get([...w2.resourceNodes.keys()][0]) === 250, w2.resourcePiles);
+  check('ancienne carte avec deux petits tas : chargee, tas ignores (aucun au sol), arbre de la carte intact (450)', w2.resourcePiles === undefined && w2.resourceNodes.size === 1 && w2.resourceNodeAmounts.get([...w2.resourceNodes.keys()][0]) === 450, w2.resourcePiles);
 }
 
 // ---- 10. Source enfermee sur ses quatre cotes : aucun point de travail -> refusee, autre source choisie.

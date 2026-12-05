@@ -1,6 +1,6 @@
 import { PLAYER_ARROW_DAMAGE } from '../config/constants';
 import { BALLISTA_UPGRADE } from '../data/ballistaUpgrade';
-import { getBuilding } from '../data/buildings';
+import { getBuilding, rankLadderCost } from '../data/buildings';
 import { runUpgradeLevel, type RunUpgradeLevels } from './runUpgrades';
 import { stockCost, type StockCost } from './stockCost';
 
@@ -42,9 +42,10 @@ export function effectiveBallistaMaxHp(levels: RunUpgradeLevels): number {
 }
 
 /** Prix du rang suivant (niveau interne `level` -> `level` + 1) : bareme des rangs, base + pas x niveau par
- *  ressource (N2 : 100 pierre + 80 or, N10 : 1 060 pierre + 400 or). */
+ *  ressource, premiers rangs a moitie prix depuis le 2026-12-05 (N2 : 50 pierre + 40 or, N3 : 110 + 60, N10 : 1 060
+ *  pierre + 400 or). */
 export function ballistaUpgradeCost(level: number): StockCost {
-  const step = (entry: { base: number; step: number } | undefined): number => (entry ? entry.base + entry.step * level : 0);
+  const step = (entry: { base: number; step: number } | undefined): number => rankLadderCost(entry, level);
   const ladder = BALLISTA_UPGRADE.costLadder;
   return stockCost({ gold: step(ladder.gold), food: step(ladder.food), wood: step(ladder.wood), stone: step(ladder.stone) });
 }

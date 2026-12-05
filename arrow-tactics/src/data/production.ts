@@ -23,8 +23,9 @@ const UNIT_PRODUCTION_SECONDS: Readonly<Record<string, number>> = {
 };
 const DEFAULT_PRODUCTION_SECONDS = 10;
 
-/** Commandes au plus dans la file d'un batiment (2026-11-02). PROVISOIRE. */
-export const PRODUCTION_QUEUE_MAX = 5;
+/** Commandes au plus dans la file d'un batiment (2026-11-02 ; 10 au lieu de 5 depuis le 2026-12-05, demande
+ *  d'Antoine). PROVISOIRE. */
+export const PRODUCTION_QUEUE_MAX = 10;
 
 /** Duree de l'amelioration d'un batiment producteur passee par sa file
  *  (2026-11-02 ; avant : immediate). PROVISOIRE. */

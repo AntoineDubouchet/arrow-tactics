@@ -1,9 +1,12 @@
 // Tests EN JEU de la passe du 2026-11-21 (G63, demandes d'Antoine), run reelle graine 12345 a la taille de reference,
 // gestes du joueur (clics, cadre de selection, touches) :
 //  1. Auberge du camp : « [A] Paladin — 150 nourriture, 50 or · 20 s » (G64 ; 30 or avant) grise a 20 or (bouton et
-//     touche A sans effet, rien debite) ; a 300 nourriture et 120 or : bouton puis touche A, 150 nourriture et 50 or
-//     chacun ; troisieme demande refusee sans debit ; annulation remboursee ;
-//  2. deux Paladins sortent l'un apres l'autre ; la selection du joueur (un Villageois) et la camera ne bougent pas ;
+//     touche A sans effet, rien debite) ; a 300 nourriture et 120 or : bouton, 150 nourriture et 50 or ; UN SEUL HEROS
+//     (ATTENTE ADAPTEE le 2026-12-05, decision d'Antoine ; avant, deux Paladins en file) : bouton grise « Un seul
+//     Héros : Paladin déjà en file », touche A refusee sans debit ; annulation remboursee depuis la file compacte
+//     (2026-12-05), recrutement de nouveau permis ;
+//  2. le Paladin sort ; la selection du joueur (un Villageois) et la camera ne bougent pas ; le second Heros de
+//     l'interface a plusieurs Heros (scenarios de l'editeur) est cree par l'outil de test arrowHeroes.create ;
 //  3. interface : une carte par Heros (la deuxieme au-dessus de la premiere), carte active surlignee, une seule barre
 //     de sorts, celle du Heros actif, Soin et Tourbillon disponibles au niveau 1 (ATTENTE ADAPTEE le 2026-11-22, G67,
 //     HUD V1 : le libelle « Sorts : Paladin 1 » au-dessus de la barre a disparu, les sorts sont sous la carte du Heros
@@ -13,7 +16,8 @@
 //     lance que le sort du Heros actif ;
 //  6. inventaire (I) du Heros actif ; sacs independants ;
 //  7. experience de la ville : une mort ennemie compte une fois avec deux Heros ; montee commune (badges, barre) ;
-//     Heros recrute ensuite directement au niveau de la ville ;
+//     l'Auberge refuse ensuite tout Paladin (« Un seul Héros : Paladin déjà recruté », ATTENTE ADAPTEE le 2026-12-05 ;
+//     avant : un troisieme Heros recrute directement au niveau de la ville, controle garde par tests/sim/ville-heros) ;
 //  8. mort d'un Heros : carte grisee et compte a rebours, les autres restent utilisables (barre de sorts sur un Heros
 //     debout), retour apres le delai.
 // Adaptations : or et nourriture du stock fixes par arrowEconomy (recrutements ; ATTENTE ADAPTEE le 2026-11-22, G64 :
@@ -62,22 +66,25 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
     a20.some((a) => /Paladin — 150 nourriture, 50 or · 20 s/.test(a.text) && a.disabled) && after20.stock.gold === 20 && after20.stock.food === 200 && after20.queue === 0, { a20, after20 });
   await p.evaluate(() => window.arrowEconomy.set({ gold: 120, food: 300 }));
   await L.wait(p, 300);
-  await p.locator('.entity-info-action', { hasText: 'Paladin — 150 nourriture, 50 or' }).first().click(); await L.wait(p, 300);
+  await p.locator('.entity-info-action', { hasText: 'Paladin — 150 nourriture, 50 or' }).first().click(); await L.wait(p, 400);
   const g1 = await stock();
+  const button = () => p.evaluate(() => { const b = [...document.querySelectorAll('.entity-info-action')].find((x) => /Paladin — 150 nourriture, 50 or/.test(x.textContent)); return b ? { disabled: b.disabled, title: b.title } : null; });
+  const b1 = await button();
   await L.blur(p); await p.keyboard.press('KeyA'); await L.wait(p, 300);
   const g2 = await stock();
-  await L.blur(p); await p.keyboard.press('KeyA'); await L.wait(p, 300);
-  const g3 = await stock();
+  const notice = await p.evaluate(() => document.querySelector('.wave-indicator-notice')?.textContent ?? '');
   const queued = await p.evaluate((id) => window.__world.getById(id).productionOrders.map((o) => o.unitId), tavern.id);
-  check(`300 nourriture et 120 or : bouton puis touche A -> ${g1.food} / ${g1.gold} puis ${g2.food} / ${g2.gold} (150 nourriture et 50 or chacun) ; troisieme demande (0 nourriture, 20 or) refusee sans debit ; 2 Paladins en file`,
-    g1.food === 150 && g1.gold === 70 && g2.food === 0 && g2.gold === 20 && g3.food === 0 && g3.gold === 20 && J(queued) === '["hero","hero"]', { g1, g2, g3, queued });
-  await p.locator('.entity-info-action', { hasText: '2. Paladin' }).first().click(); await L.wait(p, 300);
+  check(`300 nourriture et 120 or : bouton -> ${g1.food} / ${g1.gold} (150 nourriture et 50 or) ; un seul Heros : bouton grise « Un seul Héros : Paladin déjà en file », touche A refusee sans debit (raison annoncee) ; 1 Paladin en file`,
+    g1.food === 150 && g1.gold === 70 && J(g2) === J(g1) && J(queued) === '["hero"]' && b1 && b1.disabled && b1.title === 'Un seul Héros : Paladin déjà en file' && /Un seul Héros : Paladin déjà en file/.test(notice), { g1, g2, b1, notice, queued });
+  await p.locator('.entity-info-queue-head').first().click(); await L.wait(p, 400);
   const gCancel = await stock();
+  const b2 = await button();
   await L.blur(p); await p.keyboard.press('KeyA'); await L.wait(p, 300);
   const gAgain = await stock();
-  check('annulation de la 2e commande : 150 nourriture et 50 or rendus ; nouvelle commande : debites de nouveau', gCancel.food === 150 && gCancel.gold === 70 && gAgain.food === 0 && gAgain.gold === 20, { gCancel, gAgain });
+  check('annulation (file compacte) : 150 nourriture et 50 or rendus, bouton de nouveau actif ; nouvelle commande (touche A) : debites de nouveau',
+    gCancel.food === 300 && gCancel.gold === 120 && b2 && !b2.disabled && gAgain.food === 150 && gAgain.gold === 70, { gCancel, b2, gAgain });
 
-  // ---- 2. Sortie de deux Paladins : selection et camera intactes.
+  // ---- 2. Sortie du Paladin : selection et camera intactes ; second Heros par l'outil de test.
   const vil = await p.evaluate(() => { const v = window.__world.entities.find((e) => e.alive && e.worker); return { id: v.id }; });
   await escape();
   await L.setView(p, { targetX: tavern.x, targetZ: tavern.z, viewHeight: 18 }); await L.wait(p, 300);
@@ -85,15 +92,20 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
   await click(vil.id);
   const selBefore = await p.evaluate(() => window.arrowInspection.builders());
   const viewBefore = await L.view(p);
-  const spawned = await p.waitForFunction(() => window.__heroes().length >= 2, null, { timeout: 60000, polling: 250 }).then(() => true).catch(() => false);
+  const spawned = await p.waitForFunction(() => window.__heroes().length >= 1, null, { timeout: 60000, polling: 250 }).then(() => true).catch(() => false);
   await L.wait(p, 600);
   const selAfter = await p.evaluate(() => window.arrowInspection.builders());
   const viewAfter = await L.view(p);
+  const recruited = await p.evaluate(() => window.__heroes());
+  check('un Paladin sorti de l Auberge, niveau 1 ; la selection (un Villageois) et la camera n ont pas bouge',
+    spawned && recruited.length === 1 && recruited.every((h) => h.level === 1 && h.alive) && J(selBefore) === J([vil.id]) && J(selAfter) === J(selBefore) && Math.hypot(viewAfter.targetX - viewBefore.targetX, viewAfter.targetZ - viewBefore.targetZ) < 0.05,
+    { recruited, selBefore, selAfter, viewBefore: [viewBefore.targetX, viewBefore.targetZ], viewAfter: [viewAfter.targetX, viewAfter.targetZ] });
+  // Interface a plusieurs Heros (scenarios de l'editeur) : le second par l'outil de test, hors de la limite.
+  const h1 = recruited[0].id;
+  const near = await p.evaluate((id) => { const e = window.__world.getById(id); return { x: e.x + 1.5, z: e.z + 1 }; }, h1);
+  const h2 = await L.addTestHero(p, near);
+  await L.wait(p, 600);
   const heroes = await p.evaluate(() => window.__heroes());
-  check('deux Paladins sortis de l Auberge, niveau 1 ; la selection (un Villageois) et la camera n ont pas bouge',
-    spawned && heroes.length === 2 && heroes.every((h) => h.level === 1 && h.alive) && J(selBefore) === J([vil.id]) && J(selAfter) === J(selBefore) && Math.hypot(viewAfter.targetX - viewBefore.targetX, viewAfter.targetZ - viewBefore.targetZ) < 0.05,
-    { heroes, selBefore, selAfter, viewBefore: [viewBefore.targetX, viewBefore.targetZ], viewAfter: [viewAfter.targetX, viewAfter.targetZ] });
-  const [h1, h2] = heroes.map((h) => h.id);
 
   // ---- 3. Interface de deux Heros.
   const cards = await p.evaluate(() => window.__cards());
@@ -166,9 +178,11 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
   await L.wait(p, 400);
   const xp1 = await p.evaluate(() => ({ town: window.arrowTown.state(), heroes: window.__heroes().map((h) => h.xp), line: document.querySelector('.hero-xp-line').textContent }));
   check('un Homme d armes ennemi tue pres des deux Heros : +8 XP a la ville, une seule fois ; chaque Heros affiche l XP de la ville',
-    xp1.town.xp === xp0.xp + 8 && xp1.heroes.every((x) => x === xp1.town.xp) && /8 \/ 50 XP/.test(xp1.line), { xp0, xp1 });
-  // 8 + 34 = 42 XP (outil), puis une vraie mort ennemie (+8) fait passer la ville au niveau 2 pendant un pas.
-  await p.evaluate(() => window.arrowTown.grantXp(34));
+    xp1.town.xp === xp0.xp + 8 && xp1.heroes.every((x) => x === xp1.town.xp) && xp1.line.includes(`${xp1.town.xp} / 50 XP`), { xp0, xp1 });
+  // ATTENTE ADAPTEE le 2026-12-05 : la ville peut deja avoir de l'XP des depots des Villageois (regle du 30/11) ; le
+  // controle lit l'XP de depart au lieu de supposer 0, et l'outil complete jusqu'a 42 XP.
+  // 42 XP (outil), puis une vraie mort ennemie (+8) fait passer la ville au niveau 2 pendant un pas.
+  await p.evaluate((n) => window.arrowTown.grantXp(n), 42 - xp1.town.xp);
   await p.evaluate(({ x, z }) => { const e = window.__world.spawn('fantassin', 'enemy', x, z); e.hp = 0; }, { x: spot.x + 2, z: spot.z + 2 });
   await p.waitForFunction(() => window.arrowTown.state().level === 2, null, { timeout: 3000, polling: 30 }).catch(() => {});
   await L.wait(p, 120);
@@ -179,10 +193,11 @@ window.__actions = () => [...document.querySelectorAll('.entity-info-action')].m
   await selectTavern();
   await p.evaluate(() => window.arrowEconomy.set({ gold: 50, food: 150 }));
   await L.wait(p, 300);
-  await L.blur(p); await p.keyboard.press('KeyA'); await L.wait(p, 300);
-  const third = await p.waitForFunction(() => window.__heroes().length >= 3, null, { timeout: 30000, polling: 250 }).then(() => true).catch(() => false);
-  const h3 = third ? await p.evaluate(() => window.__heroes()[2]) : null;
-  check('Heros recrute apres la progression : directement au niveau 2 de la ville, PV pleins (900)', third && h3.level === 2 && h3.hp === 9000 && h3.maxHp === 9000 && h3.xp === lv2.town.xp, h3);
+  const b3 = await button();
+  await L.blur(p); await p.keyboard.press('KeyA'); await L.wait(p, 600);
+  const after3 = { stock: await stock(), heroes: (await p.evaluate(() => window.__heroes())).length, queue: await p.evaluate((id) => window.__world.getById(id).productionOrders.length, tavern.id) };
+  check('Heros deja la : l Auberge refuse un nouveau Paladin (bouton grise « Un seul Héros : Paladin déjà recruté », touche A sans effet, rien debite, rien en file)',
+    b3 && b3.disabled && b3.title === 'Un seul Héros : Paladin déjà recruté' && after3.stock.gold === 50 && after3.stock.food === 150 && after3.heroes === 2 && after3.queue === 0, { b3, after3 });
 
   // ---- 8. Mort d'un Heros : les autres restent utilisables.
   await escape();

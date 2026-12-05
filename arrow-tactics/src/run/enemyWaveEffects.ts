@@ -5,11 +5,16 @@ import { getUnit, type UnitStats } from '../data/units';
 /**
  * Niveau de renforcement applique aux unites ENNEMIES (voir
  * data/enemyWaveUpgrades.ts) — un mecanisme SEPARE de la progression du
- * joueur, purement fonction du numero de vague : vague 1 = niveau 0, vagues
- * 2-3 = niveau 1, vagues 4-5 = niveau 2, etc., sans plafond.
+ * joueur, purement fonction du numero de vague, sans plafond. Depuis le 2026-12-05 (decision d'Antoine : « les
+ * barbares prennent un niveau a chaque vague, ce qui est trop rapide ; fais-leur prendre un niveau general toutes les
+ * trois vagues ») : vagues 1 a 3 = niveau 0, 4 a 6 = niveau 1, 7 a 9 = niveau 2, etc. Avant : un niveau toutes les
+ * deux vagues (vague 1 = 0, vagues 2-3 = 1, 4-5 = 2).
  */
+/** Vagues par niveau de renforcement des ennemis. PROVISOIRE. */
+export const ENEMY_WAVES_PER_LEVEL = 3;
+
 export function enemyUpgradeLevelForWave(waveNumber: number): number {
-  return Math.max(0, Math.floor(waveNumber / 2));
+  return Math.max(0, Math.floor((waveNumber - 1) / ENEMY_WAVES_PER_LEVEL));
 }
 
 /** Niveau effectivement applique a une unite ennemie apparue en vague

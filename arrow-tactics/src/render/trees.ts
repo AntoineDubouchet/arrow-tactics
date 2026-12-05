@@ -3,6 +3,7 @@ import { obstacleCenter, TILE, type ObstacleDef } from '../config/constants';
 import { cloneScaledTo, pickRandom, type EnvironmentAssets } from './assetLibrary';
 import { essaiArbre } from './essaiArbres';
 import { ESSAI_G84 } from './essaiG84';
+import { oakFor } from './oaks';
 
 /** Agrandissement VISUEL de tous les arbres (2026-11-01, demande d'Antoine :
  *  ×1,4 au moins, juge a la camera du jeu) : arbres Kenney, arbres isoles
@@ -36,6 +37,15 @@ export function createTreeObstacle(def: ObstacleDef, assets: EnvironmentAssets, 
   const width = def.tilesX * TILE;
   const depth = def.tilesZ * TILE;
   const { x: centerX, z: centerZ } = obstacleCenter(def);
+  // CHENES DE LISIERE (2026-12-05, valides par Antoine, render/oaks.ts) : le chene de l'arbre, pose au centre de l'arbre
+  // (pied du GLB) ; emprise, collision, brouillard et abattage inchanges. `?arbres=anciens` : modeles d'avant, ci-dessous.
+  const oak = oakFor(def);
+  if (oak) {
+    const decor = new THREE.Group();
+    decor.position.set(centerX, 0, centerZ);
+    decor.add(oak);
+    return decor;
+  }
   const footprint = Math.min(width, depth);
 
   // Hauteur cible +20 %, demande par Antoine apres le tout premier passage :

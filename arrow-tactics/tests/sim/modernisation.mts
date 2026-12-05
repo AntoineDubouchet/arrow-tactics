@@ -61,7 +61,8 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   for (let t = 0; t < 6; t += DT) { w.step(DT); for (const ev of w.productionSpawnEvents) out.push(ev.unitId + (ev.rally ? '+r' : '')); }
   check('file temps reel : chaque producteur sort son unite (Piquier, Archer, Villageois, Mage, Oracle, Cavalier), avec son ralliement',
     JSON.stringify(out) === JSON.stringify(first.map((u) => u + '+r')), { out, first });
-  check(`file : ${PRODUCTION_QUEUE_MAX} commandes au plus`, PRODUCTION_QUEUE_MAX === 5);
+  // ATTENTE ADAPTEE le 2026-12-05 : file de 10 (5 avant), demande d'Antoine.
+  check(`file : ${PRODUCTION_QUEUE_MAX} commandes au plus`, PRODUCTION_QUEUE_MAX === 10);
 }
 
 // ---- 2. Camp d'archerie / Caserne / Sanctuaire / Ecurie / Forge / Eglise (Pass 2, 2026-11-05).
@@ -89,7 +90,8 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   check('Eglise : plus de soin de l armee ; rangs N1 a N10 (niveau de run, modele qui suit le rang, sans PV par niveau propres) ; produit Oracle et Vengeur', churchDef.armyHeal === undefined && isUpgradableBuilding('church') && churchDef.maxUpgradeLevel === 9 && churchDef.modelLevelFollowsRank === true && buildingUpgradeScope('church') === 'run' && churchDef.hpPerLevel === undefined && JSON.stringify(producibleUnits('church', 0)) === '["oracle","vengeur"]');
   const ids = ['heal_scroll_minor', 'ice_nova', 'soins_excedentaires', 'fantassin', 'archer', 'mage', 'sentinel'];
   // ATTENTE ADAPTEE le 2026-11-30 : rangs de la Baliste au bareme des rangs (pierre + or ; 1 or, puis x2 avant).
-  check('aucune amelioration de parchemin ni d unite a la Forge ; Baliste : rang N2 100 pierre + 80 or, N5 460 + 200', ids.every((id) => !isTechnologyId(id)) && ballistaUpgradeCost(0).stone === 100 && ballistaUpgradeCost(0).gold === 80 && ballistaUpgradeCost(3).stone === 460 && ballistaUpgradeCost(3).gold === 200);
+  // ATTENTE ADAPTEE le 2026-12-05 (premiers rangs a moitie prix, decision d'Antoine) : N2 50 + 40 (100 + 80 avant).
+  check('aucune amelioration de parchemin ni d unite a la Forge ; Baliste : rang N2 50 pierre + 40 or (moitie prix, 05/12), N5 460 + 200', ids.every((id) => !isTechnologyId(id)) && ballistaUpgradeCost(0).stone === 50 && ballistaUpgradeCost(0).gold === 40 && ballistaUpgradeCost(3).stone === 460 && ballistaUpgradeCost(3).gold === 200);
 }
 
 // ---- 3. Talents : retires rembourses, actifs appliques.

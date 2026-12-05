@@ -50,7 +50,9 @@ const gateMid = (g: any) => ({ x: (g.ax + g.bx) / 2, z: (g.az + g.bz) / 2 });
   const shift = SB.startingBaseLayoutAt({ x: 10.5, z: -3.5 }, 'basic-camp', 1).walls.filter((w: any) => w.gates).map((g: any) => { const m = gateMid(g); return +Math.hypot(m.x - 10.5, m.z + 3.5).toFixed(2); });
   check('deplacer et faire pivoter le Depart : les 4 portes suivent, a l apotheme du nouveau centre', moved && shift.length === 4 && shift.every((d: number) => Math.abs(d - APOTHEM) < 0.01), shift);
   const raw = generateSurvivalMap(42);
-  check('une carte ne stocke aucune porte : expandStartingBase les ajoute a la consommation, sans doublon', (raw.walls ?? []).length === 0 && SB.expandStartingBase(raw).walls.filter((w: any) => w.gates).length === 4 && SB.expandStartingBase(raw).walls.length === 20);
+  // ATTENTE ADAPTEE le 2026-12-05 (camp sans palissade, decision d'Antoine) : l'enceinte n'est plus posee ; son trace reste
+  // dans le camp derive (4 portes, controles ci-dessus), expandStartingBase n'ajoute plus aucun mur.
+  check('une carte ne stocke aucune porte ; expandStartingBase n ajoute plus l enceinte (camp sans palissade, 05/12) ; son trace garde ses 4 portes', (raw.walls ?? []).length === 0 && SB.STARTING_BASE_WALLS_BUILT === false && SB.expandStartingBase(raw).walls.length === 0 && SB.startingBaseLayoutOf(SB.expandStartingBase(raw))!.walls.filter((w: any) => w.gates).length === 4);
 }
 
 // ---- 2. Monde reel, 4 graines.

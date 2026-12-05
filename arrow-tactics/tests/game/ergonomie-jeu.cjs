@@ -222,7 +222,8 @@ const check = (label, ok, extra = '') => { if (!ok) failures++; console.log(`${o
   }
 
   // ==== 3. BARRES DE PRODUCTION (Auberge : deux Villageois).
-  const bars = () => p.evaluate(() => [...document.querySelectorAll('.entity-info .entity-info-action[data-action="cancelProduction"]')].map((b) => { const t = b.querySelector('.entity-info-progress'); const f = t?.querySelector('.hero-progress-fill'); return { label: b.childNodes[0].textContent, bar: !!t, track: t?.classList.contains('progress-track') ?? false, width: f ? parseFloat(f.style.width) : null, text: t?.querySelector('.hero-progress-text')?.textContent ?? null }; }));
+  // ATTENTE ADAPTEE (2026-12-05, file compacte : vignettes) : le libelle complet d'une commande est dans aria-label.
+  const bars = () => p.evaluate(() => [...document.querySelectorAll('.entity-info .entity-info-action[data-action="cancelProduction"]')].map((b) => { const t = b.querySelector('.entity-info-progress'); const f = t?.querySelector('.hero-progress-fill'); return { label: b.getAttribute('aria-label') ?? b.childNodes[0].textContent, bar: !!t, track: t?.classList.contains('progress-track') ?? false, width: f ? parseFloat(f.style.width) : null, text: t?.querySelector('.hero-progress-text')?.textContent ?? null }; }));
   const orders = (id) => p.evaluate((id) => window.__world.getById(id).productionOrders.map((o) => ({ id: o.id, remaining: +o.remaining.toFixed(2), total: o.total })), id);
   await clickEntity(tav0.id);
   await p.locator('.entity-info-action[data-action="produceUnit"]').first().click(); await L.wait(p, 150);

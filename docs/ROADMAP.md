@@ -342,8 +342,8 @@ Questions à trancher par Antoine. Elles ne sont pas des engagements.
   (`DESIGN_DECISIONS.md` G50). Depuis le 2026-11-08 (G53), l'Hôtel de ville est le dépôt
   universel et produit le Villageois ; niveaux ou technologies demanderont une décision à part.
 - **Rôle de l'Auberge** : tranché le 2026-11-21 (G63) : elle recrute les Héros (le Paladin). Restent
-  ouverts (G63) : unicité des futurs Héros, Héros d'essai de « Tester le scénario », population du
-  Paladin, or de butin au sol sans Héros.
+  ouverts (G63) : Héros d'essai de « Tester le scénario », population du
+  Paladin, or de butin au sol sans Héros. L'unicité des Héros est tranchée le 2026-12-05 : un seul Héros.
 - **Vagues infinies** :
   - modèle de génération (budget de menace, paliers, compositions variées,
     vagues spéciales) ;

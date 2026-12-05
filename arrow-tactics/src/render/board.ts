@@ -22,6 +22,7 @@ import { essaiEauActive, essaiPlateau } from './essaiGue';
 import { cascadePied, essaiCascades } from './essaiCascade';
 import { essaiTraces } from './essaiTraces';
 import { essaiNeigeObjets } from './essaiNeigeObjets';
+import { composeOaks, OAKS_ON } from './oaks';
 import { essaiParoisActives } from './essaiParois';
 import { EssaiCause, essaiCauseActive, essaiCauseDe, essaiSolsTexture } from './essaiSols';
 import { ambianceId } from './ambiance';
@@ -223,6 +224,9 @@ export async function createBoard(map: MapDef, spawnDepth?: number, options: Boa
   // ESSAI (passe « finition 4194 », render/essaiNeigeObjets.ts) : neige des objets sur les materiaux partages des
   // arbres et du rocher des gisements, a chaud par un uniforme ; rien sans l'essai.
   if (ESSAI_G84) essaiNeigeObjets(environmentAssets);
+  // Chenes de lisiere (2026-12-05, render/oaks.ts) : la foret est composee selon les emplacements des arbres de la carte,
+  // avant leur construction (modeles charges avec les decors).
+  if (OAKS_ON) composeOaks(map);
   const obstacles = new THREE.Group();
   for (let i = 0; i < map.obstacles.length; i++) {
     const obstacle = map.obstacles[i]!;

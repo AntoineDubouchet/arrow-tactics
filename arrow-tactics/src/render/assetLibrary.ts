@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ambiance } from './ambiance';
 import { markWindowAtlas } from './windowGlow';
+import { loadOaks, OAKS_ON } from './oaks';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -573,6 +574,8 @@ export function loadEnvironmentAssets(): Promise<EnvironmentAssets> {
       Promise.all(TEAM_BUILDING_FAMILIES.map((f) => loadBuildingFamily(f, 'blue'))),
       Promise.all(TEAM_BUILDING_FAMILIES.map((f) => loadBuildingFamily(f, 'red'))),
       Promise.all(NEUTRAL_BUILDING_FAMILIES.map((f) => loadBuildingFamily(f, ''))),
+      // Chenes de lisiere (2026-12-05, render/oaks.ts) : charges avec les decors, prets pour toute construction d'arbre.
+      OAKS_ON ? loadOaks() : Promise.resolve(),
     ]).then(
       ([rockMasses, rockTallMasses, rockFlatAccents, rockDebris, trees, allTrees, props, kaykitProps, blueBuildings, redBuildings, neutralBuildings]) => ({
         rockMasses,

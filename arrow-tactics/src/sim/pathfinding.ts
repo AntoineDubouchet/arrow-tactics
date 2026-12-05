@@ -1,5 +1,5 @@
 import { obstacleBounds, TILE, type ObstacleDef } from '../config/constants';
-import { orientedBoxBounds, orientedBoxOverlapsRect } from '../core/orientedBox';
+import { distanceToOrientedBox, orientedBoxBounds, orientedBoxOverlapsRect, type ContinuousFootprint } from '../core/orientedBox';
 import { wallLineCells } from '../core/wallLine';
 
 /**
@@ -66,6 +66,10 @@ export function buildPathGrid(obstacles: ObstacleDef[], boardWidth: number, boar
   const edges = new Uint8Array(boardWidth * boardHeight);
 
   const pads: ObstacleDef[] = [];
+  // Ce qui bloque chaque case (couloirs entre batiments, reopenCorridors) : 0 rien, i + 1 la seule empreinte
+  // footprints[i], OWNER_SEVERAL plusieurs empreintes, OWNER_SOLID un autre obstacle (arbre, rocher, mur...).
+  const owner = new Int32Array(boardWidth * boardHeight);
+  const footprints: ContinuousFootprint[] = [];
   for (const obstacle of obstacles) {
     // Bout de collision d'un gisement (2026-11-25) : aucune case bloquee par lui-meme ; les passages trop
     // etroits qu'il cree sont fermes apres cette boucle.
@@ -81,12 +85,16 @@ export function buildPathGrid(obstacles: ObstacleDef[], boardWidth: number, boar
       for (const c of wallLineCells(obstacle.line, obstacle.line.halfWidth)) {
         const tx = Math.floor(c.x + halfW);
         const tz = Math.floor(c.z + halfH);
-        if (tx >= 0 && tx < boardWidth && tz >= 0 && tz < boardHeight) blocked[tz * boardWidth + tx] = 1;
+        if (tx >= 0 && tx < boardWidth && tz >= 0 && tz < boardHeight) {
+          blocked[tz * boardWidth + tx] = 1;
+          owner[tz * boardWidth + tx] = OWNER_SOLID;
+        }
       }
       continue;
     }
     if (obstacle.footprint) {
-      rasterizeFootprint(blocked, obstacle.footprint, boardWidth, boardHeight, halfW, halfH);
+      footprints.push(obstacle.footprint);
+      rasterizeFootprint(blocked, obstacle.footprint, boardWidth, boardHeight, halfW, halfH, owner, footprints.length);
       continue;
     }
     const b = obstacleBounds(obstacle);
@@ -101,9 +109,13 @@ export function buildPathGrid(obstacles: ObstacleDef[], boardWidth: number, boar
     for (let tz = minTz; tz <= maxTz; tz++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         blocked[tz * boardWidth + tx] = 1;
+        owner[tz * boardWidth + tx] = OWNER_SOLID;
       }
     }
   }
+
+  // Couloirs entre batiments (2026-12-05) : rouverts avant les gisements ci-dessous, qui peuvent encore les fermer.
+  const corridors = reopenCorridors(blocked, owner, footprints, boardWidth, boardHeight, halfW, halfH);
 
   // PASSAGES TROP ETROITS contre un gisement agrandi (2026-11-25) : le rocher deborde de ses cases par ses deux
   // bouts, et sa collision avec (bodyPad : boite collee au cote, direction vers l'exterieur). Les cases qui bordent
@@ -134,7 +146,7 @@ export function buildPathGrid(obstacles: ObstacleDef[], boardWidth: number, boar
   for (const i of close) blocked[i] = 1;
   // Cases de bord restees libres : leur point de cheminement recule de la moitie du debord, au milieu de l'espace
   // que les corps peuvent vraiment occuper (deux bouts sur la meme case : decalages cumules).
-  let waypointShift: Map<number, { x: number; z: number }> | null = null;
+  let waypointShift: Map<number, { x: number; z: number }> | null = corridors.size > 0 ? corridors : null;
   for (const c of bitten) {
     if (blocked[c.i] === 1) continue;
     waypointShift ??= new Map();
@@ -163,8 +175,92 @@ export function cachedPathGrid(obstacles: ObstacleDef[], boardWidth: number, boa
   return grid;
 }
 
-/** Bloque les cases touchees par l'empreinte elargie de sa marge de navigation. */
-function rasterizeFootprint(blocked: Uint8Array, f: NonNullable<ObstacleDef['footprint']>, width: number, height: number, halfW: number, halfH: number): void {
+const OWNER_SOLID = -1;
+const OWNER_SEVERAL = -2;
+/** Points essayes dans une case de couloir : decalages depuis son centre, par pas de 0,15 case. */
+const CORRIDOR_SAMPLES = [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45];
+/** Paires de voisins opposes (direction de l'un ; l'autre est a l'oppose). */
+const OPPOSITE: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [1, 1], [1, -1]];
+
+/**
+ * COULOIRS ENTRE BATIMENTS (2026-12-05, retour d'Antoine : « les unites ont du mal a circuler entre les batiments [...]
+ * mon cavalier a du mal voire ne passe pas entre l'hotel de ville et la maison niveau 1 »). La rasterisation ferme un
+ * ecart de ~1,4 a ~2,4 cases selon son calage sur la grille, alors qu'un corps de 0,7 de rayon y passe : pour A*, le
+ * passage n'existait pas, et un Cavalier engage entre deux batiments faisait demi-tour pour les contourner.
+ *
+ * Une case bloquee par la seule marge d'empreintes (aucun autre obstacle) est rouverte quand :
+ *  - elle est PINCEE : deux voisins opposes (est-ouest, nord-sud ou en diagonale) sont bloques par des obstacles
+ *    DIFFERENTS. Le long d'un batiment seul, rien ne change : ses voisins opposes sont le meme batiment ou du libre ;
+ *  - un point de la case est a au moins 0,5 + marge (0,7 case, le rayon du Cavalier) de toutes les empreintes et des
+ *    cases pleines voisines. Son point de cheminement devient ce point, le plus proche du centre de la case.
+ * Decisions prises sur la grille d'avant, puis appliquees : le resultat ne depend pas de l'ordre des cases.
+ */
+function reopenCorridors(blocked: Uint8Array, owner: Int32Array, footprints: readonly ContinuousFootprint[], width: number, height: number, halfW: number, halfH: number): Map<number, { x: number; z: number }> {
+  const out = new Map<number, { x: number; z: number }>();
+  if (footprints.length === 0) return out;
+  const outside = (tx: number, tz: number): boolean => tx < 0 || tz < 0 || tx >= width || tz >= height;
+  const solidAt = (tx: number, tz: number): boolean => outside(tx, tz) || owner[tz * width + tx] === OWNER_SOLID;
+  const ownerAt = (tx: number, tz: number): number => (outside(tx, tz) ? OWNER_SOLID : blocked[tz * width + tx] ? owner[tz * width + tx]! : 0);
+  // Bornes elargies des empreintes : seules les proches d'une case sont mesurees.
+  const near = footprints.map((f) => orientedBoxBounds(f, 1.6));
+  const close: ContinuousFootprint[] = [];
+  for (let tz = 0; tz < height; tz++) {
+    for (let tx = 0; tx < width; tx++) {
+      const i = tz * width + tx;
+      const own = owner[i]!;
+      if (!blocked[i] || own === 0 || own === OWNER_SOLID) continue;
+      let pinched = false;
+      for (const [dx, dz] of OPPOSITE) {
+        const a = ownerAt(tx - dx, tz - dz), b = ownerAt(tx + dx, tz + dz);
+        if (a !== 0 && b !== 0 && (a !== b || a < 0)) {
+          pinched = true;
+          break;
+        }
+      }
+      if (!pinched) continue;
+      const cx = tx + 0.5 - halfW, cz = tz + 0.5 - halfH;
+      close.length = 0;
+      for (let k = 0; k < footprints.length; k++) {
+        const b = near[k]!;
+        if (cx >= b.minX && cx <= b.maxX && cz >= b.minZ && cz <= b.maxZ) close.push(footprints[k]!);
+      }
+      let best: { x: number; z: number } | null = null;
+      let bestD = Infinity;
+      for (const ox of CORRIDOR_SAMPLES) {
+        for (const oz of CORRIDOR_SAMPLES) {
+          const d2 = ox * ox + oz * oz;
+          if (d2 >= bestD) continue;
+          let ok = true;
+          for (const f of close) {
+            if (distanceToOrientedBox(f, cx + ox, cz + oz) < 0.5 + f.navigationPadding) {
+              ok = false;
+              break;
+            }
+          }
+          // Cases pleines voisines (arbre, rocher, mur, bord de carte) : toute la case compte, a 0,7 au moins.
+          for (let nz = -1; ok && nz <= 1; nz++) {
+            for (let nx = -1; ok && nx <= 1; nx++) {
+              if ((nx === 0 && nz === 0) || !solidAt(tx + nx, tz + nz)) continue;
+              const ex = Math.max(0, Math.abs(ox - nx) - 0.5), ez = Math.max(0, Math.abs(oz - nz) - 0.5);
+              if (Math.hypot(ex, ez) < 0.7) ok = false;
+            }
+          }
+          if (ok) {
+            best = { x: ox, z: oz };
+            bestD = d2;
+          }
+        }
+      }
+      if (best) out.set(i, best);
+    }
+  }
+  for (const i of out.keys()) blocked[i] = 0;
+  return out;
+}
+
+/** Bloque les cases touchees par l'empreinte elargie de sa marge de navigation ; note dans `owner` l'empreinte qui
+ *  les bloque (`id`), ou OWNER_SEVERAL si une autre empreinte les bloquait deja. */
+function rasterizeFootprint(blocked: Uint8Array, f: NonNullable<ObstacleDef['footprint']>, width: number, height: number, halfW: number, halfH: number, owner: Int32Array, id: number): void {
   const pad = f.navigationPadding;
   const b = orientedBoxBounds(f, pad);
   const minTx = Math.max(0, Math.floor(b.minX + halfW));
@@ -174,7 +270,12 @@ function rasterizeFootprint(blocked: Uint8Array, f: NonNullable<ObstacleDef['foo
   for (let tz = minTz; tz <= maxTz; tz++) {
     for (let tx = minTx; tx <= maxTx; tx++) {
       const cell = { minX: tx - halfW, maxX: tx + 1 - halfW, minZ: tz - halfH, maxZ: tz + 1 - halfH };
-      if (orientedBoxOverlapsRect(f, cell, pad)) blocked[tz * width + tx] = 1;
+      if (orientedBoxOverlapsRect(f, cell, pad)) {
+        const i = tz * width + tx;
+        blocked[i] = 1;
+        const o = owner[i]!;
+        owner[i] = o === 0 ? id : o === id || o === OWNER_SOLID ? o : OWNER_SEVERAL;
+      }
     }
   }
 }

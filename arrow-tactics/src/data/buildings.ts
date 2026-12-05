@@ -346,6 +346,19 @@ export function rankCostLadder(primary: 'gold' | 'food' | 'wood' | 'stone', seco
   return { [primary]: { ...RANK_COST_PRIMARY }, [secondary]: { ...RANK_COST_SECONDARY } };
 }
 
+/** PREMIERS RANGS A MOITIE PRIX (2026-12-05, decision d'Antoine : « reduire le cout des ameliorations de chaque batiment
+ *  jusqu'au niveau 3, il faut que ce soit plus simple sur les quelques premiers niveaux » ; son choix : moitie prix) :
+ *  facteur du bareme par niveau INTERNE (0 : rang N2, 1 : rang N3) ; au-dela, prix plein. Tous les batiments du bareme
+ *  et la Baliste : N2 50 + 40 (100 + 80 avant), N3 110 + 60 (220 + 120), N4 inchange (340 + 160). PROVISOIRE. */
+export const RANK_COST_EARLY_FACTORS: readonly number[] = [0.5, 0.5];
+
+/** Cout d'une ressource du bareme des rangs au niveau interne `level` (rang N`level + 2`) : base + pas x niveau, premiers
+ *  rangs a moitie prix (RANK_COST_EARLY_FACTORS) ; 0 sans cette ressource. Seule regle : batiments et Baliste. */
+export function rankLadderCost(entry: { base: number; step: number } | undefined, level: number): number {
+  if (!entry) return 0;
+  return Math.round((entry.base + entry.step * level) * (RANK_COST_EARLY_FACTORS[level] ?? 1));
+}
+
 export const BUILDINGS: Record<string, BuildingDef> = {
   /** Baril (2026-11-02) : objet NEUTRE destructible, pas une unite ni un
    *  batiment du joueur. Jamais achete (pas de cout), jamais cible

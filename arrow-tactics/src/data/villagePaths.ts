@@ -2,7 +2,7 @@ import { obstacleBounds } from '../config/constants';
 import { planFootprintBox, planParvis, type BuildingPlan } from '../config/buildingPlans';
 import type { SurfaceCellDef } from '../config/groundSurfaces';
 import { cellKey, resolveMapCells, type MapDef } from '../config/mapDef';
-import { startingBaseLayoutOf, type StartingBaseLayout } from '../config/startingBase';
+import { STARTING_BASE_WALLS_BUILT, startingBaseLayoutOf, type StartingBaseLayout } from '../config/startingBase';
 import { distanceToOrientedBox, orientedBoxBounds, orientedBoxContains, type OrientedBox } from '../core/orientedBox';
 import { buildingFootprintTiles } from './buildings';
 import { boxShape, buildingDirtShapes, COMPACT_APRON, dirtCells, dirtDistance, entrancePoint, hasEntrance, JOIN, pathShapes, shapesBounds, smallHoles, type DirtShape } from './settlementShapes';
@@ -443,8 +443,10 @@ export function villageMask(map: MapDef, compact = false): { shapes: DirtShape[]
     if (first) bare.push({ x: first.x, z: first.z, radius: 1.5 });
     if (last) bare.push({ x: last.x, z: last.z, radius: 1.6 });
   }
-  // Portes de l'enceinte : le sol y est pietine, et les touffes y sont retirees a l'apparition des murs.
-  for (const w of layout.walls) if (w.gates && w.gates.length > 0) bare.push({ x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, radius: 2.8 });
+  // Portes de l'enceinte : le sol y est pietine, et les touffes y sont retirees a l'apparition des murs. Camp sans
+  // palissade (2026-12-05, STARTING_BASE_WALLS_BUILT) : aucune porte, le bord des chemins garde ses touffes (sinon un
+  // disque nu restait a la place de chaque ancienne porte, autour des bouts de chemin).
+  if (STARTING_BASE_WALLS_BUILT) for (const w of layout.walls) if (w.gates && w.gates.length > 0) bare.push({ x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2, radius: 2.8 });
   return { shapes: compact ? dirt.maskShapes : dirt.shapes, hidden, plaza, bare };
 }
 
