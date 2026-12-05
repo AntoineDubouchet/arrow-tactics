@@ -295,9 +295,14 @@ export const STARTING_BASE_PRESETS: Readonly<Record<string, StartingBasePreset>>
     ballista: { dx: 3, dz: -9, worldFixed: true },
     campfire: { dx: 0, dz: 0, scale: 1.45 },
     enclosure: { type: 'palisade', sides: 16, radius: 21, gateLength: 2.4 },
+    // Cinq Villageois au depart (2026-12-05, demande d'Antoine : « fais demarrer le joueur avec 5 villageois » ; deux
+    // avant) : les trois nouveaux au sud du foyer, a cote des deux premiers.
     units: [
       { unitId: 'villageois', dx: -1.6, dz: 5.4, worldFixed: true },
       { unitId: 'villageois', dx: 3.2, dz: 4.8, worldFixed: true },
+      { unitId: 'villageois', dx: -3.4, dz: 6.6, worldFixed: true },
+      { unitId: 'villageois', dx: 0.6, dz: 6.8, worldFixed: true },
+      { unitId: 'villageois', dx: 4.8, dz: 6.4, worldFixed: true },
     ],
     hero: { dx: 1.2, dz: 4.6, worldFixed: true },
     deposits: [

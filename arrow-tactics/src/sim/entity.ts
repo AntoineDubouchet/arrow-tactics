@@ -36,6 +36,18 @@ export interface BuildingAttackState {
    *  portee, les plus proches d'abord ; s'il y en a moins que de fleches, les suivantes reprennent les memes cibles
    *  dans le meme ordre. */
   arrows: number;
+  /** Ecart au hasard de la vitesse de chaque fleche (fraction, +-) ; 0 : vitesse fixe. */
+  speedJitter: number;
+  /** Salve etalee (2026-12-04) : delai moyen entre deux fleches (s) et ecart au hasard (+-, s) ; 0 : toute la salve
+   *  au meme pas. */
+  shotDelay: number;
+  shotDelayJitter: number;
+  /** Degats de chaque fleche d'une salve par rapport a la precedente (1 : tous egaux). */
+  damageFactor: number;
+  /** Tir non guide : rayon (cases) de l'ecart au hasard autour du point vise ; null : fleche attachee a sa cible. */
+  aimSpread: number | null;
+  /** Salve en cours : rang de la prochaine fleche (1 a arrows - 1) et secondes avant son depart ; null sinon. */
+  volley: { next: number; timer: number } | null;
   /** Secondes avant le prochain tir possible. */
   timer: number;
   /** Cible conservee tant qu'elle reste valide et a portee. */

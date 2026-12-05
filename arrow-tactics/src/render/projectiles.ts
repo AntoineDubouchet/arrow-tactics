@@ -21,6 +21,12 @@ export interface SimulatedBolt {
   elapsed: number;
   duration: number;
   team: Team;
+  /** Tir non guide (2026-12-04) : point d'arrivee fixe au sol ; absent : la fleche suit sa cible. */
+  aimX?: number;
+  aimZ?: number;
+  /** Depart visuel en coordonnees MONDE (main de l'archer de la Tour qui l'a lachee, render/towerArchers.ts) ;
+   *  absent : bord du fut a `fromY` au-dessus du sol. */
+  start?: { x: number; y: number; z: number };
 }
 
 type Bolt = {
@@ -127,18 +133,19 @@ export class Projectiles {
         this.group.add(mesh);
       }
       const arc = (mesh.userData['arc'] as number | undefined) ?? 0;
-      const target = resolveTargetPosition(f.targetId);
+      // Non guidee (Tour, 2026-12-04) : vers son point d'arrivee fixe ; guidee : vers la position de sa cible.
+      const target = f.aimX !== undefined && f.aimZ !== undefined ? { x: f.aimX, z: f.aimZ } : resolveTargetPosition(f.targetId);
       const toX = target?.x ?? f.fromX;
       const toZ = target?.z ?? f.fromZ;
       const t = Math.min(1, lerp(f.prevElapsed, f.elapsed, alpha) / f.duration);
-      // Depart au bord du fut, du cote de la cible.
+      // Depart a la main de l'archer qui tire (Tour garnie), sinon au bord du fut, du cote de la cible.
       const len = Math.hypot(toX - f.fromX, toZ - f.fromZ) || 1;
       const outset = Math.min(f.fromOutset, len);
-      const startX = f.fromX + ((toX - f.fromX) / len) * outset;
-      const startZ = f.fromZ + ((toZ - f.fromZ) / len) * outset;
+      const startX = f.start ? f.start.x : f.fromX + ((toX - f.fromX) / len) * outset;
+      const startZ = f.start ? f.start.z : f.fromZ + ((toZ - f.fromZ) / len) * outset;
       // Relief : creneaux au-dessus du sol de la tour, arrivee au-dessus du
       // sol de la cible.
-      const fromY = f.fromY + surfaceY(f.fromX, f.fromZ);
+      const fromY = f.start ? f.start.y : f.fromY + surfaceY(f.fromX, f.fromZ);
       const toY = HEIGHT + surfaceY(toX, toZ);
       mesh.position.set(lerp(startX, toX, t), lerp(fromY, toY, t) + Math.sin(t * Math.PI) * arc, lerp(startZ, toZ, t));
       const dx = toX - startX;

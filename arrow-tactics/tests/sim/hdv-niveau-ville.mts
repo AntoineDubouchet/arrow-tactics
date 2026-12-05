@@ -67,9 +67,12 @@ const noTalents = () => ({ ...DEFAULT_META_PROGRESS, unlockedTalents: [], claime
   check('jamais en baisse : un rang deja au-dessus du niveau de la ville reste ; aucun changement sans montee de niveau', again.length === 0 && lower.length === 0 && run.upgrades.townhall === 5, { again, lower, rank: run.upgrades.townhall });
   run.upgrades.townhall = 2;
 
-  while (w.town.level < 14) w.addTownXp(50);
+  // ATTENTE ADAPTEE le 2026-12-05 (decision d'Antoine) : la ville s'arrete au niveau 10 (HERO_MAX_LEVEL) ; avant,
+  // elle montait au niveau 14 ici, l'Hotel de ville restant N10.
+  while (w.town.level < 10) w.addTownXp(50);
+  w.addTownXp(100_000);
   const c14 = PO.syncTownLevelRanks(run, progress, w);
-  check('plafond : ville au niveau 14, Hotel de ville N10', w.town.level >= 14 && J(c14) === '[{"buildingId":"townhall","level":9}]' && runUpgradeLevel(run.upgrades, 'townhall') === 9, { town: w.town.level, c14 });
+  check('plafond : ville au niveau 10 meme avec 100 000 XP de plus, Hotel de ville N10', w.town.level === 10 && J(c14) === '[{"buildingId":"townhall","level":9}]' && runUpgradeLevel(run.upgrades, 'townhall') === 9, { town: w.town.level, c14 });
 
   // ---- 3. Fiche.
   const hallMid = buildingUpgradeRowsAndAction('townhall', 2, run, { upgradePending: false, queueFull: false, townLevel: 3 });

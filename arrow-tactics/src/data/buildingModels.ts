@@ -77,6 +77,9 @@ export const PIECE_KINDS = {
   // 2026-12-01 (demande d'Antoine) : la torche des portes de palissade, a vraie flamme animee, posee par le jeu a la
   // place de la piece (render/buildingKit.ts) ; sa matiere n'est pas lue. Aucune lumiere.
   torche: { nom: 'Torche (feu réel)', famille: 'divers', matiere: 'bois', aide: 'Torche à vraie flamme animée, celle des portes de palissade : manche debout, flamme en haut (+Y) ; centre de la pièce au milieu de la torche. Pas de lumière, la matière ne compte pas', taille: [0.14, 1.05, 0.14] },
+  // 2026-12-05 (demande d'Antoine, fenetres de nuit) : INVISIBLE le jour, allumee la nuit (render/buildingKit.ts,
+  // lueurs ; render/dayNight.ts) ; sa matiere n'est pas lue. Un modele qui en a une n'a plus d'allumage automatique.
+  lueur: { nom: 'Lueur de fenêtre (nuit)', famille: 'divers', matiere: 'toile', aide: 'Invisible le jour, s’allume la nuit (ambre) : à poser dans une fenêtre, juste devant son fond (largeur X, hauteur Y, épaisseur Z). Dès qu’un modèle en a une, ses fenêtres ne s’allument plus toutes seules. La matière ne compte pas', taille: [0.3, 0.4, 0.02] },
 } as const satisfies Record<string, { nom: string; famille: PieceFamily; matiere: PieceMatter; aide: string; taille: readonly [number, number, number] }>;
 export type PieceKind = keyof typeof PIECE_KINDS;
 
@@ -99,6 +102,13 @@ export const PIECE_MATTERS = {
   // 2026-11-30 (champ de la Maison) : terre labouree et plants.
   terre: 'Terre',
   feuillage: 'Feuillage',
+  // 2026-12-04 (demande d'Antoine) : six matieres de plus, teintes FIXES pour toutes les factions (render/buildingKit.ts).
+  'or-vieilli': 'Or vieilli',
+  'marbre-blanc': 'Marbre blanc',
+  'enduit-chaux': 'Enduit à la chaux',
+  'cuivre-patine': 'Cuivre patiné',
+  'email-bleu-nuit': 'Émail bleu nuit',
+  'verre-grenat': 'Verre grenat',
 } as const satisfies Record<string, string>;
 export type PieceMatter = keyof typeof PIECE_MATTERS;
 

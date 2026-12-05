@@ -27,6 +27,9 @@ export class BuildingView {
   /** Vitres allumees (ambiance de nuit d'essai, render/windowGlow.ts) : eteintes pendant le chantier et apres la
    *  destruction. */
   private readonly windowGlows: WindowGlow[] = [];
+  /** Lueurs de fenetre des modeles d'atelier (2026-12-05, render/buildingKit.ts) : cachees pendant le chantier et apres
+   *  la destruction ; le cycle jour/nuit regle leur materiau commun. */
+  private readonly nightGlows: THREE.Object3D[] = [];
   private flashTimer = 0;
   /** Opacité de chantier appliquée (setConstruction), 1 = construit. */
   private constructionOpacity = 1;
@@ -43,6 +46,9 @@ export class BuildingView {
     vfxGroup: THREE.Group,
   ) {
     this.damageFx = new BuildingDamageFx(mesh, vfxGroup);
+    mesh.traverse((obj) => {
+      if (obj.userData['nightGlow']) this.nightGlows.push(obj);
+    });
     mesh.traverse((obj) => {
       // Battant d'un rempart d'atelier (render/wallModels.ts, 2026-11-29) : ouverture complete lue dans son modele
       // (radians, sens de Three.js ; quart de tour par defaut).
@@ -72,6 +78,11 @@ export class BuildingView {
     });
   }
 
+  /** Racine du modele dans la scene (garnison de la Tour, render/towerArchers.ts : postes places par sa matrice). */
+  get root(): THREE.Object3D {
+    return this.mesh;
+  }
+
   /** À appeler sur CombatEvent 'hit' visant ce bâtiment. */
   playHit(): void {
     if (this.destroyed) return;
@@ -87,6 +98,7 @@ export class BuildingView {
     this.destroyed = true;
     this.flashTimer = 0;
     for (const g of this.windowGlows) g.value = 0;
+    for (const o of this.nightGlows) o.visible = false;
     this.damageFx.collapse();
   }
 
@@ -95,6 +107,7 @@ export class BuildingView {
   setConstruction(progress: number | null): void {
     const opacity = progress === null ? 1 : 0.3 + 0.5 * Math.min(1, Math.max(0, progress));
     for (const g of this.windowGlows) g.value = progress === null && !this.destroyed ? 1 : 0;
+    for (const o of this.nightGlows) o.visible = progress === null && !this.destroyed;
     if (this.constructionOpacity === opacity) return;
     this.constructionOpacity = opacity;
     for (const mat of this.materials) {
@@ -163,6 +176,7 @@ export class BuildingView {
     // Vitres rallumees (G78) : playDestroy les eteint ; sans cela, la tour de la Baliste (vue unique, remise a zero
     // et jamais reconstruite) restait eteinte hors bataille jusqu'au setConstruction de la bataille suivante.
     for (const g of this.windowGlows) g.value = this.constructionOpacity >= 1 ? 1 : 0;
+    for (const o of this.nightGlows) o.visible = this.constructionOpacity >= 1;
   }
 
   /** Vue abandonnee (batiment de run retire) : retire ses debris et libere

@@ -34,14 +34,30 @@ poleGeometry.translate(0, 0.4, 0);
 const flagGeometry = new THREE.PlaneGeometry(0.32, 0.2);
 flagGeometry.translate(0.16, 0.68, 0);
 
+/** Clignotement de l'anneau a la pose du point (2026-12-05, demande d'Antoine : « il faut que l'anneau du drapeau
+ *  clignote au moment du clic ») : duree, demi-periode (allume / eteint), et grossissement au depart (decroit). */
+const BLINK_SECONDS = 0.9;
+const BLINK_HALF_PERIOD = 0.15;
+const BLINK_SCALE = 0.4;
+
 export class RallyMarkers {
   readonly group = new THREE.Group();
   private readonly markers = new Map<number, Marker>();
+  /** Batiment -> instant (performance.now) de la pose de son point : clignotement en cours. */
+  private readonly blinks = new Map<number, number>();
+
+  /** Pose d'un point de ralliement (clic) : l'anneau du drapeau de ces batiments clignote, meme si le point
+   *  n'est applique qu'au pas suivant de la simulation (le marqueur le rattrape). */
+  blink(buildingIds: readonly number[]): void {
+    const now = performance.now();
+    for (const id of buildingIds) this.blinks.set(id, now);
+  }
 
   /** `sourceRadiusOf` : rayon de l'anneau de la source d'id donne, null si elle n'est plus exploitable. */
   sync(entities: readonly Entity[], selectedIds: ReadonlySet<number>, visible: boolean, sourceRadiusOf: (nodeId: number) => number | null = () => null): void {
     this.group.visible = visible;
     const seen = new Set<number>();
+    const now = performance.now();
     for (const b of entities) {
       if (!b.alive || !b.isBuilding || b.team !== 'player' || !b.rally) continue;
       seen.add(b.id);
@@ -67,6 +83,19 @@ export class RallyMarkers {
       const y = surfaceY(fx, fz);
       m.root.position.set(fx, y, fz);
       (m.ring.material as THREE.MeshBasicMaterial).opacity = selected ? 0.85 : 0.25;
+      // Clignotement de la pose : anneau du pied (ou contour de la source) allume et eteint, un peu grossi au depart.
+      const blinkStart = this.blinks.get(b.id);
+      const t = blinkStart === undefined ? Infinity : (now - blinkStart) / 1000;
+      if (t > BLINK_SECONDS) this.blinks.delete(b.id);
+      const blinking = t <= BLINK_SECONDS;
+      const scale = blinking ? 1 + BLINK_SCALE * (1 - t / BLINK_SECONDS) : 1;
+      m.ring.scale.setScalar(scale);
+      m.source.scale.setScalar(scale);
+      if (blinking) {
+        const on = Math.floor(t / BLINK_HALF_PERIOD) % 2 === 0;
+        (m.ring.material as THREE.MeshBasicMaterial).opacity = on ? 1 : 0.1;
+        m.sourceMaterial.opacity = on ? 1 : 0.1;
+      }
       (m.flag.material as THREE.MeshBasicMaterial).opacity = selected ? 0.95 : 0.3;
       m.line.visible = selected;
       if (selected) {
@@ -83,6 +112,13 @@ export class RallyMarkers {
       m.sourceMaterial.dispose();
       this.markers.delete(id);
     }
+  }
+
+  /** Controles : par batiment, opacite et echelle de l'anneau du pied et du contour de source, clignotement en cours. */
+  inspect(): Record<number, { ring: number; ringScale: number; ringVisible: boolean; source: number; sourceVisible: boolean; blinking: boolean }> {
+    const out: Record<number, { ring: number; ringScale: number; ringVisible: boolean; source: number; sourceVisible: boolean; blinking: boolean }> = {};
+    for (const [id, m] of this.markers) out[id] = { ring: (m.ring.material as THREE.MeshBasicMaterial).opacity, ringScale: m.ring.scale.x, ringVisible: m.ring.visible, source: m.sourceMaterial.opacity, sourceVisible: m.source.visible, blinking: this.blinks.has(id) };
+    return out;
   }
 
   private create(id: number): Marker {

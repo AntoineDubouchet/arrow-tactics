@@ -755,18 +755,33 @@ export function movementSystem(
       // sinon echec propre. Corps a corps et unites de retrait (Oracle) : poursuite d'avant, inchangee.
       const blast = areaBlastOf(e);
       const ranged = blast !== undefined || (e.stats.engageRange === undefined && !isMeleeAttack(e.stats));
+      // Poursuite AUTONOME au corps a corps (Garde, defense locale, assaut ; ni ordre d'attaque sur cette cible, ni
+      // Provocation, ni zone de chasse) : une route qui sortirait de l'aggro de la cible n'est pas suivie (2026-12-05,
+      // video d'Antoine : Heros en defense locale qui faisait des allers-retours derriere une palissade ; le detour par
+      // une porte lointaine lui faisait lacher la cible en chemin, le point d'alerte le ramenait, il la reprenait).
+      const autonomous = e.tauntSourceId === null && e.huntZone === null && !(e.order.type === 'attack' && e.order.targetEntityId === target.id);
+      const leash = !ranged && autonomous ? { range: e.stats.aggroRange, rejected: false } : undefined;
       const routeFound = ranged
         ? pursueRanged(e, target, blast, obstacles, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e))
-        : pursueTargetWithPathfinding(e, target, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e));
+        : pursueTargetWithPathfinding(e, target, teamObstacles(e), teamGrid(e), subDt, bodyClearanceFor(e), undefined, true, leash);
       // Attaque ciblee vers une cible sans aucune route (A* ne trouve rien,
       // plateau deconnecte) ni, pour une unite a distance, aucun point de tir :
       // l'ordre echoue au lieu de laisser l'unite tourner indefiniment avec
       // l'evitement local. Poursuite autonome : une unite a distance ecarte la
       // cible un moment (targetingSystem) et tient sa position ; un corps a
-      // corps garde son comportement d'avant (repli sur l'evitement local).
+      // corps aussi quand sa seule route sortirait de l'aggro (meme delai,
+      // RANGED_TARGET_RETRY_SECONDS ; elle revient en deca de sa portee :
+      // cible ordinaire tout de suite) ; sans aucune route, il garde son
+      // comportement d'avant (repli sur l'evitement local).
       if (!routeFound && e.tauntSourceId === null) {
         if (e.order.type === 'attack' && e.order.targetEntityId === target.id) finishOrder(e, orderEvents, 'failed', 'unreachable');
         else if (ranged) setTargetAside(e, target.id);
+        else if (leash?.rejected) {
+          // Cible lachee des maintenant : les sous-pas suivants de ce pas suivent l'ordre (point d'alerte, Garde),
+          // pas l'evitement local vers elle.
+          setTargetAside(e, target.id);
+          e.targetId = null;
+        }
       }
     }
 
@@ -1595,10 +1610,14 @@ function paceGroup(members: Entity[], dt: number): void {
  * l'evitement reactif, un chemin en grille ne peut pas se retrouver "dans
  * une impasse" au milieu d'un bosquet : A* a une vue complete du plateau.
  */
-/** Renvoie false uniquement quand A* ne trouve AUCUNE route vers la cible
+/** Renvoie false quand A* ne trouve AUCUNE route vers la cible
  *  (plateau deconnecte) — utilise pour faire echouer une attaque ciblee. Le
- *  deplacement de repli de ce cas reste celui d'avant. */
-function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: ObstacleDef[], grid: PathGrid, subDt: number, bodyClearance: number, route?: { x: number; z: number }, reactive = true): boolean {
+ *  deplacement de repli de ce cas reste celui d'avant. `leash` (poursuite
+ *  autonome, 2026-12-05) : une route NOUVELLE dont un point s'eloigne de la
+ *  cible au-dela de `leash.range` (l'aggro : le ciblage lacherait la cible en
+ *  chemin) est refusee avant tout pas : `rejected` vrai, false renvoye, aucun
+ *  deplacement. */
+function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: ObstacleDef[], grid: PathGrid, subDt: number, bodyClearance: number, route?: { x: number; z: number }, reactive = true, leash?: { range: number; rejected: boolean }): boolean {
   // Piece de mur V2 (2026-11-02) : on vise le point du mur le plus proche, du
   // cote de l'unite, au contact. Viser son centre (case bloquee par la ligne)
   // laissait A* choisir une case libre quelconque, parfois de l'autre cote.
@@ -1632,6 +1651,14 @@ function pursueTargetWithPathfinding(e: Entity, target: Entity, obstacles: Obsta
     e.pathGoalTileX = goalTileX;
     e.pathGoalTileZ = goalTileZ;
     noRoute = e.path === null;
+    // Detour qui sortirait de l'aggro de la cible (meme mesure que le ciblage, targetDistance) : refuse.
+    if (leash && e.path && e.path.some((p) => targetDistance(p.x, p.z, target) > leash.range)) {
+      e.path = null;
+      e.steerX = null;
+      e.steerZ = null;
+      leash.rejected = true;
+      return false;
+    }
   }
 
   // Deja sur la bonne case, et seule la marge de corps ecartait la ligne droite

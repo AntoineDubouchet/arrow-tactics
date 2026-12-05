@@ -56,6 +56,20 @@ export interface BuildingAttackConfig {
   cooldownSeconds: number;
   /** Vitesse de la fleche (cases/s) : duree de vol = distance / vitesse. */
   projectileSpeed: number;
+  /** Ecart au hasard de la vitesse de CHAQUE fleche, en fraction de `projectileSpeed` (0,15 : +-15 %). Absent : 0. */
+  projectileSpeedJitter?: number;
+  /** Salve etalee (2026-12-04, demande d'Antoine) : delai MOYEN entre deux fleches d'une salve (s) et ecart au hasard
+   *  autour de ce delai (+-, s). La recharge compte depuis la 1re fleche ; la salve suivante ne part jamais avant la
+   *  fin de la precedente. Absents : 0 (toute la salve part au meme pas). */
+  volleyShotDelaySeconds?: number;
+  volleyShotDelayJitterSeconds?: number;
+  /** Degats de chaque fleche d'une salve par rapport a la PRECEDENTE (0,75 : -25 % a chaque nouvelle fleche).
+   *  Absent : 1. */
+  volleyDamageFactor?: number;
+  /** Tir NON GUIDE (2026-12-04, demande d'Antoine) : chaque fleche vise un point au sol (position anticipee de sa
+   *  cible a l'arrivee, plus un ecart au hasard dans un disque de ce rayon, en cases) et touche l'ennemi qui s'y
+   *  trouve a l'arrivee, sinon elle est ratee. Absent : fleche attachee a sa cible (touche si elle vit encore). */
+  aimSpreadTiles?: number;
   /** Point de depart VISUEL de la fleche, jamais lu par la simulation :
    *  hauteur (monde) sous l'avant-toit du modele, et decalage horizontal
    *  depuis le centre du batiment vers la cible (bord du fut), pour qu'elle
@@ -65,6 +79,45 @@ export interface BuildingAttackConfig {
   /** Hauteur de depart VISUELLE par rang affiche (index 0 = N1), pour un modele dont la plateforme de tir monte
    *  avec le rang (Tour N1 a N10) ; absente ou plus courte : `launchHeight`. Jamais lue par la simulation. */
   launchHeightByLevel?: readonly number[];
+  /** Garnison VISUELLE (rendu seulement, jamais lue par la simulation) : archers postes sur la plateforme du modele
+   *  d'atelier, qui tirent chacun leur tour les fleches de la salve (render/towerArchers.ts). */
+  garrison?: TowerGarrisonConfig;
+}
+
+/** Archers d'une Tour (2026-12-04, demande d'Antoine : « mettre au moins un archer dans la tour et qui synchronise son
+ *  animation avec le tir de la tour »). Rendu seulement. */
+export interface TowerGarrisonConfig {
+  /** Nombre d'archers par niveau affiche (index 0 = N1 ; au-dela : la derniere valeur), jamais plus que de fleches par
+   *  salve (2026-12-05, demande d'Antoine : 3 au plus sur une plateforme, archers etales sur les niveaux ; avant : un
+   *  par fleche, 4 au plus). */
+  archersByLevel: readonly number[];
+  /** Hauteur du sol de la plateforme du modele d'atelier par niveau affiche (index 0 = N1), en coordonnees du
+   *  modele. */
+  floorHeightByLevel: readonly number[];
+  /** Ronde (2026-12-04, demande d'Antoine : « une petite ronde, pas grand-chose, juste assez pour donner vie a la
+   *  garde ») : tour de la plateforme par des coins (x, z du modele, dans l'ordre) qui dependent du niveau affiche
+   *  (`layouts` : le dernier dont `fromLevel` est atteint), a `speed` cases/s, pause de `pauses[k]` s au coin k (regard
+   *  vers l'exterieur). Tous les archers suivent le meme circuit, decales dans le temps d'un tour / nombre d'archers.
+   *  Interrompue tant que la Tour a une cible (tir sur place), reprise au meme point. */
+  round: {
+    layouts: readonly { fromLevel: number; corners: readonly (readonly [number, number])[] }[];
+    speed: number;
+    pauses: readonly number[];
+  };
+  /** Etage du dessous (2026-12-05, demande d'Antoine : « a partir du niveau 9 de la tour tu peux mettre deux archers au
+   *  premier etage et deux archers au second ») : a partir de `fromLevel`, `archers` archers (un sur deux dans l'ordre
+   *  de tir) font leur ronde a la hauteur `floorHeight` (coordonnees du modele), d'une baie a l'autre : `corners` = x,
+   *  z, puis la direction du regard (x, z) pendant la pause, face a la baie ; `pauses[k]` s a la baie k. Meme vitesse
+   *  que la ronde du haut. */
+  lowerFloor?: {
+    fromLevel: number;
+    archers: number;
+    floorHeight: number;
+    corners: readonly (readonly [number, number, number, number])[];
+    pauses: readonly number[];
+  };
+  /** Echelle des archers poses par rapport a une unite (plateformes couvertes basses aux N3 a N6). */
+  scale: number;
 }
 
 export interface BuildingDef {
@@ -578,13 +631,62 @@ export const BUILDINGS: Record<string, BuildingDef> = {
       // 25 depuis le 2026-11-30 (decision d'Antoine, meme portee que la Baliste ; 12 avant). PROVISOIRE.
       rangeTiles: 25,
       cooldownSeconds: 2.5,
-      projectileSpeed: 18,
+      // TIR EN SALVE NON GUIDE (2026-12-04, demande d'Antoine : « la tour est actuellement trop forte ») : une fleche
+      // toutes les 0,3 s en moyenne (0,2 a 0,4 s) dans une salve, chacune a 75 % des degats de la precedente ; salve
+      // suivante jamais avant la fin de la precedente ; chaque fleche vise la position anticipee de sa cible a 0,6 case
+      // pres et touche ce qui s'y trouve (« raté » sinon) ; 30 cases/s +-15 % (18 avant, fleche guidee). PROVISOIRE.
+      projectileSpeed: 30,
+      projectileSpeedJitter: 0.15,
+      volleyShotDelaySeconds: 0.3,
+      volleyShotDelayJitterSeconds: 0.1,
+      volleyDamageFactor: 0.75,
+      aimSpreadTiles: 0.6,
       // Ancien modele achete (echelle 0,8) : fut jusqu'a ~2,3, avant-toit vers 2,4-2,5 ; fut d'environ 1,2 de large.
       launchHeight: 2.15,
       launchOutset: 0.65,
       // Modele d'atelier (taille reelle) : plancher de guet a 1,6 du N1 au N6, terrasse crenelee a 2,47 aux N7 et
       // N8, chemin de ronde a 3,51 aux N9 et N10 ; depart a hauteur de tireur au-dessus.
       launchHeightByLevel: [1.9, 1.9, 1.9, 1.9, 1.9, 1.9, 2.75, 2.75, 3.8, 3.8],
+      // Garnison (2026-12-04, demande d'Antoine ; choix d'Antoine : 1 a 4 archers selon le rang, fleches qui partent de
+      // leur main) : chacun son tour (nombre par niveau : voir plus bas, 2026-12-05). Sols du modele : plancher de
+      // guet (1,64) du N1 au N6, terrasse (2,50) aux N7-N8, chemin de ronde (3,55) aux N9-N10 ; plateforme centree
+      // sur (-0,1 ; -0,08). Ronde : a l'interieur des montants d'angle du guet du N1 au N6 (tour de 2,2 cases) ; le long
+      // du parapet de la terrasse aux N7-N8 (faces interieures a 0,52 / -0,68 en z, -0,70 / 0,50 en x) et du chemin de
+      // ronde aux N9-N10 (murs des baies : 0,47 / -0,63 en z, -0,65 / 0,45 en x), a 0,15 case au moins des murs.
+      // 2026-12-05 (demande d'Antoine : « vers le niveau 7 il y a 4 archers [...] ils n'ont plus la place de bouger. Cap
+      // cela a trois archers par tour [...] de facon plus etalee sur les niveaux », puis deux au premier etage et deux au
+      // second a partir du N9) : 1 archer du N1 au N3, 2 du N4 au N6, 3 aux N7-N8 (terrasse), 4 aux N9-N10 dont 2 dans
+      // la salle a baies sous le chemin de ronde (plancher de la terrasse, 2,50 ; plafond 3,55). Ronde du dessous : d'une
+      // baie a l'autre (deux au sud, une a l'est, deux au nord, une a l'ouest ; faces interieures des murs a 0,475 /
+      // -0,635 en z, 0,455 / -0,655 en x), a 0,13 case du mur, face a l'ouverture.
+      garrison: {
+        archersByLevel: [1, 1, 1, 2, 2, 2, 3, 3, 4, 4],
+        floorHeightByLevel: [1.64, 1.64, 1.64, 1.64, 1.64, 1.64, 2.5, 2.5, 3.55, 3.55],
+        round: {
+          layouts: [
+            { fromLevel: 1, corners: [[-0.38, 0.18], [0.18, 0.18], [0.18, -0.36], [-0.38, -0.36]] },
+            { fromLevel: 7, corners: [[-0.46, 0.36], [0.26, 0.36], [0.26, -0.48], [-0.46, -0.48]] },
+            { fromLevel: 9, corners: [[-0.5, 0.32], [0.3, 0.32], [0.3, -0.48], [-0.5, -0.48]] },
+          ],
+          speed: 0.35,
+          pauses: [1.6, 1.0, 2.0, 1.2],
+        },
+        lowerFloor: {
+          fromLevel: 9,
+          archers: 2,
+          floorHeight: 2.5,
+          corners: [
+            [-0.385, 0.345, 0, 1],
+            [0.185, 0.345, 0, 1],
+            [0.325, -0.085, 1, 0],
+            [0.185, -0.505, 0, -1],
+            [-0.385, -0.505, 0, -1],
+            [-0.525, -0.085, -1, 0],
+          ],
+          pauses: [2.2, 1.4, 1.8, 1.2, 2.0, 1.5],
+        },
+        scale: 0.8,
+      },
     },
   },
   // Eglise : produit l'Oracle et le Vengeur. Le Mage est au Sanctuaire depuis
@@ -595,6 +697,11 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // « +5 PV du batiment » etait un placeholder) : progression a redefinir
   // plus tard avec le gameplay soutien (docs/ROADMAP.md). Batiment plus
   // tardif (35 or). Valeurs PROVISOIRES.
+  // 2026-12-04 (demande d'Antoine) : son Eglise des Veilleurs validee (public/batiments/eglise.json, dix niveaux, 2 x 2)
+  // remplace le modele KayKit `blue_church` (cle d'equipe et repli) ; Oracle et Vengeur sortent par l'entree du modele.
+  // RANG du type, de N1 a N10 (decision d'Antoine, meme jour), partage par toutes les Eglises et montre par leur
+  // modele : seulement +15 % de PV par rang (regle commune des rangs, 2026-11-30) ; aucun effet de soutien propre pour
+  // l'instant (a definir avec le gameplay soutien). Bareme des rangs bois + pierre, PROVISOIRE.
   church: {
     id: 'church',
     displayName: 'Église',
@@ -613,6 +720,11 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     buildingModel: 'blue_church',
     footprintTilesX: 2,
     footprintTilesZ: 2,
+    // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
+    upgradeCostLadder: rankCostLadder('wood', 'stone'),
+    upgradeScope: 'run',
+    maxUpgradeLevel: 9,
+    modelLevelFollowsRank: true,
     recruitmentUnlock: { unitIds: ['oracle', 'vengeur'] },
   },
   // Sanctuaire (2026-11-03) : batiment de magie, producteur standard (file,
@@ -620,9 +732,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // (2026-11-05, Pass 2) : Mages +3 PV, +2 degats de Boule de feu (l'ancien
   // niveau de Forge du Mage), global a la run et retroactif ; plus de PV du
   // batiment. Modele KayKit `blue_shrine`. Valeurs PROVISOIRES.
+  // 2026-12-04 (demande d'Antoine : « elle vient remplacer le sanctuaire mais avec les memes effets et amelioration ») :
+  // son Ecole de magie validee (public/batiments/ecole-de-magie.json, dix niveaux, 2 x 2) remplace le modele KayKit
+  // `blue_shrine` (cle d'equipe et repli) et donne son nom au batiment (decision d'Antoine) ; identifiant `shrine`
+  // inchange (sauvegardes). Memes effets, meme amelioration plafonnee au N2 : le modele montre N1, puis N2 ; les Mages
+  // sortent par l'entree du modele.
   shrine: {
     id: 'shrine',
-    displayName: 'Sanctuaire',
+    displayName: 'École de magie',
     requiredTownLevel: 1,
     maxHp: 480 * HP_PER_PIP,
     radius: 1.0,
@@ -640,6 +757,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
     maxUpgradeLevel: 1,
+    modelLevelFollowsRank: true,
     rosterBonusPerLevel: { mage: { hp: 70, attack: 14 } },
     recruitmentUnlock: { unitIds: ['mage'] },
     description: 'Produit le Mage',

@@ -106,7 +106,7 @@ import { EditorUI, type PropertiesSubject } from './editor/editorUI';
 import { downloadMapDef, exportMapDef, loadMapDefFromFile } from './editor/mapSerializer';
 import { attachBallistaEngine, buildBallistaTowerPlatform, cloneBallistaForThumbnail, playBallistaShot, tickBallista } from './render/ballista';
 import { BallistaImpactVfx } from './render/ballistaImpactVfx';
-import { atelierBuildingPlans, atelierModelOf, createAtelierInstance, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
+import { atelierBuildingPlans, atelierModelOf, atelierShownLevel, createAtelierInstance, loadAtelierModels, setAtelierRankLevel } from './render/buildingAtelier';
 import { planExitPoint, planFootprintBox, planRectBox, planToWorld } from './config/buildingPlans';
 import { BattleSelection, isInScreenRect, pickEntityAtScreen, selectableUnitsInScreenRect, type ScreenRect } from './render/battleSelection';
 import { attachUnitSelectionRing, createUnitSelectionRing, exposeRingsForShaderWarmup, placeUnitSelectionRing, teamColor, unitRingTone } from './render/unitSelectionRing';
@@ -133,7 +133,10 @@ import { LOOK_PRESETS, lookSettings, setLookPreset } from './render/look';
 import { GROUND_LOOKS, setGroundLook, setGroundPresetTint, setGroundSwatchLight, setGroundVariation } from './render/groundLook';
 import { VISUAL_PRESET_SETTINGS, VISUAL_PRESETS, type VisualPresetSettings } from './render/visualPreset';
 import { setTuftTint } from './render/grassTufts';
-import { setActiveGroundMist, setMistLights, tickMistClock } from './render/groundMist';
+import { mistShared, setActiveGroundMist, setMistLights, tickMistClock } from './render/groundMist';
+import { dayNightCycleSeconds, nightFactorAt } from './render/dayNight';
+import { setNightGlow } from './render/buildingKit';
+import { AMBIANCE_SETTINGS, ambiance } from './render/ambiance';
 import { applyContactShadingTo, boxStamp, BUILDING_FEATHER, BUILDING_INSET, setActiveContactMap, wallStamp, type ContactStamp } from './render/contactMap';
 import { setActiveWaterField, WaterField } from './render/waterField';
 import { BERRY_BUSH_EMPTY_MODEL } from './render/props';
@@ -143,10 +146,11 @@ import { reliefBrushCore, reliefBrushOrigin, resolveMapHeightField, type ReliefB
 import { UnitMovePreview, type UnitMovePreviewItem } from './render/unitMovePreview';
 import { DEFAULT_LAUNCH_HEIGHT, PlayerArrowView, preloadPlayerArrowModel } from './render/playerArrowView';
 import { Projectiles } from './render/projectiles';
+import { TowerArchers, type GarrisonedTower } from './render/towerArchers';
 import { Renderer, type CameraViewState } from './render/renderer';
 import { installPerfProbe, perfProbeRequested } from './render/perfProbe';
 import { WarmLights } from './render/warmLights';
-import { mistUnitMaskOn, setMistClearanceMap, setMistCloudsScene, setMistCloudUnits } from './render/mistClouds';
+import { mistCloudUniforms, mistUnitMaskOn, setMistClearanceMap, setMistCloudsScene, setMistCloudUnits } from './render/mistClouds';
 import { MistClearanceMap, mistClearanceSource, type ClearanceSource } from './render/mistClearance';
 import { buildUnit } from './render/unitMesh';
 import { UnitViews } from './render/unitViews';
@@ -203,7 +207,8 @@ import { getTechnology } from './data/technologies';
 import { FOG_GRID_MARGIN, FOG_GUESSED_EXTRA, FogOfWar, markGameplayOverlay, type VisionSource } from './render/fogOfWar';
 import { boxShape, circleShape, createRingMesh, drapedRingGeometry, OrderTargetRing, RING_LIFT, ringMaterial, setRingZoom, StaticRings, type OrderRingTarget, type RingShape, type StaticRingTarget } from './render/groundRing';
 import { randomSeed } from './core/rng';
-import { buildingAttackLaunchHeight, effectiveBuildingAttack, effectiveBuildingMaxHp, getEffectiveBuildingCost } from './run/buildingUpgradeEffects';
+import { buildingAttackLaunchHeight, effectiveBuildingAttack, effectiveBuildingAttackRange, effectiveBuildingMaxHp, getEffectiveBuildingCost } from './run/buildingUpgradeEffects';
+import { buildingAttackReach } from './sim/systems/buildingAttack';
 import { buildingMaterialCost, canAffordMaterials, payMaterials } from './run/buildingCosts';
 import { computePlayerUnitStats, playerUnitMaxHp } from './run/playerUnitStats';
 import {
@@ -268,7 +273,7 @@ import { ActionProgressBar } from './ui/actionProgress';
 import { EQUIPMENT, type EquipmentSlot } from './data/equipment';
 import { applyHeroEquipmentVisual } from './render/heroEquipmentView';
 import { ItemDropViews } from './render/itemDropViews';
-import { BuildMenu, type BuildChoice } from './ui/buildMenu';
+import { BuildMenu, type BuildChoice, type BuildMenuGroup } from './ui/buildMenu';
 import { KeyHighlights } from './ui/keyHighlight';
 import { buildMinimapTerrain, Minimap, type MinimapDot, type MinimapFrame, type MinimapTerrain } from './ui/minimap';
 import { WorldLabel } from './ui/worldLabel';
@@ -758,6 +763,8 @@ renderer.scene.add(buildingOrderRing.mesh);
 const spellCastVfxView = new SpellCastVfxView();
 renderer.scene.add(spellCastVfxView.group);
 renderer.scene.add(projectiles.group);
+// Archers de la Tour (2026-12-04, rendu seulement : render/towerArchers.ts).
+const towerArchers = new TowerArchers(renderer.scene);
 renderer.scene.add(playerArrowView.group);
 renderer.scene.add(telegraphView.group);
 renderer.scene.add(fireballView.group);
@@ -1364,6 +1371,7 @@ function setupTestBattle(): void {
   unitViews.clear();
   combatOverlay.clear();
   projectiles.clear();
+  towerArchers.clear();
   playerArrowView.clear();
   telegraphView.clear();
   fireballView.clear();
@@ -1718,6 +1726,7 @@ function startSurvivalWorld(): void {
   unitViews.clear();
   combatOverlay.clear();
   projectiles.clear();
+  towerArchers.clear();
   playerArrowView.clear();
   telegraphView.clear();
   fireballView.clear();
@@ -2012,6 +2021,12 @@ async function launchNewRun(): Promise<void> {
     const restoreSite = ringCentre ? exposeConstructionForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
     // Fantome de pose (2026-11-30) : variante translucide et sans brume du meme materiau (premier fantome : ~1,4 s).
     const restoreGhost = ringCentre ? exposeGhostForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
+    // Archer anime de la Tour (2026-12-04, render/towerArchers.ts) : sa premiere apparition, a la premiere Tour
+    // terminee, compilait un programme en plus de 2 s (mesure, navigateur sans cache). Meme modele que l'Archer recrute.
+    const restoreTowerArcher = ringCentre ? towerArchers.exposeForShaderWarmup(ringCentre.x, surfaceY(ringCentre.x, ringCentre.z) + 0.5, ringCentre.z) : undefined;
+    // Lueurs des fenetres (2026-12-05, cycle jour/nuit) : allumees le temps de ces images (Hotel de ville et Maisons du
+    // camp), leur programme est pret avant le premier crepuscule.
+    setNightGlow(1);
     await nextPaint();
     await nextPaint();
     // Shaders des objets encore caches (camps, unites sous le brouillard) : prepares ici plutot qu'au
@@ -2033,6 +2048,8 @@ async function launchNewRun(): Promise<void> {
     restoreSpikes?.();
     restoreSite?.();
     restoreGhost?.();
+    restoreTowerArcher?.();
+    setNightGlow(dayNightFactor);
     restoreDecor?.();
     loadingScreen.hide();
     loop.stop();
@@ -2670,7 +2687,7 @@ function toggleBuildMenu(): void {
   }
   // Un Heros ou un Villageois selectionne construit (G46, G47).
   if (builderIds().length === 0) return;
-  buildMenu.open(buildChoices());
+  buildMenu.open(buildMenuGroups());
 }
 
 // --- Equipement du Heros (2026-11-02, run/heroEquipment.ts) -----------------
@@ -2779,9 +2796,17 @@ function equipHeroItem(itemId: string): boolean {
   },
 };
 (window as unknown as Record<string, unknown>)['arrowInspection'] = {
+  // Archers de la Tour (2026-12-04) : nombre par Tour et relevé des lachers (controles).
+  towerArchers: () => towerArchers.inspect(),
+  // Anneaux des drapeaux de ralliement (2026-12-05, clignotement a la pose).
+  rallyRings: () => rallyMarkers.inspect(),
   primary: () => battleInspectedEntityId,
   group: () => [...battleInspectedGroupIds],
   placing: () => buildingPlacementMode?.buildingId ?? null,
+  // Angle de la pose en cours, en degres (2026-12-05, ecart au hasard), null hors pose.
+  placingAngle: () => (buildingPlacementMode ? Math.round((buildingPlacementMode.rotationY * 180) / Math.PI) : null),
+  // Trace de mur en cours (2026-12-04, controle du menu Construire) : type et porte, ou null.
+  wallPlacing: () => (wallPlacement ? { wallType: wallPlacement.wallType, gate: wallPlacement.gate } : null),
   builders: () => builderIds(),
 };
 (window as unknown as Record<string, unknown>)['arrowEconomy'] = {
@@ -2899,7 +2924,7 @@ function updateHeroUi(): void {
   buildMenu.setEnabled(survival && builderSelected, 'Sélectionnez un Villageois ou un Héros pour construire');
   if (buildMenu.isOpen() && performance.now() >= buildMenuRefreshAt) {
     buildMenuRefreshAt = performance.now() + 250;
-    buildMenu.refresh(buildChoices());
+    buildMenu.refresh(buildMenuGroups());
   }
   updateActiveHero();
   if (spellTargeting && (!spellCaster() || !inBattlePhase())) cancelSpellTargeting();
@@ -3094,6 +3119,21 @@ function completeSurvivalWave(): void {
   waveIndicator.flash(`Vague ${lastLaunchedWave} repoussée !`);
 }
 
+/** Tours a garnir d'archers (2026-12-04, render/towerArchers.ts) : batiments vivants qui tirent, a garnison et modele
+ *  d'atelier, avec la racine de leur modele et le niveau qu'il affiche. */
+function garrisonedTowers(): GarrisonedTower[] {
+  const out: GarrisonedTower[] = [];
+  for (const e of world.entities) {
+    if (!e.isBuilding || !e.alive || !e.buildingAttack) continue;
+    const config = getBuilding(e.unitId).attack?.garrison;
+    const model = atelierModelOf(e.unitId);
+    const mesh = buildingViewsByEntityId.get(e.id)?.root;
+    if (!config || !model || !mesh) continue;
+    out.push({ entity: e, mesh, config, level: atelierShownLevel(model) });
+  }
+  return out;
+}
+
 /** Batiment possede `index` de la run, cree en jeu (chantier pose en temps
  *  reel) : vue, entite, correspondances. */
 function spawnOwnedBuildingRealtime(index: number): Entity {
@@ -3163,6 +3203,26 @@ function inspectedOwnedBuilding(): { entity: Entity; index: number; owned: Owned
  *  puis les murs V2 (trace A -> B, porte sur un segment). */
 function buildChoices(): BuildChoice[] {
   return [...buildingChoices(), ...wallChoices()].map((choice) => ({ ...choice, icon: buildChoiceThumbnail(choice.id) }));
+}
+
+/** Menu Construire en TROIS GROUPES (2026-12-04, demande d'Antoine) : ordre exact de chaque groupe, rangee par rangee
+ *  (deux rangees de sept cartes sur ordinateur). Chaque carte garde sa place, disponible ou non. Un choix absent de
+ *  ces groupes (nouveau type de batiment) va dans « Autres », a la fin. */
+function buildMenuGroups(): BuildMenuGroup[] {
+  const layout: readonly { title: string; columns: number; ids: readonly string[] }[] = [
+    { title: 'Village & économie', columns: 2, ids: ['house', 'forge', 'sawmill', 'miner_camp'] },
+    { title: 'Armée', columns: 3, ids: ['barracks', 'archery', 'stables', 'tavern', 'shrine', 'church'] },
+    { title: 'Défense', columns: 2, ids: [WALL_CHOICE_PREFIX + 'palisade', WALL_GATE_CHOICE_PREFIX + 'palisade', 'tower', 'ballista'] },
+  ];
+  const choices = buildChoices();
+  const byId = new Map(choices.map((choice) => [choice.id, choice]));
+  const used = new Set<string>();
+  const groups: BuildMenuGroup[] = layout
+    .map((group) => ({ title: group.title, columns: group.columns, choices: group.ids.flatMap((id) => { const choice = byId.get(id); if (!choice) return []; used.add(id); return [choice]; }) }))
+    .filter((group) => group.choices.length > 0);
+  const rest = choices.filter((choice) => !used.has(choice.id));
+  if (rest.length > 0) groups.push({ title: 'Autres', columns: Math.min(rest.length, 3), choices: rest });
+  return groups;
 }
 
 /** Niveau de ville requis d'un choix du menu (2026-11-21, G63) : niveau affiche, et raison du verrou tant
@@ -3458,6 +3518,8 @@ function useRallyOnClick(event: MouseEvent): void {
   cancelRallyTargeting();
   if (!target) return;
   world.queueRallyPoint(buildingId, target);
+  // L'anneau du drapeau clignote a la pose (2026-12-05).
+  rallyMarkers.blink([buildingId]);
   waveIndicator.flash(target.label);
   entityInfoSelectionKey = '';
 }
@@ -3470,6 +3532,8 @@ function setRallyOfSelectedProducers(event: MouseEvent): void {
   const target = producers.length > 0 ? rallyTargetAt(event) : null;
   if (!target) return;
   for (const id of producers) world.queueRallyPoint(id, target);
+  // L'anneau du drapeau clignote a la pose (2026-12-05).
+  rallyMarkers.blink(producers);
   waveIndicator.flash(producers.length > 1 ? `${target.label} (${producers.length} bâtiments)` : target.label);
   entityInfoSelectionKey = '';
 }
@@ -5560,6 +5624,7 @@ function returnToEditorAfterTest(): void {
   unitViews.clear();
   combatOverlay.clear();
   projectiles.clear();
+  towerArchers.clear();
   playerArrowView.clear();
   telegraphView.clear();
   fireballView.clear();
@@ -6678,6 +6743,38 @@ function aimAtPointer(): void {
 /** Vrai uniquement pendant une partie en cours (run de Survie ou « Tester
  *  le scenario » ; ni menu, ni editeur, ni fin de partie) : la seule phase
  *  ou viser, tirer, ordonner ou construire a un sens. */
+// ---- Cycle jour/nuit (2026-12-05, demande d'Antoine ; render/dayNight.ts) --------------------------------------------
+// Purement visuel : facteur de nuit tire du temps de partie (World.time), applique aux lumieres, a la brume de distance
+// et au fond (Renderer.setNightFactor), aux foyers (WarmLights), aux nappes de brume et aux lueurs des fenetres
+// (render/buildingKit.ts). Jour force dans l'editeur, l'apercu de carte, sans partie et sous une ambiance d'essai.
+/** Decalage du cycle (crochet de controle arrowDayNight.regler) : s ajoutees au temps de partie. */
+let dayNightOffset = 0;
+let dayNightFactor = 0;
+const dayMistColor = mistShared.uMistColor.value.clone();
+const dayCloudColor = mistCloudUniforms.uCloudColor.value.clone();
+const nightMist = AMBIANCE_SETTINGS['sousbois-nuit'].mist;
+const nightMistColor = new THREE.Color(nightMist.color);
+const nightCloudColor = new THREE.Color(nightMist.clouds);
+
+function updateDayNight(): void {
+  const on = !ambiance() && !inEditorMode && survivalPreview === null && world.entities.length > 0;
+  const f = on ? nightFactorAt(world.time + dayNightOffset) : 0;
+  if (f === dayNightFactor) return;
+  dayNightFactor = f;
+  renderer.setNightFactor(f);
+  warmLights.setNightFactor(f);
+  setNightGlow(f);
+  mistShared.uMistColor.value.lerpColors(dayMistColor, nightMistColor, f);
+  mistCloudUniforms.uCloudColor.value.lerpColors(dayCloudColor, nightCloudColor, f);
+}
+
+(window as unknown as Record<string, unknown>)['arrowDayNight'] = {
+  /** Temps de partie, decalage, facteur de nuit applique, duree du cycle (s). */
+  etat: () => ({ temps: world.time, decalage: dayNightOffset, nuit: dayNightFactor, cycle: dayNightCycleSeconds() }),
+  /** Place le cycle a `secondes` (0 : debut du jour ; 420 : debut de la nuit, cycle normal). */
+  regler: (secondes: number) => { dayNightOffset = secondes - world.time; },
+};
+
 function inBattlePhase(): boolean {
   return !inEditorMode && !battleOver && world.entities.length > 0;
 }
@@ -7081,7 +7178,8 @@ function selectedRangeRingTargets(): StaticRingTarget[] {
   const ids = battleInspectedGroupIds.size > 0 ? battleInspectedGroupIds : [battleInspectedEntityId];
   for (const id of ids) {
     const entity = world.getById(id);
-    const range = entity?.alive && entity.unitId ? buildingAttackRangeTiles(entity.unitId) : null;
+    // Tour : portee effective (au plus sa vision moins une case, 2026-12-05) ; Baliste : sa portee.
+    const range = entity?.alive && entity.unitId ? (entity.buildingAttack ? buildingAttackReach(entity) : buildingAttackRangeTiles(entity.unitId)) : null;
     if (entity && range !== null) targets.push({ key: `r${id}`, x: entity.x, z: entity.z, shape: circleShape(range), tone: unitRingTone(entity.team) });
   }
   return targets;
@@ -8004,6 +8102,20 @@ interface BuildingPlacementMode {
    *  15° (2026-11-06, G48), voir rotateBuildingPlacement. L'empreinte reelle
    *  suit cette rotation (OwnedBuilding.rotationY). */
   rotationY: number;
+  /** Ecart au hasard compris dans `rotationY` (2026-12-05, placementJitter) : retire puis retire au sort a chaque
+   *  pose repetee (Maj), les tours de R du joueur gardes. */
+  jitter: number;
+}
+
+/** Ecart d'orientation au hasard a chaque pose (2026-12-05, demande d'Antoine : villes plus organiques ; son choix
+ *  parmi trois propositions) : -30 a +30 degres par pas de rotation (15 degres), la facade reste tournee vers la
+ *  camera a 30 degres pres ; R le change. Rendu de l'orchestration seulement (la simulation recoit l'angle resolu).
+ *  `?pose=droite` : aucun ecart (tests en jeu, comparaisons). */
+const PLACEMENT_JITTER_STEPS = new URLSearchParams(location.search).get('pose') === 'droite' ? 0 : 2;
+function placementJitter(): number {
+  const k = Math.floor(Math.random() * (2 * PLACEMENT_JITTER_STEPS + 1)) - PLACEMENT_JITTER_STEPS;
+  const full = Math.round((2 * Math.PI) / BUILDING_ROTATION_STEP);
+  return (((k % full) + full) % full) * BUILDING_ROTATION_STEP;
 }
 
 /** Mode de pose de batiment actif, ou null. */
@@ -8051,7 +8163,8 @@ function requestPlaceBuilding(buildingId: string): void {
   // avec l'affichage du menu Construire ET confirmBuildingPlacement).
   if (currentRun.gold < getEffectiveBuildingCost(buildingId)) return;
   if (!canAffordBuildingResources(buildingId)) return;
-  buildingPlacementMode = { buildingId, rotationY: 0 };
+  const jitter = placementJitter();
+  buildingPlacementMode = { buildingId, rotationY: jitter, jitter };
   buildingRotationHint.setText(placementHintText());
   buildingRotationHint.setVisible(true);
 }
@@ -8149,7 +8262,8 @@ function updateBuildingPlacementGhost(x: number, z: number): void {
   buildingPlacementGroup.add(placementPlate);
   // Portee d'attaque (Tour : 25 cases) : cercle centre sur le batiment, drape sur le relief.
   disposePlacementRangeRing();
-  const range = buildingAttackRangeTiles(mode.buildingId);
+  // Tour : portee effective au rang du type (au plus sa vision moins une case, 2026-12-05).
+  const range = BUILDINGS[mode.buildingId]?.attack ? effectiveBuildingAttackRange(mode.buildingId, typeRankLevel(currentRun.upgrades, mode.buildingId)) : buildingAttackRangeTiles(mode.buildingId);
   if (range !== null) {
     const shape = circleShape(range);
     placementRangeRing = createRingMesh(drapedRingGeometry(shape, 'selected', x, z), ringMaterial('ally', 'selected'), 'selected');
@@ -8227,7 +8341,17 @@ function confirmBuildingPlacement(event: MouseEvent): boolean {
     if (currentRun.gold < getEffectiveBuildingCost(def.id) || !canAffordBuildingResources(def.id) || !world.canStartConstruction('player', def.id)) {
       cancelBuildingPlacement();
       waveIndicator.flash(`Ressources insuffisantes pour un autre bâtiment : ${def.displayName}`);
-    } else updateBuildingPlacementGhost(lastBuildingGhostGroundX, lastBuildingGhostGroundZ);
+    } else {
+      // Nouvel ecart au hasard pour la pose suivante (2026-12-05), tours de R gardes.
+      const mode = buildingPlacementMode;
+      if (mode) {
+        const jitter = placementJitter();
+        const full = 2 * Math.PI;
+        mode.rotationY = (((mode.rotationY - mode.jitter + jitter) % full) + full) % full;
+        mode.jitter = jitter;
+      }
+      updateBuildingPlacementGhost(lastBuildingGhostGroundX, lastBuildingGhostGroundZ);
+    }
   }
   return true;
 }
@@ -8686,10 +8810,18 @@ const loop = new Loop(
     // des tirs reste cadence a SIM_STEP pres, jamais au framerate.
     attemptBallistaAutoFire(dt);
 
-    // Fleches des batiments defensifs (Tour) : flash sur la cible touchee a
-    // l'impact, comme un coup d'Archer.
+    // Fleches des batiments defensifs (Tour) : flash sur l'ennemi touche a
+    // l'impact, comme un coup d'Archer ; « raté » au point d'arrivee sinon
+    // (tir non guide, 2026-12-04).
     for (const event of world.buildingAttackEvents) {
-      if (event.kind === 'impact' && event.hit) playHitFlash(event.targetId);
+      // Archers de la Tour : l'archer dont c'est le tour lache la corde a ce pas.
+      if (event.kind === 'fired') {
+        const shot = world.buildingProjectiles.find((p) => p.id === event.projectileId);
+        towerArchers.onFired(event.attackerId, event.projectileId, shot?.aimX !== undefined && shot.aimZ !== undefined ? { x: shot.aimX, z: shot.aimZ } : null);
+        continue;
+      }
+      if (event.hit) playHitFlash(event.targetId);
+      else combatOverlay.spawnMissText(event.x, event.z);
     }
     // Alertes de la minimap (2026-11-23) : unite ou batiment du joueur qui a reellement encaisse des degats a ce
     // pas ; seule sa position (connue) est signalee, jamais l'attaquant. Regroupement : ui/minimap.ts.
@@ -9056,6 +9188,9 @@ const loop = new Loop(
       if (!entity) return undefined;
       return unitViews.getPosition(id) ?? { x: entity.x, z: entity.z };
     });
+    // Archers de la Tour (2026-12-04) : places et animes AVANT les fleches, qui partent de leur main. Temps de partie
+    // (vitesse de jeu, pause) pour rester synchrones avec les tirs simules.
+    towerArchers.sync(garrisonedTowers(), (id) => world.getById(id), realDt * loop.timeScale, (alpha / SIM_HZ) * loop.timeScale);
     projectiles.syncSimulated(
       world.buildingProjectiles.map((p) => {
         const attacker = world.getById(p.attackerId);
@@ -9063,7 +9198,8 @@ const loop = new Loop(
         // Depart a la plateforme du modele montre (Tour N1 a N10 : la hauteur suit le rang du joueur, 2026-11-30).
         const shownLevel = attacker && attacker.team === 'player' && BUILDINGS[attacker.unitId]?.modelLevelFollowsRank ? typeRankLevel(currentRun.upgrades, attacker.unitId) : 0;
         const fromY = attacker ? buildingAttackLaunchHeight(attacker.unitId, shownLevel) : 0;
-        return { ...p, fromY, fromOutset: attack?.launchOutset ?? 0, team: attacker?.team ?? 'player' };
+        const start = towerArchers.arrowStart(p.id);
+        return { ...p, fromY, fromOutset: attack?.launchOutset ?? 0, team: attacker?.team ?? 'player', ...(start ? { start } : {}) };
       }),
       alpha,
       (id) => {
@@ -9072,6 +9208,7 @@ const loop = new Loop(
         return unitViews.getPosition(id) ?? { x: entity.x, z: entity.z };
       },
     );
+    towerArchers.forgetArrows(new Set(world.buildingProjectiles.map((p) => p.id)));
     playerArrowView.sync(world.playerArrow.flights, alpha);
     telegraphView.sync(world.entities);
     fireballView.sync(world.blasts, realDt);
@@ -9080,6 +9217,7 @@ const loop = new Loop(
     moveOrderFeedback.sync(realDt);
     itemDropViews.animate(realDt);
     campViews.animate(realDt);
+    updateDayNight();
     warmLights.animate(realDt);
     destructibleViews.animate(realDt);
     // Marqueur net pour tout batiment selectionne (groupe du double-clic compris).
@@ -9345,6 +9483,7 @@ function clearBattleWorld(): void {
   unitViews.clear();
   combatOverlay.clear();
   projectiles.clear();
+  towerArchers.clear();
   playerArrowView.clear();
   telegraphView.clear();
   fireballView.clear();

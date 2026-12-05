@@ -81,7 +81,10 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
   const forge = getBuilding('forge') as any;
   check('Forge : technologies Armes forgees I et Armures forgees I ; plus d outil de recolte ni d ecran d ameliorations',
     technologiesAt('forge').map((t: any) => t.id).join() === 'forge_weapons,forge_armor' && forge.unlocksTools === undefined && forge.runUpgradeSite === undefined);
-  check('Eglise : plus de soin de l armee, plus d amelioration (placeholder retire) ; produit Oracle et Vengeur', (getBuilding('church') as any).armyHeal === undefined && !isUpgradableBuilding('church') && getBuilding('church').hpPerLevel === undefined && JSON.stringify(producibleUnits('church', 0)) === '["oracle","vengeur"]');
+  // ATTENTE ADAPTEE le 2026-12-04 (decision d'Antoine) : l'Eglise recoit les rangs N1 a N10 du bareme (+15 % de PV par
+  // rang seulement, modele qui suit le rang) ; toujours ni soin de l'armee ni PV par niveau propres.
+  const churchDef = getBuilding('church') as any;
+  check('Eglise : plus de soin de l armee ; rangs N1 a N10 (niveau de run, modele qui suit le rang, sans PV par niveau propres) ; produit Oracle et Vengeur', churchDef.armyHeal === undefined && isUpgradableBuilding('church') && churchDef.maxUpgradeLevel === 9 && churchDef.modelLevelFollowsRank === true && buildingUpgradeScope('church') === 'run' && churchDef.hpPerLevel === undefined && JSON.stringify(producibleUnits('church', 0)) === '["oracle","vengeur"]');
   const ids = ['heal_scroll_minor', 'ice_nova', 'soins_excedentaires', 'fantassin', 'archer', 'mage', 'sentinel'];
   // ATTENTE ADAPTEE le 2026-11-30 : rangs de la Baliste au bareme des rangs (pierre + or ; 1 or, puis x2 avant).
   check('aucune amelioration de parchemin ni d unite a la Forge ; Baliste : rang N2 100 pierre + 80 or, N5 460 + 200', ids.every((id) => !isTechnologyId(id)) && ballistaUpgradeCost(0).stone === 100 && ballistaUpgradeCost(0).gold === 80 && ballistaUpgradeCost(3).stone === 460 && ballistaUpgradeCost(3).gold === 200);

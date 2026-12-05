@@ -53,6 +53,7 @@ la rédaction.
 6 duovicies. Réserves des arbres et des baies, gisements agrandis, Pieux défensifs, propositions d'ambiance (G72), puis ville, ambiance Sous-bois, fenêtres, chemins, sols, biomes et eau (G73 à G83)
 6 trevicies. Inventaire à la clôture de G83 : phase de test par le joueur
 6 quatervicies. Chantier graphique G84 intégré : monde de référence, relief × 2,2, chemins, cascade
+6 quinvicies. Cycle jour/nuit et lueurs des fenêtres
 7. Économie d'or
 8. Boutique de run (retirée le 2026-11-04)
 9. Inventaire et parchemins de bataille (retirés le 2026-11-04)
@@ -124,7 +125,8 @@ Fonctions concernées dans `main.ts` : `startNewRun`, `createFreshRun`,
 1. **Nouvelle run** (menu → **Mode survie**, lancement direct depuis le
    2026-11-21, G63 : plus d'écran de choix du Héros ; `createFreshRun` →
    `createNewRun`) :
-   - armée de départ : **deux Villageois** (camp de départ, §6 duodecies),
+   - armée de départ : **cinq Villageois** depuis le 2026-12-05 (demande d'Antoine ; deux avant ; camp de départ
+     « village » du monde de référence, §6 duodecies ; les camps d'essai plus anciens en gardent deux),
      avec la Baliste ; **aucun Héros** depuis le 2026-11-21 (G63 : les Héros
      se recrutent à l'Auberge, §6 tredecies ; avant, le Héros choisi était
      donné au départ, hors population) ; `STARTING_FANTASSIN_COUNT` = 0 Homme
@@ -133,8 +135,8 @@ Fonctions concernées dans `main.ts` : `startNewRun`, `createFreshRun`,
    - ville au **niveau 1**, 0 XP (§6 tredecies) ;
    - or de départ : **20** (`STARTING_GOLD`), 25 avec le talent Or de départ
      (+5, `TALENT_STARTING_GOLD_BONUS`) ;
-   - population : **2 / 15** (base `PLAYER_BASE_POPULATION` = 5, + 5 par
-     Maison du camp de départ depuis G50, 2 Villageois ; 2 / 9 avant G50) ;
+   - population : **5 / 15** depuis le 2026-12-05 (base `PLAYER_BASE_POPULATION` = 5, + 5 par
+     Maison du camp de départ depuis G50, 5 Villageois ; 2 / 15 avant, 2 / 9 avant G50) ;
    - stock de départ : **200 nourriture, 0 bois, 0 pierre** (`STARTING_RESOURCES`,
      provisoire ; nourriture depuis le 2026-11-22, §6 quattuordecies) : il faut explorer et
      déposer avant tout chantier ;
@@ -142,8 +144,8 @@ Fonctions concernées dans `main.ts` : `startNewRun`, `createFreshRun`,
      Maisons), terminés et gratuits ; aucune amélioration de run
      (`upgrades = {}`), vague 1.
 
-   **Début de run** : 200 nourriture, 20 or, 0 bois, 0 pierre, deux Villageois et la Baliste
-   dans le camp de départ (et six buissons de baies), Pop. 2 / 15, aucun Héros (premier Paladin :
+   **Début de run** : 200 nourriture, 20 or, 0 bois, 0 pierre, cinq Villageois (deux avant le 2026-12-05) et la
+   Baliste dans le camp de départ (et six buissons de baies), Pop. 5 / 15, aucun Héros (premier Paladin :
    150 nourriture et 50 or à l'Auberge du camp depuis G64, 30 or avant ; §6 tredecies et quattuordecies). Aucun chantier n'est
    possible avant le premier dépôt de ressources (bois et pierre se
    récoltent dès le départ, sans Forge). Produire une unité exige le
@@ -468,6 +470,12 @@ valeur de l'unité (XP de la ville à sa mort) ; le prix de recrutement est
     la reconsidère ; une attaque ciblée échoue (« inaccessible ») ;
   - palissades et portes ne coupent toujours pas les tirs ; les unités de
     mêlée gardent leur poursuite d'avant (limites : `KNOWN_ISSUES.md` KI-87).
+- **Poursuite autonome au corps à corps et détours** (2026-12-05, vidéo d'Antoine, KI-162) : une unité de mêlée qui
+  poursuit seule une cible (Garde, défense locale, assaut ; pas un ordre d'attaque du joueur, ni une Provocation, ni
+  un garde de camp) ne suit plus une route dont un point s'éloigne de la cible au-delà de son aggro (le ciblage la
+  lui ferait lâcher en chemin) : elle écarte cette cible 2 s, comme une unité à distance sans route, et la reprend
+  tout de suite si elle revient à sa portée d'attaque. Les détours qui restent dans l'aggro ne changent pas ; sans
+  aucune route, repli d'avant (évitement local).
 - **Sentinelle**, capacité **Provocation** :
   - force les ennemis proches à la cibler (rayon dérivé de celui de la
     Boule de feu, environ 4,6 cases) ;
@@ -671,7 +679,9 @@ réel (§6 bis) ; la Boutique et son onglet « Bâtiments » n'existent plus
   (Ctrl+molette aussi, dans les deux sens ; 45° avant). L'empreinte suit :
   collision, ligne de vue, sélection et navigation utilisent le rectangle
   tourné. Hors placement, R remet la caméra, comme avant. Maj reste réservée à
-  la pose répétée.
+  la pose répétée. **Écart au hasard** (2026-12-05, demande d'Antoine, son choix : villes plus organiques, façades
+  lisibles) : chaque pose démarre à −30°, −15°, 0°, +15° ou +30° tiré au hasard ; en pose répétée (Maj), nouvel
+  écart à chaque bâtiment, tours de R gardés ; `?pose=droite` : toujours 0° (tests en jeu, qui l'ajoutent d'office).
 - **Navigation** : toujours en grille, dérivée de l'empreinte : toute case
   touchée par l'empreinte + **marge de navigation 0,2** (PROVISOIRE) est
   bloquée, chantier compris. Le centre d'une case libre est donc à 0,7 case au
@@ -858,7 +868,10 @@ recrutement (Sanctuaire, Église, Écurie, Hôtel de ville depuis le
   emprise, restent les modèles de repli). Aucun des deux n'est posé
   automatiquement sur la carte du Mode survie.
 
-Tir de la Tour (depuis le 2026-11-30 : modèle d'atelier validé d'Antoine, `tour.json`, 1 234 pièces, dix
+Tir de la Tour (depuis le 2026-11-30 : modèle d'atelier validé d'Antoine, `tour.json`, 1 143 pièces depuis le
+2026-12-04 au soir — son N10 « chemin de ronde à ciel ouvert » remplacé l'après-midi (1 139 pièces, N1 à N9
+inchangés ; 1 234 avant), puis, le soir, quatre pinacles en or vieilli et couvertines et linteaux du N10 en fer,
+une pierre de façade du N9 remplacée (une dalle de merlon du N7 revient aux N9-N10, KI-159) —, dix
 niveaux, emprise 2 × 2, qui suit le rang ; `blue_tower_A` à 0,8 de son emprise reste le modèle de repli) :
 
 - **Rangs N1 à N10** (2026-11-30, décisions d'Antoine, PROVISOIRES) : un **rang commun à toutes les Tours**
@@ -867,13 +880,19 @@ niveaux, emprise 2 × 2, qui suit le rang ; `blue_tower_A` à 0,8 de son emprise
   (360 → 846 PV). Par rang : **+5 % de dégâts** par flèche, **+5 % de vitesse de tir**, **+1 flèche par salve**
   et **+2 cases de vision à tous les bâtiments terminés du joueur** (murs, portes, Hôtel de ville, Baliste et
   Tour compris ; pas les chantiers). N1 : 30 dégâts, 1 tir / 2,5 s, 1 flèche (12 dégâts/s) ; N2 : 31,5, 2,38 s,
-  2 flèches ; N10 : 43,5, 1,72 s, **10 flèches** (environ 252 dégâts/s si toutes touchent, 21 fois le N1) et
+  2 flèches ; N10 : 43,5 pour la 1re flèche, 1,72 s, **10 flèches** et
   +18 cases de vision (une Maison voit à 22 cases, la Tour à 36). Remplace le niveau propre à chaque Tour
   (5 or doublés, +120 PV et +15 dégâts par niveau, G65). Données : `BuildingAttackConfig.damagePercentPerLevel`,
   `attackSpeedPercentPerLevel`, `arrowsPerLevel`, `BuildingDef.buildingVisionPerLevel` ; attaque résolue par
-  `effectiveBuildingAttack` ; vision par `buildingVisionBonus` et `World.setBuildingVisionBonus`. **Portée 25 cases**
-  depuis le 2026-11-30 (décision d'Antoine, comme la Baliste ; 12 avant), que les rangs ne changent pas (Archer : 6).
-  La Tour tire sur tout ennemi à portée, vu ou non : au N1, elle voit à 18 cases et tire à 25 (KI-142).
+  `effectiveBuildingAttack` ; vision par `buildingVisionBonus` et `World.setBuildingVisionBonus`. **Portée** :
+  au plus sa vision moins une case depuis le 2026-12-05 (règle d'Antoine pour tous les tireurs ; son choix :
+  plafonnée à 25, la portée du 2026-11-30) : 17 au N1, 19 au N2, 21 au N3, 23 au N4, 25 du N5 au N10 (vision
+  18 + 2 cases par rang) ; fiche, cercle de pose et cercle de sélection suivent (`buildingAttackReach`,
+  `effectiveBuildingAttackRange`). Elle ne vise jamais un garde de camp neutre **au calme** ni un objet destructible
+  (2026-12-05, même règle que les unités : avant, une Tour proche d'un camp lui tirait dessus sans fin et ses archers
+  restaient en combat) ; un camp réveillé redevient une cible.
+  Puissance depuis le 2026-12-04 (salve étalée et non guidée, ci-dessous) : environ 61 dégâts/s au N10 si toutes
+  les flèches touchent (5 fois le N1 ; 252 avant, 21 fois le N1).
 - **Cercle de portée à la pose** (2026-11-30, demande d'Antoine) : pendant la pose d'un bâtiment qui tire (Tour ;
   Baliste depuis qu'elle se construit, 2026-12-01), un cercle de sa portée entoure le fantôme, au style
   des anneaux de sélection (contour allié bleu, drapé sur le relief, repère prioritaire : `buildingAttackRangeTiles`,
@@ -887,34 +906,72 @@ niveaux, emprise 2 × 2, qui suit le rang ; `blue_tower_A` à 0,8 de son emprise
   vivante et à portée ; sinon la plus proche suivante. Aucun mode manuel.
 - **Salve** (2026-11-30) : une flèche sur la cible suivie, puis une sur chacun des autres ennemis à portée, les
   plus proches d'abord ; s'il y a moins d'ennemis que de flèches, les flèches restantes reprennent les mêmes
-  cibles dans le même ordre (10 flèches sur 3 ennemis : 4, 3 et 3). Fiche : « Dégâts par flèche », « 1 salve /
-  N s », « Salve : N flèches, ennemis différents » ; rang suivant : « dégâts +N % · vitesse de tir +N % · N
+  cibles dans le même ordre (10 flèches sur 3 ennemis : 4, 3 et 3). La cible de chaque flèche est relue à son
+  départ.
+- **Salve étalée et dégâts dégressifs** (2026-12-04, demande d'Antoine : « la tour est actuellement trop forte » ;
+  PROVISOIRE) : les flèches d'une salve partent l'une après l'autre, **0,3 s en moyenne** entre deux (au hasard de
+  0,2 à 0,4 s) ; chaque flèche fait **75 % des dégâts de la précédente** (N10 : 43,5 ; 32,6 ; 24,5 ... 3,3, soit
+  3,8 flèches pleines par salve au lieu de 10). La recharge compte depuis la 1re flèche et la salve suivante **ne
+  part jamais avant la fin de la précédente** (choix d'Antoine) : rien ne change du N1 au N7 ; une salve toutes les
+  2,1, 2,4 et 2,7 s environ aux N8, N9 et N10 (recharge : 1,85, 1,79 et 1,72 s). Une Tour détruite en pleine salve
+  ne tire plus les flèches restantes ; une salve sans ennemi à portée s'arrête. Données :
+  `volleyShotDelaySeconds`, `volleyShotDelayJitterSeconds`, `volleyDamageFactor` (`BuildingAttackConfig`).
+  Fiche : « Dégâts (1re flèche) », « 1 salve / N s » (cadence réelle, au moins (flèches − 1) × 0,3 s), « Salve :
+  N flèches, ennemis différents, une toutes les 0.3 s environ, −25 % de dégâts à chaque flèche », « Tir : non
+  guidé : vise la zone, peut rater » ; rang suivant : « dégâts +N % · vitesse de tir +N % · N
   flèches par salve · vision de tous tes bâtiments +N cases ». Départ visuel des flèches à la plateforme du
   modèle montré (1,9 du N1 au N6, 2,75 aux N7 et N8, 3,8 aux N9 et N10, `launchHeightByLevel`).
-- **Flèche** : vrai projectile simulé (18 cases/s), qui part sous
-  l'avant-toit, du côté de la cible, et suit sa cible comme une flèche
-  d'Archer. Les dégâts s'appliquent **à l'impact**, si la cible vit encore ;
-  morte entre-temps, la flèche est perdue. Pas de jet de raté ni de ligne de
-  tir : déterministe.
+- **Flèche non guidée** (2026-12-04, demande d'Antoine ; choix d'Antoine : visée anticipée, dispersion 0,6 case,
+  30 cases/s ; PROVISOIRE) : vrai projectile simulé qui part sous l'avant-toit, du côté de la cible, vers un **point
+  au sol fixé au tir** : la position **anticipée** de sa cible à l'arrivée (vitesse du moment, même calcul que la
+  Baliste automatique, `predictBallistaAimPoint`), plus un écart au hasard dans un disque de **0,6 case**. À
+  l'arrivée, elle **touche l'ennemi dont le corps couvre ce point** (le plus proche du point), qu'il soit la cible
+  visée ou un voisin ; sinon elle est **ratée** et « raté » s'affiche au point d'arrivée (aucun dégât). Vitesse
+  **30 cases/s ± 15 %** au hasard pour chaque flèche (18 cases/s et flèche guidée avant). Hasard par la RNG du
+  `World` : déterministe à graine égale. Mesuré (`tour-salve`) : environ 70 % de touches sur une cible seule
+  immobile, 67 % en marche droite. Données : `projectileSpeed`, `projectileSpeedJitter`, `aimSpreadTiles`. Pas de
+  ligne de tir.
+- **Archers de la Tour** (2026-12-04, demande d'Antoine ; choix d'Antoine : 1 à 4 archers selon le rang, flèches qui
+  partent de leur main ; rendu seulement, `render/towerArchers.ts`) : archers Toon RTS à l'échelle 0,8, **étalés sur
+  les rangs** depuis le 2026-12-05 (demande d'Antoine : « Cap cela à trois archers par tour [...] de façon plus étalée
+  sur les niveaux », puis deux au premier étage et deux au second à partir du N9) : **1 du N1 au N3, 2 du N4 au N6, 3
+  aux N7-N8, 4 aux N9-N10** (`garrison.archersByLevel`, jamais plus que de flèches par salve ; avant : un par flèche, 4
+  au plus, soit 4 dès le N4). Postés sur la plateforme du modèle d'atelier au niveau affiché : plancher de guet du N1 au
+  N6, terrasse aux N7-N8 ; aux N9-N10, **2 sur le chemin de ronde et 2 au premier étage**, dans la salle à baies sous
+  le chemin de ronde (plancher de la terrasse, `garrison.lowerFloor`), un sur deux dans l'ordre de tir. Ils tirent **chacun leur tour** et le geste est **synchronisé** avec le tir
+  simulé : le rendu lit le temps restant avant la prochaine flèche (`volley.timer`, ou la recharge quand la Tour
+  a une cible) et lance le geste de l'archer suivant pour qu'il lâche la corde au pas du tir (bandage en 0,6 s de
+  partie) ; une flèche non annoncée fait jouer le geste depuis le lâcher. La flèche part de sa main de corde (repère
+  `RightHand`), l'archer se tourne vers la cible de la Tour, puis vers son point visé. Garde en combat quand la Tour a
+  une cible, repos sinon. Animations au temps de partie (vitesse de jeu, pause). Pas d'archers pendant le chantier ni
+  après la destruction, ni sur le modèle de repli. Crochet de contrôle : `arrowInspection.towerArchers()`.
+  **Ronde** (2026-12-05, demande d'Antoine : « une petite ronde ») : sans cible, les archers font le tour de la
+  plateforme au pas (clip `walk` du modèle, 0,35 case/s) et s'arrêtent à chaque coin (1 à 2 s, regard vers
+  l'extérieur) ; même circuit pour tous, décalé d'un tour / nombre d'archers ; circuit du guet du N1 au N6, plus large
+  le long du parapet aux N7-N8 et du chemin de ronde aux N9-N10 (`garrison.round`) ; au premier étage des N9-N10, ronde
+  d'une baie à l'autre (six baies), arrêt face à l'ouverture : l'archer se voit par les baies ; avec une cible, ils tirent là où
+  ils sont et reprennent la ronde au même point. Le programme de l'archer animé est préparé derrière l'écran de
+  chargement (sa première compilation figeait l'image 2,3 s à la première Tour terminée).
 - **Destruction** : une Tour détruite ne tire plus et oublie sa cible ; ses
   flèches déjà en vol arrivent normalement.
 - La Tour n'apporte aucune population.
 
-Église (modèle `blue_church`, ajusté à l'emprise 2 × 2) :
+Église (modèle validé d'atelier `eglise.json` depuis le 2026-12-04, « Église des Veilleurs », `blue_church` en repli ;
+emprise 2 × 2) :
 
 - **Soin de l'armée : retiré** (2026-11-05, G41, décision d'Antoine) : le
   bouton « Soigner l'armée — N or », le calcul « PV par or » et
   `run/churchHeal.ts` n'existent plus ; ce soin instantané de toute
   l'armée contre de l'or appartenait au rythme de l'ancien jeu en manches.
   Les soins passent par le Paladin, l'Oracle et de futurs supports.
-- **Aucune amélioration** (2026-11-05, décision d'Antoine) : l'ancien
-  Niv. 2 « +5 PV du bâtiment » était un placeholder, retiré ; la
-  progression de l'Église est à redéfinir plus tard avec le gameplay
-  soutien (`ROADMAP.md` §6 quater). L'Église n'a plus d'écran
-  d'améliorations (parchemins passés au Sanctuaire le 2026-11-03, puis
-  retirés le 2026-11-04, §9).
-- **Production** : l'Église produit l'Oracle et le Vengeur (§4) ; le Mage
-  est au Sanctuaire.
+- **Rangs N1 à N10** (2026-12-04, décision d'Antoine ; aucune amélioration du 2026-11-05 au 2026-12-04, l'ancien
+  Niv. 2 « +5 PV du bâtiment » ayant été retiré comme placeholder) : un rang commun à toutes les Églises
+  (`upgradeScope` `run`, `maxUpgradeLevel` 9), montré par leur modèle, barème des rangs **bois + pierre** (N2 :
+  100 bois + 80 pierre, N10 : 1 060 + 400), rang N = ville au niveau N, durée de 20 s accélérée par la Forge.
+  Effet : **seulement +15 % de PV par rang** (règle commune des rangs) ; aucun effet de soutien propre pour
+  l'instant, à définir avec le gameplay soutien (`ROADMAP.md` §6 quater). Valeurs PROVISOIRES.
+- **Production** : l'Église produit l'Oracle et le Vengeur (§4), qui sortent devant l'entrée de son modèle
+  (`ObstacleDef.entrance`) ; le Mage est à l'École de magie (le Sanctuaire, renommé le 2026-12-04).
 - Une Église détruite disparaît de la run comme les autres bâtiments.
 
 La Forge (modèle validé d'atelier `forge.json` depuis le 2026-11-29, `blue_blacksmith` en repli) est un vrai
@@ -958,8 +1015,10 @@ immédiate et le Héros y revient ; la Baliste détruite ne termine plus rien
   5 % de raté, vitesse **4,16** (2,6 avant le 2026-11-02 : +60 %, demande
   d'Antoine ; **5,82** en jeu depuis le 2026-11-04, ×1,4 comme toutes les
   unités, §6 duodecies), rayon 0,6 ;
-- **niveaux** (2026-11-02, provisoire, `data/hero.ts`) : **niveau 100
-  maximum** (3 avant). XP pour le niveau suivant : 50 × niveau jusqu'au
+- **niveaux** (2026-11-02, provisoire, `data/hero.ts`) : **niveau 10 maximum depuis le 2026-12-05** (décision
+  d'Antoine : le Héros a le niveau de la ville, qui s'arrête au niveau 10 comme l'Hôtel de ville ; 100 du 2026-11-02 au
+  2026-12-05, 3 avant). Les valeurs au-delà du niveau 10 ci-dessous restent dans les fonctions de `data/hero.ts`, mais
+  aucun palier ne les atteint plus. XP pour le niveau suivant : 50 × niveau jusqu'au
   niveau 10 (50, 100, 150… 450 : niveaux 2 et 3 toujours à 50 et 150 XP),
   puis 100 XP de plus à chaque niveau (10 → 11 : 550, 20 → 21 : 1 550). Total :
   niveau 10 à 2 250 XP, 20 à 12 250, 50 à 102 250, 100 à 452 250. Gains par
@@ -2006,7 +2065,8 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G16) :
   producteurs du même type au double-clic : le même point pour tous), ou
   bouton « Ralliement » (petit carré translucide, conservé pour l'instant)
   sous sa fiche puis clic sur le terrain ; chaque unité produite sort devant
-  puis y marche. Priorités du clic droit : interface → interface seulement ;
+  puis y marche. À la pose (clic), **l'anneau du drapeau clignote** (2026-12-05, demande d'Antoine : 0,9 s, allumé et
+  éteint toutes les 0,15 s, grossi de 40 % au départ ; contour de la source pour un ralliement sur une ressource). Priorités du clic droit : interface → interface seulement ;
   unités sélectionnées → ordre d'unité ; producteurs sans unité → ralliement ;
   rien de sélectionné → rien. Jamais ralliement et déplacement du Héros ensemble. Gardé jusqu'à un nouveau point, « Retirer le ralliement » ou la
   destruction du bâtiment. Drapeau au sol et ligne pointillée quand le
@@ -2158,7 +2218,8 @@ Depuis le 2026-11-03 (valeurs PROVISOIRES) :
   (`RunState.placedBuildingCounts`) ; la variante est stockée sur le
   bâtiment (`OwnedBuilding.modelVariant`) et conservée d'une vague à
   l'autre ; une destruction ne change aucune autre Maison.
-- **Sanctuaire** (`blue_shrine`, 2 × 2) : producteur standard (chantier,
+- **Sanctuaire** (`blue_shrine`, 2 × 2 ; **École de magie** depuis le 2026-12-04, même identifiant `shrine`, même
+  rôle et même amélioration, modèle validé `ecole-de-magie.json`, §16 quater) : producteur standard (chantier,
   file de 5, ralliement, amélioration Niv. 2 par la file, réparation, terre
   battue). Produit le **Mage** (retiré de l'Église). Le bouton
   « Parchemins du Sanctuaire » et ses améliorations de run (soin, Nova de
@@ -2647,13 +2708,16 @@ des PV, dégâts et coûts : passes séparées.
   en haut à gauche depuis le HUD V1, dès le début de la partie, même sans Héros ; à chaque montée, elle brille,
   « HÔTEL DE VILLE NIVEAU N » apparaît sous elle (« VILLE NIVEAU N » avant le 2026-12-04), l'Hôtel de ville prend le
   rang N, les médaillons des Héros pulsent et chaque Héros debout a son effet 3D. Règles : XP de la ville (§6 bis),
-  courbe des Héros (`HERO_LEVELS`). Points de talent permanents : inchangés. **Montée bien visible** (2026-12-04,
+  courbe des Héros (`HERO_LEVELS`). **Niveau 10 maximum** depuis le 2026-12-05 (décision d'Antoine : comme l'Hôtel de
+  ville N10 ; avant, la ville montait jusqu'au niveau 100 et l'encart affichait « Niv. 11 », « Niv. 12 »…) : au-delà,
+  l'XP continue de s'accumuler sans effet et l'encart affiche « N XP (niveau max) », barre pleine. Points de talent
+  permanents : inchangés. **Montée bien visible** (2026-12-04,
   demande d'Antoine : « Il faut que le joueur le sache ») :
   - **bannière** au centre haut de l'écran (`ui/townLevelBanner.ts`), visible où que regarde la caméra, ~3,6 s, sans
     capter les clics : blason, « HÔTEL DE VILLE », « NIVEAU N » en grand (doré, éclat qui passe, halo), puis ce que le
     niveau apporte, lu dans les données (`run/townLevelNews.ts`) : rang de l'Hôtel de ville et ses effets
     (« Hôtel de ville N2 : PV +15 %, récolte +10 %, recrutement +10 % »), « Améliorations N2 disponibles pour tes
-    bâtiments », Héros au niveau de la ville ; au-delà du N10, seulement les Héros. Elle remplace l'annonce du bandeau
+    bâtiments », Héros au niveau de la ville (plus aucune montée au-delà du N10 depuis le 2026-12-05). Elle remplace l'annonce du bandeau
     de vague (« L'Hôtel de ville passe au niveau N », « La ville passe au niveau N » avant le 2026-12-04) ;
   - **effet 3D sur l'Hôtel de ville** : celui des Héros (`render/levelUpVfx.ts`) trois fois plus grand et étiré à 2,4 s
     (éclair, double onde au sol de ~7 cases, colonne de lumière de ~10 de haut, particules), au moment où le bâtiment
@@ -2919,8 +2983,16 @@ vague sans pictogramme, minimap ronde avec zoom et alertes, quatre emplacements 
     initiale. La cible d'un ordre de récolte (clic droit) n'a pas de fiche : celle des unités reste affichée.
   - La fiche ne descend jamais sur la minimap : son corps défile.
 - **Barre Construire**, en bas au centre, entre le bloc Héros et la fiche : le bouton « Construire » (touche B,
-  actif avec un Villageois ou un Héros sélectionné) ouvre une grille de tuiles — vignette du bâtiment, nom, coût
-  en icônes ; un cadenas marque un bâtiment verrouillé par le niveau de la ville. Le survol ou le focus d'une
+  actif avec un Villageois ou un Héros sélectionné) ouvre les cartes des bâtiments — vignette du bâtiment, nom (sur
+  deux lignes au plus), coût en icônes au bas de la carte ; un cadenas marque un bâtiment verrouillé par le niveau
+  de la ville. Depuis le 2026-12-04 (demande d'Antoine), les 14 cartes sont rangées en **trois groupes titrés**,
+  côte à côte, tous visibles dès l'ouverture : « Village & économie » (2 colonnes : Maison, Forge / Scierie, Camp
+  de mineur), « Armée » (3 colonnes : Caserne, Camp d'archerie, Écurie / Auberge, École de magie, Église),
+  « Défense » (2 colonnes : Palissade, Porte de palissade / Tour, Baliste) ; deux rangées de sept cartes sur
+  ordinateur, un groupe passe à la ligne avec son titre sur un écran étroit (`main.ts` `buildMenuGroups`,
+  `ui/buildMenu.ts`). Chaque carte garde sa place, disponible ou non. Les cartes sont mises à jour **sur place**
+  (coût, disponibilité, vignette) : avant, le panneau était reconstruit dès qu'un coût ou le stock changeait, et
+  un clic tombé pendant une reconstruction était perdu (fréquent en pleine vague). Le survol ou le focus d'une
   tuile affiche sa carte : nom, coût, description, niveau de ville requis, raison du blocage. La carte reste
   dans la fenêtre.
 - **Minimap**, en bas à droite, **ronde** depuis le 2026-11-23 : disque à contour doré (diamètre : au plus 26 %
@@ -3456,6 +3528,28 @@ joueur. Le détail est dans les sections citées ; décisions validées et régl
 - **Éditeur** : « Générer » et « Aperçu survie » produisent le monde de l'adresse (monde de référence par défaut) ;
   pinceaux de relief jusqu'au niveau 6.
 - **Inchangé** : règles de combat, économie, vagues, coûts, sauvegarde (aucune clé de sauvegarde modifiée).
+
+## 6 quinvicies. Cycle jour/nuit et lueurs des fenêtres (2026-12-05)
+
+Demande d'Antoine ; choix d'Antoine : 7 min de jour, 7 min de nuit ; pièce « Lueur » ; allumage automatique en
+attendant. **Purement visuel** : vision, brouillard de guerre, vagues, combat et économie inchangés.
+
+- **Cycle** (`render/dayNight.ts`) : fonction du temps de partie (`World.time` : suit la vitesse de jeu, arrêté en
+  pause, remis à zéro à chaque partie). La partie commence de jour ; 7 min de jour puis 7 min de nuit, crépuscule
+  pendant les 45 dernières secondes du jour et aube pendant les 45 dernières de la nuit (fondu doux). `?cycle=N` :
+  cycle complet de N secondes (essai rapide) ; `?cycle=0` : toujours jour. Jour forcé dans l'éditeur, l'aperçu de
+  carte et sous une ambiance d'essai `?ambiance=`. Crochet : `arrowDayNight.etat()`, `arrowDayNight.regler(s)`.
+- **Nuit** : éclairage validé de « Sous-bois de nuit » (`render/ambiance.ts`, 2026-11-28) appliqué en direct :
+  lumières (clair de lune bleu-gris), brume de distance et fond, nappes de brume, foyers chauds (feu de camp,
+  torches des portes) renforcés (`Renderer.setNightFactor`, `WarmLights.setNightFactor`). Les teintes du sol et de
+  la végétation, calculées au chargement, restent celles du jour.
+- **Lueurs des fenêtres** (`render/buildingKit.ts`) : maillage à part de chaque bâtiment d'atelier, matériau additif
+  commun (`nightGlowMaterial`), non dessiné le jour, éteint pendant un chantier, après une destruction et dans le
+  fantôme de pose. Pièces `lueur` du modèle ; sans aucune, **allumage automatique** des fonds de fenêtre reconnus à
+  leur nom (nom de fenêtre et de fond ou de verre, matière sombre ou de vitrail, sans plombs, meneaux ni volets) :
+  Hôtel de ville (4 au N1, 104 au N10), Église (vitraux, dès le N2), École de magie (dès le N6), Maison (dès le
+  N4), Auberge (dès le N7). Ambre ; vitrail rouge plus chaud, verre clair plus pâle. Programme préparé derrière
+  l'écran de chargement. Fichiers des modèles inchangés.
 
 ## 7. Économie d'or
 
@@ -4489,7 +4583,8 @@ valeurs **PROVISOIRES** :
 - **Hôtel de ville au niveau de la ville** (2026-12-04, décision d'Antoine : « le niveau de ville fait augmenter
   naturellement notre hôtel de ville », pour voir le niveau de la ville sur le bâtiment) : l'Hôtel de ville est la
   **seule exception** aux rangs achetés. Sa fiche n'a plus de bouton « Améliorer » ; son rang est le niveau de la ville
-  (N1 au niveau 1, N3 au niveau 3…), plafonné au N10 (la ville monte jusqu'au niveau 100), gratuit et immédiat, jamais
+  (N1 au niveau 1, N3 au niveau 3…), jusqu'au N10 (la ville s'arrête au niveau 10 depuis le 2026-12-05 ; elle montait
+  jusqu'au niveau 100 avant), gratuit et immédiat, jamais
   en baisse (`BuildingDef.rankFollowsTownLevel`, `syncTownLevelRanks` après chaque pas). Mêmes effets qu'un rang
   acheté : +15 % de PV par rang (PV manquants gardés), recrutement et récolte des Villageois +10 % par rang, modèle du
   rang. Fiche : le rang suivant et « Automatique : au niveau N de la ville », puis « Niveau maximum » au N10 ; la
@@ -4873,12 +4968,15 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
 - **Modèles** : `arrow-tactics/public/batiments/` — `hotel-de-ville.json`,
   `maison.json`, `auberge.json`, `baliste.json`, `palissade.json`,
   `porte-de-palissade.json`, `caserne.json`,
-  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, `forge.json`, `ecurie.json`, `tour.json`, et `index.json` qui les
+  `camp-archerie-guet-du-chene.json`, `scierie.json`, `camp-de-mineurs.json`, `forge.json`, `ecurie.json`, `tour.json`,
+  `eglise.json`, `ecole-de-magie.json` (2026-12-04), et `index.json` qui les
   liste : `modeles` (tous) et `jeu` (les modèles validés, ceux du jeu
   ordinaire : `hotel-de-ville`, `maison`, `auberge`, `palissade`,
-  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`, `forge`, `ecurie`, `tour`). Un modèle habille le
+  `porte-de-palissade`, `caserne`, `camp-archerie-guet-du-chene`, `scierie`, `camp-de-mineurs`, `forge`, `ecurie`, `tour`,
+  `eglise`, `ecole-de-magie`). Un modèle habille le
   **type** de bâtiment nommé par son champ `batiment` (`townhall`, `house`,
-  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`, `sawmill`, `miner_camp`, `forge`) : toute Maison, Auberge, Caserne, Camp d'archerie, Scierie, Camp de mineur ou Forge, celle du camp de départ
+  `tavern`, `ballista`, `palisade`, `palisade_gate`, `barracks`, `archery`, `sawmill`, `miner_camp`, `forge`, `church`,
+  `shrine`) : toute Maison, Auberge, Caserne, Camp d'archerie, Scierie, Camp de mineur ou Forge, celle du camp de départ
   comme celle bâtie depuis le menu Construire (fantôme de pose, chantier,
   vignette du menu compris), prend le même fichier et le même constructeur
   que l'atelier.
@@ -5064,6 +5162,13 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
   « toutes tes unités » ; au N10, le bonus final +45 % et « Niveau maximum ») et l'effet du rang suivant ;
   stock insuffisant : bouton visible, grisé, ressource manquante en dessous. Effet : §14. Barre de PV à 3,2
   (2,6 avant ; girouette du N10 à 2,96).
+- **Église et École de magie en partie** (depuis le 2026-12-04, modèles validés d'Antoine, dix niveaux chacun, emprise
+  2 × 2 inchangée) : `eglise.json` (« Église des Veilleurs », 2 134 pièces, 2,6 de haut au N10) remplace
+  `blue_church`, `ecole-de-magie.json` (1 232 pièces, 1,9 de haut) remplace `blue_shrine` (repli tous deux). Le
+  Sanctuaire s'affiche **« École de magie »** partout (menu, fiche, file ; identifiant `shrine` inchangé, mêmes
+  effets). Les deux modèles suivent le rang de leur type : l'Église de N1 à N10 (rangs reçus le même jour, §6),
+  l'École de N1 à N2 (son amélioration reste plafonnée au N2 : ses N3 à N10 ne se voient pas encore en partie).
+  Oracle, Vengeur et Mage sortent devant l'entrée du modèle. Barres de PV inchangées (3,2 et 2,6).
 - **Maison, Hôtel de ville, Auberge et murs au rang** (depuis le 2026-11-30) : leurs modèles validés suivent le rang
   de leur type (`modelLevelFollowsRank`) ; celui de l'Hôtel de ville est le niveau de la ville depuis le 2026-12-04
   (plafonné au N10) ; les pièces de mur d'atelier (`render/wallModels.ts`) lisent le niveau
@@ -5145,7 +5250,10 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
     (en jeu, la toile prend la couleur du propriétaire).
   - **Pièces de départ**, seize formes rangées par familles (depuis le 2026-12-01, la **Torche (feu réel)**, famille
     *Divers* : la torche des portes de palissade, à vraie flamme animée, que le jeu pose à la place de la pièce, au
-    niveau de la pièce, en jeu comme dans l'atelier ; sans lumière ; sa matière ne compte pas) ; la pièce est
+    niveau de la pièce, en jeu comme dans l'atelier ; sans lumière ; sa matière ne compte pas ; depuis le 2026-12-05,
+    la **Lueur de fenêtre (nuit)**, famille *Divers* : invisible le jour en jeu, allumée la nuit, aperçu ambre
+    translucide dans l'atelier, à poser dans une fenêtre devant son fond ; voir « Cycle jour/nuit » au § 6
+    quinvicies) ; la pièce est
     posée au centre, au niveau affiché, et le survol d'un bouton dit comment
     elle est orientée :
     - *Bois rond* : Rondin, Pieu taillé, **Demi-rondin** (rondin fendu, face
@@ -5173,8 +5281,14 @@ survie normale l'affiche au niveau 1 (pilotis) tant qu'elle n'a pas de rangs N1 
     nouvelle taille).
   - **Fiche de la pièce** : nom, **type** (liste des seize formes : la
     pièce change de forme en gardant place, rotation, taille et matière),
-    matière (quatorze matières, dont la **Terre** et le **Feuillage** depuis le 2026-11-30, le bois vieilli aux planches de tons
-    inégaux et la **Toile de faction**), position, rotation et taille saisissables (Tab passe au champ
+    matière (vingt matières, dont la **Terre** et le **Feuillage** depuis le 2026-11-30, le bois vieilli aux planches de tons
+    inégaux et la **Toile de faction** ; depuis le 2026-12-04, six de plus, aux teintes **fixes pour toutes les factions**
+    (`render/buildingKit.ts` `PALETTES`) : **Or vieilli** `or-vieilli` #C69B50 (arêtes plus claires), **Marbre blanc**
+    `marbre-blanc` #DEDCD3 (veine fine et oblique sur un peu plus d'une grande face sur deux des poutres et planches,
+    jamais sur une pièce fine), **Enduit à la chaux** `enduit-chaux` #CDBB98, **Cuivre patiné** `cuivre-patine` #63877B
+    (arêtes cuivrées), **Émail bleu nuit** `email-bleu-nuit` #354869, **Verre grenat** `verre-grenat` #873D4C (un ton
+    par facette) ; même format (version 3) : un build plus ancien refuse un fichier qui les emploie, « matière
+    inconnue »), position, rotation et taille saisissables (Tab passe au champ
     suivant, Entrée valide), **variante** (graine des irrégularités de la
     pièce : écorce, bouts de planches, éclats d'une pierre ; « Autre tirage »
     en donne une autre, à taille égale), « Apparaît au niveau », « Présente

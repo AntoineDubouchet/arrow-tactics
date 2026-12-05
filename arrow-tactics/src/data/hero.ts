@@ -18,9 +18,12 @@ export interface HeroLevel {
   moveSpeedBonus: number;
 }
 
-/** Niveau maximum du Heros (2026-11-02, demande d'Antoine : 3 avant ; une
- *  progression quasi sans fin). PROVISOIRE. */
-export const HERO_MAX_LEVEL = 100;
+/** Niveau maximum de la VILLE, donc de l'Hotel de ville (rang N10) et de tous les Heros, qui ont le niveau de la
+ *  ville (2026-12-05, decision d'Antoine : « ce niveau est lie a l'hotel de ville qui ne peut pas aller plus que
+ *  niveau 10 », Heros plafonnes avec lui). Avant : 100 (2026-11-02, « une progression quasi sans fin ») ; la courbe
+ *  et les tranches de gains au-dela de 10 ci-dessous ne sont plus atteintes. L'XP continue de s'accumuler sans
+ *  effet (encart « N XP (niveau max) »). PROVISOIRE. */
+export const HERO_MAX_LEVEL = 10;
 
 /** XP pour passer du niveau `level` au suivant (2026-11-02, demande
  *  d'Antoine) : jusqu'au niveau 10, 50 XP de plus a chaque niveau (50, 100,

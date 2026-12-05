@@ -30,6 +30,12 @@ interface Palette {
   corps: readonly number[];
   /** Tons du bois coupe (bouts, pointes, face ecorcee) ou de l'accent. */
   coupe: readonly number[];
+  /** Veine (2026-12-04, marbre blanc) : ton des veines discretes tracees sur les grandes faces des poutres et planches
+   *  (veinedQuad). Absent : faces unies. */
+  veine?: number;
+  /** Facettes (2026-12-04, verre grenat) : chaque face d'une poutre ou planche tire son propre ton, au lieu d'un ton par
+   *  piece : la piece scintille de facette en facette. Absent : un ton par piece. */
+  facettes?: boolean;
 }
 
 /** Teintes des matieres (sombres et un peu eteintes : village bati avec les moyens du bord). */
@@ -55,6 +61,26 @@ const PALETTES: Record<PieceMatter, Palette> = {
   // buissons a baies, un peu eteint).
   terre: { corps: [0x5c4130, 0x684a36, 0x523a2a, 0x6e5038], coupe: [0x43301f, 0x4b3624] },
   feuillage: { corps: [0x45632f, 0x4f7036, 0x3c5729, 0x58793c], coupe: [0x324a22, 0x3a5427] },
+  // SIX MATIERES de l'atelier (2026-12-04, demande d'Antoine) : teintes FIXES, les memes pour toutes les factions (seule
+  // la « Toile de faction » prend la couleur du proprietaire) ; base donnee par Antoine avant eclairage (premier ton du
+  // corps), variations de quelques pour cent autour ; `coupe` : bouts et aretes.
+  // Or vieilli #C69B50 : or chaud et satine, aretes un peu plus claires ; assez clair pour se lire sur une piece fine
+  // (anneau de sphere armillaire, bord de cadran).
+  'or-vieilli': { corps: [0xc69b50, 0xbf944a, 0xcca356, 0xc39a4e], coupe: [0xdcb76c, 0xe4c27c] },
+  // Marbre blanc #DEDCD3 : ivoire, legere variation gris froid ; veines discretes sur les grandes faces (veine). Reste
+  // clair et calme de loin : un seul ton par piece hors veines.
+  'marbre-blanc': { corps: [0xdedcd3, 0xd8d8d3, 0xe2e0d7, 0xd6d6d2], coupe: [0xe8e6de, 0xd0d0cc], veine: 0xa9adae },
+  // Enduit a la chaux #CDBB98 : creme chaud et mat entre les colombages ; plus terne et moins orange que le bois clair,
+  // plus jaune que le marbre.
+  'enduit-chaux': { corps: [0xcdbb98, 0xc7b592, 0xd2c09d, 0xcab894], coupe: [0xbca986, 0xc3b08d] },
+  // Cuivre patine #63877B : vert-de-gris doux ; aretes a nuance cuivree (cloches, girouettes, instruments).
+  'cuivre-patine': { corps: [0x63877b, 0x5d8175, 0x698d80, 0x608478], coupe: [0x9a7a5a, 0x86806a] },
+  // Email bleu nuit #354869 : bleu profond et fixe (cartes celestes, cadrans, motifs) ; assez sombre pour que les
+  // details dores se lisent dessus.
+  'email-bleu-nuit': { corps: [0x354869, 0x32445f, 0x394d70, 0x334666], coupe: [0x2b3b57, 0x425779] },
+  // Verre grenat #873D4C : rouge sombre et fixe (rosaces, vitraux) ; un ton par facette, reflets un peu plus clairs
+  // sur les bouts.
+  'verre-grenat': { corps: [0x873d4c, 0x7b3645, 0x944656, 0x80394a], coupe: [0xa5566a, 0x6e2f3c], facettes: true },
 };
 
 /** Faction des toiles de faction quand aucune n'est donnee : le joueur local (Bleu). */
@@ -149,6 +175,26 @@ function ton(list: readonly number[], pick: number, gain: number): THREE.Color {
   return new THREE.Color(list[Math.floor(pick * list.length) % list.length]!).multiplyScalar(gain);
 }
 
+/** Face veinee (2026-12-04, marbre blanc) : sur une GRANDE face (plus de 0,2 case de long et 0,1 de large), un peu plus
+ *  d'une fois sur deux, une veine fine (environ 0,012 case) et oblique traverse la face d'un grand bord a l'autre, d'un
+ *  gris froid mele pour moitie au ton de la face ; sinon la face reste unie. Coins dans l'ordre du tour, comme quad. */
+function veinedQuad(out: Facettes, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: THREE.Color, veine: number, r: () => number, dedans: THREE.Vector3): void {
+  const ab = a.distanceTo(b), ad = a.distanceTo(d);
+  const long = Math.max(ab, ad), large = Math.min(ab, ad);
+  if (long < 0.2 || large < 0.1 || r() < 0.45) { out.quad(a, b, c, d, color, dedans); return; }
+  // Point de la face en coordonnees (u le long de a -> b, v le long de a -> d), puis (s le long du grand cote, t a travers).
+  const P = (u: number, v: number): THREE.Vector3 => a.clone().lerp(b, u).lerp(d.clone().lerp(c, u), v);
+  const pt = ab >= ad ? (s: number, t: number) => P(s, t) : (s: number, t: number) => P(t, s);
+  const w = Math.min(0.08, 0.012 / long);
+  const slant = (r() - 0.5) * 0.5;
+  const lo = Math.max(0.12, 0.12 - slant), hi = Math.min(0.88 - w, 0.88 - w - slant);
+  const s0 = lo + (hi - lo) * r();
+  const vein = color.clone().lerp(new THREE.Color(veine), 0.5);
+  out.quad(pt(0, 0), pt(s0, 0), pt(s0 + slant, 1), pt(0, 1), color, dedans);
+  out.quad(pt(s0, 0), pt(s0 + w, 0), pt(s0 + w + slant, 1), pt(s0 + slant, 1), vein, dedans);
+  out.quad(pt(s0 + w, 0), pt(1, 0), pt(1, 1), pt(s0 + w + slant, 1), color, dedans);
+}
+
 /** Rondin brut debout (axe Y), pieds et tete a pans irreguliers ; `pointe` : tete taillee a la hache. */
 function rondin(out: Facettes, t: readonly [number, number, number], pal: Palette, r: () => number, pointe: boolean): void {
   const N = 7;
@@ -193,7 +239,13 @@ function poutre(out: Facettes, t: readonly [number, number, number], pal: Palett
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) c.push(V(sx * hx, sy * hy + (r() - 0.5) * j + sx * (r() - 0.5) * gauchi, sz * hz + (r() - 0.5) * j));
   const o = V(0, 0, 0);
   const pick = r();
-  const face = (i: number, k: number, l: number, m: number, cut: boolean): void => out.quad(c[i]!, c[k]!, c[l]!, c[m]!, cut ? ton(pal.coupe, r(), 0.85 + 0.2 * r()) : ton(pal.corps, pick, 0.84 + 0.28 * r()), o);
+  // Memes tirages, dans le meme ordre, pour toutes les matieres d'avant le 2026-12-04 : leurs modeles ne changent pas.
+  // Verre grenat (facettes) : un ton par face ; marbre blanc (veine) : veine discrete sur les grandes faces.
+  const face = (i: number, k: number, l: number, m: number, cut: boolean): void => {
+    const color = cut ? ton(pal.coupe, r(), 0.85 + 0.2 * r()) : ton(pal.corps, pal.facettes ? r() : pick, 0.84 + 0.28 * r());
+    if (!cut && pal.veine !== undefined) veinedQuad(out, c[i]!, c[k]!, c[l]!, c[m]!, color, pal.veine, r, o);
+    else out.quad(c[i]!, c[k]!, c[l]!, c[m]!, color, o);
+  };
   face(0, 1, 3, 2, true); // -X
   face(4, 5, 7, 6, true); // +X
   face(0, 1, 5, 4, false); // -Y
@@ -553,8 +605,91 @@ function pieceFacettes(piece: BuildingPiece, faction: FactionColor = DEFAULT_BUI
     case 'toile': toile(out, t, pal, r); break;
     // Torche a vrai feu (2026-12-01) : aucune geometrie fusionnee, la torche du jeu est posee a sa place (torchOf).
     case 'torche': break;
+    // Lueur de fenetre (2026-12-05) : rien dans le corps ; maillage des lueurs a part (lueursGeometry).
+    case 'lueur': break;
   }
   return out;
+}
+
+// ---- LUEURS DE FENETRE (2026-12-05, demande d'Antoine : fenetres eclairees la nuit, sans plaque sombre le jour) -------
+// Pieces `lueur` du modele, sinon (en attendant qu'Antoine en pose, son choix) fonds de fenetre reconnus a leur nom :
+// boites lumineuses dans un maillage A PART, materiau additif commun a tous les batiments (nightGlowMaterial),
+// eteint et non dessine le jour, allume par le cycle jour/nuit (render/dayNight.ts). Fichiers des modeles inchanges.
+
+/** Fond de fenetre ou verre reconnu a son nom (allumage automatique) : nom de fenetre ET nom de fond ou de verre, ni
+ *  piece de structure (plomb, meneau, volet...), matiere sombre ou de vitrail. */
+const AUTO_WINDOW = /fenetre|lucarne|vitre|vitrail|oculus|verre|verriere|baie/;
+const AUTO_BACK = /ombre|retrait|fond|verre|vitre|vitrail|fenetre-haute|chantre|cintre/;
+const AUTO_NOT = /plomb|barlotiere|meneau|traverse|montant|volet|linteau|appui|chambranle|cadre|barre|croisillon/;
+const AUTO_MATTERS: ReadonlySet<PieceMatter> = new Set<PieceMatter>(['bois-sombre', 'fer', 'toile', 'toile-rouge', 'bois-clair', 'verre-grenat', 'email-bleu-nuit']);
+export function isAutoWindowGlow(piece: BuildingPiece): boolean {
+  return AUTO_WINDOW.test(piece.id) && AUTO_BACK.test(piece.id) && !AUTO_NOT.test(piece.id) && AUTO_MATTERS.has(piece.matiere);
+}
+
+/** Teinte d'une lueur : ambre ; vitrail rouge plus chaud, verre clair plus pale. */
+function glowColor(piece: BuildingPiece): number {
+  if (piece.type !== 'lueur' && piece.matiere === 'toile-rouge') return 0xff6a3c;
+  if (piece.type !== 'lueur' && piece.matiere === 'bois-clair') return 0xffd27a;
+  return 0xffad55;
+}
+/** Marge des boites automatiques (cases) : devant les faces du fond, jamais confondues avec elles. */
+const AUTO_GLOW_INFLATE = 0.006;
+const BOX_FACES = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+
+/** Pieces allumees la nuit au niveau `level` : les `lueur` du modele, sinon les fonds reconnus. */
+function glowPieces(model: BuildingModel, level: number): BuildingPiece[] {
+  const present = piecesAtLevel(model, level).filter((p) => p.partie !== 'tourelle');
+  return model.pieces.some((p) => p.type === 'lueur') ? present.filter((p) => p.type === 'lueur') : present.filter(isAutoWindowGlow);
+}
+
+/** Boite lumineuse d'une piece dans le repere `m` (couleurs par sommet). */
+function pushGlowBox(pos: number[], col: number[], piece: BuildingPiece, m: THREE.Matrix4, inflate: number): void {
+  const [sx, sy, sz] = piece.taille;
+  const hx = sx / 2 + inflate, hy = sy / 2 + inflate, hz = sz / 2 + inflate;
+  const corners: THREE.Vector3[] = [];
+  for (const x of [-hx, hx]) for (const y of [-hy, hy]) for (const z of [-hz, hz]) corners.push(new THREE.Vector3(x, y, z).applyMatrix4(m));
+  const c = new THREE.Color(glowColor(piece));
+  for (const [a, b, cc, d] of BOX_FACES) {
+    for (const i of [a!, b!, cc!, a!, cc!, d!]) {
+      const v = corners[i]!;
+      pos.push(v.x, v.y, v.z);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+}
+
+/** Geometrie des lueurs du modele au niveau `level`, dans son repere (vide sans fenetre a allumer). */
+export function lueursGeometry(model: BuildingModel, level: number): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [];
+  const m = new THREE.Matrix4();
+  for (const piece of glowPieces(model, level)) pushGlowBox(pos, col, piece, pieceMatrix(piece, m), piece.type === 'lueur' ? 0 : AUTO_GLOW_INFLATE);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** Atelier : boite d'apercu d'une piece `lueur` dans son repere (visible et selectionnable). */
+export function lueurPieceGeometry(piece: BuildingPiece): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [];
+  pushGlowBox(pos, col, piece, new THREE.Matrix4(), 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/** Materiau COMMUN des lueurs en jeu : additif, sans ombre ; opacite = nuit (setNightGlow), non dessine a 0. */
+export const nightGlowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+nightGlowMaterial.visible = false;
+/** Materiau d'apercu des lueurs dans l'atelier : ambre translucide, toujours visible. */
+const lueurPreviewMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+
+/** Allumage des lueurs de tous les batiments (0 : jour, rien n'est dessine ; 1 : nuit). */
+export function setNightGlow(level: number): void {
+  const v = Math.max(0, Math.min(1, level));
+  nightGlowMaterial.opacity = v;
+  nightGlowMaterial.visible = v > 0.005;
 }
 
 /** Taille de depart d'une torche (data/buildingModels.ts PIECE_KINDS.torche) : celle de la torche des portes. */
@@ -623,6 +758,8 @@ export interface BuiltBuilding {
   pieces: Map<string, THREE.Mesh>;
   /** Jeu : torches a vrai feu des pieces `torche` (2026-12-01), refaites a chaque niveau ; null dans l'atelier. */
   torches: THREE.Group | null;
+  /** Jeu : lueurs de fenetre (2026-12-05), refaites a chaque niveau ; null dans l'atelier. */
+  lueurs: THREE.Mesh | null;
   /** Couleur des toiles de faction de cette construction (gardee pour les reconstructions). */
   faction: FactionColor;
 }
@@ -688,10 +825,11 @@ export function buildBuildingModel(model: BuildingModel, level: number, options:
     group.add(tourelle);
   }
   const shadow = (mesh: THREE.Mesh): THREE.Mesh => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
-  const built: BuiltBuilding = { group, corps: null, tourelle, tourelleMesh: null, pieces: new Map(), torches: null, faction };
+  const built: BuiltBuilding = { group, corps: null, tourelle, tourelleMesh: null, pieces: new Map(), torches: null, lueurs: null, faction };
   if (options.separe) {
     for (const piece of piecesAtLevel(model, level)) {
-      const mesh = shadow(new THREE.Mesh(pieceGeometry(piece, faction), material));
+      // Lueur de fenetre (2026-12-05) : apercu ambre translucide, sans ombre.
+      const mesh = piece.type === 'lueur' ? new THREE.Mesh(lueurPieceGeometry(piece), lueurPreviewMaterial) : shadow(new THREE.Mesh(pieceGeometry(piece, faction), material));
       mesh.userData['pieceId'] = piece.id;
       // Torche a vrai feu (2026-12-01) : maillage vide, la torche du jeu en enfant (selectionnable).
       if (piece.type === 'torche') mesh.add(torchOf(piece));
@@ -716,6 +854,11 @@ export function buildBuildingModel(model: BuildingModel, level: number, options:
   built.torches.name = 'atelier_torches';
   group.add(built.torches);
   placeTorches(built.torches, tourelle, model, level);
+  // Lueurs de fenetre (2026-12-05) : maillage a part, materiau commun, jamais d'ombre.
+  built.lueurs = new THREE.Mesh(lueursGeometry(model, level), nightGlowMaterial);
+  built.lueurs.name = 'atelier_lueurs';
+  built.lueurs.userData['nightGlow'] = true;
+  group.add(built.lueurs);
   return built;
 }
 
@@ -734,4 +877,9 @@ export function rebuildBuildingModel(built: BuiltBuilding, model: BuildingModel,
   if (built.tourelle && v) built.tourelle.position.set(v.x, v.y, v.z);
   // Torches a vrai feu du nouveau niveau (2026-12-01).
   if (built.torches) placeTorches(built.torches, built.tourelle, model, level);
+  // Lueurs de fenetre du nouveau niveau (2026-12-05).
+  if (built.lueurs) {
+    built.lueurs.geometry.dispose();
+    built.lueurs.geometry = lueursGeometry(model, level);
+  }
 }

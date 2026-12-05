@@ -91,6 +91,11 @@ export function makeGhostTransparent(mesh: THREE.Group): void {
   mesh.traverse((obj) => {
     const m = obj as THREE.Mesh;
     if (!m.isMesh) return;
+    // Lueurs de fenetre des modeles d'atelier (2026-12-05) : jamais dans un fantome (elles y luiraient de jour).
+    if (m.userData['nightGlow']) {
+      m.visible = false;
+      return;
+    }
     const materials = Array.isArray(m.material) ? m.material : [m.material];
     const cloned = materials.map((mat) => {
       const c = mat.clone();

@@ -13,7 +13,9 @@
     "camp-de-mineurs",
     "forge",
     "ecurie",
-    "tour"
+    "tour",
+    "eglise",
+    "ecole-de-magie"
   ],
   "jeu": [
     "hotel-de-ville",
@@ -29,6 +31,8 @@
     "camp-de-mineurs",
     "forge",
     "ecurie",
-    "tour"
+    "tour",
+    "eglise",
+    "ecole-de-magie"
   ]
 }

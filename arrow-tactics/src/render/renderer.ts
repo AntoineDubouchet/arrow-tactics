@@ -4,7 +4,7 @@ import { CAMERA } from '../config/constants';
 import { clamp, degToRad } from '../core/math';
 import { createBackgroundVeil, type AtmosphereSettings, type LookSettings } from './look';
 import type { VisualPresetSettings } from './visualPreset';
-import { ambiance } from './ambiance';
+import { AMBIANCE_SETTINGS, ambiance } from './ambiance';
 
 /** Distance camera -> point vise. En orthographique elle n'affecte pas la taille : on la garde
  *  grande pour que rien ne soit jamais coupe par le plan proche. Sert aussi de zero a la brume. */
@@ -96,6 +96,11 @@ export class Renderer {
    *  visuelle, elle ne lit ni n'ecrit aucune donnee de vision. */
   private atmosphere: AtmosphereSettings | null = null;
   private atmosphereActive = false;
+  /** Cycle jour/nuit (2026-12-05, render/dayNight.ts) : eclairage du JOUR (preset courant, releve par
+   *  applyVisualPreset ; null sous une ambiance d'essai `?ambiance=`, qui garde la main) et facteur de nuit applique
+   *  (0 jour, 1 nuit : eclairage de « Sous-bois de nuit », render/ambiance.ts). */
+  private dayLight: { hemiSky: THREE.Color; hemiGround: THREE.Color; hemi: number; sunColor: THREE.Color; sun: number; fillColor: THREE.Color; fill: number } | null = null;
+  private nightFactor = 0;
 
   /** Reglages de camera modifiables au clavier pour trouver le bon angle. */
   yawDeg = CAMERA.yawDeg;
@@ -219,9 +224,17 @@ export class Renderer {
     this.fill.color.set(preset.fill.color);
     this.fill.intensity = preset.fill.intensity * Renderer.LIGHT_LEVEL;
     // Proposition d'essai `?ambiance=` (render/ambiance.ts) : couleurs des trois lumieres, intensites du preset
-    // multipliees. Sans ambiance : rien.
+    // multipliees. Sans ambiance : rien, sinon l'eclairage du jour du cycle jour/nuit (2026-12-05).
     const a = ambiance();
-    if (!a) return;
+    if (!a) {
+      this.dayLight = {
+        hemiSky: this.hemisphere.color.clone(), hemiGround: this.hemisphere.groundColor.clone(), hemi: this.hemisphere.intensity,
+        sunColor: this.sun.color.clone(), sun: this.sun.intensity, fillColor: this.fill.color.clone(), fill: this.fill.intensity,
+      };
+      this.applyNight();
+      return;
+    }
+    this.dayLight = null;
     this.hemisphere.color.set(a.light.hemisphereSky);
     this.hemisphere.groundColor.set(a.light.hemisphereGround);
     this.hemisphere.intensity *= a.light.hemisphere;
@@ -515,6 +528,38 @@ export class Renderer {
     }
   }
 
+  /** Cycle jour/nuit (2026-12-05, render/dayNight.ts) : facteur de nuit (0 jour, 1 nuit). Lumieres, brume de distance
+   *  et fond passent de l'eclairage du preset a celui de « Sous-bois de nuit » ; sans effet sous une ambiance d'essai. */
+  setNightFactor(factor: number): void {
+    const f = Math.min(1, Math.max(0, factor));
+    if (f === this.nightFactor) return;
+    this.nightFactor = f;
+    this.applyNight();
+  }
+
+  private applyNight(): void {
+    const d = this.dayLight;
+    if (!d) return;
+    const f = this.nightFactor;
+    const n = AMBIANCE_SETTINGS['sousbois-nuit'];
+    const c = new THREE.Color();
+    this.hemisphere.color.lerpColors(d.hemiSky, c.set(n.light.hemisphereSky), f);
+    this.hemisphere.groundColor.lerpColors(d.hemiGround, c.set(n.light.hemisphereGround), f);
+    this.hemisphere.intensity = d.hemi * (1 + (n.light.hemisphere - 1) * f);
+    this.sun.color.lerpColors(d.sunColor, c.set(n.light.sunColor), f);
+    this.sun.intensity = d.sun * (1 + (n.light.sun - 1) * f);
+    this.fill.color.lerpColors(d.fillColor, c.set(n.light.fillColor), f);
+    this.fill.intensity = d.fill * (1 + (n.light.fill - 1) * f);
+    const a = this.atmosphere;
+    const fog = this.scene.fog;
+    if (!a || !this.atmosphereActive || !(fog instanceof THREE.Fog)) return;
+    const b = n.atmosphere;
+    fog.color.lerpColors(c.set(a.color), new THREE.Color(b.color), f);
+    fog.near = CAMERA_DISTANCE + a.near + (b.near - a.near) * f;
+    fog.far = CAMERA_DISTANCE + a.far + (b.far - a.far) * f;
+    (this.scene.background as THREE.Color).lerpColors(c.set(a.background ?? a.color), new THREE.Color(b.background), f);
+  }
+
   /** Brume et fond assortis (jeu ; fond : AtmosphereSettings.background, sinon la couleur de la brume),
    *  ou fond noir sans brume (editeur). Appel gratuit si rien ne change. */
   setAtmosphereActive(active: boolean): void {
@@ -525,6 +570,8 @@ export class Renderer {
     fog.near = active ? CAMERA_DISTANCE + settings.near : ATMOSPHERE_OFF_NEAR;
     fog.far = active ? CAMERA_DISTANCE + settings.far : ATMOSPHERE_OFF_NEAR * 2;
     (this.scene.background as THREE.Color).set(active ? settings.background ?? settings.color : 0x000000);
+    // Cycle jour/nuit : la brume et le fond reprennent l'heure courante.
+    if (active) this.applyNight();
   }
 
   /**

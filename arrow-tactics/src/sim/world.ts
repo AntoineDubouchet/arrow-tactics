@@ -786,6 +786,13 @@ export class World {
             cooldownSeconds: attackOverride?.cooldownSeconds ?? def.attack.cooldownSeconds,
             projectileSpeed: def.attack.projectileSpeed,
             arrows: attackOverride?.arrows ?? 1,
+            // Salve etalee, degats degressifs, tir non guide (2026-12-04) : valeurs de base du type, sans rang.
+            speedJitter: def.attack.projectileSpeedJitter ?? 0,
+            shotDelay: def.attack.volleyShotDelaySeconds ?? 0,
+            shotDelayJitter: def.attack.volleyShotDelayJitterSeconds ?? 0,
+            damageFactor: def.attack.volleyDamageFactor ?? 1,
+            aimSpread: def.attack.aimSpreadTiles ?? null,
+            volley: null,
             timer: 0,
             targetId: null,
           }
@@ -1620,7 +1627,7 @@ export class World {
       this.depletedThisStep.length = 0;
     }
     this.combatEvents = combatSystem(this.entities, dt, this.rng, this.obstacles);
-    this.buildingAttackEvents = buildingAttackSystem(this.entities, lookup, this.buildingProjectiles, dt, () => this.nextBuildingProjectileId++);
+    this.buildingAttackEvents = buildingAttackSystem(this.entities, lookup, this.buildingProjectiles, dt, () => this.nextBuildingProjectileId++, () => this.rng.next());
     this.playerArrowEvents = stepPlayerArrow(this.playerArrow, dt, this.entities);
     // Pieux defensifs des murs : apres les deplacements du pas, avant le releve des degats et les morts.
     if (this.wallSpikes) wallSpikeSystem(this.entities, this.wallSpikes, dt);

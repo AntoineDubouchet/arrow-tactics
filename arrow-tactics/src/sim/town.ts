@@ -13,7 +13,8 @@ import { refreshHeroStats, type HeroEvent } from './systems/hero';
  *  - toute unite ennemie (vague, garde de camp) qui meurt donne heroXpForKill (data/hero.ts) UNE fois, qui
  *    que soit son tueur (armee, Baliste, Heros : le camp adverse ne meurt que de la main du joueur), quel que
  *    soit le nombre de Heros ; ni batiment ni objet destructible (baril) ;
- *  - niveau = courbe des Heros (HERO_LEVELS, heroLevelForXp) ; tous les Heros du joueur ont le niveau de la
+ *  - niveau = courbe des Heros (HERO_LEVELS, heroLevelForXp), plafonnee au niveau 10 depuis le 2026-12-05
+ *    (HERO_MAX_LEVEL, comme l'Hotel de ville N10) ; tous les Heros du joueur ont le niveau de la
  *    ville : un Heros recrute la rejoint (World.recruitHero), les autres suivent chaque montee de niveau
  *    (syncHeroWithTown : stats du niveau, PV et mana augmentes du meme ecart pour un Heros debout) ;
  *  - depuis le 2026-11-30 (demande d'Antoine), 1 XP par tranche de 10 ressources DEPOSEES par un Villageois du joueur

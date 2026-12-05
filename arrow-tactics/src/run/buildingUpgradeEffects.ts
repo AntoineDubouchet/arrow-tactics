@@ -1,4 +1,5 @@
 import { BUILDING_RANK_HP_PERCENT, buildingUpgradeScope, getBuilding } from '../data/buildings';
+import { VISION_RADIUS } from '../data/vision';
 
 /**
  * Cout Gold EFFECTIF d'achat EN PARTIE d'un bâtiment achetable (Mine,
@@ -56,6 +57,16 @@ export function effectiveBuildingAttack(buildingId: string, level: number): { da
     cooldownSeconds: attack.cooldownSeconds / (1 + ((attack.attackSpeedPercentPerLevel ?? 0) / 100) * level),
     arrows: 1 + (attack.arrowsPerLevel ?? 0) * level,
   };
+}
+
+/** Portee EFFECTIVE d'un batiment qui tire au rang `level` (interne, 0 au N1 ; 2026-12-05, regle d'Antoine) : sa
+ *  portee, au plus sa vision moins une case (Tour : 18 + 2 cases par rang de Tour, donc 17, 19, 21, 23, puis 25 du N5
+ *  au N10). Meme regle que la simulation (sim/systems/buildingAttack.ts buildingAttackReach). null sans attaque. */
+export function effectiveBuildingAttackRange(buildingId: string, level: number): number | null {
+  const def = getBuilding(buildingId);
+  if (!def.attack) return null;
+  const vision = (buildingId === 'tower' ? VISION_RADIUS.tower : VISION_RADIUS.building) + (def.buildingVisionPerLevel ?? 0) * level;
+  return Math.min(def.attack.rangeTiles, vision - 1);
 }
 
 /** Hauteur VISUELLE de depart des fleches d'un batiment defensif dont le modele montre le niveau `level` (interne) :

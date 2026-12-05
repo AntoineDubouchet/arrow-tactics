@@ -1,6 +1,6 @@
 import { HP_PER_PIP, PLAYER_ARROW_RANGE } from '../config/constants';
 import { findAbility } from '../data/abilities';
-import { buildingUpgradeScope, getBuilding } from '../data/buildings';
+import { buildingUpgradeScope, getBuilding, type BuildingAttackConfig } from '../data/buildings';
 import { producibleUnits } from '../data/production';
 import { getUnit, unitPluralName, UNITS, type UnitStats } from '../data/units';
 import { describeUnitBonus } from '../data/unitBonus';
@@ -15,7 +15,8 @@ import {
   type BallistaFireMode,
   type BallistaStatus,
 } from './ballistaStats';
-import { buildingRankHpFactor, effectiveBuildingAttack, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
+import { buildingRankHpFactor, effectiveBuildingAttack, effectiveBuildingAttackRange, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
+import { buildingAttackReach } from '../sim/systems/buildingAttack';
 import { buildingUpgradeCost, isBuildingAtMaxLevel, isUpgradableBuilding, upgradeRequiredTownLevel } from './buildingUpgrades';
 import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './stockCost';
 import { BODY_LAYOUT, EQUIPMENT_ARCHETYPES, EQUIPMENT_SLOTS, EQUIPMENT_TYPES, getEquipment, RARITIES, statsAtLevel, type EquipmentSlot } from '../data/equipment';
@@ -568,12 +569,23 @@ export function courtFootprintTiles(footprint: { court?: unknown; footprint?: { 
 
 /** Attaque d'un batiment defensif (Tour) : degats par fleche (points), portee, cadence, fleches par salve (2026-11-30,
  *  rangs de la Tour : chacune sur un ennemi different). */
-function attackRows(damage: number, rangeTiles: number, cooldownSeconds: number, arrows = 1): EntityInfoRow[] {
+function attackRows(damage: number, rangeTiles: number, cooldownSeconds: number, arrows = 1, config?: BuildingAttackConfig): EntityInfoRow[] {
+  // Salve etalee, degats degressifs, tir non guide (2026-12-04) : 1re fleche, delai moyen, cadence REELLE (la salve
+  // suivante attend la fin de la precedente : au moins (fleches - 1) x delai moyen).
+  const delay = config?.volleyShotDelaySeconds ?? 0;
+  const factor = config?.volleyDamageFactor ?? 1;
+  const falloff = arrows > 1 && factor < 1;
+  const spread = arrows > 1 && delay > 0;
+  const cadence = spread ? Math.max(cooldownSeconds, (arrows - 1) * delay) : cooldownSeconds;
+  const volleyParts = [`${arrows} flèches, ennemis différents`];
+  if (spread) volleyParts.push(`une toutes les ${formatSeconds(delay)} environ`);
+  if (falloff) volleyParts.push(`−${Math.round((1 - factor) * 100)} % de dégâts à chaque flèche`);
   return [
-    { label: arrows > 1 ? 'Dégâts par flèche' : 'Dégâts', value: formatPoints(damage) },
+    { label: falloff ? 'Dégâts (1re flèche)' : arrows > 1 ? 'Dégâts par flèche' : 'Dégâts', value: formatPoints(damage) },
     { label: 'Portée', value: formatRange(rangeTiles) },
-    { label: 'Cadence', value: `1 ${arrows > 1 ? 'salve' : 'tir'} / ${formatSeconds(cooldownSeconds)}` },
-    ...(arrows > 1 ? [{ label: 'Salve', value: `${arrows} flèches, ennemis différents` }] : []),
+    { label: 'Cadence', value: `1 ${arrows > 1 ? 'salve' : 'tir'} / ${formatSeconds(Math.round(cadence * 100) / 100)}` },
+    ...(arrows > 1 ? [{ label: 'Salve', value: volleyParts.join(', ') }] : []),
+    ...(config?.aimSpreadTiles !== undefined ? [{ label: 'Tir', value: 'non guidé : vise la zone, peut rater' }] : []),
   ];
 }
 
@@ -625,7 +637,7 @@ function ownedBuildingRows(buildingId: string, level: number): EntityInfoRow[] {
   const def = getBuilding(buildingId);
   if (def.attack) {
     const attack = effectiveBuildingAttack(def.id, level)!;
-    return attackRows(attack.damage, def.attack.rangeTiles, attack.cooldownSeconds, attack.arrows);
+    return attackRows(attack.damage, effectiveBuildingAttackRange(def.id, level) ?? def.attack.rangeTiles, attack.cooldownSeconds, attack.arrows, def.attack);
   }
   // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
   return [...productionRows(def.id), ...populationBonusRows(def.id, level), ...dropOffRows(def.id), ...depositBonusRows(def.id, level), ...orderSpeedRows(def.id, level), ...moveSpeedRows(def.id, level), ...recruitSpeedRows(def.id, level), ...harvestSpeedRows(def.id, level)];
@@ -714,6 +726,9 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
     if (damagePercent > 0) parts.push(`dégâts +${damagePercent} %`);
     if (speedPercent > 0) parts.push(`vitesse de tir +${speedPercent} %`);
     if (next.arrows > 1) parts.push(`${next.arrows} flèches par salve`);
+    // Portee qui suit la vision (2026-12-05) : seulement quand elle change.
+    const range = effectiveBuildingAttackRange(buildingId, level), nextRange = effectiveBuildingAttackRange(buildingId, level + 1);
+    if (range !== null && nextRange !== null && nextRange !== range) parts.push(`portée ${formatNumber(nextRange)} cases`);
   }
   if (def.buildingVisionPerLevel) parts.push(`vision de tous tes bâtiments +${def.buildingVisionPerLevel * (level + 1)} cases`);
   // Unites que seul le niveau suivant produit (Caserne Niv. 2 : Homme d'armes).
@@ -838,7 +853,7 @@ export function battleBuildingInfo(entity: Entity, ownedLevel: number | null = n
   let rows: EntityInfoRow[] = [];
   if (entity.buildingAttack) {
     const attack = entity.buildingAttack;
-    rows = attackRows(attack.damage, attack.rangeTiles, attack.cooldownSeconds, attack.arrows);
+    rows = attackRows(attack.damage, buildingAttackReach(entity), attack.cooldownSeconds, attack.arrows, def.attack);
   } else {
     // Production ET point de collecte peuvent coexister (Hotel de ville, 2026-11-08).
     rows = [...productionRows(def.id), ...populationBonusRows(def.id, ownedLevel ?? 0), ...dropOffRows(def.id)];

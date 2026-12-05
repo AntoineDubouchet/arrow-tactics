@@ -15,6 +15,9 @@ const CHANNEL = process.env.TEST_BROWSER_CHANNEL || 'msedge';
  *  `TEST_QUERY_EXTRA=ambiance=sousbois-nuit` pour lancer des tests avec une ambiance d'essai activee. Vide : aucun. */
 const QUERY_EXTRA = process.env.TEST_QUERY_EXTRA || '';
 const withExtra = (query) => (QUERY_EXTRA ? `${query}${query.includes('?') ? '&' : '?'}${QUERY_EXTRA}` : query);
+/** Pose a orientation fixe (2026-12-05) : le jeu donne un ecart d'orientation au hasard a chaque pose de batiment ;
+ *  `pose=droite` le coupe pour que les poses des tests restent reproductibles. `pose=` dans la requete l'emporte. */
+const withFixedPose = (query) => (/[?&]pose=/.test(query) ? query : `${query}${query.includes('?') ? '&' : '?'}pose=droite`);
 const J = (v) => JSON.stringify(v);
 const wait = (p, ms) => p.waitForTimeout(ms);
 
@@ -57,7 +60,7 @@ async function openPage(ctx, query = '', errors = [], opts = {}) {
   }
   p.on('pageerror', (e) => errors.push(String(e.stack || e)));
   p.on('dialog', (d) => d.accept());
-  await p.goto(BASE + withExtra(opts.standard ? query : withReferenceArea(query)));
+  await p.goto(BASE + withExtra(withFixedPose(opts.standard ? query : withReferenceArea(query))));
   await p.getByRole('button', { name: 'Mode survie', exact: true }).waitFor({ timeout: 120000 });
   await p.evaluate(async () => {
     const urls = performance.getEntriesByType('resource').map((e) => e.name);

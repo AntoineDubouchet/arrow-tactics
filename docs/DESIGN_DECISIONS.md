@@ -1852,7 +1852,8 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
 - **Choix provisoires** (non validés) : 30 PV, 2,5 dégâts, vitesse 2,6
   (portée à 4,16 le 2026-11-02, +60 %, demande d'Antoine ; bonus de niveau
   0,24 / 0,48) ;
-  niveaux 2 et 3 à 50 et 150 XP (2026-11-02 : niveau 100 maximum, 50 × niveau
+  niveaux 2 et 3 à 50 et 150 XP (2026-11-02 : niveau 100 maximum, **ramené au niveau 10 le 2026-12-05** avec la ville,
+  voir G85 « Niveau de la ville plafonné à 10 » ; 50 × niveau
   jusqu'au 10 puis +100 XP par niveau ; PV et dégâts par tranches de
   niveaux, dégressifs : 2-10, 11-25, 26-50, 51-100 ; vitesse figée après le 3 ;
   demandes d'Antoine) ; XP = max(4, coût × 4) dans un rayon de
@@ -4557,6 +4558,98 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   d'attaque, afficher sa portée lors de la sélection ». Le cercle de la pose (30/11) entoure aussi chaque Tour ou
   Baliste sélectionnée, un par bâtiment pour une sélection au double-clic ; choix faits ici : pas de flash de
   sélection sur ce grand cercle, rien pour une Baliste détruite (KI-152).
+- **Six matières de l'Atelier de bâtiments (04/12, demande d'Antoine)** : Or vieilli (`or-vieilli`, #C69B50), Marbre
+  blanc (`marbre-blanc`, #DEDCD3), Enduit à la chaux (`enduit-chaux`, #CDBB98), Cuivre patiné (`cuivre-patine`,
+  #63877B), Émail bleu nuit (`email-bleu-nuit`, #354869) et Verre grenat (`verre-grenat`, #873D4C), au sélecteur de
+  chaque pièce, à la lecture et à l'export JSON, au constructeur partagé par l'atelier et le jeu. **Décidé par
+  Antoine** : libellés, identifiants, teintes de base, teintes fixes pour toutes les factions (« Toile de faction »
+  reste celle des drapeaux), passe limitée à la palette. Choix faits ici (KI-158) : tons de corps à quelques pour cent
+  de la base, arêtes plus claires pour l'or, cuivrées pour le cuivre ; veines du marbre sur les grandes faces des
+  poutres et planches seulement ; un ton par facette pour le verre ; aucune brillance propre (un seul matériau à
+  couleurs par sommet pour tout le bâtiment) ; format gardé en version 3. Les tirages des matières d'avant ne changent
+  pas : empreintes des 16 modèles du dépôt identiques aux dix niveaux, en Bleu et en Rouge.
+- **Tour : N10 remplacé (04/12, demande d'Antoine)** : « on met uniquement à jour le N10 de la tour ». Son nouveau
+  `tour.json` remplace le précédent : seules les pièces du N10 changent (237 retirées, 142 ajoutées : « chemin de ronde
+  à ciel ouvert », parapet en encorbellement, échauguettes d'angle, fanion de faction en coin), N1 à N9, emprise et
+  ancres identiques, contrôlé pièce par pièce. Aucun code changé ; départ des flèches du N10 inchangé (chemin de ronde à
+  3,51).
+- **Tour : mise à jour du N10 (04/12 au soir, demande d'Antoine)** : « petite mise à jour pour le N10 de la tour ». Son
+  `tour.json` (1 143 pièces) remplace le précédent octet pour octet : au N10, quatre pinacles en or vieilli (première
+  pièce du jeu dans une des six matières) et seize couvertines et linteaux passés de la pierre au fer ; au N9, la pierre
+  `n9-baie-0-3-retour-0` est remplacée par `p1140`, au même endroit à 7 mm près. N1 à N8 identiques. Effet de bord
+  signalé, non corrigé (son fichier fait foi) : la pierre retirée masquait `n7-merlon-dalle-2-1`, qui revient aux
+  N9-N10 (KI-159).
+- **Tour : salve étalée, dégâts dégressifs, tir non guidé (04/12 au soir, demande d'Antoine)** : « la tour est
+  actuellement trop forte ». Demandé : 0,3 s entre chaque flèche ajoutée par les rangs (« aspect salve, ou même tir avec
+  un délai irrégulier »), −25 % de dégâts pour chaque nouvelle flèche par rapport à la précédente, plus de tir
+  autoguidé (« une salve qui tire sur une zone et touche ce qu'elle touche », « raté » affiché), projectiles plus
+  rapides, vitesse irrégulière. **Choix d'Antoine** aux questions de la passe (toutes les recommandations) : salve
+  suivante jamais avant la fin de la précédente, visée anticipée + dispersion, dispersion 0,6 case, 30 cases/s ± 15 %.
+  Choix faits ici : délai de 0,2 à 0,4 s au hasard ; dégressivité géométrique (×0,75 par flèche, lecture de « par
+  rapport au précédent ») ; une flèche touche au plus un ennemi, celui dont le corps couvre son point d'arrivée.
+  **Changement d'équilibrage fort**, signalé : au N10, environ 61 dégâts/s si tout touche, contre 252 (−76 %), puis
+  environ 70 % de touches sur une cible seule ; N1 inchangé hors ratés (12/s). PROVISOIRE (KI-160).
+- **Tour : archers synchronisés avec le tir (04/12 au soir, demande d'Antoine)** : « mettre au moins un archer dans la
+  tour et qui synchronise son animation avec le tir de la tour ». **Choix d'Antoine** aux questions de la passe : 1 à
+  4 archers selon le rang (autant que de flèches par salve, 4 au plus, chacun son tour : un archer seul ne peut pas
+  suivre une flèche toutes les 0,3 s), flèches qui partent de la main de l'archer. Rendu seulement (aucun changement
+  de jeu). Choix faits ici : archers Toon RTS à l'échelle 0,8, postes fixes sur la plateforme, bandage en 0,6 s,
+  geste lancé à l'avance d'après les minuteries de la simulation (KI-161).
+- **Tour : ronde des archers (05/12, demande d'Antoine)** : « il faudrait quand même que l'archer dans la tour ait une
+  petite ronde, pas grand-chose mais juste assez pour que ça donne vie un peu à la garde ». Choix faits ici : tour de
+  la plateforme au pas, pauses aux coins regard vers l'extérieur, circuit commun décalé dans le temps (aucun croisement),
+  plus large aux N7-N10 ; tir sur place pendant le combat (KI-161).
+- **Cycle jour/nuit et lueurs des fenêtres (05/12, demande d'Antoine)** : « une texture lumineuse pour aller derrière
+  les fenêtres en mode nuit […] à moins que tu n'aies une autre idée […] sans mettre de plaque sombre le jour » et « un
+  mode jour nuit qui alterne toutes les 7 minutes ? Fais une transition, on verra bien ce que ça donne pour le départ ».
+  **Choix d'Antoine** : pièce « Lueur de fenêtre (nuit) » invisible le jour ; en attendant qu'il en pose, fonds de
+  fenêtre actuels allumés automatiquement (reconnus à leur nom, fichiers inchangés) ; 7 min de jour, 7 min de nuit.
+  Choix faits ici : crépuscule et aube de 45 s compris dans les 7 min, partie qui commence de jour, éclairage de
+  « Sous-bois de nuit », aucun effet de jeu (KI-163).
+- **Portée des tireurs : au plus la vision moins une case (05/12, règle d'Antoine)** : « pour les unités range on veut
+  toujours une case de moins que la vision pour portée d'attaque. Je ferai peut-être des exceptions mais te le dirai ».
+  **Choix d'Antoine** : un maximum (les tireurs déjà en deçà ne changent pas : Archer et Traqueur 6, Boule de feu 6,
+  Baliste 25 pour une vision de 27 dans le camp normal) ; Tour plafonnée à 25 (17 au N1, 25 dès le N5). Le test
+  `tour-rangs` vérifie la règle pour toute unité à distance. **Équilibrage** : Tour moins portante du N1 au N4.
+- **Tour et camps neutres (05/12)** : la Tour ne vise plus un garde de camp au calme ni un destructible (règle des
+  unités) ; trouvé en cherchant pourquoi l'archer d'une Tour N1 ne faisait pas sa ronde.
+- **Orientation des bâtiments à la pose (05/12, demande d'Antoine, son choix parmi trois propositions)** : écart au
+  hasard de −30° à +30° par pas de 15°, R toujours disponible ; `?pose=droite` le coupe.
+- **Cinq Villageois au départ (05/12, demande d'Antoine)** : deux avant ; camp « village » de la partie normale.
+  **Équilibrage** : démarrage économique nettement plus rapide.
+- **Ralliement (05/12, demande d'Antoine)** : l'anneau du drapeau clignote à la pose.
+- **Niveau de la ville plafonné à 10, Héros compris (05/12, décision d'Antoine)** : « j'ai réussi à passer mon hôtel de
+  ville niveau 11 ce qui n'est pas normal. Ce niveau est lié à l'hôtel de ville qui ne peut pas aller plus que niveau
+  10 ». Tranche KI-153 (2). **Choix d'Antoine** à la question de la passe : les Héros, qui ont le niveau de la ville
+  (G63), s'arrêtent aussi au niveau 10 (proposé : qu'ils continuent seuls au-delà). `HERO_MAX_LEVEL` passe de 100 à
+  10 ; l'XP continue de s'accumuler sans effet (encart « N XP (niveau max) »). **Équilibrage** : les Héros perdent tous
+  les gains des niveaux 11 à 100 (+100 PV et +2,5 dégâts par niveau du 11 au 25, etc.) ; un Héros de fin de partie
+  reste à 2 340 PV et 65 dégâts (niveau 10) hors équipement. Remplace la décision du 02/11 (« une progression quasi
+  sans fin »).
+- **Tour : archers étalés sur les rangs, deux étages aux N9-N10 (05/12, demandes d'Antoine)** : « Dans les tours vers le
+  niveau 7 il y a 4 archers [...] ils n'ont plus la place de bouger. Cap cela à trois archers par tour. Et à la limite
+  rajoute ces archers de façon plus étalée sur les niveaux », puis « à partir du niveau 9 de la tour tu peux mettre deux
+  archers au premier étage et deux archers au second, actuellement les 4 sont au second ». Choix faits ici : 1 archer du
+  N1 au N3, 2 du N4 au N6, 3 aux N7-N8 (le troisième arrive avec la terrasse, plus grande), 4 aux N9-N10 répartis 2 en
+  haut et 2 dans la salle à baies (un sur deux dans l'ordre de tir) ; au premier étage, ronde d'une baie à l'autre,
+  arrêt face à l'ouverture. Rendu seulement (KI-165).
+- **Menu Construire en trois groupes (04/12, demande d'Antoine)** : les 14 cartes en « Village & économie » (Maison,
+  Forge / Scierie, Camp de mineur), « Armée » (Caserne, Camp d'archerie, Écurie / Auberge, École de magie, Église) et
+  « Défense » (Palissade, Porte de palissade / Tour, Baliste), deux rangées de sept sur ordinateur, groupes qui passent
+  à la ligne avec leur titre sur un écran étroit ; titre « Bâtiments » retiré ; noms sur deux lignes, coûts au bas
+  des cartes ; un clic lance la pose, y compris en pleine vague. **Décidé par Antoine** (ordre exact et groupes).
+  Choix faits ici (KI-157) : cartes mises à jour sur place au lieu d'un panneau reconstruit à chaque changement de
+  stock (cause des clics perdus) ; un bâtiment futur absent des groupes irait dans un groupe « Autres » ; nom
+  « Camp de mineur » gardé tel qu'affiché (Antoine écrit « Camp de mineurs », le nom du modèle).
+- **Église et École de magie (04/12, demande d'Antoine)** : « Voici la mise à jour de l'église avec ses dix niveaux,
+  intègre-la à notre jeu », puis « la nouvelle école de magie est prête également, elle vient remplacer le sanctuaire
+  mais avec les mêmes effets et amélioration ». **Décidé par Antoine** (questions de la passe) : l'Église reçoit les
+  **rangs N1 à N10** avec seulement **+15 % de PV par rang** (règle commune des rangs ; aucun effet de soutien propre
+  pour l'instant), son modèle suit le rang ; le Sanctuaire est **renommé « École de magie »** dans le jeu (identifiant
+  `shrine` inchangé). Choix faits ici (KI-156) : barème des rangs bois + pierre pour l'Église (celui du Sanctuaire et
+  de l'Écurie) ; l'École suit son rang plafonné au N2, comme la Caserne (ses N3 à N10 ne se voient pas en partie) ;
+  Oracle, Vengeur et Mage sortent par l'entrée des modèles. **Conséquence de jeu** : l'Église devient améliorable
+  (PV jusqu'à ×2,35 au N10, contre bois et pierre).
 - **Montée de niveau bien visible (04/12, demande d'Antoine)** : « Il faut rajouter un effet plus visuel lors du
   passage de niveau. Il faut que le joueur le sache. » Choix faits ici, **à juger** (KI-155) : bannière au centre haut
   de l'écran (~3,6 s, niveau en grand et ce que le niveau apporte) qui remplace l'annonce du bandeau de vague, et

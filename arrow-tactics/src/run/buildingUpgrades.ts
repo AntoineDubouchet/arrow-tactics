@@ -28,7 +28,7 @@ import { canAffordCost, stockCost, type StockCost } from './stockCost';
 /** Croissance du prix : x2 a chaque niveau. Le prix du premier niveau est
  *  propre a chaque batiment (BuildingDef.upgradeGoldCostBase : Mine 25 jusqu'a
  *  son retrait le 2026-11-30, Caserne 20, Camp d'archerie 20, Sanctuaire 15, Ecurie 20, Tour 5 ;
- *  l'Eglise n'est plus ameliorable depuis le 2026-11-05). */
+ *  l'Eglise n'etait plus ameliorable du 2026-11-05 au 2026-12-04, puis a recu les rangs N1 a N10 du bareme). */
 const BUILDING_UPGRADE_GOLD_COST_GROWTH = 2;
 
 export function isUpgradableBuilding(buildingId: string): boolean {

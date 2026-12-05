@@ -487,9 +487,9 @@ talents morts, HUD et vues associés. Reste, à décider ou à construire :
 - **Après la Pass 2 (décisions d'Antoine)** :
   - la **Sentinelle** du joueur : dormante ; bâtiment, rôle et coût à
     décider avant toute production ;
-  - **Église** : progression à redéfinir plus tard avec le gameplay
-    soutien (Oracle, futurs supports) ; aujourd'hui production seule, sans
-    amélioration ;
+  - **Église** : effet de soutien de ses rangs à définir avec le gameplay
+    soutien (Oracle, futurs supports) ; depuis le 2026-12-04, rangs N1 à N10
+    avec seulement +15 % de PV par rang ;
   - **plafond de la Baliste** : Niv. 5 provisoire, à confirmer en playtest ;
   - paliers **II / III** des technologies de Forge (architecture prête :
     une entrée par palier) et durées / coûts après playtest ;
@@ -681,7 +681,8 @@ coffre, drop du Maraudeur). À faire :
 (2026-11-28, CURRENT_STATE.md §16 quater, DESIGN_DECISIONS.md G85). Suites
 possibles, sans décision :
 
-- les autres bâtiments du jeu (Tour, Église, Sanctuaire, Écurie),
+- les autres bâtiments du jeu (Tour, Église, Sanctuaire, Écurie : tous faits, Église et École de magie le
+  2026-12-04),
   à créer dans l'atelier (murs, portes, Caserne, Camp d'archerie, Scierie
   et Camp de mineur faits le 2026-11-29, Forge le 2026-11-29 ; la Mine doit être retirée
   du jeu, audit des améliorations du 29/11) ;
@@ -694,7 +695,8 @@ possibles, sans décision :
   type, avec le Camp de mineur : bonus de dépôt, 2026-11-29), puis **la Forge**
   (2026-11-29 : vitesse des améliorations et des recherches), puis **l'Écurie** (2026-11-29 : vitesse de
   déplacement de toutes les unités), puis **la Maison, l'Hôtel de ville, l'Auberge et les murs** (2026-11-30 ;
-  +15 % de PV par rang pour tous) ; reste : les N3 → N10 de la Caserne, du Camp d'archerie et du Sanctuaire,
+  +15 % de PV par rang pour tous), puis **l'Église** (2026-12-04 : +15 % de PV par rang seulement) ; reste : les
+  N3 → N10 de la Caserne, du Camp d'archerie et de l'École de magie (ex-Sanctuaire, dont le modèle a déjà dix niveaux),
   et pour les autres types, avec la grille
   des rangs partagés N1 → N10 décidée le 29/11 (audit des améliorations),
   une fois les effets de chaque rang définis par Antoine ;

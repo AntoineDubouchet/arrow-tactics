@@ -7,7 +7,7 @@ import { buildCampfire, buildHearthFire, disposeFireProp, fireFlicker, fireSeed,
 import { gateTorchPositions } from './palisade';
 import { ESSAI_ETAT, ESSAI_G84 } from './essaiG84';
 import { shareLightWithOverlays } from './fogOfWar';
-import { ambiance } from './ambiance';
+import { AMBIANCE_SETTINGS, ambiance } from './ambiance';
 import { atelierModelOf } from './buildingAtelier';
 
 /**
@@ -94,6 +94,21 @@ export class WarmLights {
   private readonly reach = new THREE.Sphere(new THREE.Vector3(), LIGHT_DISTANCE);
   private time = 0;
   private flicker = 1;
+  /** Cycle jour/nuit (2026-12-05, render/dayNight.ts) : foyers renforces la nuit (intensite et portee de « Sous-bois de
+   *  nuit », render/ambiance.ts `warm`) ; 1 le jour et sous une ambiance d'essai (deja comprise). */
+  private boost = 1;
+
+  /** Facteur de nuit (0 jour, 1 nuit) : intensite et portee des foyers. Sans effet sous une ambiance d'essai. */
+  setNightFactor(factor: number): void {
+    if (ambiance()) return;
+    const f = Math.min(1, Math.max(0, factor));
+    const warm = AMBIANCE_SETTINGS['sousbois-nuit'].warm;
+    this.boost = 1 + (warm.intensity - 1) * f;
+    const distance = LIGHT_DISTANCE * (1 + (warm.distance - 1) * f);
+    this.reach.radius = distance;
+    if (this.campfire) this.campfire.light.distance = distance;
+    for (const gl of this.gateLights) gl.light.distance = distance;
+  }
 
   constructor() {
     for (let i = 0; i < GATE_LIGHT_POOL; i++) {
@@ -211,14 +226,14 @@ export class WarmLights {
     this.time += realDt;
     tickFlames(realDt);
     this.flicker = 0.88 + 0.1 * Math.sin(this.time * 10) + Math.random() * 0.04;
-    if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * this.campfire.gain * (0.88 + 0.1 * Math.sin(this.time * 10 + this.campfire.phase) + Math.random() * 0.04);
+    if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * this.boost * this.campfire.gain * (0.88 + 0.1 * Math.sin(this.time * 10 + this.campfire.phase) + Math.random() * 0.04);
     // ESSAI (suite de G84, etat `feu`) : chaque source suit le vacillement de SA flamme (render/fireProps.ts : meme
     // formule que le shader des flammes, meme horloge, graine tiree de la position du foyer). Une porte : moyenne de
     // ses deux torches. Ni tirage par image, ni rythme commun : le foyer et les portes ne montent plus ensemble.
     const essaiFeu = ESSAI_G84 && ESSAI_ETAT.feu > 0;
     if (essaiFeu) {
       const t = flameTime();
-      if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * this.campfire.gain * 0.9 * fireFlicker(t, this.campfire.seed, 1);
+      if (this.campfire) this.campfire.light.intensity = LIGHT_INTENSITY * this.boost * this.campfire.gain * 0.9 * fireFlicker(t, this.campfire.seed, 1);
       for (const g of this.gates) g.flicker = 0.9 * 0.5 * (fireFlicker(t, g.seeds[0], 0) + fireFlicker(t, g.seeds[1], 0));
     }
     // Portes utiles d'abord (leur lumiere atteint le cadre), puis par distance au point vise : les
@@ -255,7 +270,7 @@ export class WarmLights {
     for (const gl of this.gateLights) {
       const g = gl.anchor >= 0 ? this.gates[gl.anchor] : undefined;
       if (g) gl.light.position.set(g.x, g.y, g.z);
-      gl.light.intensity = g ? LIGHT_INTENSITY * (essaiFeu ? g.flicker : this.flicker) * gl.fade : 0;
+      gl.light.intensity = g ? LIGHT_INTENSITY * this.boost * (essaiFeu ? g.flicker : this.flicker) * gl.fade : 0;
     }
   }
 
