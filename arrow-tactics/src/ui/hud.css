@@ -47,7 +47,7 @@
 :is(
   .town-xp, .hero-xp-line, .hero-xp-level, .hero-xp-text, .hero-xp-bar, .hero-xp-fill, .town-level-up-text,
   .wave-indicator, .wave-indicator-detail, .wave-indicator-notice,
-  .economy-hud, .economy-hud-item, .economy-hud-label, .economy-hud-value,
+  .economy-hud, .economy-hud-item, .economy-hud-label, .economy-hud-value, .economy-hud-counters,
   .hero-block, .hero-panels, .hero-panel, .hero-portrait-frame, .hero-panel-portrait, .hero-panel-respawn,
   .hero-panel-bars, .hero-panel-head, .hero-panel-name, .hero-level-badge, .hero-level-up-text,
   .hero-bar, .hero-bar-fill, .hero-bar-text, .hero-panel-cast, .hero-panel-cast-bar, .hero-panel-cast-fill,
@@ -342,6 +342,24 @@
   font-variant-numeric: tabular-nums;
 }
 .economy-hud--pop-full .economy-hud-item--pop .economy-hud-value { color: #ffb36b; }
+/* Compteurs d'unites (2026-12-05) : Villageois et Militaires, petits onglets cliquables apres la population. */
+.economy-hud-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hud-line);
+}
+.economy-hud-counter {
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.economy-hud-counter:not(:disabled):hover { background: rgba(255, 255, 255, 0.09); }
+.economy-hud-counter:not(:disabled):active { filter: brightness(1.2); }
+.economy-hud-counter:focus-visible { box-shadow: 0 0 0 1px var(--hud-gold-bright); }
+.economy-hud-counter:disabled { cursor: default; opacity: 0.5; }
 
 /* =====================================================================================
    Bloc Heros (bas a gauche)

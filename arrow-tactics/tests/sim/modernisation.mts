@@ -67,10 +67,12 @@ const fp = (id: string, x: number, z: number) => { const d = getBuilding(id); re
 // ---- 2. Camp d'archerie / Caserne / Sanctuaire / Ecurie / Forge / Eglise (Pass 2, 2026-11-05).
 {
   const archery = getBuilding('archery');
-  check('Camp d archerie : produit l Archer ; Niv. 2 (max) global a la run : Archers +50 PV, +8 degats (grille G65)',
-    isUpgradableBuilding('archery') && archery.maxUpgradeLevel === 1 && buildingUpgradeScope('archery') === 'run' && JSON.stringify(archery.rosterBonusPerLevel) === '{"archer":{"hp":50,"attack":8}}' && JSON.stringify(producibleUnits('archery', 0)) === '["archer"]');
-  check('Caserne : Niv. 1 Piquier ; Niv. 2 Piquier et Homme d armes ; ameliorable (max Niv. 2), niveau de run ; technologie Entrainement au Niv. 2',
-    JSON.stringify(producibleUnits('barracks', 0)) === '["piquier"]' && JSON.stringify(producibleUnits('barracks', 1)) === '["piquier","fantassin"]' && isUpgradableBuilding('barracks') && getBuilding('barracks').maxUpgradeLevel === 1 && buildingUpgradeScope('barracks') === 'run' && technologiesAt('barracks').map((t: any) => t.id + ':' + t.requiresSiteLevel).join() === 'barracks_training:1');
+  // ATTENTES ADAPTEES le 2026-12-05 (decision d'Antoine, production passive) : rangs N1 a N10 pour le Camp d'archerie
+  // et la Caserne (N2 au plus avant) ; le bonus des Archers reste celui du N2 (rosterBonusMaxLevel 1).
+  check('Camp d archerie : produit l Archer ; rangs jusqu au N10, globaux a la run ; Niv. 2 : Archers +50 PV, +8 degats (grille G65), plafonne au N2',
+    isUpgradableBuilding('archery') && archery.maxUpgradeLevel === 9 && archery.rosterBonusMaxLevel === 1 && buildingUpgradeScope('archery') === 'run' && JSON.stringify(archery.rosterBonusPerLevel) === '{"archer":{"hp":50,"attack":8}}' && JSON.stringify(producibleUnits('archery', 0)) === '["archer"]');
+  check('Caserne : Niv. 1 Piquier ; Niv. 2 Piquier et Homme d armes ; ameliorable (rangs jusqu au N10), niveau de run ; technologie Entrainement au Niv. 2',
+    JSON.stringify(producibleUnits('barracks', 0)) === '["piquier"]' && JSON.stringify(producibleUnits('barracks', 1)) === '["piquier","fantassin"]' && isUpgradableBuilding('barracks') && getBuilding('barracks').maxUpgradeLevel === 9 && buildingUpgradeScope('barracks') === 'run' && technologiesAt('barracks').map((t: any) => t.id + ':' + t.requiresSiteLevel).join() === 'barracks_training:1');
   const shrine = getBuilding('shrine');
   check('Sanctuaire : produit le Mage ; Niv. 2 : Mages +70 PV, +14 Boule de feu (grille G65) ; plus de PV du batiment ni de parchemins',
     JSON.stringify(producibleUnits('shrine', 0)) === '["mage"]' && isUpgradableBuilding('shrine') && buildingUpgradeScope('shrine') === 'run' && JSON.stringify(shrine.rosterBonusPerLevel) === '{"mage":{"hp":70,"attack":14}}' && shrine.hpPerLevel === undefined && !/parchemin/i.test(shrine.description ?? ''));

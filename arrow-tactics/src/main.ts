@@ -118,6 +118,7 @@ import { BuildingView } from './render/buildingView';
 import { addPalisadeGateSpikes, buildPalisadeSegmentSpikes, buildWallPieceView, disposeWallPieceView, removePalisadeSpikes, tintWallGhost } from './render/palisade';
 import { createHeroDeathEffect, type HeroDeathEffect } from './render/heroDeathVfx';
 import { createProceduralLevelUpEffect, type LevelUpEffect } from './render/levelUpVfx';
+import { BuildingNova } from './render/buildingNova';
 import { createProceduralWhirlwindEffect, type WhirlwindEffect } from './render/whirlwindVfx';
 import { planWallLine, segmentWallLine, WALL_ISSUE_LABELS, wallLength, wallOutwardSide, wallSegmentAt, type WallLinePlan, type WallPlacementContext, type WallPoint } from './core/wallLine';
 import { ESSAI_PIEUX_INCLINES_REACH, getWallType, WALL_SPIKES, WALL_TYPES, wallGateCost, wallLineCost } from './data/walls';
@@ -203,6 +204,7 @@ import {
   townResearchOrder,
   type OrderLedger,
 } from './run/productionOrders';
+import { applyRankEffectsToWorld } from './run/rankEffects';
 import { getTechnology } from './data/technologies';
 import { FOG_GRID_MARGIN, FOG_GUESSED_EXTRA, FogOfWar, markGameplayOverlay, type VisionSource } from './render/fogOfWar';
 import { boxShape, circleShape, createRingMesh, drapedRingGeometry, OrderTargetRing, RING_LIFT, ringMaterial, setRingZoom, StaticRings, type OrderRingTarget, type RingShape, type StaticRingTarget } from './render/groundRing';
@@ -232,6 +234,7 @@ import {
   ownedBuildingInfo,
   buildingUpgradeRowsAndAction,
   houseFieldRowsAndAction,
+  passiveProductionRows,
   type EntityInfoViewModel,
   resourceNodeInfo,
 } from './run/entityInfo';
@@ -268,7 +271,7 @@ import { ItemEditor } from './itemEditor/itemEditorUI';
 import { equippedHandVisuals } from './run/heroEquipment';
 import { createHeroInventory, inventoryItems, type HeroInventory, type InventoryAction } from './sim/inventory';
 import { CARGO_LABELS, cargoTotal, HARVEST_NODE_KINDS, harvestNodeCapacity, harvestNodeName } from './data/resources';
-import { EconomyHud } from './ui/economyHud';
+import { EconomyHud, type UnitCounterKind } from './ui/economyHud';
 import { ActionProgressBar } from './ui/actionProgress';
 import { EQUIPMENT, type EquipmentSlot } from './data/equipment';
 import { applyHeroEquipmentVisual } from './render/heroEquipmentView';
@@ -359,6 +362,8 @@ const heroInventory = new HeroInventoryPanel(
 );
 /** Ligne economique permanente (stock utilisable, population), en haut a droite. */
 const economyHud = new EconomyHud();
+// Compteurs Villageois et Militaires (2026-12-05) : une unite du type au hasard, selectionnee, camera centree.
+economyHud.onPick = (kind) => pickRandomUnit(kind);
 /** Barre d'action globale, centree au-dessus de la barre d'XP. */
 const actionProgressBar = new ActionProgressBar();
 // HUD V1 : l'action en cours du Heros actif s'affiche dans son bloc, au-dessus de ses sorts.
@@ -1135,9 +1140,13 @@ function ownedBuildingMaxHp(buildingId: string, level: number): number {
  *  appeler a chaque nouvelle run (refreshOwnedBuildingViews) et a la fin d'une amelioration (handleProductionUpgrades). */
 function syncAtelierRankLevels(): void {
   for (const def of Object.values(BUILDINGS)) {
-    if (def.modelLevelFollowsRank) setAtelierRankLevel(def.id, displayedUpgradeLevel(typeRankLevel(currentRun.upgrades, def.id)));
+    if (def.modelLevelFollowsRank) setAtelierRankLevel(def.id, atelierRankHolds.get(def.id) ?? displayedUpgradeLevel(typeRankLevel(currentRun.upgrades, def.id)));
   }
 }
+
+/** Rang VISUEL retenu par type (2026-12-05, nova de montee de niveau) : le modele garde ce niveau jusqu'a ce que la
+ *  nova couvre le batiment (handleTownEvents) ; vide hors nova. */
+const atelierRankHolds = new Map<string, number>();
 
 /** Rang visuel de `buildingId` pour la cle de sa vignette : son niveau affiche s'il suit son rang, sinon null. */
 function thumbnailRankLevel(buildingId: string): number | null {
@@ -1795,6 +1804,10 @@ function startSurvivalWorld(): void {
   // La Baliste est TOUJOURS presente (jamais construite, contrairement aux
   // batiments ci-dessus).
   spawnBallistaBuilding();
+  // Effets de rang resolus des le lancement (2026-12-05) : la production passive des batiments militaires tourne des
+  // le N1 (avant : seulement apres une premiere montee de rang, les autres effets valant ceux du N1 par defaut). Mode
+  // test compris : les rangs y changent aussi (syncTownLevelRanks, completeOrders), le passif y suit la meme regle.
+  applyRankEffectsToWorld(world, currentRun.upgrades);
   // Camps neutres de la carte (2026-11-02) : gardes a leurs postes et
   // coffre, parametres resolus depuis data/camps.ts.
   for (const def of currentMap.camps ?? []) world.addCamp(campSpecOf(def));
@@ -1873,6 +1886,9 @@ function forgetBattleBuildings(): void {
   ballistaEntityId = null;
   levelUpVfx.clear();
   townLevelVfx.clear();
+  // Nova en cours : son rappel ne viendra plus ; le rang visuel retenu est rendu (2026-12-05).
+  townNova.clear();
+  atelierRankHolds.clear();
   townLevelBanner.hide();
   ballistaImpactVfx.clear();
   whirlwindVfx.clear();
@@ -2013,6 +2029,8 @@ async function launchNewRun(): Promise<void> {
     // ces images, ses materiaux restent en vie ensuite (LevelUpEffect.warmUp) ; sans lui, le premier passage de
     // niveau de la partie compilait deux programmes (mesure).
     const restoreLevelFx = ringCentre ? townLevelVfx.warmUp({ x: ringCentre.x, y: surfaceY(ringCentre.x, ringCentre.z), z: ringCentre.z }) : undefined;
+    // Nova de l'Hotel de ville (2026-12-05) : memes programmes que l'eclair, preparee aussi par securite.
+    const restoreNova = ringCentre ? townNova.warmUp({ x: ringCentre.x, y: surfaceY(ringCentre.x, ringCentre.z) + 2, z: ringCentre.z }) : undefined;
     // Pieux defensifs (2026-11-24, G72) : un rang de pieux pose le temps de ces images (geometrie et materiau
     // prets) ; la premiere amelioration en pleine partie ne prepare plus rien.
     const restoreSpikes = ringCentre ? exposeSpikesForShaderWarmup(ringCentre.x, ringCentre.z) : undefined;
@@ -2045,6 +2063,7 @@ async function launchNewRun(): Promise<void> {
     restoreRemains?.();
     restoreFish?.();
     restoreLevelFx?.();
+    restoreNova?.();
     restoreSpikes?.();
     restoreSite?.();
     restoreGhost?.();
@@ -2800,6 +2819,13 @@ function equipHeroItem(itemId: string): boolean {
   towerArchers: () => towerArchers.inspect(),
   // Anneaux des drapeaux de ralliement (2026-12-05, clignotement a la pose).
   rallyRings: () => rallyMarkers.inspect(),
+  // Nova de l'Hotel de ville (2026-12-05) : etat, et rang visuel retenu en attendant qu'elle couvre le batiment.
+  nova: () => ({ novas: townNova.inspect(), retenus: Object.fromEntries(atelierRankHolds), ondes: townLevelVfx.activeCount() }),
+  // Controle image par image de la nova : la retenir (elle n'avance plus seule), puis l'avancer de `dt` secondes.
+  novaTenir: (on: boolean) => { townNova.held = on; },
+  novaAvancer: (dt: number) => townNova.advance(dt),
+  // Unites selectionnees (2026-12-05, controle des compteurs Villageois / Militaires).
+  selection: () => [...battleSelection.ids],
   primary: () => battleInspectedEntityId,
   group: () => [...battleInspectedGroupIds],
   placing: () => buildingPlacementMode?.buildingId ?? null,
@@ -3013,6 +3039,36 @@ function centerCameraOnTown(): void {
   heroCameraLastTarget = null;
   cameraGlide.stop();
   renderer.setViewState({ ...renderer.getViewState(), targetX: point.x, targetZ: point.z });
+}
+
+/** Compteur d'unites de la ligne economique (2026-12-05) dont `e` fait partie : Villageois (travailleur) ou militaire
+ *  (ni travailleur, ni Heros, ni batiment, ni objet destructible) ; null sinon. Unites vivantes du joueur seulement. */
+function unitCounterKindOf(e: Entity): UnitCounterKind | null {
+  if (!e.alive || e.team !== 'player' || e.isBuilding || e.destructible !== null || e.hero) return null;
+  return e.worker ? 'villagers' : 'military';
+}
+
+/** Derniere unite choisie par un compteur : le clic suivant en prend une autre quand il y en a plusieurs. */
+let lastPickedUnitId: number | null = null;
+
+/** Clic sur un compteur d'unites (2026-12-05, demande d'Antoine ; son choix : selectionner et centrer) : une unite de
+ *  ce type prise au hasard (jamais la meme deux fois de suite quand il y en a plusieurs) devient la selection, et la
+ *  camera se centre sur elle (zoom, pivot et inclinaison gardes ; suivi du Heros lache, comme Espace). Hasard de
+ *  l'interface (Math.random), jamais de la simulation. */
+function pickRandomUnit(kind: UnitCounterKind): void {
+  if (inEditorMode || !inBattlePhase()) return;
+  const candidates = world.entities.filter((e) => unitCounterKindOf(e) === kind);
+  if (candidates.length === 0) return;
+  const pool = candidates.length > 1 ? candidates.filter((e) => e.id !== lastPickedUnitId) : candidates;
+  const unit = pool[Math.floor(Math.random() * pool.length)]!;
+  lastPickedUnitId = unit.id;
+  setBattleSelection([unit.id]);
+  entityInfoSelectionKey = '';
+  const at = unitViews.getPosition(unit.id) ?? { x: unit.x, z: unit.z };
+  heroCameraLock = false;
+  heroCameraLastTarget = null;
+  cameraGlide.stop();
+  renderer.setViewState({ ...renderer.getViewState(), targetX: at.x, targetZ: at.z });
 }
 
 /** Retour au Heros `heroId` : camera centree sur lui et suivi actif, et ce Heros devient
@@ -3355,7 +3411,9 @@ function withRealtimeActions(info: EntityInfoViewModel): EntityInfoViewModel {
   const town = owned.buildingId === 'townhall' ? wallSpikesFiche('townhall') : null;
   // Champ de la Maison (2026-11-30) : etat de la parcelle et bouton « Cultiver le champ ».
   const field = houseFieldRowsAndAction(owned.buildingId, world.isFieldCultivated(entity.id), typeRankLevel(currentRun.upgrades, owned.buildingId), currentRun);
-  return { ...info, rows: [...owned_.rows, ...field.rows, ...(town?.rows ?? [])], actions: [...actions, ...(town?.actions ?? []), ...(owned_.actions ?? []), ...field.actions] };
+  // Production passive (2026-12-05) : rythme, unite suivante et temps restant, ou pause faute de population.
+  const passive = passiveProductionRows(world.passiveProduction?.[owned.buildingId], entity.passiveProduction);
+  return { ...info, rows: [...passive, ...owned_.rows, ...field.rows, ...(town?.rows ?? [])], actions: [...actions, ...(town?.actions ?? []), ...(owned_.actions ?? []), ...field.actions] };
 }
 
 /** « Cultiver le champ » (2026-11-30, demande d'Antoine) : Maison batie inspectee, rang du type suffisant, prix paye
@@ -7649,6 +7707,9 @@ const levelUpVfx: LevelUpEffect = createProceduralLevelUpEffect(renderer.scene);
 /** Meme effet, en grand et plus long, sur l'Hotel de ville a chaque montee de niveau de la ville (2026-12-04 :
  *  onde au sol de ~7 cases, colonne de lumiere de ~10 de haut, 2,4 s) ; PROVISOIRE, comme levelUpVfx. */
 const townLevelVfx: LevelUpEffect = createProceduralLevelUpEffect(renderer.scene, { scale: 3, duration: 2.4 });
+/** Nova de l'Hotel de ville (2026-12-05, render/buildingNova.ts) : elle couvre tout le batiment, son nouveau rang
+ *  s'affiche dessous, puis elle s'estompe et lance townLevelVfx (handleTownEvents). */
+const townNova = new BuildingNova(renderer.scene);
 /** Banniere de montee de niveau de la ville (ui/townLevelBanner.ts, 2026-12-04). */
 const townLevelBanner = new TownLevelBanner();
 
@@ -7742,8 +7803,27 @@ function handleHeroEvents(events: readonly HeroEvent[]): void {
  *  la barre de la ville et les badges des Heros, une seule fois par pas (niveau final). */
 function handleTownEvents(): void {
   // Hotel de ville (2026-12-04, decision d'Antoine) : son rang suit le niveau de la ville, sans bouton ; il change
-  // ici, avec ses effets et son visuel, dans toutes les phases (run/productionOrders.ts syncTownLevelRanks).
-  if (syncTownLevelRanks(currentRun, playerProgression(), world).length > 0) {
+  // ici, avec ses effets, dans toutes les phases (run/productionOrders.ts syncTownLevelRanks).
+  const shownBefore = new Map(Object.values(BUILDINGS).filter((d) => d.rankFollowsTownLevel).map((d) => [d.id, displayedUpgradeLevel(typeRankLevel(currentRun.upgrades, d.id))]));
+  const changed = syncTownLevelRanks(currentRun, playerProgression(), world);
+  const hall = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall');
+  const hallModel = hall ? buildingViewsByEntityId.get(hall.id)?.root : undefined;
+  if (changed.length > 0) {
+    // NOVA (2026-12-05, demande d'Antoine : « il faut que la nova recouvre completement le batiment et que les
+    // nouveaux effets visuels n'apparaissent que lorsque la nova s'estompe ») : en partie, le modele garde son ancien
+    // rang (atelierRankHolds) jusqu'a ce que la nova le couvre entierement, puis prend le nouveau sous elle ; l'onde,
+    // la colonne et les particules partent quand elle s'estompe. Hors partie : visuel tout de suite.
+    if (hall && hallModel && inBattlePhase()) {
+      for (const c of changed) if (!atelierRankHolds.has(c.buildingId)) atelierRankHolds.set(c.buildingId, shownBefore.get(c.buildingId) ?? 1);
+      const at = { x: hall.x, y: surfaceY(hall.x, hall.z), z: hall.z };
+      townNova.play(hall.id, hallModel, {
+        onCovered: () => {
+          atelierRankHolds.clear();
+          syncAtelierRankLevels();
+        },
+        onFade: () => townLevelVfx.play(hall.id, () => at),
+      });
+    }
     syncAtelierRankLevels();
     entityInfoSelectionKey = '';
   }
@@ -7752,15 +7832,10 @@ function handleTownEvents(): void {
   if (level === 0 || !inBattlePhase()) return;
   heroHud.pulseLevelUp(level);
   // Montee de niveau bien visible (2026-12-04, demande d'Antoine : « Il faut que le joueur le sache ») : banniere au
-  // centre haut de l'ecran avec ce que le niveau apporte (remplace l'annonce du bandeau de vague), et l'effet de
-  // montee de niveau en grand sur l'Hotel de ville, qui prend son nouveau rang au meme instant.
+  // centre haut de l'ecran avec ce que le niveau apporte (remplace l'annonce du bandeau de vague) ; nova et effet sur
+  // l'Hotel de ville ci-dessus.
   const heroes = world.entities.filter((e) => e.hero && e.team === 'player').length;
   townLevelBanner.show(level, townLevelUpNews(level, heroes));
-  const hall = world.entities.find((e) => e.alive && e.team === 'player' && e.unitId === 'townhall');
-  if (hall) {
-    const at = { x: hall.x, y: surfaceY(hall.x, hall.z), z: hall.z };
-    townLevelVfx.play(hall.id, () => at);
-  }
 }
 
 /** Carte du HUD d'un Heros recrute. */
@@ -9075,7 +9150,15 @@ const loop = new Loop(
     // Ligne economique : stock utilisable (jamais le sac), population des
     // entites vivantes (unite morte, Maison detruite...).
     const economyPop = populationOfEntities(world.entities, world.populationBonuses);
-    economyHud.update({ food: currentRun.resources.food, wood: currentRun.resources.wood, stone: currentRun.resources.stone, gold: formatGold(currentRun.gold), popUsed: economyPop.used, popMax: economyPop.max });
+    // Compteurs d'unites (2026-12-05) : Villageois et Militaires vivants du joueur.
+    let villagers = 0;
+    let military = 0;
+    for (const e of world.entities) {
+      const kind = unitCounterKindOf(e);
+      if (kind === 'villagers') villagers++;
+      else if (kind === 'military') military++;
+    }
+    economyHud.update({ food: currentRun.resources.food, wood: currentRun.resources.wood, stone: currentRun.resources.stone, gold: formatGold(currentRun.gold), popUsed: economyPop.used, popMax: economyPop.max, villagers, military });
     // Compte a rebours de la prochaine vague (Survie en temps reel).
     if (survivalNextWaveTick !== null && !inTestMode) refreshWaveIndicator();
     // Relief : surface active du rendu (brouillon de l'editeur ou carte en
@@ -9317,6 +9400,7 @@ const loop = new Loop(
     // Montee de niveau : effet 3D (temps reel, fige en pause).
     levelUpVfx.tick(realDt, loop.timeScale === 0);
     townLevelVfx.tick(realDt, loop.timeScale === 0);
+    townNova.tick(realDt, loop.timeScale === 0);
     whirlwindVfx.tick(realDt, loop.timeScale === 0);
     heroDeathVfx.tick(realDt, loop.timeScale === 0);
     debugPanel.update(realDt);

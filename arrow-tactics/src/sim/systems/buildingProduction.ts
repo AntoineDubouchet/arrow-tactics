@@ -95,6 +95,52 @@ export function tickProductionOrders(entities: Entity[], dt: number, populationB
   return done;
 }
 
+/** Production PASSIVE d'un type de batiment (2026-12-05, deja resolue par l'orchestration, World.setPassiveProduction) :
+ *  unites sorties a tour de role et duree de chacune (secondes de jeu). */
+export interface PassiveProductionSpec {
+  units: readonly { unitId: string; seconds: number }[];
+}
+
+/** Production PASSIVE (2026-12-05, demande d'Antoine) : chaque batiment bati et vivant du joueur dont le type a une
+ *  production passive (`specs`) fait avancer son compteur (Entity.passiveProduction) vers l'unite suivante de sa
+ *  liste ; a son terme, l'unite rejoint productionQueue (gratuite) et sort comme une unite recrutee
+ *  (buildingProductionSystem : case libre, entree, ralliement) ; la suivante de la liste prend le relais. A appeler
+ *  APRES tickProductionOrders : les recrutements commandes passent d'abord. POPULATION (decision d'Antoine) : le
+ *  compteur n'avance que s'il reste une place apres les unites qui attendent leur sortie et les recrutements en cours
+ *  (meme reservation que tickProductionOrders), sinon il est en pause et reprend des qu'une place se libere ; chaque
+ *  compteur qui avance reserve la place de son unite, dans l'ordre des entites. Au plus une unite par batiment et par
+ *  pas. Un chantier n'avance pas ; un batiment mort garde son compteur sans effet. */
+export function tickPassiveProduction(entities: Entity[], dt: number, specs: Readonly<Record<string, PassiveProductionSpec>> | undefined, populationBonuses: Readonly<Record<string, number>> | null = null): void {
+  if (!specs) return;
+  const population = populationOfEntities(entities, populationBonuses);
+  let room = population.max - population.used;
+  for (const e of entities) {
+    if (!e.alive || e.team !== 'player') continue;
+    for (const unitId of e.productionQueue) room -= unitPopulationCost(unitId);
+    const order = e.productionOrders[0];
+    if (order?.kind === 'unit' && !e.construction && !e.productionPausedForPopulation) room -= unitPopulationCost(order.unitId);
+  }
+  for (const e of entities) {
+    const state = e.passiveProduction;
+    if (!state || !e.alive || e.team !== 'player' || e.construction) continue;
+    const spec = specs[e.unitId];
+    if (!spec || spec.units.length === 0) {
+      state.paused = false;
+      continue;
+    }
+    const unit = spec.units[state.next % spec.units.length]!;
+    const cost = unitPopulationCost(unit.unitId);
+    state.paused = cost > room;
+    if (state.paused) continue;
+    room -= cost;
+    state.elapsed += dt;
+    if (state.elapsed + 1e-9 < unit.seconds) continue;
+    state.elapsed = Math.max(0, state.elapsed - unit.seconds);
+    state.next = (state.next + 1) % spec.units.length;
+    e.productionQueue.push(unit.unitId);
+  }
+}
+
 /** Recherches de la VILLE (2026-11-25, World.townResearch) : chacune avance a chaque pas, en parallele des files
  *  des batiments, sans en attendre ni en occuper aucune ; aucun batiment ne peut les interrompre en disparaissant.
  *  Terminee : retiree de la liste et renvoyee, une seule fois. */

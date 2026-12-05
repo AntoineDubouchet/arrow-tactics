@@ -39,7 +39,8 @@ import { technologyUnitBonus } from './technologies';
 /** Bonus cumule de la run pour `unitId` (producteur x niveau + technologies),
  *  valeurs affichees. Objet frais. */
 export function playerUnitRunBonus(levels: Readonly<RunUpgradeLevels>, unitId: string): Required<UnitBonus> {
-  const parts: UnitBonus[] = rosterBonusSourcesOf(unitId).map((s) => scaleUnitBonus(s.perLevel, runUpgradeLevel(levels, s.buildingId)));
+  // Bonus plafonne au niveau rosterBonusMaxLevel (2026-12-05 : N2 pour les Archers et les Mages, rangs jusqu'au N10).
+  const parts: UnitBonus[] = rosterBonusSourcesOf(unitId).map((s) => scaleUnitBonus(s.perLevel, Math.min(runUpgradeLevel(levels, s.buildingId), s.maxLevel ?? Number.POSITIVE_INFINITY)));
   parts.push(technologyUnitBonus(levels, unitId));
   return sumUnitBonuses(parts);
 }

@@ -52,8 +52,10 @@ const J = (v: unknown) => JSON.stringify(v);
       && Math.abs(effectiveBuildingMaxHp('church', 9) - c.maxHp * 2.35) <= 1 && J(producibleUnits('church', 0)) === '["oracle","vengeur"]',
     { n2, n10, hp: [c.maxHp, effectiveBuildingMaxHp('church', 9)] });
   const s = getBuilding('shrine') as any;
-  check('Ecole de magie : nom affiche, identifiant shrine, memes effets (Mages +70 PV, +14), meme plafond N2, modele qui suit le rang',
-    s.id === 'shrine' && s.displayName === 'École de magie' && s.maxUpgradeLevel === 1 && s.modelLevelFollowsRank === true
+  // ATTENTE ADAPTEE le 2026-12-05 (decision d'Antoine, production passive) : rangs jusqu'au N10 (N2 au plus avant), bonus
+  // des Mages plafonne au N2 (rosterBonusMaxLevel 1).
+  check('Ecole de magie : nom affiche, identifiant shrine, memes effets (Mages +70 PV, +14, au N2 seulement), rangs jusqu au N10, modele qui suit le rang',
+    s.id === 'shrine' && s.displayName === 'École de magie' && s.maxUpgradeLevel === 9 && s.rosterBonusMaxLevel === 1 && s.modelLevelFollowsRank === true
       && J(s.rosterBonusPerLevel) === '{"mage":{"hp":70,"attack":14}}' && J(producibleUnits('shrine', 0)) === '["mage"]' && s.description === 'Produit le Mage',
     { displayName: s.displayName, max: s.maxUpgradeLevel, roster: s.rosterBonusPerLevel });
 }

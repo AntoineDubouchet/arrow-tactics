@@ -1,7 +1,10 @@
 import { BUILDINGS } from '../data/buildings';
+import { producibleUnits } from '../data/production';
+import type { PassiveProductionSpec } from '../sim/systems/buildingProduction';
 import type { World } from '../sim/world';
 import { buildingRankHpFactor } from './buildingUpgradeEffects';
 import { typeRankLevel } from './buildingUpgrades';
+import { recruitSpeedPercent } from './orderSpeed';
 import type { RunUpgradeLevels } from './runUpgrades';
 
 /**
@@ -50,10 +53,31 @@ export function buildingVisionBonus(levels: Readonly<RunUpgradeLevels>): number 
   return cases;
 }
 
-/** Donne a la simulation les effets de rang du joueur (Villageois, population, murs, vision des batiments). */
+/** Minute de la production passive (2026-12-05) : N unites par minute au rang N (BuildingDef.passiveProduction). */
+export const PASSIVE_PRODUCTION_PERIOD_SECONDS = 60;
+
+/** Production PASSIVE du joueur par type de batiment (2026-12-05, demande d'Antoine ; BuildingDef.passiveProduction) :
+ *  au rang affiche N, une unite toutes les 60 / (unitsPerMinutePerRank x N) s, divisees par la vitesse de recrutement
+ *  de cette unite (Auberge : +20 % par rang, run/orderSpeed.ts recruitSpeedPercent) ; unites a tour de role, celles
+ *  que le type produit a son rang (producibleUnits : Caserne N1 Piquier seul, puis Piquier et Homme d'armes). */
+export function passiveProductionSpecs(levels: Readonly<RunUpgradeLevels>): Record<string, PassiveProductionSpec> {
+  const out: Record<string, PassiveProductionSpec> = {};
+  for (const def of Object.values(BUILDINGS)) {
+    if (!def.passiveProduction) continue;
+    const level = typeRankLevel(levels, def.id);
+    const perMinute = def.passiveProduction.unitsPerMinutePerRank * (level + 1);
+    const units = producibleUnits(def.id, level).map((unitId) => ({ unitId, seconds: ((PASSIVE_PRODUCTION_PERIOD_SECONDS / perMinute) * 100) / recruitSpeedPercent(levels, unitId) }));
+    if (units.length > 0) out[def.id] = { units };
+  }
+  return out;
+}
+
+/** Donne a la simulation les effets de rang du joueur (Villageois, population, murs, vision des batiments, production
+ *  passive). Appelee au lancement de la Survie (main.ts startSurvivalWorld) et a chaque changement de rang. */
 export function applyRankEffectsToWorld(world: World, levels: Readonly<RunUpgradeLevels>): void {
   world.setWorkerHarvestSpeedFactor('player', workerHarvestSpeedFactor(levels));
   world.setPopulationBonuses(populationBonusOverrides(levels));
   for (const w of wallHpFactors(levels)) world.setWallHpFactor('player', w.wallType, w.factor);
   world.setBuildingVisionBonus('player', buildingVisionBonus(levels));
+  world.setPassiveProduction(passiveProductionSpecs(levels));
 }

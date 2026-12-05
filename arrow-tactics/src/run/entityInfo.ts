@@ -17,6 +17,7 @@ import {
 } from './ballistaStats';
 import { buildingRankHpFactor, effectiveBuildingAttack, effectiveBuildingAttackRange, effectiveBuildingMaxHp } from './buildingUpgradeEffects';
 import { buildingAttackReach } from '../sim/systems/buildingAttack';
+import type { PassiveProductionSpec } from '../sim/systems/buildingProduction';
 import { buildingUpgradeCost, isBuildingAtMaxLevel, isUpgradableBuilding, upgradeRequiredTownLevel } from './buildingUpgrades';
 import { canAffordCost, formatCost, formatMissingFor, stockCost, unitRecruitCost } from './stockCost';
 import { BODY_LAYOUT, EQUIPMENT_ARCHETYPES, EQUIPMENT_SLOTS, EQUIPMENT_TYPES, getEquipment, RARITIES, statsAtLevel, type EquipmentSlot } from '../data/equipment';
@@ -735,7 +736,10 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   const current = new Set(producibleUnits(buildingId, level));
   const unlocked = producibleUnits(buildingId, level + 1).filter((unitId) => !current.has(unitId));
   if (unlocked.length > 0) parts.push(`débloque : ${unlocked.map((unitId) => getUnit(unitId).name).join(', ')}`);
-  parts.push(...rosterBonusParts(buildingId));
+  // Bonus des unites : seulement tant que le rang suivant le fait encore grandir (rosterBonusMaxLevel, 2026-12-05).
+  if (level + 1 <= (def.rosterBonusMaxLevel ?? Number.POSITIVE_INFINITY)) parts.push(...rosterBonusParts(buildingId));
+  // Production passive du rang suivant (2026-12-05).
+  if (def.passiveProduction) parts.push(`production passive ${def.passiveProduction.unitsPerMinutePerRank * displayedUpgradeLevel(level + 1)} unités / min`);
   // Bonus de depot du rang suivant (Scierie, Camp de mineur), total pour la ville.
   if (def.depositBonusPerLevel) parts.push(`dépôts de ${depositBonusResources(buildingId)} +${def.depositBonusPerLevel.percent * (level + 1)} %`);
   // Vitesse du rang suivant (Forge), totale pour la ville.
@@ -749,6 +753,21 @@ function nextLevelRow(buildingId: string, level: number): EntityInfoRow {
   return { label, value: parts.join(' · ') };
 }
 
+
+/** PRODUCTION PASSIVE du batiment inspecte (2026-12-05, demande d'Antoine) : rythme du rang en cours (Auberge
+ *  comprise), unites a tour de role, et l'unite suivante avec son temps restant, ou « en pause : population pleine ».
+ *  Vide pour un type sans production passive (spec absente) ou une entite sans compteur. */
+export function passiveProductionRows(spec: PassiveProductionSpec | undefined, state: Readonly<{ elapsed: number; next: number; paused: boolean }> | null): EntityInfoRow[] {
+  if (!spec || spec.units.length === 0 || !state) return [];
+  const cycle = spec.units.reduce((sum, u) => sum + u.seconds, 0);
+  const perMinute = (60 * spec.units.length) / cycle;
+  const names = spec.units.map((u) => getUnit(u.unitId).name);
+  const next = spec.units[state.next % spec.units.length]!;
+  const left = Math.max(0, Math.ceil(next.seconds - state.elapsed));
+  const rhythm = `${formatNumber(perMinute)} par minute, gratuit : ${names.length > 1 ? `${names.join(' et ')} en alternance` : names[0]}`;
+  const status = state.paused ? 'en pause : population pleine' : `prochain${names.length > 1 ? ` (${getUnit(next.unitId).name})` : ''} dans ${left} s`;
+  return [{ label: 'Production passive', value: `${rhythm} · ${status}` }];
+}
 
 /** Etat de la file du batiment inspecte, fourni par l'orchestration
  *  (run/productionOrders.ts) : amelioration deja en file (exemplaire ou

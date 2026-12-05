@@ -208,8 +208,13 @@ const hpPts = (e: any) => ({ hp: e.hp, max: e.stats.maxHp });
   }
   const mages = T.spawned.filter((e) => e.unitId === 'mage');
   const fb = findAbility(getUnit('mage').abilities, 'area-blast')!.damage;
-  check('file unique, ordre respecte : Forge Armes puis Armures (30 s chacune) ; Sanctuaire Mage (14 s), Niv. 2 (20 s), Mage ; le 2e Mage sort avec Sanctuaire Niv. 2 ET les technologies, le 1er les a recus retroactivement',
-    log.join() === 'mage@1,forge_weapons,shrine,mage@2,forge_armor' && mages.length === 2 && mages.every((m) => m.abilityDamageBonus === Math.round((fb + 140) * 1.1) - fb && m.stats.maxHp === Math.round((getUnit('mage').stats.maxHp + 700) * 1.1)), { log, mages: mages.map((m) => ({ ab: m.abilityDamageBonus, max: m.stats.maxHp })) });
+  // ATTENTE ADAPTEE le 2026-12-05 (production passive des batiments militaires, demande d'Antoine) : une fois les
+  // effets de rang donnes a la simulation (Sanctuaire N2), l'Ecole de magie fait aussi sortir un Mage gratuit toutes les
+  // 30 s ; ces Mages s'ajoutent APRES la sequence commandee, qui reste identique, et recoivent les memes bonus.
+  const ordered = log.slice(0, 5).join();
+  const extra = log.slice(5);
+  check('file unique, ordre respecte : Forge Armes puis Armures (30 s chacune) ; Sanctuaire Mage (14 s), Niv. 2 (20 s), Mage ; le 2e Mage sort avec Sanctuaire Niv. 2 ET les technologies, le 1er les a recus retroactivement (Mages du passif en plus, apres)',
+    ordered === 'mage@1,forge_weapons,shrine,mage@2,forge_armor' && extra.every((s) => s.startsWith('mage@')) && mages.length === 2 + extra.length && mages.every((m) => m.abilityDamageBonus === Math.round((fb + 140) * 1.1) - fb && m.stats.maxHp === Math.round((getUnit('mage').stats.maxHp + 700) * 1.1)), { log, mages: mages.map((m) => ({ ab: m.abilityDamageBonus, max: m.stats.maxHp })) });
   check('ordre des fiches : Villageois et Heros toujours hors des technologies', computePlayerUnitStats('villageois', T.progress).bonus.attackPercent === 0 && computePlayerUnitStats('hero', T.progress).bonus.hpPercent === 0);
 }
 

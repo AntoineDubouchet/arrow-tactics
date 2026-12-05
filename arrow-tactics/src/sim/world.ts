@@ -34,7 +34,7 @@ import {
   type PlayerArrowState,
 } from './playerArrow';
 import { abilitySystem, type AbilityEvent, type BlastProjectile } from './systems/abilities';
-import { buildingProductionSystem, tickProductionOrders, tickTownResearch, type ProductionSpawnEvent, type ProductionUpgradeEvent } from './systems/buildingProduction';
+import { buildingProductionSystem, tickPassiveProduction, tickProductionOrders, tickTownResearch, type PassiveProductionSpec, type ProductionSpawnEvent, type ProductionUpgradeEvent } from './systems/buildingProduction';
 import { PRODUCTION_QUEUE_MAX } from '../data/production';
 import { buildingAttackSystem, type BuildingAttackEvent, type BuildingProjectile } from './systems/buildingAttack';
 import { combatSystem, type CombatEvent } from './systems/combat';
@@ -274,6 +274,9 @@ export class World {
    *  (setPopulationBonuses) qui remplacent BuildingDef.populationBonus ; null = regle des donnees. Remis a null a
    *  chaque carte. Lu par la production et par le HUD (data/population.ts). */
   populationBonuses: Readonly<Record<string, number>> | null = null;
+  /** Production PASSIVE du joueur par type de batiment (2026-12-05) : unites et durees deja resolues
+   *  (setPassiveProduction, run/rankEffects.ts) ; null = aucune (tests, mode test). Remis a null a chaque carte. */
+  private passiveProductionSpecs: Readonly<Record<string, PassiveProductionSpec>> | null = null;
   /** Facteur de PV des pieces de mur, par camp et famille de murs (`team:wallType`, 2026-11-30, rang de la
    *  palissade) : deja resolu (setWallHpFactor) ; absent = 1. Remis a zero a chaque carte. */
   private wallHpFactors = new Map<string, number>();
@@ -446,6 +449,7 @@ export class World {
     this.heroMoveSpeedFactors.clear();
     this.workerHarvestSpeedFactors.clear();
     this.populationBonuses = null;
+    this.passiveProductionSpecs = null;
     this.wallHpFactors.clear();
     this.buildingVisionBonuses.clear();
     // Petits tas d'une ancienne carte (MapDef.resourcePiles) : obsoletes, ignores (2026-11-23, G69).
@@ -612,6 +616,7 @@ export class World {
       productionOrders: [],
       productionWaitingForPopulation: false,
       productionPausedForPopulation: false,
+      passiveProduction: null,
       buildingAttack: null,
       wall: null,
     };
@@ -776,6 +781,8 @@ export class World {
       productionOrders: [],
       productionWaitingForPopulation: false,
       productionPausedForPopulation: false,
+      // Production passive (2026-12-05) : compteur a zero ; il ne part qu'une fois le chantier termine.
+      passiveProduction: { elapsed: 0, next: 0, paused: false },
       // Batiment defensif (Tour) : attaque EFFECTIVE du rang du type
       // (attackOverride : degats, recharge, fleches par salve), base sinon.
       // Premier tir des qu'une cible est a portee.
@@ -993,6 +1000,17 @@ export class World {
    *  BuildingDef.populationBonus pour ces types (data/population.ts). */
   setPopulationBonuses(bonuses: Readonly<Record<string, number>>): void {
     this.populationBonuses = { ...bonuses };
+  }
+
+  /** Production PASSIVE des batiments du joueur, par type (2026-12-05), deja resolue : unites a tour de role et duree
+   *  de chacune (sim/systems/buildingProduction.ts tickPassiveProduction). Les compteurs en cours sont gardes. */
+  setPassiveProduction(specs: Readonly<Record<string, PassiveProductionSpec>>): void {
+    this.passiveProductionSpecs = Object.fromEntries(Object.entries(specs).map(([id, s]) => [id, { units: s.units.map((u) => ({ ...u })) }]));
+  }
+
+  /** Production passive resolue (lecture : fiche, HUD, controles) ; null sans production passive. */
+  get passiveProduction(): Readonly<Record<string, PassiveProductionSpec>> | null {
+    return this.passiveProductionSpecs;
   }
 
   /** Facteur de PV des pieces de mur `wallType` du camp `team` (2026-11-30, rang de la palissade : +15 % par rang),
@@ -1638,6 +1656,8 @@ export class World {
     for (const e of this.entities) if (e.damageTaken > 0) this.damageEvents.push({ entityId: e.id, amount: e.damageTaken });
     localDefenseSystem(this.entities, this.defenseAlerts, this.time, dt, this.orderEvents);
     this.productionUpgradeEvents = tickProductionOrders(this.entities, dt, this.populationBonuses);
+    // Production passive (2026-12-05) : apres les recrutements commandes, avant les sorties du pas.
+    tickPassiveProduction(this.entities, dt, this.passiveProductionSpecs ?? undefined, this.populationBonuses);
     for (const done of tickTownResearch(this.townResearch, dt)) this.productionUpgradeEvents.push(done);
     this.productionSpawnEvents = buildingProductionSystem(this.entities, this.obstacles, this.populationBonuses);
     deathSystem(this.entities);

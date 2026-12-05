@@ -4633,6 +4633,23 @@ sont pas listés ici : voir `ARCHITECTURE.md`.
   N1 au N3, 2 du N4 au N6, 3 aux N7-N8 (le troisième arrive avec la terrasse, plus grande), 4 aux N9-N10 répartis 2 en
   haut et 2 dans la salle à baies (un sur deux dans l'ordre de tir) ; au premier étage, ronde d'une baie à l'autre,
   arrêt face à l'ouverture. Rendu seulement (KI-165).
+- **Production passive des bâtiments militaires (05/12, demande d'Antoine)** : « tout bâtiment militaire de production
+  produira par exemple 1 archer niveau 1 par minute passivement. Puis 2 par minute niveau 2 etc... Si le bâtiment
+  produit plusieurs types d'unités fais un mix. Les améliorations de vitesse de production [...] s'appliquent à ce
+  nouveau passif. Nous allons redynamiser les unités militaires actuellement trop peu présentes. » **Choix d'Antoine**
+  aux questions de la passe, tous recommandés :
+  - rangs N10 pour la Caserne, le Camp d'archerie et l'École de magie (N2 avant), bonus des unités du N2 seulement ;
+  - passif gratuit, en pause quand la population est pleine ;
+  - la vitesse de recrutement de l'Auberge accélère le passif (il n'y a pas d'« armurerie » dans le jeu) ;
+  - clic sur un compteur : sélectionner une unité au hasard et centrer la caméra.
+
+  Choix faits ici : recrutements commandés prioritaires sur le passif ; un compteur par bâtiment ; compteurs dans la
+  ligne économique (un bloc sous elle chevauchait la fiche). **Équilibrage** : beaucoup plus d'unités militaires,
+  gratuites ; la population devient le frein (KI-166).
+- **Nova de montée de niveau de l'Hôtel de ville (05/12, demande d'Antoine)** : « il faut que la nova recouvre
+  complètement le bâtiment et que les nouveaux effets visuels n'apparaissent que lorsque la nova s'estompe ». Choix faits
+  ici : boule opaque blanc chaud ajustée au modèle, changement de modèle sous elle, onde et colonne au début du fondu,
+  1,5 s en tout. Rendu seulement (KI-167).
 - **Menu Construire en trois groupes (04/12, demande d'Antoine)** : les 14 cartes en « Village & économie » (Maison,
   Forge / Scierie, Camp de mineur), « Armée » (Caserne, Camp d'archerie, Écurie / Auberge, École de magie, Église) et
   « Défense » (Palissade, Porte de palissade / Tour, Baliste), deux rangées de sept sur ordinateur, groupes qui passent

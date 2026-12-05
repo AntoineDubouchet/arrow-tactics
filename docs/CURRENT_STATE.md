@@ -1890,7 +1890,10 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G15) :
   (nourriture depuis G64, bois, pierre, or) ; jamais le sac ni le sol ;
 - **HUD** (layout officiel du 2026-11-02, `ui/hudDefaultLayout.ts`) :
   ligne économique permanente en haut à droite (Nourriture depuis G64 | Bois | Pierre | Or | Pop.
-  utilisée / maximum, valeurs **stockées**), seule en haut à droite avec la
+  utilisée / maximum, valeurs **stockées** ; puis, depuis le 2026-12-05, deux petits onglets cliquables
+  **Villageois N** et **Militaires N**, demande d'Antoine : unités vivantes du joueur, ni Héros ni bâtiment ; un
+  clic sélectionne une unité de ce type au hasard, jamais la même deux fois de suite, et centre la caméra dessus,
+  zoom et angle gardés ; onglet grisé à 0 ; `ui/economyHud.ts`, `main.ts` `pickRandomUnit`), seule en haut à droite avec la
   fiche d'une sélection dessous ; **Vague** en haut au centre ; **cartes des
   Héros en bas à gauche** juste au-dessus de la barre d'XP, une par Héros
   recruté, les suivantes empilées au-dessus (depuis le 2026-11-21, G63 ;
@@ -2056,6 +2059,22 @@ Depuis le 2026-11-02 (valeurs PROVISOIRES, `DESIGN_DECISIONS.md` G16) :
 - **Mine 3 × 3** : emprise logique (collision, pose, chantier, sélection,
   pathfinding, destruction) et modèle calé sur l'emprise ; production
   inchangée (tranche toutes les 60 s) ;
+- **production passive des bâtiments militaires** (2026-12-05, demande d'Antoine : « tout bâtiment militaire de
+  production produira par exemple 1 archer niveau 1 par minute passivement. Puis 2 par minute niveau 2 etc. »,
+  pour redonner de la place aux unités militaires ; ses choix : gratuit, en pause quand la population est pleine,
+  vitesse de l'Auberge, rangs N10 pour les trois bâtiments plafonnés au N2) : chaque **Caserne, Camp d'archerie,
+  École de magie, Église et Écurie** bâtie fait sortir **gratuitement N unités par minute au rang N** (N1 : une
+  toutes les 60 s ; N10 : une toutes les 6 s), chaque exemplaire pour lui-même. Unités de son roster **à tour de
+  rôle** : Caserne N1 Piquier seul, puis Piquier et Homme d'armes ; Église Oracle et Vengeur. Accéléré comme les
+  recrutements (Auberge : +20 % par rang ; Auberge N10 : une toutes les 21,4 s au N1). Le compteur avance seulement
+  s'il reste une place de population après les unités qui attendent leur sortie et les recrutements commandés
+  (qui passent d'abord) ; sinon il est **en pause** et reprend où il en était. L'unité sort comme une recrue
+  (entrée, ralliement). Pas pendant le chantier. Fiche : « Production passive : 1 par minute, gratuit : Archer ·
+  prochain dans 37 s » (ou « en pause : population pleine ») ; le rang suivant indique « production passive N + 1
+  unités / min ». `BuildingDef.passiveProduction`, `run/rankEffects.ts` (`passiveProductionSpecs`, donné à la
+  simulation dès le lancement et à chaque changement de rang), `sim/systems/buildingProduction.ts`
+  (`tickPassiveProduction`) ; test `production-passive`. **Équilibrage** : beaucoup plus d'unités militaires ;
+  la population (Maisons) devient le vrai frein ;
 - **sortie de production** : une unité produite apparaît DEVANT son
   bâtiment (face +Z du modèle tournée par sa rotation), case la plus proche
   du milieu de la façade ; façade bloquée : deuxième rangée devant, puis les
@@ -2719,10 +2738,18 @@ des PV, dégâts et coûts : passes séparées.
     (« Hôtel de ville N2 : PV +15 %, récolte +10 %, recrutement +10 % »), « Améliorations N2 disponibles pour tes
     bâtiments », Héros au niveau de la ville (plus aucune montée au-delà du N10 depuis le 2026-12-05). Elle remplace l'annonce du bandeau
     de vague (« L'Hôtel de ville passe au niveau N », « La ville passe au niveau N » avant le 2026-12-04) ;
+  - **nova sur l'Hôtel de ville** (2026-12-05, demande d'Antoine : « il faut que la nova recouvre complètement le
+    bâtiment et que les nouveaux effets visuels n'apparaissent que lorsque la nova s'estompe » ; `render/buildingNova.ts`) :
+    une boule de lumière blanc chaud, **opaque**, avec un halo doré, grandit depuis le centre du bâtiment en 0,35 s
+    jusqu'à l'envelopper entièrement (ellipsoïde ajusté à tous les sommets visibles du modèle, marge 0,25 case) ; le
+    modèle garde son **ancien rang** jusque-là, prend le nouveau sous la nova à 0,42 s, puis la nova s'estompe en
+    0,8 s en s'élargissant un peu (fin à 1,5 s) ; mesuré : 99,3 % des pixels du bâtiment couverts, le reste étant son
+    liseré doré ;
   - **effet 3D sur l'Hôtel de ville** : celui des Héros (`render/levelUpVfx.ts`) trois fois plus grand et étiré à 2,4 s
-    (éclair, double onde au sol de ~7 cases, colonne de lumière de ~10 de haut, particules), au moment où le bâtiment
-    prend le modèle de son nouveau rang. Ses programmes de shader sont préparés au lancement et gardés
-    (`LevelUpEffect.warmUp`) : aucune compilation au premier passage de niveau (deux avant, mesuré), Héros compris.
+    (éclair, double onde au sol de ~7 cases, colonne de lumière de ~10 de haut, particules), lancé **quand la nova
+    commence à s'estomper** (au même instant que le changement de modèle jusqu'au 2026-12-05). Ses programmes de shader sont préparés au lancement et gardés
+    (`LevelUpEffect.warmUp`) : aucune compilation au premier passage de niveau (deux avant, mesuré), Héros compris ;
+    la nova utilise les mêmes (aucune compilation, mesuré).
 - **Interface des Héros** : rien avant le premier recrutement (ni carte, ni
   barre de sorts, ni bouton Inventaire ; touches 1 à 6 et I sans effet). Ensuite,
   **une carte par Héros** en bas à gauche (portrait, nom — « Paladin », puis
@@ -4566,7 +4593,10 @@ valeurs **PROVISOIRES** :
   au centième sur le bouton. Fiche : deux sections, « Amélioration du bâtiment » (rang, Baliste) et
   « Recherches » (technologies, Pieux défensifs) ; en file : « Amélioration du bâtiment — Niv. N ». PV max affichés
   au même arrondi que les PV actuels (une pièce de mur affichait « 738 / 737.5 »). La Caserne, le Camp d'archerie
-  et le Sanctuaire restent plafonnés au N2.
+  et le Sanctuaire (École de magie) sont restés plafonnés au N2 jusqu'au 2026-12-05 ; depuis, **rangs N1 à N10**
+  (décision d'Antoine, avec la production passive, §6 sexies) au barème des rangs : N3 à N10 ajoutent la production
+  passive et les +15 % de PV du rang ; le bonus des Archers (+50 PV, +8 dégâts) et des Mages (+70 PV, +14) reste
+  celui du N2 (`BuildingDef.rosterBonusMaxLevel`).
 - **Barème des rangs et niveau de ville** (2026-11-30, décisions d'Antoine : « une amélioration ça se mérite ») :
   chaque rang de bâtiment coûte une ressource **principale** et une **seconde** ; N2 : 100 + 80, puis +120 et +40 par
   rang (N3 : 220 + 120 ; N10 : 1 060 + 400 ; du N2 au N10 : 5 220 + 2 160). Maison, Scierie, palissade et porte :

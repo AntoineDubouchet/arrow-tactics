@@ -639,6 +639,11 @@ export interface Entity {
    *  d'Antoine : le compte a rebours s'arrete, reprend des qu'une place se libere ; tickProductionOrders) : affiche par
    *  la fiche. */
   productionPausedForPopulation: boolean;
+  /** Production PASSIVE (2026-12-05, sim/systems/buildingProduction.ts tickPassiveProduction) : temps accumule vers
+   *  l'unite gratuite suivante (secondes de jeu), rang de cette unite dans la liste du type, et pause faute de place de
+   *  population (affichee par la fiche). Tout batiment en a un (sans effet si son type n'a pas de production passive) ;
+   *  null pour une unite. */
+  passiveProduction: { elapsed: number; next: number; paused: boolean } | null;
   /** Attaque automatique d'un batiment defensif (Tour), null pour toute
    *  autre entite. Distincte de targetId/attackTimer : le ciblage et le
    *  combat generiques des unites ne la lisent jamais. */

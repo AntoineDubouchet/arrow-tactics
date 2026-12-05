@@ -266,6 +266,17 @@ export interface BuildingDef {
   maxUpgradeLevel?: number;
   /** PV max ajoutes par niveau d'amelioration, echelle interne. Absent = 0. */
   hpPerLevel?: number;
+  /** PRODUCTION PASSIVE (2026-12-05, demande d'Antoine : « tout batiment militaire de production produira par exemple 1
+   *  archer niveau 1 par minute passivement. Puis 2 par minute niveau 2 etc. ») : chaque exemplaire bati du joueur fait
+   *  sortir GRATUITEMENT `unitsPerMinutePerRank` x rang affiche unites par minute (N1 : 1, N10 : 10), en alternant les
+   *  unites de son roster a ce rang (producibleUnits), acceleree comme les recrutements (Auberge, run/orderSpeed.ts),
+   *  en pause tant que la population est pleine (decisions d'Antoine). Resolue par run/rankEffects.ts
+   *  (World.setPassiveProduction). Absent : aucune. */
+  passiveProduction?: { unitsPerMinutePerRank: number };
+  /** Niveau INTERNE au-dela duquel le bonus de roster (rosterBonusPerLevel) ne grandit plus (2026-12-05, decision
+   *  d'Antoine : rangs N10 pour la Caserne, le Camp d'archerie et l'Ecole de magie, bonus des unites du N2 seulement :
+   *  1). Absent : sans limite. */
+  rosterBonusMaxLevel?: number;
   /** Bonus par niveau donne aux unites de son roster (2026-11-05) : unite ->
    *  bonus par niveau, cumule lineairement, GLOBAL a la run et RETROACTIF
    *  (unites presentes et futures, run/playerUnitStats.ts). Camp d'archerie
@@ -424,13 +435,17 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // bareme des rangs, 100 bois + 80 pierre. PROVISOIRE.
     upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
-    maxUpgradeLevel: 1,
+    // Rangs N1 a N10 depuis le 2026-12-05 (decision d'Antoine, avec la production passive ; N2 au plus avant) :
+    // N3 a N10 ajoutent la production passive et les +15 % de PV du rang.
+    maxUpgradeLevel: 9,
     // Rang visuel (2026-12-01, demande d'Antoine : l'apercu du menu Construire au niveau du batiment) : son modele
     // d'atelier (10 niveaux) montre le rang de la Caserne, en scene, au menu et au fantome de pose.
     modelLevelFollowsRank: true,
     // Piquier = recrue de base, Homme d'armes a la Caserne Niv. 2 (decision
     // d'Antoine, 2026-11-01).
     recruitmentUnlock: { unitIds: ['piquier', 'fantassin'], minLevels: { fantassin: 1 } },
+    // Production passive (2026-12-05) : Piquier seul au N1, puis Piquier et Homme d'armes en alternance.
+    passiveProduction: { unitsPerMinutePerRank: 1 },
   },
   // Camp d'archerie : meme role que la Caserne pour les Archers (memes PV
   // et prix). Emprise 4 x 4 depuis le 2026-11-29 (G85, demande d'Antoine : son Guet du Chene valide,
@@ -459,11 +474,15 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
     upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
-    maxUpgradeLevel: 1,
+    // Rangs N1 a N10 depuis le 2026-12-05 (decision d'Antoine ; N2 au plus avant) : le bonus des Archers reste celui
+    // du N2 (rosterBonusMaxLevel), les rangs suivants ajoutent la production passive et les PV du rang.
+    maxUpgradeLevel: 9,
     // G85 (2026-11-29, demande d'Antoine) : le modele d'atelier montre le rang du camp (N1, puis N2 apres l'achat).
     modelLevelFollowsRank: true,
     rosterBonusPerLevel: { archer: { hp: 50, attack: 8 } },
+    rosterBonusMaxLevel: 1,
     recruitmentUnlock: { unitIds: ['archer'] },
+    passiveProduction: { unitsPerMinutePerRank: 1 },
   },
   // Forge : technologies militaires GLOBALES (data/technologies.ts : Armes
   // forgees, Armures forgees), recherchees depuis sa fiche par sa file temps
@@ -726,6 +745,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
     recruitmentUnlock: { unitIds: ['oracle', 'vengeur'] },
+    // Production passive (2026-12-05) : Oracle et Vengeur en alternance.
+    passiveProduction: { unitsPerMinutePerRank: 1 },
   },
   // Sanctuaire (2026-11-03) : batiment de magie, producteur standard (file,
   // point de ralliement, amelioration par la file) ; produit le Mage. Niv. 2
@@ -756,10 +777,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     // Bareme des rangs (2026-11-30, decision d'Antoine) : N2 100 bois + 80 pierre, +120 et +40 par rang.
     upgradeCostLadder: rankCostLadder('wood', 'stone'),
     upgradeScope: 'run',
-    maxUpgradeLevel: 1,
+    // Rangs N1 a N10 depuis le 2026-12-05 (decision d'Antoine ; N2 au plus avant) : le bonus des Mages reste celui du
+    // N2 (rosterBonusMaxLevel), les rangs suivants ajoutent la production passive et les PV du rang.
+    maxUpgradeLevel: 9,
     modelLevelFollowsRank: true,
     rosterBonusPerLevel: { mage: { hp: 70, attack: 14 } },
+    rosterBonusMaxLevel: 1,
     recruitmentUnlock: { unitIds: ['mage'] },
+    passiveProduction: { unitsPerMinutePerRank: 1 },
     description: 'Produit le Mage',
   },
   // Auberge (2026-11-03) : producteur standard du Villageois jusqu'au
@@ -841,6 +866,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     modelLevelFollowsRank: true,
     moveSpeedPerLevel: { percent: 5 },
     recruitmentUnlock: { unitIds: ['cavalier'] },
+    passiveProduction: { unitsPerMinutePerRank: 1 },
     description: 'Produit le Cavalier léger',
   },
   // Scierie (2026-11-02) : ne controle pas la recolte (hache et pioche des
@@ -1055,11 +1081,11 @@ export const BUILDING_RANK_HP_PERCENT = 15;
 /** Bonus par niveau donne a l'unite `unitId` par ses batiments producteurs
  *  (BuildingDef.rosterBonusPerLevel), avec l'id du batiment dont le niveau
  *  s'applique. Vide pour une unite sans bonus de producteur. */
-export function rosterBonusSourcesOf(unitId: string): { buildingId: string; perLevel: UnitBonus }[] {
-  const out: { buildingId: string; perLevel: UnitBonus }[] = [];
+export function rosterBonusSourcesOf(unitId: string): { buildingId: string; perLevel: UnitBonus; maxLevel?: number }[] {
+  const out: { buildingId: string; perLevel: UnitBonus; maxLevel?: number }[] = [];
   for (const def of Object.values(BUILDINGS)) {
     const perLevel = def.rosterBonusPerLevel?.[unitId];
-    if (perLevel) out.push({ buildingId: def.id, perLevel });
+    if (perLevel) out.push({ buildingId: def.id, perLevel, ...(def.rosterBonusMaxLevel !== undefined ? { maxLevel: def.rosterBonusMaxLevel } : {}) });
   }
   return out;
 }
